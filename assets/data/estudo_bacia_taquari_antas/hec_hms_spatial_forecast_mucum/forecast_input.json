@@ -1,16 +1,16 @@
 {
   "schema_version": "hec_hms_spatial_forecast_mucum_input_v2_warmup",
-  "generated_at_utc": "2026-11-29T02:21:32.734676Z",
+  "generated_at_utc": "2026-11-29T02:27:49.654812Z",
   "model": "HEC-HMS 4.13 two-zone spatial pilot",
   "parameter_source": {
     "source_event": "E28_LIVE_EVENT_CAL",
-    "initial_loss_mm": 30.0,
-    "constant_loss_mm_h": 2.5,
-    "tc_h": 12.0,
-    "storage_h": 10.0,
-    "recession_constant_daily": 0.9,
+    "initial_loss_mm": 5.0,
+    "constant_loss_mm_h": 0.8,
+    "tc_h": 24.0,
+    "storage_h": 20.0,
+    "recession_constant_daily": 0.95,
     "threshold_ratio_to_peak": 0.1,
-    "initial_flow_multiplier": 0.35,
+    "initial_flow_multiplier": 1.1,
     "live_event_calibration": true
   },
   "rain_source": "26/09->t0 all valid upstream gauges (ANA+INMET+CEMADEN; IDW^2 by HEC zone) + ECMWF IFS 0.25 degree full field forecast",
@@ -2071,8 +2071,8 @@
     "complete": true,
     "method": "26/09->t0 observed all-station rainfall (ANA+INMET+CEMADEN, valid gauges inside Muçum watershed, IDW^2 by HEC zone); current partial hour blended with remaining ECMWF/IFS fraction; future = ECMWF/IFS spatial field",
     "observed_totals_mm": {
-      "86472000": 515.556,
-      "02851072": 535.83
+      "86472000": 515.561,
+      "02851072": 535.831
     },
     "observed_network": {
       "source": "assets/data/estudo_bacia_taquari_antas/mucum_observed_multistation_latest.json",
@@ -2086,8 +2086,8 @@
       "spatial_method": "IDW^2 por hora em grade 0.05° sobre a bacia, zonas HEC e cinco sub-bacias aninhadas; usa todos os postos com observação válida; ausência permanece ausente, nunca zero",
       "min_hourly_station_count": 4,
       "max_hourly_station_count": 62,
-      "reference_recent_station_count": 48,
-      "min_representative_station_count": 29,
+      "reference_recent_station_count": 56,
+      "min_representative_station_count": 34,
       "coverage_by_hour": {
         "2026-11-28T11:00": 58,
         "2026-11-28T12:00": 59,
@@ -2095,53 +2095,53 @@
         "2026-11-28T14:00": 59,
         "2026-11-28T15:00": 59,
         "2026-11-28T16:00": 59,
-        "2026-11-28T17:00": 58,
+        "2026-11-28T17:00": 59,
         "2026-11-28T18:00": 58,
         "2026-11-28T19:00": 57,
-        "2026-11-28T20:00": 55,
-        "2026-11-28T21:00": 52,
-        "2026-11-28T22:00": 9
+        "2026-11-28T20:00": 57,
+        "2026-11-28T21:00": 56,
+        "2026-11-28T22:00": 50
       },
       "rolling_accumulations_basin": {
         "1": {
           "hours_requested": 1,
           "hours_used": 1,
-          "start_local": "2026-11-28T21:00",
-          "end_local": "2026-11-28T21:00",
+          "start_local": "2026-11-28T22:00",
+          "end_local": "2026-11-28T22:00",
           "accum_mm": 0.0,
           "mean_rate_mm_h": 0.0
         },
         "3": {
           "hours_requested": 3,
           "hours_used": 3,
-          "start_local": "2026-11-28T19:00",
-          "end_local": "2026-11-28T21:00",
-          "accum_mm": 0.0,
-          "mean_rate_mm_h": 0.0
+          "start_local": "2026-11-28T20:00",
+          "end_local": "2026-11-28T22:00",
+          "accum_mm": 0.003,
+          "mean_rate_mm_h": 0.001
         },
         "6": {
           "hours_requested": 6,
           "hours_used": 6,
-          "start_local": "2026-11-28T16:00",
-          "end_local": "2026-11-28T21:00",
-          "accum_mm": 0.0,
-          "mean_rate_mm_h": 0.0
+          "start_local": "2026-11-28T17:00",
+          "end_local": "2026-11-28T22:00",
+          "accum_mm": 0.003,
+          "mean_rate_mm_h": 0.001
         },
         "12": {
           "hours_requested": 12,
           "hours_used": 12,
-          "start_local": "2026-11-28T10:00",
-          "end_local": "2026-11-28T21:00",
-          "accum_mm": 0.0,
+          "start_local": "2026-11-28T11:00",
+          "end_local": "2026-11-28T22:00",
+          "accum_mm": 0.003,
           "mean_rate_mm_h": 0.0
         },
         "24": {
           "hours_requested": 24,
           "hours_used": 24,
-          "start_local": "2026-11-27T22:00",
-          "end_local": "2026-11-28T21:00",
-          "accum_mm": 0.682,
-          "mean_rate_mm_h": 0.028
+          "start_local": "2026-11-27T23:00",
+          "end_local": "2026-11-28T22:00",
+          "accum_mm": 0.252,
+          "mean_rate_mm_h": 0.01
         }
       },
       "rolling_accumulations_by_zone": {
@@ -2149,90 +2149,90 @@
           "1": {
             "hours_requested": 1,
             "hours_used": 1,
-            "start_local": "2026-11-28T21:00",
-            "end_local": "2026-11-28T21:00",
+            "start_local": "2026-11-28T22:00",
+            "end_local": "2026-11-28T22:00",
             "accum_mm": 0.0,
             "mean_rate_mm_h": 0.0
           },
           "3": {
             "hours_requested": 3,
             "hours_used": 3,
-            "start_local": "2026-11-28T19:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.0,
-            "mean_rate_mm_h": 0.0
+            "start_local": "2026-11-28T20:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.005,
+            "mean_rate_mm_h": 0.002
           },
           "6": {
             "hours_requested": 6,
             "hours_used": 6,
-            "start_local": "2026-11-28T16:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.0,
-            "mean_rate_mm_h": 0.0
+            "start_local": "2026-11-28T17:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.005,
+            "mean_rate_mm_h": 0.001
           },
           "12": {
             "hours_requested": 12,
             "hours_used": 12,
-            "start_local": "2026-11-28T10:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.0,
+            "start_local": "2026-11-28T11:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.005,
             "mean_rate_mm_h": 0.0
           },
           "24": {
             "hours_requested": 24,
             "hours_used": 24,
-            "start_local": "2026-11-27T22:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.431,
-            "mean_rate_mm_h": 0.018
+            "start_local": "2026-11-27T23:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.152,
+            "mean_rate_mm_h": 0.006
           }
         },
         "02851072": {
           "1": {
             "hours_requested": 1,
             "hours_used": 1,
-            "start_local": "2026-11-28T21:00",
-            "end_local": "2026-11-28T21:00",
+            "start_local": "2026-11-28T22:00",
+            "end_local": "2026-11-28T22:00",
             "accum_mm": 0.0,
             "mean_rate_mm_h": 0.0
           },
           "3": {
             "hours_requested": 3,
             "hours_used": 3,
-            "start_local": "2026-11-28T19:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.0,
+            "start_local": "2026-11-28T20:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.001,
             "mean_rate_mm_h": 0.0
           },
           "6": {
             "hours_requested": 6,
             "hours_used": 6,
-            "start_local": "2026-11-28T16:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.0,
+            "start_local": "2026-11-28T17:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.001,
             "mean_rate_mm_h": 0.0
           },
           "12": {
             "hours_requested": 12,
             "hours_used": 12,
-            "start_local": "2026-11-28T10:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.0,
+            "start_local": "2026-11-28T11:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.001,
             "mean_rate_mm_h": 0.0
           },
           "24": {
             "hours_requested": 24,
             "hours_used": 24,
-            "start_local": "2026-11-27T22:00",
-            "end_local": "2026-11-28T21:00",
-            "accum_mm": 0.984,
-            "mean_rate_mm_h": 0.041
+            "start_local": "2026-11-27T23:00",
+            "end_local": "2026-11-28T22:00",
+            "accum_mm": 0.372,
+            "mean_rate_mm_h": 0.015
           }
         }
       },
       "event_window": {
         "start_local": "2026-09-26T00:00",
-        "end_local": "2026-11-28T23:07",
+        "end_local": "2026-11-28T23:22",
         "timezone": "America/Sao_Paulo"
       }
     },
@@ -2241,11 +2241,11 @@
         "observed_partial_mm": 0.0,
         "ifs_full_hour_mm": 0.0,
         "combined_hour_mm": 0.0,
-        "source": "ifs_full_hour_fallback_no_representative_observed_partial",
-        "degraded": true,
-        "current_station_count": 9,
-        "min_representative_station_count": 29,
-        "current_hour_representative": false,
+        "source": "all_station_observed_partial_plus_remaining_ifs",
+        "degraded": false,
+        "current_station_count": 50,
+        "min_representative_station_count": 34,
+        "current_hour_representative": true,
         "rain_scenario": "baseline",
         "recent_3h_mean_rate_mm_h": null,
         "recent_6h_mean_rate_mm_h": null,
@@ -2254,12 +2254,12 @@
       "02851072": {
         "observed_partial_mm": 0.0,
         "ifs_full_hour_mm": 0.002,
-        "combined_hour_mm": 0.002,
-        "source": "ifs_full_hour_fallback_no_representative_observed_partial",
-        "degraded": true,
-        "current_station_count": 9,
-        "min_representative_station_count": 29,
-        "current_hour_representative": false,
+        "combined_hour_mm": 0.0,
+        "source": "all_station_observed_partial_plus_remaining_ifs",
+        "degraded": false,
+        "current_station_count": 50,
+        "min_representative_station_count": 34,
+        "current_hour_representative": true,
         "rain_scenario": "baseline",
         "recent_3h_mean_rate_mm_h": null,
         "recent_6h_mean_rate_mm_h": null,
@@ -2274,15 +2274,15 @@
     }
   },
   "initial_state": {
-    "stage_cm": 785.0,
-    "q_m3s": 2284.825590863018,
+    "stage_cm": 779.0,
+    "q_m3s": 2260.239880127002,
     "rating_segment": 3,
-    "observed_at_utc": "2026-11-22T02:15:00Z",
-    "source": "ANA/SGB first available observed stage after requested warm-up start (requested 2026-09-26T00:00:00, gap_h=1367.25)",
+    "observed_at_utc": "2026-11-22T02:30:00Z",
+    "source": "ANA/SGB first available observed stage after requested warm-up start (requested 2026-09-26T00:00:00, gap_h=1367.50)",
     "method": "observed Muçum Q at 26/09 event start as HEC-HMS Recession initial flow/area ratio, internally calibrated by multiplier",
-    "initial_flow_multiplier": 0.35,
-    "initial_flow_area_ratio_raw_m3s_per_km2": 0.145616341,
-    "initial_flow_area_ratio_m3s_per_km2": 0.05096572
+    "initial_flow_multiplier": 1.1,
+    "initial_flow_area_ratio_raw_m3s_per_km2": 0.144049447,
+    "initial_flow_area_ratio_m3s_per_km2": 0.158454391
   },
   "current_state": {
     "stage_cm": 437.0,
