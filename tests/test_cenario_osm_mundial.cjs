@@ -534,3 +534,31 @@ test("recorta guarda a rua que atravessa a área sem ponto dentro dela", () => {
     );
   assert.equal(r.roads.features.length, 1);
 });
+
+test("grade do relevo presa aos pixels: áreas deslocadas leem os mesmos pixels", () => {
+  const a = O.gradeRelevo(O.folga([-51.8917, -29.17954, -51.85735, -29.15495])),
+    b = O.gradeRelevo(O.folga([-51.8887, -29.17954, -51.85435, -29.15495]));
+  assert.equal(a.z, b.z);
+  assert.equal(a.f, b.f);
+  // a diferença entre as origens é um número inteiro de pontos da grade
+  assert.equal((b.X0 - a.X0) % a.f, 0);
+  assert.equal(a.X0 % a.f, 0);
+  // a grade cobre a caixa pedida e respeita o limite de pontos
+  const c = O.folga([-51.8917, -29.17954, -51.85735, -29.15495]);
+  assert(
+    a.bbox[0] <= c[0] &&
+      a.bbox[1] <= c[1] &&
+      a.bbox[2] >= c[2] &&
+      a.bbox[3] >= c[3],
+  );
+  assert(a.width * a.height <= 250000);
+  // área grande: junta blocos fixos de pixels (f > 1), ainda presos à mesma grade
+  const g = O.gradeRelevo([13.6, 51.0, 13.9, 51.15], 100000);
+  assert(
+    g.f > 1 &&
+      g.width * g.height <= 100000 &&
+      g.X0 % g.f === 0 &&
+      g.Y0 % g.f === 0,
+  );
+  assert(g.x1 - g.x0 + 1 >= 1 && g.y1 - g.y0 + 1 >= 1);
+});

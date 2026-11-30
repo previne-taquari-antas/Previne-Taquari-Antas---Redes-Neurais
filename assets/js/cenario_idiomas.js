@@ -385,14 +385,14 @@
       "¿Cuánto se puede confiar en la mancha?",
     ],
     [
-      "Testada na cheia de maio de 2024 em 9 cidades do vale do Taquari, contra a área atingida do Mapa Único do RS: com o rio subindo de 16 a 24 m, a mancha pegou de 67% a 98% das casas atingidas \\(8 das 9 cidades acima de 77%\\).",
-      "Tested on the May 2024 flood in 9 towns of the Taquari valley (Brazil), against the state's mapped affected area: with the river rising 16 to 24 m, the flood area caught 67% to 98% of the affected houses (above 77% in 8 of the 9 towns).",
-      "Probada en la crecida de mayo de 2024 en 9 ciudades del valle del Taquari (Brasil), contra el área afectada mapeada por el estado: con el río subiendo de 16 a 24 m, la mancha detectó del 67% al 98% de las casas afectadas (más del 77% en 8 de las 9 ciudades).",
+      "Testada na cheia de maio de 2024 em 9 cidades do vale do Taquari, contra a área atingida do Mapa Único do RS: com o rio subindo de 16 a 24 m, a mancha pegou de 79% a 95% das casas atingidas\\.",
+      "Tested on the May 2024 flood in 9 towns of the Taquari valley (Brazil), against the state's mapped affected area: with the river rising 16 to 24 m, the flood area caught 79% to 95% of the affected houses.",
+      "Probada en la crecida de mayo de 2024 en 9 ciudades del valle del Taquari (Brasil), contra el área afectada mapeada por el estado: con el río subiendo de 16 a 24 m, la mancha detectó del 79% al 95% de las casas afectadas.",
     ],
     [
-      "Das casas que ela marca, de 72% a 84% foram mesmo atingidas.",
-      "Of the houses it marks, 72% to 84% were really affected.",
-      "De las casas que marca, del 72% al 84% fueron realmente afectadas.",
+      "Das casas que ela marca, de 66% a 89% foram mesmo atingidas.",
+      "Of the houses it marks, 66% to 89% were really affected.",
+      "De las casas que marca, del 66% al 89% fueron realmente afectadas.",
     ],
     [
       "Não prevê a água que vem da chuva longe do rio, de diques que rompem ou de enxurradas, e é menos precisa em planícies. Um modelo de terreno do município \\(MDT\\) melhora o resultado.",

@@ -760,7 +760,9 @@
         );
       status("Baixando ruas e edificações do OpenStreetMap…");
       // os rios da área (com folga) vêm junto: servem para gerar a mancha pelo terreno
-      const caixaRios = O.folga(bbox);
+      const caixaRios = O.folga(bbox),
+        // o servidor oficial baixa a margem só se ela couber em poucos pedaços
+        caixaOficial = O.ladrilhos(caixaRios).length <= 16 ? caixaRios : bbox;
       // Os servidores de consulta e o oficial correm juntos: o oficial entra se os outros não
       // responderem em 15 s, e vale o primeiro que trouxer os dados.
       let acabou = false;
@@ -772,7 +774,7 @@
             "Os servidores de consulta estão lentos. Baixando também do servidor oficial do OpenStreetMap…",
           );
           return mapaOficial(
-            O.ladrilhos(caixaRios).length <= 16 ? caixaRios : bbox,
+            caixaOficial,
             (f, t) => {
               if (!acabou)
                 status(
@@ -809,7 +811,11 @@
         );
       const bruto = O.converte(osm.v),
         r = osm.oficial ? O.recorta(bruto, bbox) : bruto;
-      state.rios = { caixa: caixaRios, elements: bruto.rios };
+      // a caixa que de fato veio: sem a margem, a mancha busca os rios dela à parte
+      state.rios = {
+        caixa: osm.oficial ? caixaOficial : caixaRios,
+        elements: bruto.rios,
+      };
       if (!r.roads.features.length)
         throw Error(
           "O OpenStreetMap não tem ruas mapeadas nessa área. Confira a área de interesse ou importe os arquivos do município.",
@@ -1813,16 +1819,15 @@
     });
   }
   async function relevoAutomatico(area) {
-    const bbox = O.folga(area),
-      [w, s, e, n] = bbox,
-      q = O.quadrosRelevo(bbox),
+    const g = O.gradeRelevo(O.folga(area)),
+      { width, height, bbox, f } = g,
       quadros = new Map(),
       pedidos = [];
     status("Buscando o relevo da área…");
-    for (let y = q.y0; y <= q.y1; y++)
-      for (let x = q.x0; x <= q.x1; x++)
+    for (let y = g.y0; y <= g.y1; y++)
+      for (let x = g.x0; x <= g.x1; x++)
         pedidos.push(
-          quadro(q.z, x, y).then((d) => quadros.set(x + "/" + y, d)),
+          quadro(g.z, x, y).then((d) => quadros.set(x + "/" + y, d)),
         );
     try {
       await Promise.all(pedidos);
@@ -1831,34 +1836,31 @@
         "Não foi possível buscar o relevo agora. Verifique a internet e tente de novo, ou importe um GeoTIFF na etapa 1.",
       );
     }
-    const width = 320,
-      height = Math.max(
-        3,
-        Math.min(320, Math.round((320 * (n - s)) / (e - w))),
-      ),
-      values = new Array(width * height);
-    for (let y = 0; y < height; y++) {
-      const fy = O.ty(n - ((y + 0.5) / height) * (n - s), q.z),
-        qy = Math.min(q.y1, Math.floor(fy)),
-        py = Math.min(255, Math.floor((fy - qy) * 256));
+    // cada ponto da grade: um pixel do relevo, ou a média de um bloco fixo de f × f pixels
+    const values = new Array(width * height),
+      altura = (X, Y) => {
+        const d = quadros.get(((X / 256) | 0) + "/" + ((Y / 256) | 0)),
+          k = ((Y % 256) * 256 + (X % 256)) * 4;
+        return O.alturaTerrarium(d[k], d[k + 1], d[k + 2]);
+      };
+    for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
-        const fx = O.tx(w + ((x + 0.5) / width) * (e - w), q.z),
-          qx = Math.min(q.x1, Math.floor(fx)),
-          px = Math.min(255, Math.floor((fx - qx) * 256)),
-          d = quadros.get(qx + "/" + qy),
-          k = (py * 256 + px) * 4;
-        values[y * width + x] = O.alturaTerrarium(d[k], d[k + 1], d[k + 2]);
+        let soma = 0;
+        for (let j = 0; j < f; j++)
+          for (let i = 0; i < f; i++)
+            soma += altura(g.X0 + x * f + i, g.Y0 + y * f + j);
+        values[y * width + x] = soma / (f * f);
       }
-    }
     state.terrain = { values, width, height, bbox, source: O.RELEVO_FONTE };
     updateTerrain();
     invalidate();
   }
   // rios mapeados na caixa do relevo; null se o OpenStreetMap não responder (o HAND segue só com o relevo)
   async function riosDoMapa(t) {
+    // a grade do relevo vai até a borda do pixel seguinte: aceita uma diferença de poucas células
     const g = state.rios,
       [w, s, e, n] = t.bbox,
-      d = 1e-9;
+      d = 3 * Math.max((e - w) / t.width, (n - s) / t.height);
     let osm = null;
     // já vieram com as ruas, para a mesma caixa
     if (

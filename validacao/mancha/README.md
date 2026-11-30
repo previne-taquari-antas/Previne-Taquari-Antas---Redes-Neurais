@@ -25,28 +25,50 @@ acima do rio. Aqui ela é comparada com cheias reais.
 
 ## Resultado (melhor nível de cada lugar)
 
-Cheia de maio de 2024, vale do Taquari, contra o Mapa Único do RS. A página usa, desde esta validação, canal com
-**10 km² ou mais** de área que drena para ele como rio (antes, 1 km²); a tabela compara os dois.
+Cheia de maio de 2024, vale do Taquari, contra o Mapa Único do RS, **nas condições de uso da página**
+(`gera_partes.js` e `casas_partes.py`, novembro de 2026):
 
-| Cidade | Casas atingidas / na zona | 10 km² (atual): rio sobe · pegou · acertou · nota | 1 km² (anterior): nota |
+- cada zona foi dividida em 4 partes de cerca de 13 km², abaixo do limite de 20 km² da página;
+- a página gerou a mancha em cada parte, com os rios do OpenStreetMap (a parte que não recebeu os rios foi
+  tentada de novo, até 4 vezes) e drenagem de 10 km²;
+- as manchas, recortadas por parte, foram juntadas;
+- o relevo é lido na grade dos próprios pixels (veja "Grade do relevo" abaixo).
+
+| Cidade | Partes | Casas atingidas / na zona | Rio sobe · pegou · acertou · nota |
 |---|---|---|---|
-| Muçum | 3.593 / 5.507 | +24 m · 90% · 84% · 87 | 87 |
-| Encantado | 3.976 / 9.443 | +20 m · 86% · 84% · 85 | 74 |
-| Santa Tereza | 772 / 1.436 | +24 m · 98% · 73% · 84 | 83 |
-| Arroio do Meio | 5.305 / 10.786 | +24 m · 90% · 77% · 83 | 72 |
-| Roca Sales | 3.268 / 6.103 | +16 m · 80% · 84% · 82 | 78 |
-| Colinas | 1.446 / 2.942 | +24 m · 77% · 82% · 80 | 74 |
-| Cruzeiro do Sul | 5.913 / 13.246 | +16 m · 84% · 72% · 78 | 76 |
-| Estrela | 5.604 / 15.273 | +16 m · 79% · 75% · 77 | 75 |
-| Lajeado | 3.926 / 12.459 | +20 m · 67% · 76% · 71 | 74 |
+| Muçum | 2 de 4 | 1.014 / 1.774 | +24 m · 88% · 89% · 89 |
+| Santa Tereza | 4 de 4 | 772 / 1.436 | +20 m · 95% · 75% · 84 |
+| Roca Sales | 4 de 4 | 3.268 / 6.103 | +16 m · 84% · 75% · 79 |
+| Cruzeiro do Sul | 4 de 4 | 5.913 / 13.246 | +16 m · 87% · 72% · 79 |
+| Estrela | 4 de 4 | 5.604 / 15.273 | +16 m · 86% · 73% · 79 |
+| Colinas | 4 de 4 | 1.446 / 2.942 | +24 m · 80% · 76% · 78 |
+| Arroio do Meio | 4 de 4 | 5.305 / 10.786 | +20 m · 89% · 66% · 76 |
+| Encantado | 4 de 4 | 3.976 / 9.443 | +16 m · 82% · 68% · 75 |
+| Lajeado | 4 de 4 | 3.926 / 12.459 | +16 m · 79% · 69% · 74 |
 
-Média da nota: 81 com 10 km², 77 com 1 km². Com 100 km² a página não acha drenagem em 7 das 9 cidades; quando
-isso acontece com 10 km², ela tenta de novo com 1 km². Com 1 km², os arroios pequenos contam como rio e a mancha
-marca os fundos de vale deles.
+Média da nota: 79. Na subida que melhor reproduziu 2024 em cada cidade (16 a 24 m), a mancha pegou de 79% a 95%
+das casas atingidas, e das casas que ela marcou, de 66% a 89% foram mesmo atingidas. Detalhe por nível em
+`resultado_partes.txt`.
 
-Na subida que melhor reproduziu 2024 em cada cidade (16 a 24 m), a mancha pegou de 67% a 98% das casas
-atingidas (8 das 9 cidades acima de 77%), e das casas que ela marcou, de 72% a 84% foram mesmo atingidas.
-Detalhe por nível em `resultado_casas_10km2.txt` e `resultado_casas_1km2.txt`.
+Em Muçum, duas das quatro partes não receberam os rios do OpenStreetMap em nenhuma das tentativas (o pedido
+separado dos rios não respondeu no prazo de 20 s); a medida vale só para as duas partes calculadas. No uso normal
+da página, os rios vêm junto com as ruas e não dependem desse pedido.
+
+### Grade do relevo
+
+Antes, a página lia o relevo numa grade de 320 pontos solta sobre a área, pegando o pixel mais
+próximo. A mesma rua caía em pixels diferentes conforme a área marcada: em Muçum, deslocar a área 300 m mudava
+o relevo em 1,5 m na média (até 18 m em encosta) e trocava de 3% a 13% das casas de dentro para fora da mancha.
+Agora cada ponto da grade é um pixel do relevo (ou a média de um bloco fixo de pixels, em área grande); o mesmo
+deslocamento troca de 2% a 8% das casas, por causa do caminho da água em terreno plano. Na validação acima, as
+duas grades acertaram o mesmo (nota média 79,0 a antiga, 79,1 a nova, nas partes que as duas calcularam).
+
+### Validação anterior
+
+A primeira validação (`gera.js`, `casas.py`, `resultado_casas_10km2.txt` e `resultado_casas_1km2.txt`) usou a
+zona inteira de cada cidade e, em 8 das 9 cidades, ficou sem os rios do OpenStreetMap (o pedido separado dos
+rios não respondeu). Foi com ela que se escolheu a drenagem de 10 km² em vez de 1 km² (nota média 81 contra
+77).
 
 Outros lugares, contra o satélite (Copernicus), medidos com o limite anterior de 1 km²:
 
@@ -71,6 +93,6 @@ Outros lugares, contra o satélite (Copernicus), medidos com o limite anterior d
 ```
 python3 prepara.py                 # zonas e referências em prep/
 python3 agua.py                    # edificações do OpenStreetMap (osm/)
-NODE_PATH=$(npm root -g) node gera.js   # manchas pela página (BASE= outra cópia; SO= lugares; DRAIN= km²; SAIDA= pasta)
-python3 casas.py                   # comparação pelas casas
+NODE_PATH=$(npm root -g) node gera_partes.js   # manchas pela página, em 4 partes por zona (BASE=, SO=, NIVEIS=, DRAIN=, SAIDA=)
+python3 casas_partes.py partes     # comparação pelas casas (com duas pastas, compara as duas rodadas)
 ```
