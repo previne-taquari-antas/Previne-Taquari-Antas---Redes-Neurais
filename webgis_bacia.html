@@ -80,13 +80,35 @@
   .gis-list .val{font-variant-numeric:tabular-nums;font-weight:700;font-size:13px}
   .gis-list .val.na{color:var(--muted);font-weight:500}
 
+  .gis-seg{display:flex;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+  .gis-seg button{flex:1;border:0;background:var(--surface-2);padding:7px 6px;font-size:12px;font-weight:600;cursor:pointer}
+  .gis-seg button+button{border-left:1px solid var(--border)}
+  .gis-seg button[aria-pressed="true"]{background:var(--chrome);color:var(--surface)}
+
+  /* ---------- marcas no mapa ---------- */
+  .gis-surface{image-rendering:auto}
+  .gis-chip{background:none;border:0}
+  .gis-chip span{display:inline-block;transform:translate(-50%,-50%);padding:1px 6px;border-radius:999px;font:700 11px/16px var(--font);
+    font-variant-numeric:tabular-nums;white-space:nowrap;border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer}
+  .gis-river span{display:block;width:14px;height:14px;transform:rotate(45deg);background:#fff;border:2.5px solid #0c2a22;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  .gis-pin span{display:block;width:22px;height:22px;border-radius:50%;background:rgba(245,166,35,.25);border:3px solid #f5a623;box-shadow:0 0 0 2px #fff}
+  .lg-river{display:inline-block;width:9px;height:9px;transform:rotate(45deg);border:2px solid #0c2a22;background:#fff;margin-right:5px;vertical-align:0}
+  .gis-zoom-hint{position:fixed;z-index:850;top:64px;left:50%;transform:translateX(-50%);padding:6px 12px;font-size:12px;color:var(--ink-2);pointer-events:none}
+  .gis-zoom-hint[hidden]{display:none}
+  body.has-detail .gis-zoom-hint{left:calc(50% - 110px)}
+
   /* ---------- legenda ---------- */
-  .gis-legend{position:fixed;z-index:850;left:334px;bottom:24px;padding:10px 12px;max-width:300px;font-size:12px}
+  .gis-legend{position:fixed;z-index:850;left:334px;bottom:24px;padding:10px 14px;width:320px;font-size:12px}
   .gis-legend h4{margin:0 0 6px;font-size:12px}
   .gis-legend .ramp{display:flex;gap:2px}
   .gis-legend .ramp span{flex:1;min-width:28px;text-align:center}
   .gis-legend .ramp i{display:block;height:10px;border-radius:3px;margin-bottom:2px}
   .gis-legend .ramp small{font-size:10px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .gis-legend .cramp{height:12px;border-radius:4px;border:1px solid var(--border)}
+  .gis-legend .cramp-l{position:relative;height:14px;margin-top:2px}
+  .gis-legend .cramp-l small{position:absolute;top:0;transform:translateX(-50%);font-size:10px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .gis-legend .cramp-l small:first-child{transform:none}
+  .gis-legend .cramp-l small:last-child{transform:translateX(-100%)}
   .gis-legend .extra{margin-top:6px;color:var(--ink-2);display:flex;flex-wrap:wrap;gap:4px 10px}
   .gis-legend .extra i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
 
@@ -151,6 +173,10 @@
   }
   /* ---------- celular: painel esquerdo recolhível, detalhe como folha inferior ---------- */
   @media (max-width:760px){
+    .gis-zoom-hint{display:none!important}
+    .gis-legend{width:auto;padding:8px 12px}
+    .gis-legend .extra{display:none}
+    .gis-legend h4{font-size:11px}
     .gis-brand span,.gis-back{display:none}
     .gis-toggle-left{display:inline-flex;position:fixed;z-index:950;top:62px;left:10px;border:1px solid var(--border);
       background:var(--surface);border-radius:10px;padding:8px 12px;box-shadow:var(--shadow);font-weight:600;cursor:pointer}
@@ -194,6 +220,12 @@
       <option value="prob">Probabilidade de chuva · máx. 24 h</option>
       <option value="level">Nível observado (postos com nível)</option>
     </select>
+    <span class="gis-label">Mostrar como</span>
+    <div class="gis-seg" id="gis-mode" role="group" aria-label="Forma de mostrar no mapa">
+      <button type="button" data-mode="surface" aria-pressed="true">Mancha</button>
+      <button type="button" data-mode="subs" aria-pressed="false">Sub-bacias</button>
+      <button type="button" data-mode="points" aria-pressed="false">Postos</button>
+    </div>
     <label class="gis-label" for="gis-search">Buscar posto</label>
     <input class="gis-search" id="gis-search" type="search" placeholder="nome, código, UPG ou município…" autocomplete="off">
     <span class="gis-label">Rede</span>
@@ -211,6 +243,7 @@
 </aside>
 
 <div class="gis-panel gis-legend" id="gis-legend" aria-live="polite"></div>
+<div class="gis-panel gis-zoom-hint" id="gis-zoom-hint" hidden>Aproxime o mapa para ver o valor de cada posto · toque na mancha para abrir o posto</div>
 <div class="gis-panel gis-disclaimer">Pesquisa · <strong>não é alerta oficial</strong>. Em emergência, siga a Defesa Civil (199).</div>
 
 <aside class="gis-panel gis-detail" id="gis-detail" hidden aria-labelledby="gd-title">
@@ -227,6 +260,6 @@
 <div class="gis-tooltip" id="gis-tooltip" role="tooltip"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="assets/js/webgis_bacia.js?v=20261130-1"></script>
+<script src="assets/js/webgis_bacia.js?v=20261130-3"></script>
 </body>
 </html>

@@ -22,10 +22,14 @@
   var REFRESH_MS = 5 * 60 * 1000;
 
   // Escala sequencial (um matiz, claro → escuro) para chuva em mm.
-  var RAIN_BREAKS = [0.2, 1, 5, 10, 25, 50, 100];
-  var RAIN_COLORS = ['#eef3f8', '#cfe1f2', '#a3c8e6', '#6ea8d6', '#3d85c2', '#1d5fa0', '#0d3f78', '#08264d'];
-  var PROB_BREAKS = [10, 25, 50, 75, 90];
-  var PROB_COLORS = ['#eef3f8', '#cfe1f2', '#8dbbe0', '#4a90c9', '#1d5fa0', '#0b3466'];
+  // Escala contínua (claro → escuro: amarelo, verde, azul, roxo), interpolada entre os pontos de parada.
+  var RAIN_STOPS = [0, 1, 2, 5, 10, 15, 20, 30, 40, 50, 75, 100, 150];
+  var RAIN_RAMP = ['#ffffe0', '#f0f9b8', '#d9f0a3', '#addd8e', '#78c679', '#41ab5d', '#1d9a8a', '#1d91c0', '#2c7fb8', '#225ea8', '#253494', '#4a1486', '#2a0a4d'];
+  // Isoietas (linhas de mesma chuva) desenhadas sobre a mancha.
+  var RAIN_ISO = [1, 5, 10, 20, 30, 40, 50, 75, 100, 150];
+  var PROB_ISO = [25, 50, 75];
+  var PROB_STOPS = [0, 10, 25, 50, 75, 90, 100];
+  var PROB_RAMP = ['#ffffe0', '#edf8b1', '#c7e9b4', '#7fcdbb', '#1d91c0', '#225ea8', '#253494'];
   var NODATA = '#b9bfba';
 
   var VARS = {
@@ -40,7 +44,7 @@
 
   var state = {
     feed: null, source: '', stations: [], byId: {}, markers: {}, colocated: {},
-    variable: 'fc24', filter: 'all', query: '', selected: null, chartSpan: 72,
+    variable: 'fc24', mode: 'surface', filter: 'all', query: '', selected: null, chartSpan: 72,
     map: null, layer: null
   };
 
@@ -184,12 +188,26 @@
   };
   var colorFor = function (v, val) {
     if (!fin(val)) return NODATA;
-    var kind = VARS[v].kind, i;
+    var kind = VARS[v].kind;
     if (kind === 'level') return '#1d5fa0';
-    var br = kind === 'prob' ? PROB_BREAKS : RAIN_BREAKS, cs = kind === 'prob' ? PROB_COLORS : RAIN_COLORS;
-    for (i = 0; i < br.length; i++) if (val < br[i]) return cs[i];
-    return cs[cs.length - 1];
+    var c = rampRgb(kind, val);
+    return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
   };
+  var hexRgb = function (h) { var n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+  var RAMP_CACHE = {};
+  function rampRgb(kind, val) {
+    var stops = kind === 'prob' ? PROB_STOPS : RAIN_STOPS;
+    var cols = RAMP_CACHE[kind] || (RAMP_CACHE[kind] = (kind === 'prob' ? PROB_RAMP : RAIN_RAMP).map(hexRgb));
+    if (val <= stops[0]) return cols[0];
+    for (var i = 1; i < stops.length; i++) {
+      if (val < stops[i]) {
+        var f = (val - stops[i - 1]) / (stops[i] - stops[i - 1]), a = cols[i - 1], b = cols[i];
+        return [Math.round(a[0] + (b[0] - a[0]) * f), Math.round(a[1] + (b[1] - a[1]) * f), Math.round(a[2] + (b[2] - a[2]) * f)];
+      }
+    }
+    return cols[cols.length - 1];
+  }
+  var isDark = function (kind, val) { var c = rampRgb(kind, val); return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] < 140; };
   var fmtVal = function (v, val) {
     if (!fin(val)) return 'sem dado';
     var u = VARS[v].unit;
@@ -213,7 +231,7 @@
 
   // ---------------------------------------------------------------- mapa
   function initMap() {
-    var map = L.map('gis-map', { zoomControl: false, preferCanvas: true, minZoom: 6 }).setView([-29.05, -51.75], 8);
+    var map = L.map('gis-map', { zoomControl: false, preferCanvas: true, minZoom: 6, zoomSnap: 0.25 }).setView([-29.05, -51.75], 8);
     L.control.zoom({ position: 'topright' }).addTo(map);
     L.control.scale({ position: 'bottomright', imperial: false }).addTo(map);
     var bases = {
@@ -230,22 +248,32 @@
     var overlays = {};
     var control = L.control.layers(bases, overlays, { position: 'topright', collapsed: true }).addTo(map);
     state.map = map;
+    // Ordem das camadas: superfície de chuva < limites < postos.
+    map.createPane('surface').style.zIndex = 350;
+    map.createPane('outline').style.zIndex = 420;
+    map.getPane('outline').style.pointerEvents = 'none';
+    state.surfaceLayer = L.layerGroup().addTo(map);
     state.layer = L.layerGroup().addTo(map);
+    map.on('zoomend moveend', function () { if (state.feed) drawStations(); });
+    map.on('click', onMapClick);
+    map.on('mousemove', onMapHover);
+    map.on('mouseout', function () { if (state.hoverTip) state.map.closeTooltip(state.hoverTip); });
     state.layerControl = control;
 
     var ugs = fetch(BASE + 'ugs_g040.geojson', { cache: 'force-cache' }).then(function (r) { return r.json(); }).then(function (gj) {
+      state.ugs = gj;
       var lyr = L.geoJSON(gj, {
-        style: { color: '#155c47', weight: 2, fill: true, fillColor: '#155c47', fillOpacity: 0.04 },
-        interactive: false
+        pane: 'outline', style: { color: '#155c47', weight: 1.6, fill: false }, interactive: false
       }).addTo(map);
-      lyr.bringToBack();
-      control.addOverlay(lyr, 'Sub-bacias G040 (7 UGs)');
-      try { map.fitBounds(lyr.getBounds(), { padding: [20, 20] }); } catch (e) { /* mantém a vista inicial */ }
+      control.addOverlay(lyr, 'Limites das 7 sub-bacias (UGs)');
       fitForPanels(lyr.getBounds());
+      if (state.feed) drawMarkers();
     }).catch(function () { /* camada opcional */ });
     fetch(BASE + 'sub_bacias_q040_enquadramento.geojson', { cache: 'force-cache' }).then(function (r) { return r.json(); }).then(function (gj) {
-      var lyr = L.geoJSON(gj, { style: { color: '#4a7f6c', weight: 0.8, dashArray: '3 3', fill: false }, interactive: false });
+      state.subs = gj;
+      var lyr = L.geoJSON(gj, { pane: 'outline', style: { color: '#4a7f6c', weight: 0.8, dashArray: '3 3', fill: false }, interactive: false });
       control.addOverlay(lyr, 'Sub-bacias de enquadramento (32)');
+      if (state.feed && state.mode === 'subs') drawMarkers();
     }).catch(function () {});
     fetch(BASE + 'upgs_rs_175.geojson', { cache: 'force-cache' }).then(function (r) { return r.json(); }).then(function (gj) {
       gj.features = gj.features.filter(function (f) { return f.properties && f.properties.cod_bacia === 'G040'; });
@@ -258,35 +286,252 @@
     return ugs;
   }
   function fitForPanels(bounds) {
-    if (!bounds || window.innerWidth <= 760) return;
+    if (!bounds) return;
+    if (window.innerWidth <= 760) { state.map.fitBounds(bounds, { padding: [8, 8] }); return; }
     state.map.fitBounds(bounds, { paddingTopLeft: [330, 20], paddingBottomRight: [20, 20] });
   }
 
-  function drawMarkers() {
+  // ---------------------------------------------------------------- camadas de dados
+  // Três modos: superfície interpolada (padrão), média por sub-bacia e postos.
+  // Nos dois primeiros, os postos só aparecem como etiquetas de valor com zoom.
+  var KM_LAT = 110.57;
+  var mercY = function (lat) { return Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)); };
+  var invMercY = function (y) { return (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI; };
+
+  function pointsFor(v) {
+    var lat0 = -29.2 * Math.PI / 180, kx = 111.32 * Math.cos(lat0);
+    var seen = {}, pts = [];
+    state.stations.filter(matches).forEach(function (st) {
+      var lat = num(st.latitude), lon = num(st.longitude), val = valueOf(st, v);
+      if (lat === null || lon === null || !fin(val)) return;
+      var k = lat.toFixed(3) + ',' + lon.toFixed(3);
+      // Postos na mesma coordenada entram uma vez (mediana), para não pesar em dobro.
+      if (seen[k]) { seen[k].vals.push(val); return; }
+      seen[k] = { st: st, lat: lat, lon: lon, x: lon * kx, y: lat * KM_LAT, vals: [val] };
+      pts.push(seen[k]);
+    });
+    pts.forEach(function (p) { p.v = median(p.vals); });
+    return { pts: pts, kx: kx };
+  }
+
+  // Inverso do quadrado da distância, só com postos a até 40 km; devolve também a distância ao posto mais próximo.
+  function idw(P, lat, lon) {
+    var x = lon * P.kx, y = lat * KM_LAT, sw = 0, sv = 0, dmin = Infinity, near = null;
+    for (var i = 0; i < P.pts.length; i++) {
+      var p = P.pts[i], dx = p.x - x, dy = p.y - y, d2 = dx * dx + dy * dy;
+      if (d2 < dmin) { dmin = d2; near = p; }
+      if (d2 > 1600) continue;
+      // Suavização de ~8 km: evita os "olhos de boi" em volta de cada posto.
+      var w = 1 / (d2 + 64); sw += w; sv += w * p.v;
+    }
+    return { v: sw ? sv / sw : null, d: Math.sqrt(dmin), near: near };
+  }
+
+  function ringsOf(gj) {
+    var out = [];
+    (gj && gj.features || []).forEach(function (f) {
+      var g = f.geometry; if (!g) return;
+      var polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      polys.forEach(function (poly) { out.push(poly); });
+    });
+    return out;
+  }
+
+  function drawSurface(v) {
+    state.surfaceLayer.clearLayers();
+    var kind = VARS[v].kind;
+    if (kind === 'level' || !state.ugs) return;
+    var P = pointsFor(v);
+    if (!P.pts.length) return;
+    var polys = ringsOf(state.ugs);
+    var minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    polys.forEach(function (poly) { poly[0].forEach(function (c) {
+      minLon = Math.min(minLon, c[0]); maxLon = Math.max(maxLon, c[0]); minLat = Math.min(minLat, c[1]); maxLat = Math.max(maxLat, c[1]);
+    }); });
+    var W = 420, y0 = mercY(minLat), y1 = mercY(maxLat);
+    var H = Math.round(W * (y1 - y0) / ((maxLon - minLon) * Math.PI / 180));
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), grid = new Float32Array(W * H);
+    for (var j = 0; j < H; j++) {
+      var lat = invMercY(y1 - (j + 0.5) / H * (y1 - y0));
+      for (var i = 0; i < W; i++) {
+        var lon = minLon + (i + 0.5) / W * (maxLon - minLon);
+        var r = idw(P, lat, lon), o = (j * W + i) * 4;
+        grid[j * W + i] = r.v !== null && r.d < 30 ? r.v : NaN;
+        if (r.v === null) continue;
+        var c = rampRgb(kind, r.v), low = kind === 'rain' ? r.v < 0.2 : r.v < 5;
+        // Longe de qualquer posto (> 20 km) a estimativa some aos poucos: sem posto não há dado.
+        var fade = r.d <= 20 ? 1 : r.d >= 35 ? 0 : (35 - r.d) / 15;
+        img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2];
+        img.data[o + 3] = Math.round((low ? 110 : 205) * fade);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    drawIsolines(ctx, grid, W, H, kind === 'prob' ? PROB_ISO : RAIN_ISO);
+    // Recorta no limite da bacia.
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.beginPath();
+    var px = function (c) { return [(c[0] - minLon) / (maxLon - minLon) * W, (y1 - mercY(c[1])) / (y1 - y0) * H]; };
+    polys.forEach(function (poly) { poly.forEach(function (ring) {
+      ring.forEach(function (c, k) { var q = px(c); if (k) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); });
+      ctx.closePath();
+    }); });
+    ctx.fill('evenodd');
+    L.imageOverlay(cv.toDataURL(), [[minLat, minLon], [maxLat, maxLon]], { pane: 'surface', opacity: 0.9, className: 'gis-surface' }).addTo(state.surfaceLayer);
+    state.surfaceP = P;
+  }
+
+  // Marching squares simples sobre a grade interpolada.
+  function drawIsolines(ctx, g, W, H, levels) {
+    ctx.save();
+    ctx.lineWidth = 0.9;
+    ctx.lineJoin = 'round';
+    levels.forEach(function (lv) {
+      ctx.strokeStyle = lv >= 30 ? 'rgba(255,255,255,.75)' : 'rgba(22,36,31,.45)';
+      ctx.beginPath();
+      for (var j = 0; j < H - 1; j++) {
+        for (var i = 0; i < W - 1; i++) {
+          var a = g[j * W + i], b = g[j * W + i + 1], c = g[(j + 1) * W + i + 1], d = g[(j + 1) * W + i];
+          if (a !== a || b !== b || c !== c || d !== d) continue;
+          var idx = (a >= lv ? 8 : 0) | (b >= lv ? 4 : 0) | (c >= lv ? 2 : 0) | (d >= lv ? 1 : 0);
+          if (idx === 0 || idx === 15) continue;
+          var x = i + 0.5, y = j + 0.5;
+          var top = [x + (lv - a) / (b - a), y], right = [x + 1, y + (lv - b) / (c - b)];
+          var bot = [x + (lv - d) / (c - d), y + 1], left = [x, y + (lv - a) / (d - a)];
+          var segs = {
+            1: [left, bot], 2: [bot, right], 3: [left, right], 4: [top, right], 5: [left, top, bot, right], 6: [top, bot], 7: [left, top],
+            8: [left, top], 9: [top, bot], 10: [left, bot, top, right], 11: [top, right], 12: [left, right], 13: [bot, right], 14: [left, bot]
+          }[idx];
+          for (var k = 0; k < segs.length; k += 2) { ctx.moveTo(segs[k][0], segs[k][1]); ctx.lineTo(segs[k + 1][0], segs[k + 1][1]); }
+        }
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function inRing(lon, lat, ring) {
+    var inside = false;
+    for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      var xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function inFeature(f, lon, lat) {
+    var g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+    return polys.some(function (poly) { return inRing(lon, lat, poly[0]) && !poly.slice(1).some(function (h) { return inRing(lon, lat, h); }); });
+  }
+
+  function drawSubbasins(v) {
+    state.surfaceLayer.clearLayers();
+    var kind = VARS[v].kind, gj = state.subs || state.ugs;
+    if (kind === 'level' || !gj) return;
+    var P = pointsFor(v);
+    L.geoJSON(gj, {
+      pane: 'surface',
+      style: function (f) {
+        var vals = P.pts.filter(function (p) { return inFeature(f, p.lon, p.lat); }).map(function (p) { return p.v; });
+        f._agg = { med: median(vals), n: vals.length, max: vals.length ? Math.max.apply(null, vals) : null };
+        var has = f._agg.med !== null;
+        return { color: '#ffffff', weight: 1.2, fillColor: has ? colorFor(v, f._agg.med) : NODATA, fillOpacity: has ? 0.85 : 0.35 };
+      },
+      onEachFeature: function (f, l) {
+        var pr = f.properties || {}, a = f._agg || {};
+        var name = pr.nome_plano || pr.sub_bacia || pr.upg || 'Sub-bacia';
+        l.bindTooltip('<b>' + esc(name) + '</b><br>' + (a.med !== null ? 'mediana ' + esc(fmtVal(v, a.med)) + ' · maior ' + esc(fmtVal(v, a.max)) + '<br>' + a.n + ' ponto(s) de dado' : 'sem posto com dado'), { sticky: true, className: 'gis-tip' });
+        l.on('click', function (e) { L.DomEvent.stopPropagation(e); onMapClick(e); });
+      }
+    }).addTo(state.surfaceLayer);
+    state.surfaceP = P;
+  }
+
+  function drawStations() {
     state.layer.clearLayers();
     state.markers = {};
-    var v = state.variable;
+    var v = state.variable, mode = state.mode, z = state.map.getZoom();
+    var inView = state.map.getBounds().pad(0.1);
     var rows = state.stations.filter(matches).map(function (st) { return { st: st, val: valueOf(st, v) }; });
-    // Desenha os postos sem dado primeiro e os maiores valores por cima.
     rows.sort(function (a, b) { return (fin(a.val) ? a.val : -1) - (fin(b.val) ? b.val : -1); });
+    var chips = mode === 'points' || VARS[v].kind === 'level' ? false : z >= 10;
+    var shown = 0, placed = [];
+    var free = function (lat, lon) {
+      var pt = state.map.latLngToContainerPoint([lat, lon]);
+      for (var q = 0; q < placed.length; q++) if (Math.abs(placed[q].x - pt.x) < 34 && Math.abs(placed[q].y - pt.y) < 20) return false;
+      placed.push(pt); return true;
+    };
+    // Etiquetas: maiores valores primeiro, para que não sejam as escondidas.
+    if (chips) rows = rows.slice().reverse();
     rows.forEach(function (r) {
       var st = r.st, lat = num(st.latitude), lon = num(st.longitude);
       if (lat === null || lon === null) return;
-      var isLevel = levelOk(st);
-      var sel = state.selected && state.selected.id === st.id;
-      var m = L.circleMarker([lat, lon], {
-        radius: sel ? 10 : isLevel ? 8 : (fin(r.val) ? 6 : 4),
-        color: sel ? '#f5a623' : isLevel ? '#0c2a22' : 'rgba(20,40,35,.55)',
-        weight: sel ? 3 : isLevel ? 2.5 : 1,
-        fillColor: colorFor(v, r.val), fillOpacity: fin(r.val) ? 0.95 : 0.6
-      });
-      m.bindTooltip('<b>' + esc(stLabel(st)) + '</b><br>' + esc(fmtVal(v, r.val)), { className: 'gis-tip', direction: 'top', offset: [0, -6] });
-      m.on('click', function () { select(st.id, false); });
+      var sel = state.selected && state.selected.id === st.id, isLevel = levelOk(st), m;
+      if (mode === 'points' || VARS[v].kind === 'level') {
+        m = L.circleMarker([lat, lon], {
+          radius: sel ? 10 : isLevel ? 8 : (fin(r.val) ? 6 : 4),
+          color: sel ? '#f5a623' : isLevel ? '#0c2a22' : 'rgba(20,40,35,.55)',
+          weight: sel ? 3 : isLevel ? 2.5 : 1,
+          fillColor: colorFor(v, r.val), fillOpacity: fin(r.val) ? 0.95 : 0.6
+        });
+      } else if (sel) {
+        m = L.marker([lat, lon], { icon: L.divIcon({ className: 'gis-pin', html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: 1000 });
+      } else if (chips && fin(r.val) && inView.contains([lat, lon]) && shown < 180 && free(lat, lon)) {
+        shown++;
+        var txt = VARS[v].unit === 'mm' ? fmtN(r.val, r.val < 10 ? 1 : 0) : fmtN(r.val, 0) + '%';
+        var dark = isDark(VARS[v].kind, r.val);
+        m = L.marker([lat, lon], { icon: L.divIcon({
+          className: 'gis-chip', iconSize: null,
+          html: '<span style="background:' + colorFor(v, r.val) + ';color:' + (dark ? '#fff' : '#16241f') + '">' + esc(txt) + '</span>'
+        }) });
+      } else if (isLevel) {
+        m = L.marker([lat, lon], { icon: L.divIcon({ className: 'gis-river', html: '<span></span>', iconSize: [14, 14], iconAnchor: [7, 7] }) });
+      } else return;
+      m.bindTooltip('<b>' + esc(stLabel(st)) + '</b><br>' + esc(fmtVal(v, r.val)) + (isLevel ? '<br>nível ' + esc(fmtN(st.level.current_cm, 0)) + ' cm' : ''), { className: 'gis-tip', direction: 'top', offset: [0, -8] });
+      m.on('click', function (e) { L.DomEvent.stopPropagation(e); select(st.id, false); });
       m.addTo(state.layer);
       state.markers[st.id] = m;
     });
+    var hint = $('gis-zoom-hint');
+    if (hint) hint.hidden = !(mode !== 'points' && VARS[v].kind !== 'level' && !chips);
+    return rows;
+  }
+
+  function drawMarkers() {
+    var v = state.variable;
+    if (state.mode === 'surface') drawSurface(v);
+    else if (state.mode === 'subs') drawSubbasins(v);
+    else { state.surfaceLayer.clearLayers(); state.surfaceP = null; }
+    if (VARS[v].kind === 'level') { state.surfaceLayer.clearLayers(); state.surfaceP = null; }
+    var rows = drawStations();
     renderList(rows);
     renderLegend();
+  }
+
+  // Tocar em qualquer lugar da bacia abre o posto com dado mais próximo (até 25 km).
+  function onMapClick(e) {
+    if (!state.feed) return;
+    var best = null, bd = Infinity, la = e.latlng.lat, lo = e.latlng.lng, kx = 111.32 * Math.cos(la * Math.PI / 180);
+    var needVal = !!state.surfaceP;
+    state.stations.filter(matches).forEach(function (st) {
+      var lat = num(st.latitude), lon = num(st.longitude);
+      if (lat === null || lon === null) return;
+      if (needVal && !fin(valueOf(st, state.variable))) return;
+      var dx = (lon - lo) * kx, dy = (lat - la) * KM_LAT, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = st; }
+    });
+    if (best && Math.sqrt(bd) <= 25) select(best.id, false);
+  }
+  function onMapHover(e) {
+    var P = state.surfaceP;
+    if (!P || state.mode !== 'surface' || window.matchMedia('(hover: none)').matches) return;
+    var inside = state.ugs && state.ugs.features.some(function (f) { return inFeature(f, e.latlng.lng, e.latlng.lat); });
+    if (!inside) { if (state.hoverTip) state.map.closeTooltip(state.hoverTip); return; }
+    var r = idw(P, e.latlng.lat, e.latlng.lng);
+    var html = r.v === null || r.d > 35 ? 'sem posto com dado por perto' :
+      '<b>≈ ' + esc(fmtVal(state.variable, r.v)) + '</b><br>posto mais próximo: ' + esc(stLabel(r.near.st)) + ' (' + fmtN(r.d, 0) + ' km)<br><small>clique para abrir</small>';
+    if (!state.hoverTip) state.hoverTip = L.tooltip({ className: 'gis-tip', direction: 'top', offset: [0, -10] });
+    state.hoverTip.setLatLng(e.latlng).setContent(html);
+    if (!state.map.hasLayer(state.hoverTip)) state.hoverTip.addTo(state.map);
   }
 
   function renderList(rows) {
@@ -312,12 +557,18 @@
     if (d.kind === 'level') {
       html += '<div class="extra"><span><i style="background:#1d5fa0;border:2px solid #0c2a22"></i>posto com nível observado</span><span><i style="background:' + NODATA + '"></i>sem nível publicado</span></div>';
     } else {
-      var br = d.kind === 'prob' ? PROB_BREAKS : RAIN_BREAKS, cs = d.kind === 'prob' ? PROB_COLORS : RAIN_COLORS;
-      html += '<div class="ramp">' + cs.map(function (c, i) {
-        var lab = i === 0 ? '<' + fmtN(br[0], br[0] < 1 ? 1 : 0) : (i === cs.length - 1 ? '≥' + fmtN(br[i - 1], 0) : fmtN(br[i - 1], br[i - 1] < 1 ? 1 : 0));
-        return '<span><i style="background:' + c + '"></i><small>' + lab + '</small></span>';
-      }).join('') + '</div>';
-      html += '<div class="extra"><span>' + esc(d.unit) + '</span><span><i style="background:' + NODATA + '"></i>sem dado (não é zero)</span><span><i style="background:#fff;border:2.5px solid #0c2a22"></i>posto com nível</span></div>';
+      var st = d.kind === 'prob' ? PROB_STOPS : RAIN_STOPS, cs = d.kind === 'prob' ? PROB_RAMP : RAIN_RAMP;
+      var show = d.kind === 'prob' ? [0, 10, 25, 50, 75, 100] : [0, 2, 10, 20, 40, 75, 150];
+      html += '<div class="cramp" style="background:linear-gradient(90deg,' + cs.join(',') + ')"></div><div class="cramp-l">' +
+        st.map(function (x, i) {
+          if (show.indexOf(x) < 0) return '';
+          var pos = i / (st.length - 1) * 100;
+          return '<small style="left:' + pos + '%">' + (i === st.length - 1 ? '≥' : '') + fmtN(x, 0) + '</small>';
+        }).join('') + '</div>';
+      var how = state.mode === 'surface' ? 'Mancha interpolada entre os postos (até 40 km); some onde não há posto por perto.' :
+        state.mode === 'subs' ? 'Cor = mediana dos postos dentro de cada sub-bacia.' : 'Cada círculo é um posto.';
+      html += '<div class="extra"><span>' + esc(d.unit) + '</span>' + (state.mode === 'surface' ? '<span>transparente = sem posto por perto</span>' : '<span><i style="background:' + NODATA + '"></i>sem dado (não é zero)</span>') +
+        '<span><i class="lg-river"></i>posto com nível do rio</span></div><div class="extra how">' + esc(how) + '</div>';
     }
     $('gis-legend').innerHTML = html;
   }
@@ -328,7 +579,7 @@
     if (!st) return;
     state.selected = st;
     try { history.replaceState(null, '', '#posto=' + encodeURIComponent(id)); } catch (e) { /* sem histórico */ }
-    drawMarkers();
+    renderList(drawStations());
     renderDetail(st);
     var lat = num(st.latitude), lon = num(st.longitude);
     if (fly && lat !== null && lon !== null) state.map.flyTo([lat, lon], Math.max(state.map.getZoom(), 10), { duration: 0.6 });
@@ -710,6 +961,14 @@
   // ---------------------------------------------------------------- controles
   function initControls() {
     $('gis-var').addEventListener('change', function (e) { state.variable = e.target.value; drawMarkers(); });
+    $('gis-mode').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mode]');
+      if (!b) return;
+      state.mode = b.getAttribute('data-mode');
+      $('gis-mode').querySelectorAll('[data-mode]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
+      if (state.mode === 'subs' && !state.subs) return; // desenha quando o arquivo chegar
+      drawMarkers();
+    });
     var qt;
     $('gis-search').addEventListener('input', function (e) {
       clearTimeout(qt);
@@ -732,7 +991,7 @@
       $('gis-detail').classList.remove('full');
       state.selected = null;
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-      drawMarkers();
+      renderList(drawStations());
     });
     $('gd-grip').addEventListener('click', function () { document.body.classList.toggle('detail-full', $('gis-detail').classList.toggle('full')); });
     $('gis-toggle-left').addEventListener('click', function () {
