@@ -30,6 +30,7 @@ HORIZ = [4, 8, 12]
 NIVEIS_CM = ["MUCUM", "STA.TEREZA", "L.JOSE", "86298000", "86306000", "86447000", "86505500", "86507000"]
 COTAS = ["86125500", "86430900", "86448000", "86505400"]  # cotas de reservatório (só variação)
 ACUM = [1, 3, 6, 12, 24, 48]
+ANOS_TESTE = [2023, 2024, 2025, 2026]
 
 
 def carregar_niveis():
@@ -191,7 +192,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=(1, 2, 3), seq=24):
     ano = X.index.year
     limiar = float(niv[alvo].quantile(0.95))
     preds = []
-    for teste in [2023, 2024, 2025, 2026]:
+    for teste in ANOS_TESTE:
         tr_mask = ok & (ano != teste)
         te_mask = ok & (ano == teste)
         mu, sd = X[tr_mask].mean(), X[tr_mask].std().replace(0, 1)
@@ -230,9 +231,17 @@ def main():
     ap.add_argument("--horizontes", nargs="+", type=int, default=HORIZ)
     ap.add_argument("--configs", nargs="+", default=["N0", "A"])
     ap.add_argument("--metodos", nargs="+", default=["mlp", "lstm"])
+    ap.add_argument("--fim", default=None, help="corta a série (ex.: 2025-09-30, fim do IMERG Final V07)")
+    ap.add_argument("--saida", default=None, help="pasta de resultados (padrão: resultados)")
     a = ap.parse_args()
+    global OUT, ANOS_TESTE
+    if a.saida:
+        OUT = RAIZ / "pesquisas/igarss2027" / a.saida
     OUT.mkdir(parents=True, exist_ok=True)
     niv = carregar_niveis()
+    if a.fim:
+        niv = niv[: pd.Timestamp(a.fim) + pd.Timedelta(hours=23)]
+    ANOS_TESTE = sorted(set(niv.index.year))
     for alvo in a.alvos:
         for h in a.horizontes:
             for met in a.metodos:

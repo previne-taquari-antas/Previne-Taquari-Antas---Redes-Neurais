@@ -23,8 +23,8 @@ ZONAS = RAIZ / "assets/data/estudo_bacia_taquari_antas/mucum_twin_subbasin_zones
 I0, I1, J0, J1 = 1279, 1300, 605, 618
 PRODUTOS = {
     "final": ("GPM_3IMERGHH.07", "3B-HHR.MS.MRG.3IMERG", "V07B.HDF5"),
-    "late": ("GPM_3IMERGHHL.07", "3B-HHR-L.MS.MRG.3IMERG", "V07B.RT-H5"),
-    "early": ("GPM_3IMERGHHE.07", "3B-HHR-E.MS.MRG.3IMERG", "V07B.RT-H5"),
+    "late": ("GPM_3IMERGHHL.07", "3B-HHR-L.MS.MRG.3IMERG", "V07B.HDF5"),
+    "early": ("GPM_3IMERGHHE.07", "3B-HHR-E.MS.MRG.3IMERG", "V07B.HDF5"),
 }
 BASE = "https://gpm1.gesdisc.eosdis.nasa.gov/opendap/GPM_L3"
 
@@ -93,6 +93,7 @@ def main():
     ap.add_argument("--inicio", default="2023-01-01")
     ap.add_argument("--fim", default="2026-07-31")
     ap.add_argument("--threads", type=int, default=16)
+    ap.add_argument("--passo", type=int, default=30, help="minutos entre meias-horas baixadas (60 = uma por hora, a 1a meia-hora)")
     a = ap.parse_args()
     nomes, W = pesos()
     sess = requests.Session()
@@ -100,7 +101,7 @@ def main():
     if tok:
         sess.headers["Authorization"] = f"Bearer {tok}"
     # horários UTC
-    ts = pd.date_range(pd.Timestamp(a.inicio) + pd.Timedelta(hours=3), pd.Timestamp(a.fim) + pd.Timedelta(hours=27), freq="30min", inclusive="left")
+    ts = pd.date_range(pd.Timestamp(a.inicio) + pd.Timedelta(hours=3), pd.Timestamp(a.fim) + pd.Timedelta(hours=27), freq=f"{a.passo}min", inclusive="left")
     lin = {}
     with cf.ThreadPoolExecutor(a.threads) as ex:
         for n, (t, arr) in enumerate(ex.map(lambda t: baixar(sess, a.produto, t.to_pydatetime()), ts)):
@@ -113,7 +114,9 @@ def main():
     area = W.sum(axis=(1, 2))
     df["BACIA"] = (df[nomes] * area).sum(axis=1) / area.sum()
     df.index = pd.to_datetime(df.index) - pd.Timedelta(hours=3)  # UTC -> BRT
-    hor = df.resample("1h").mean()  # mm/h médio das 2 meias-horas = mm na hora
+    # mm/h médio das meias-horas disponíveis na hora = mm na hora
+    # (com --passo 60 a taxa da 1a meia-hora representa a hora inteira)
+    hor = df.resample("1h").mean()
     hor.index.name = "hora_brt"
     out = SAIDA / f"imerg_{a.produto}_zonas.csv"
     hor.round(3).to_csv(out)
