@@ -472,6 +472,27 @@ def nivel_exato(serie, t, estacao=None):
     valor = serie.get(t)
     return float(valor) if valor is not None and nivel_plausivel(valor, estacao) else None
 
+TOLERANCIA_LEITURA_MIN = 15
+
+
+def nivel_entrada(serie, t, estacao=None):
+    """Nível usado nas ENTRADAS da RNA (a auditoria continua com ``nivel_exato``).
+    Só para Muçum (ALVO), quando falta a leitura da hora cheia (30/11/2026, 12_LACUNAS):
+      1) buraco isolado de 1 h -> média das horas cheias vizinhas (erro ~2 cm em cheia);
+      2) senão, leitura a até ±15 min (média se houver as duas) -> erro ~4 cm em cheia, ~12 cm na subida rápida.
+    Leituras a 30 min ou mais não são usadas (erro ~25 cm na subida)."""
+    v = nivel_exato(serie, t, estacao)
+    if v is not None or not serie or str(estacao) != str(ALVO):
+        return v
+    a = nivel_exato(serie, t - dt.timedelta(hours=1), estacao)
+    b = nivel_exato(serie, t + dt.timedelta(hours=1), estacao)
+    if a is not None and b is not None:
+        return (a + b) / 2
+    perto = [nivel_exato(serie, t + dt.timedelta(minutes=m), estacao) for m in (-TOLERANCIA_LEITURA_MIN, TOLERANCIA_LEITURA_MIN)]
+    perto = [p for p in perto if p is not None]
+    return sum(perto) / len(perto) if perto else None
+
+
 def observar_nivel(serie, alvo):
     """Observa apenas a leitura ANA exatamente na hora-alvo."""
     valor = nivel_exato(serie, alvo, ALVO)
@@ -522,7 +543,7 @@ def montar_inputs(cfg, series, t):
        as receitas operacionais 4h/8h; mudanca da variacao horaria no V001 2h."""
     def n(cod, h=0):
         s = series.get(str(cod))
-        return None if s is None else nivel_exato(s, t - dt.timedelta(hours=h), cod)
+        return None if s is None else nivel_entrada(s, t - dt.timedelta(hours=h), cod)
     x = []
     for inp in cfg["inputs"]:
         cod, tipo, h = inp["estacao"], inp["tipo"], inp["defasagem_h"]
@@ -608,7 +629,9 @@ def melhor_hora(cfg, series, horas, limite_alvo=None):
     """Hora mais recente (até 12 h atrás) em que TODOS os inputs do modelo existem."""
     if not horas: return None
     t_ult = horas[-1]
-    for t in [h for h in reversed(horas) if h.minute == 0 and (t_ult - h) <= dt.timedelta(hours=12)]:
+    # grade de horas cheias (não só as que têm leitura): a hora cheia que faltou pode ser coberta por nivel_entrada
+    h0 = t_ult.replace(minute=0, second=0, microsecond=0)
+    for t in [h0 - dt.timedelta(hours=k) for k in range(13)]:
         if limite_alvo is not None and (t + dt.timedelta(hours=cfg["horizonte_h"])) <= limite_alvo:
             continue
         x = montar_inputs(cfg, series, t)

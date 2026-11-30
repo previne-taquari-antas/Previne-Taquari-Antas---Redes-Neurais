@@ -241,6 +241,15 @@ class MucumFeedContractTests(unittest.TestCase):
         self.assertNotIn('ant["consultado_em"] =', block)
         self.assertIn('ant["ultima_tentativa_em"] = tentativa', block)
 
+    def test_nivel_entrada_cobre_buraco_curto(self) -> None:
+        # 30/11/2026: buraco isolado de 1 h -> média dos vizinhos; leitura a ±15 min; 30 min não; só Muçum; auditoria exata.
+        t = dt.datetime(2026, 11, 26, 12); A = LIVE.ALVO; h = dt.timedelta(hours=1); m = dt.timedelta(minutes=15)
+        self.assertEqual(LIVE.nivel_entrada({t - h: 700.0, t + h: 680.0}, t, A), 690.0)
+        self.assertEqual(LIVE.nivel_entrada({t + m: 690.0}, t, A), 690.0)
+        self.assertIsNone(LIVE.nivel_entrada({t + 2 * m: 690.0}, t, A))
+        self.assertIsNone(LIVE.nivel_entrada({t + m: 500.0}, t, "86472000"))
+        self.assertIsNone(LIVE.nivel_exato({t + m: 690.0}, t, A))
+
     def test_stale_base_is_not_publishable(self) -> None:
         # 29/09/2026: ANA devolveu Muçum só até 28/09 23h; consulta às 05:38.
         agora = dt.datetime(2026, 9, 29, 5, 38)
