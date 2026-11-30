@@ -211,10 +211,9 @@
         var s = metricMedians(st, 'precipitation_probability', 8).map(function (x) { return x.v; }).filter(fin);
         return s.length ? Math.max.apply(null, s) : null;
       }
-      case 'level': {
-        if (levelOk(st)) return Number(st.level.current_cm);
-        var r = riverDC(st); return r ? r.value * 100 : null;
-      }
+      // Só a régua ANA/RNA (cm). A Defesa Civil publica cota em m, noutra referência:
+      // aparece no mapa como posto de nível, mas não entra na mesma escala.
+      case 'level': return levelOk(st) ? Number(st.level.current_cm) : null;
     }
     return null;
   };
@@ -619,8 +618,8 @@
         // Todos os postos sempre visíveis: forma = rede, preenchimento = valor (branco sem dado).
         var size = river ? (big ? 18 : 15) : (big ? 13 : 9);
         var shape = river ? 'diamond' : netOf(st).shape;
-        var fill = fin(r.val) && VARS[v].kind !== 'level' ? colorFor(v, r.val) : (VARS[v].kind === 'level' && fin(r.val) ? '#1d5fa0' : '#ffffff');
-        if (VARS[v].kind === 'level' && !fin(r.val)) fill = '#d9ddd9';
+        var fill = fin(r.val) && VARS[v].kind !== 'level' ? colorFor(v, r.val) : (VARS[v].kind === 'level' && river ? '#1d5fa0' : '#ffffff');
+        if (VARS[v].kind === 'level' && !river) fill = '#d9ddd9';
         var stroke = river ? '#0c2a22' : 'rgba(22,36,31,.75)';
         m = L.marker([lat, lon], { icon: L.divIcon({
           className: 'gis-sym' + (sel ? ' sel' : ''), iconSize: [size, size], iconAnchor: [size / 2, size / 2],
@@ -628,7 +627,7 @@
         }), zIndexOffset: sel ? 1000 : river ? 500 : (fin(r.val) ? 100 : 0) });
       }
       var rv = riverDC(st);
-      var extra = levelOk(st) ? '<br>nível ' + fmtN(st.level.current_cm, 0) + ' cm' : rv ? '<br>nível ' + fmtN(rv.value, 2) + ' m (Defesa Civil RS)' : '';
+      var extra = levelOk(st) ? '<br>nível ' + fmtN(st.level.current_cm, 0) + ' cm' : rv ? '<br>cota do rio ' + fmtN(rv.value, 2) + ' m (Defesa Civil RS)' : '';
       m.bindTooltip('<b>' + esc(stLabel(st)) + '</b> · ' + esc(netOf(st).label) + '<br>' + esc(fmtVal(v, r.val)) + extra, { className: 'gis-tip', direction: 'top', offset: [0, -8] });
       m.on('click', function (e) { L.DomEvent.stopPropagation(e); select(st.id, false); });
       m.addTo(state.layer);
@@ -919,10 +918,10 @@
       var tend = srcObs(st, 'nivel_rio_tendencia_m', true), sit = srcObs(st, 'situacao_rio_defesa_civil', true);
       var SIT = ['normalidade', 'atenção', 'alerta', 'inundação'];
       var hd = '<section class="gd-sec"><h3>Nível do rio' + (st.river_name ? ' · ' + esc(st.river_name) : '') + ' <span class="pill">Defesa Civil RS</span></h3><div class="tiles">' +
-        tile('Agora', fmtN(dcr.value, 2) + ' m', fmtT(dcr.at) + ' · ' + age(dcr.at), dcr.ok ? '' : 'part') +
+        tile('Cota agora', fmtN(dcr.value, 2) + ' m', fmtT(dcr.at) + ' · ' + age(dcr.at), dcr.ok ? '' : 'part') +
         (tend ? tile('Variação', (tend.value > 0 ? '+' : '') + fmtN(tend.value, 2) + ' m', 'informada pela fonte') : '') +
         (sit && fin(sit.value) ? tile('Situação', SIT[Math.round(sit.value)] || String(sit.value), 'informada pela Defesa Civil', sit.value >= 2 ? 'part' : '') : '') +
-        '</div><p class="gd-note">Leitura da Rede Hidrometeorológica da Defesa Civil RS. As cotas de atenção/alerta não são divulgadas pela API.' + (dcr.ok ? '' : ' * leitura atrasada, em manutenção ou não validada.') + '</p></section>';
+        '</div><p class="gd-note">Leitura da Rede Hidrometeorológica da Defesa Civil RS, em metros na referência da própria estação (pode ser cota altimétrica) — não compare com a régua em cm da ANA. As cotas de atenção/alerta não são divulgadas pela API.' + (dcr.ok ? '' : ' * leitura atrasada, em manutenção ou não validada.') + '</p></section>';
       return hd;
     }
     if (!levelOk(st)) {
