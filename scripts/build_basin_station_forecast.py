@@ -1238,6 +1238,58 @@ def prepare_publishable_feed(feed: dict[str, Any]) -> None:
     feed["metric_coverage"] = _metric_coverage(stations)
 
 
+# A reconstrução após um push rejeitado (o nível ao vivo muda a cada ~5 min)
+# reaproveita a previsão meteorológica baixada na mesma rodada, em vez de
+# consultar de novo centenas de coordenadas. Observação e nível são sempre
+# relidos; o carimbo fetched_at_utc de cada previsão continua o original.
+FORECAST_CACHE_MAX_MINUTES = 20
+
+
+def load_forecast_cache(
+    path: Path | None, *, now: datetime
+) -> dict[tuple[float, float], dict[str, Any]]:
+    if path is None or not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    saved = parse_iso(raw.get("saved_at_utc")) if isinstance(raw, dict) else None
+    if saved is None or (now - saved).total_seconds() > FORECAST_CACHE_MAX_MINUTES * 60 or saved > now + timedelta(minutes=1):
+        return {}
+    cache: dict[tuple[float, float], dict[str, Any]] = {}
+    for item in raw.get("forecasts") or []:
+        if not isinstance(item, dict) or not isinstance(item.get("forecast"), dict):
+            continue
+        if item["forecast"].get("state") != "available":
+            continue
+        try:
+            key = (round(float(item["latitude"]), 6), round(float(item["longitude"]), 6))
+        except (KeyError, TypeError, ValueError):
+            continue
+        cache[key] = item["forecast"]
+    return cache
+
+
+def save_forecast_cache(path: Path, feed: dict[str, Any], *, now: datetime) -> None:
+    seen: set[tuple[float, float]] = set()
+    forecasts = []
+    for station in feed.get("stations") or []:
+        forecast = station.get("forecast")
+        if not isinstance(forecast, dict) or forecast.get("state") != "available":
+            continue
+        key = _coordinate_key(station)
+        if key in seen:
+            continue
+        seen.add(key)
+        forecasts.append({"latitude": key[0], "longitude": key[1], "forecast": forecast})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        json.dumps({"saved_at_utc": iso_utc(now), "forecasts": forecasts}, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
+
 def build_feed(
     *,
     now: datetime | None = None,
@@ -1248,8 +1300,10 @@ def build_feed(
     fetcher=fetch_json,
     batch_size: int = BATCH_SIZE,
     include_external: bool = False,
+    forecast_cache: dict[tuple[float, float], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     now = (now or datetime.now(UTC)).astimezone(UTC)
+    forecast_cache = forecast_cache or {}
     stations, catalog_metadata = load_station_catalog(
         flow_catalog,
         rain_catalog,
@@ -1292,8 +1346,14 @@ def build_feed(
         )
         item["forecast"] = _unavailable_forecast("Aguardando a rodada meteorológica.")
 
-    forecast_locations = _unique_forecast_locations(stations)
     forecasts_by_coordinate: dict[tuple[float, float], dict[str, Any]] = {}
+    forecast_locations = []
+    for location in _unique_forecast_locations(stations):
+        cached = forecast_cache.get(_coordinate_key(location))
+        if cached is not None:
+            forecasts_by_coordinate[_coordinate_key(location)] = cached
+        else:
+            forecast_locations.append(location)
     for start in range(0, len(forecast_locations), batch_size):
         batch = forecast_locations[start : start + batch_size]
         forecasts_by_coordinate.update(
@@ -1732,8 +1792,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--status-output", type=Path, default=DEFAULT_STATUS_OUTPUT)
+    parser.add_argument(
+        "--forecast-cache",
+        type=Path,
+        default=None,
+        help="Arquivo temporário da rodada: reaproveita a previsão baixada há até "
+        f"{FORECAST_CACHE_MAX_MINUTES} min e grava a desta execução.",
+    )
     args = parser.parse_args()
-    feed = build_feed(include_external=True)
+    now = datetime.now(UTC)
+    cache = load_forecast_cache(args.forecast_cache, now=now)
+    if args.forecast_cache is not None:
+        print("forecast cache reused:", len(cache), "coordinates")
+    feed = build_feed(include_external=True, now=now, forecast_cache=cache)
+    if args.forecast_cache is not None:
+        save_forecast_cache(args.forecast_cache, feed, now=now)
     prepare_publishable_feed(feed)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     # JSON compacto: com indent=2 o feed tinha 38 MB (12 MB sem os espaços), era

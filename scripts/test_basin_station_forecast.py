@@ -681,6 +681,45 @@ class BasinStationForecastTests(unittest.TestCase):
         self.assertEqual(level["forecast_status"], "unavailable")
         self.assertEqual(result["scope"]["level_station_count"], 0)
 
+    def test_forecast_cache_skips_refetch_and_expires(self):
+        now = datetime(2026, 9, 20, 2, 15, tzinfo=timezone.utc)
+        cached_forecast = {"state": "available", "fetched_at_utc": "2026-09-20T02:05Z", "times": [], "models": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            flow_path = root / "flow.json"
+            rain_path = root / "rain.json"
+            observed_path = root / "rain.csv"
+            cache_path = root / "cache.json"
+            feature = {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [-51.7, -29.1]},
+                "properties": {"codigo": "86472600", "nome": "SANTA TEREZA", "tipo": "fluviometrica"},
+            }
+            flow_path.write_text(json.dumps({"features": [feature]}), encoding="utf-8")
+            rain_path.write_text(json.dumps({"features": []}), encoding="utf-8")
+            observed_path.write_text("COD_SEQUENCIAL,chuva_86472600\n202609192000,\n", encoding="utf-8")
+            calls = []
+            result = feed.build_feed(
+                now=now,
+                flow_catalog=flow_path,
+                rain_catalog=rain_path,
+                observed_csv=observed_path,
+                live_feeds=(),
+                fetcher=lambda url: calls.append(url) or [{"hourly": {"time": []}}],
+                forecast_cache={(-29.1, -51.7): cached_forecast},
+            )
+            self.assertEqual(calls, [])
+            self.assertEqual(result["stations"][0]["forecast"]["fetched_at_utc"], "2026-09-20T02:05Z")
+
+            feed.save_forecast_cache(cache_path, result, now=now)
+            reloaded = feed.load_forecast_cache(cache_path, now=now + timedelta(minutes=5))
+            self.assertIn((-29.1, -51.7), reloaded)
+            stale = feed.load_forecast_cache(
+                cache_path, now=now + timedelta(minutes=feed.FORECAST_CACHE_MAX_MINUTES + 1)
+            )
+            self.assertEqual(stale, {})
+            self.assertEqual(feed.load_forecast_cache(root / "missing.json", now=now), {})
+
     def test_compact_status_preserves_observed_interval_and_confirmation(self):
         now = datetime(2026, 9, 30, 17, 10, tzinfo=timezone.utc)
         observed = self.observed_samples([('202609301300', 0)], now)
