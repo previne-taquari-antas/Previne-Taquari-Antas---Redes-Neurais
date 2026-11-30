@@ -499,11 +499,24 @@ def has_cemaden_rain_24h(station: dict[str, Any]) -> bool:
     )
 
 
+def has_defesa_civil_rain_24h(station: dict[str, Any]) -> bool:
+    """Recent, valid 24 h total from the Defesa Civil RS hydrometeorological network."""
+    return any(
+        item.get("source") == "Defesa Civil RS"
+        and item.get("metric") == "chuva_acumulada_24h_mm"
+        and item.get("source_status") in (0, "0")
+        and (value := finite(item.get("value"))) is not None
+        and value >= 0
+        for item in station.get("source_observations", [])
+        if isinstance(item, dict)
+    )
+
+
 def has_valid_source_observation(station: dict[str, Any]) -> bool:
     return any(
         item.get("source_status") in (0, "0")
         and (value := finite(item.get("value"))) is not None
-        and (item.get("metric") != "chuva_acumulada_24h_mm" or value >= 0)
+        and (not str(item.get("metric") or "").startswith("chuva_acumulada_") or value >= 0)
         for item in station.get("source_observations", [])
         if isinstance(item, dict)
     )
@@ -1299,8 +1312,11 @@ def build_feed(
     available_forecasts = sum(item["forecast"]["state"] == "available" for item in stations)
     available_hourly_observations = sum(item["observed_rain"]["state"] == "available" for item in stations)
     available_cemaden_24h = sum(has_cemaden_rain_24h(item) for item in stations)
+    available_defesa_civil_24h = sum(has_defesa_civil_rain_24h(item) for item in stations)
     available_observations = sum(
-        item["observed_rain"]["state"] == "available" or has_cemaden_rain_24h(item)
+        item["observed_rain"]["state"] == "available"
+        or has_cemaden_rain_24h(item)
+        or has_defesa_civil_rain_24h(item)
         for item in stations
     )
     available_levels = sum(
@@ -1369,6 +1385,7 @@ def build_feed(
             "observed_rain_station_count": available_observations,
             "observed_rain_hourly_station_count": available_hourly_observations,
             "observed_rain_cemaden_24h_station_count": available_cemaden_24h,
+            "observed_rain_defesa_civil_24h_station_count": available_defesa_civil_24h,
             "level_station_count": available_levels,
             "cemaden_hydro_station_count": available_cemaden_hydro,
             "source_observation_station_count": available_source_observation_stations,
@@ -1381,6 +1398,7 @@ def build_feed(
                 "https://resources.cemaden.gov.br/dados/311_24.json",
                 "https://resources.cemaden.gov.br/dados/327mi_24.json",
                 "https://sace.sgb.gov.br/estacoes_mapa.php?bacia=taquari",
+                "https://redehidrometeorologica.defesacivil.rs.gov.br/graphql",
             ],
         },
         "catalog": catalog_metadata,
@@ -1389,7 +1407,7 @@ def build_feed(
                 network in (station.get("source_networks") or [])
                 for station in stations
             )
-            for network in ("ANA/HidroWeb", "INMET", "CEMADEN", "SGB/SACE")
+            for network in ("ANA/HidroWeb", "INMET", "CEMADEN", "SGB/SACE", "Defesa Civil RS")
         },
         "coverage": {
             "forecast_complete": complete_forecast,
