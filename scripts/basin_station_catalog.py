@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import unescape
 from pathlib import Path
 from typing import Any, Callable
@@ -25,6 +25,24 @@ G040_GEOMETRY = ROOT / "assets/data/estudo_bacia_taquari_antas/ugs_g040.geojson"
 CEMADEN_RAIN_URL = "https://resources.cemaden.gov.br/dados/311_24.json"
 CEMADEN_HYDRO_URL = "https://resources.cemaden.gov.br/dados/327mi_24.json"
 SGB_TAQUARI_URL = "https://sace.sgb.gov.br/estacoes_mapa.php?bacia=taquari"
+# Rede Hidrometeorológica da Defesa Civil RS (API GraphQL pública, dados a
+# cada 5 min). A API só aceita o texto exato da consulta documentada, guardado
+# em scripts/consultas/defesa_civil_rs_tags_data.graphql.
+DEFESA_CIVIL_RS_URL = "https://redehidrometeorologica.defesacivil.rs.gov.br/graphql"
+DEFESA_CIVIL_RS_DOCS = "https://sistemas.defesacivil.rs.gov.br/api-redehidrometeorologica"
+DEFESA_CIVIL_RS_QUERY = Path(__file__).resolve().parent / "consultas" / "defesa_civil_rs_tags_data.graphql"
+DEFESA_CIVIL_RS_NETWORK = "Defesa Civil RS"
+# Leitura com mais de 3 h não é tratada como observação atual.
+DEFESA_CIVIL_RS_FRESH_HOURS = 3.0
+DEFESA_CIVIL_RS_RAIN_WINDOWS = (
+    ("h001", "chuva_acumulada_1h_mm"),
+    ("h003", "chuva_acumulada_3h_mm"),
+    ("h006", "chuva_acumulada_6h_mm"),
+    ("h012", "chuva_acumulada_12h_mm"),
+    ("h024", "chuva_acumulada_24h_mm"),
+    ("h048", "chuva_acumulada_48h_mm"),
+    ("h168", "chuva_acumulada_168h_mm"),
+)
 
 
 def _finite(value: Any) -> float | None:
@@ -317,6 +335,174 @@ def _add_cemaden_records(
     }
 
 
+def _post_graphql(url: str, query: str, operation: str, *, timeout: float = 45.0, opener: Callable[..., Any] = urlopen) -> Any:
+    body = json.dumps({"query": query, "operationName": operation}).encode("utf-8")
+    request = Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "User-Agent": "PREVINE-Taquari-Antas station catalogue/1.0",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    with opener(request, timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8", errors="replace"))
+    if not isinstance(payload, dict):
+        raise ValueError("Resposta GraphQL inválida.")
+    if payload.get("errors"):
+        raise ValueError("GraphQL: " + json.dumps(payload["errors"], ensure_ascii=False)[:300])
+    return payload.get("data")
+
+
+def _gql_value(node: Any, *path: str) -> Any:
+    """Read nested GraphQL fields such as data.chuva.acumulado.h024.value."""
+
+    for key in path:
+        if not isinstance(node, dict):
+            return None
+        node = node.get(key)
+    if isinstance(node, dict) and "value" in node:
+        return node.get("value")
+    return node
+
+
+def _defesa_civil_timestamp(value: Any) -> datetime | None:
+    """The API publishes Brasília wall-clock time; the first 19 chars are the reading."""
+
+    text = str(value or "").strip()
+    if len(text) < 16:
+        return None
+    try:
+        local = datetime.fromisoformat(text[:19].replace(" ", "T"))
+    except ValueError:
+        return None
+    return local.replace(tzinfo=timezone(timedelta(hours=-3))).astimezone(timezone.utc)
+
+
+def _add_defesa_civil_records(
+    stations: list[dict[str, Any]],
+    *,
+    basin_features: list[dict[str, Any]],
+    poster: Callable[[str, str, str], Any],
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    query = DEFESA_CIVIL_RS_QUERY.read_text(encoding="utf-8")
+    data = poster(DEFESA_CIVIL_RS_URL, query, "Tags_data")
+    block = data.get("tags_data") if isinstance(data, dict) else None
+    records = block.get("qualle_meteorologia") if isinstance(block, dict) else None
+    if not isinstance(records, list):
+        raise ValueError("Resposta da Defesa Civil RS sem qualle_meteorologia.")
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    inside = added = assigned_sub_basin = rain_count = river_count = 0
+    newest: datetime | None = None
+    for raw in records:
+        if not isinstance(raw, dict) or str(raw.get("show")).lower() != "true":
+            continue
+        position = raw.get("position") if isinstance(raw.get("position"), dict) else {}
+        latitude = _finite(position.get("latitude"))
+        longitude = _finite(position.get("longitude"))
+        code = _station_code(raw.get("codigo"))
+        if latitude is None or longitude is None or not code:
+            continue
+        if not _inside_g040(longitude, latitude, basin_features):
+            continue
+        inside += 1
+        name_block = raw.get("name") if isinstance(raw.get("name"), dict) else {}
+        name = str(name_block.get("general") or name_block.get("local") or f"Estação {code}").strip()
+        data_block = raw.get("data") if isinstance(raw.get("data"), dict) else {}
+        flags = _gql_value(raw, "filter", "relacao") or {}
+        has_rain = bool(flags.get("tem_chuva_acumulada")) if isinstance(flags, dict) else False
+        has_river = bool(flags.get("tem_nivel_do_rio")) if isinstance(flags, dict) else False
+        types = []
+        if has_rain or _gql_value(data_block, "chuva", "acumulado", "h024") is not None:
+            types.append("pluviometrica_defesa_civil")
+        if has_river or _gql_value(data_block, "rio", "rio_nivel") is not None:
+            types.append("fluviometrica_defesa_civil")
+        station_id = f"DCRS:{code}"
+        station = next((item for item in stations if item.get("id") == station_id), None)
+        if station is None:
+            station = _new_station(
+                station_id=station_id,
+                code=code,
+                name=name,
+                network=DEFESA_CIVIL_RS_NETWORK,
+                latitude=latitude,
+                longitude=longitude,
+                station_type=types[0] if types else "estacao_defesa_civil",
+                source=DEFESA_CIVIL_RS_DOCS,
+                role="rede hidrometeorológica Defesa Civil RS",
+            )
+            stations.append(station)
+            added += 1
+        for item in types[1:]:
+            _append_unique(station["types"], item)
+        station["type_label"] = " + ".join(station["types"])
+        if _assign_sub_basin(station, longitude=longitude, latitude=latitude, basin_features=basin_features):
+            assigned_sub_basin += 1
+        maintenance = _gql_value(raw, "resource", "estacao", "estado", "manutencao") is True
+        station["source_operating"] = "em manutenção" if maintenance else "operante"
+        read_at = _defesa_civil_timestamp(raw.get("timestamp"))
+        if read_at and (newest is None or read_at > newest):
+            newest = read_at
+        fresh = read_at is not None and (now - read_at).total_seconds() <= DEFESA_CIVIL_RS_FRESH_HOURS * 3600
+        updated = read_at.strftime("%Y-%m-%d %H:%M:%S UTC") if read_at else None
+        observations: list[dict[str, Any]] = []
+
+        def add(metric: str, value: Any, unit: str | None, valid_flag: Any) -> None:
+            number = _finite(value)
+            if number is None:
+                return
+            ok = fresh and not maintenance and valid_flag is not False
+            observations.append(
+                {
+                    "source": DEFESA_CIVIL_RS_NETWORK,
+                    "source_url": DEFESA_CIVIL_RS_DOCS,
+                    "updated_at_utc": updated,
+                    "catalog_code": code,
+                    "metric": metric,
+                    "value": number,
+                    "unit": unit,
+                    # 0 = leitura recente, válida e fora de manutenção (mesma convenção do CEMADEN).
+                    "source_status": 0 if ok else 1,
+                }
+            )
+
+        rain_valid = _gql_value(data_block, "chuva", "homologacao", "relacao", "valido")
+        for field, metric in DEFESA_CIVIL_RS_RAIN_WINDOWS:
+            add(metric, _gql_value(data_block, "chuva", "acumulado", field), "mm", rain_valid)
+        river_valid = _gql_value(data_block, "rio", "homologacao", "relacao", "valido")
+        add("nivel_rio_m", _gql_value(data_block, "rio", "rio_nivel"), "m", river_valid)
+        add("nivel_rio_tendencia_m", _gql_value(data_block, "rio", "rio_nivel_tendencia"), "m", river_valid)
+        if _gql_value(data_block, "rio", "rio_alarmes", "inundacao", "ativo") is True:
+            # 0 normalidade, 1 atenção, 2 alerta, 3 inundação — situação informada pela Defesa Civil.
+            add("situacao_rio_defesa_civil", _gql_value(data_block, "rio", "rio_alarmes", "inundacao", "status"), None, river_valid)
+        river_name = _gql_value(data_block, "rio", "rio_nome")
+        if river_name:
+            station["river_name"] = str(river_name).strip()
+        if any(item["metric"].startswith("chuva_") for item in observations):
+            rain_count += 1
+        if any(item["metric"] == "nivel_rio_m" for item in observations):
+            river_count += 1
+        station["source_observations"] = [
+            item for item in station.get("source_observations", []) if item.get("source") != DEFESA_CIVIL_RS_NETWORK
+        ] + observations
+    return {
+        "state": "available",
+        "url": DEFESA_CIVIL_RS_URL,
+        "docs_url": DEFESA_CIVIL_RS_DOCS,
+        "updated_at_utc": newest.strftime("%Y-%m-%d %H:%M:%S UTC") if newest else None,
+        "total_station_count": len(records),
+        "inside_basin_count": inside,
+        "added_station_count": added,
+        "rain_station_count": rain_count,
+        "river_station_count": river_count,
+        "assigned_sub_basin_count": assigned_sub_basin,
+        "license_note": "A API não declara licença de uso; a fonte é citada.",
+    }
+
+
 def _decode_js_string(value: str) -> str:
     try:
         return bytes(value, "utf-8").decode("unicode_escape")
@@ -428,9 +614,14 @@ def augment_station_catalog(
     geometry_path: Path = G040_GEOMETRY,
     fetcher: Callable[[str], str] | None = None,
     strict: bool = True,
+    graphql_poster: Callable[[str, str, str], Any] | None = None,
+    now: datetime | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Add official CEMADEN and SGB/SACE roles to a G040 station list."""
+    """Add official CEMADEN, SGB/SACE and Defesa Civil RS roles to a G040 station list."""
 
+    # Com um fetcher injetado (testes) e sem poster, a Defesa Civil não é consultada.
+    if graphql_poster is None and fetcher is None:
+        graphql_poster = lambda url, query, operation: _post_graphql(url, query, operation)
     fetcher = fetcher or (lambda url: _request_text(url))
     for station in stations:
         _ensure_source_fields(station)
@@ -484,6 +675,17 @@ def augment_station_catalog(
         statuses["sgb_hydrotelemetry"] = {"state": "unavailable", "url": SGB_TAQUARI_URL, "error": str(exc)}
         errors.append(f"sgb_hydrotelemetry: {exc}")
 
+    # Fonte opcional: uma falha fica registrada, mas não torna o catálogo incompleto.
+    if graphql_poster is None:
+        statuses["defesa_civil_rs"] = {"state": "not_requested", "url": DEFESA_CIVIL_RS_URL}
+    else:
+        try:
+            statuses["defesa_civil_rs"] = _add_defesa_civil_records(
+                stations, basin_features=features, poster=graphql_poster, now=now
+            )
+        except Exception as exc:  # pragma: no cover - live source failure path
+            statuses["defesa_civil_rs"] = {"state": "unavailable", "url": DEFESA_CIVIL_RS_URL, "error": str(exc)[:300]}
+
     if errors and strict:
         raise RuntimeError("Catálogo complementar indisponível: " + " | ".join(errors))
     stations.sort(key=lambda item: (str(item.get("network") or ""), str(item.get("name") or "").casefold(), str(item.get("code") or "")))
@@ -492,7 +694,7 @@ def augment_station_catalog(
         "sources": statuses,
         "complete": not errors,
         "message": (
-            "Catálogos ANA/INMET, CEMADEN e SGB/SACE integrados; ANA e SGB foram deduplicadas por código."
+            "Catálogos ANA/INMET, CEMADEN, SGB/SACE e Defesa Civil RS integrados; ANA e SGB foram deduplicadas por código."
             if not errors
             else "Catálogo complementar incompleto; registros indisponíveis permanecem explicitamente sinalizados."
         ),
@@ -500,6 +702,7 @@ def augment_station_catalog(
 
 
 __all__ = [
+    "DEFESA_CIVIL_RS_URL",
     "CEMADEN_HYDRO_URL",
     "CEMADEN_RAIN_URL",
     "G040_GEOMETRY",

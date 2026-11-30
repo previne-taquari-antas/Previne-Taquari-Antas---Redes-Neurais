@@ -73,7 +73,7 @@
   .gis-list button{width:100%;display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center;text-align:left;
     border:0;background:none;border-radius:8px;padding:7px 8px;cursor:pointer}
   .gis-list button:hover,.gis-list button[aria-current="true"]{background:var(--chrome-soft)}
-  .gis-list .dot{width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.35)}
+  .gis-list .dot{width:12px;height:12px;display:flex}
   .gis-list .nm{min-width:0}
   .gis-list .nm b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .gis-list .nm small{color:var(--muted);font-size:11px}
@@ -90,6 +90,12 @@
   .gis-chip{background:none;border:0}
   .gis-chip span{display:inline-block;transform:translate(-50%,-50%);padding:1px 6px;border-radius:999px;font:700 11px/16px var(--font);
     font-variant-numeric:tabular-nums;white-space:nowrap;border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer}
+  .gis-sym{background:none;border:0;cursor:pointer}
+  .gis-sym svg{display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+  .gis-sym.sel svg{filter:drop-shadow(0 0 0 #f5a623) drop-shadow(0 0 3px #f5a623) drop-shadow(0 0 2px #f5a623)}
+  .gis-chip span svg{vertical-align:-1px;margin-right:3px}
+  .gis-legend .nets{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--ink-2)}
+  .gis-legend .nets span{display:inline-flex;align-items:center;gap:4px}
   .gis-river span{display:block;width:14px;height:14px;transform:rotate(45deg);background:#fff;border:2.5px solid #0c2a22;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
   .gis-pin span{display:block;width:22px;height:22px;border-radius:50%;background:rgba(245,166,35,.25);border:3px solid #f5a623;box-shadow:0 0 0 2px #fff}
   .lg-river{display:inline-block;width:9px;height:9px;transform:rotate(45deg);border:2px solid #0c2a22;background:#fff;margin-right:5px;vertical-align:0}
@@ -109,6 +115,7 @@
   .gis-legend .cramp-l small{position:absolute;top:0;transform:translateX(-50%);font-size:10px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
   .gis-legend .cramp-l small:first-child{transform:none}
   .gis-legend .cramp-l small:last-child{transform:translateX(-100%)}
+  .gis-legend .cramp-l small.mid{transform:translateX(-50%)}
   .gis-legend .extra{margin-top:6px;color:var(--ink-2);display:flex;flex-wrap:wrap;gap:4px 10px}
   .gis-legend .extra i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
 
@@ -236,6 +243,7 @@
       <button class="chip" type="button" data-f="ANA" aria-pressed="false">ANA</button>
       <button class="chip" type="button" data-f="CEMADEN" aria-pressed="false">CEMADEN</button>
       <button class="chip" type="button" data-f="INMET" aria-pressed="false">INMET</button>
+      <button class="chip" type="button" data-f="Defesa Civil" aria-pressed="false">Defesa Civil RS</button>
     </div>
   </header>
   <div class="gis-count" id="gis-count">—</div>
@@ -260,6 +268,6 @@
 <div class="gis-tooltip" id="gis-tooltip" role="tooltip"></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="assets/js/webgis_bacia.js?v=20261130-3"></script>
+<script src="assets/js/webgis_bacia.js?v=20261130-4"></script>
 </body>
 </html>
