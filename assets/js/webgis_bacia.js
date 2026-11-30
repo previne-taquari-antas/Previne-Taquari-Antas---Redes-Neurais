@@ -44,7 +44,7 @@
 
   var state = {
     feed: null, source: '', stations: [], byId: {}, markers: {}, colocated: {},
-    variable: 'fc24', mode: 'surface', filter: 'all', query: '', selected: null, chartSpan: 72,
+    variable: 'fc24', mode: 'surface', showCities: true, showStations: false, filter: 'all', query: '', selected: null, chartSpan: 72,
     map: null, layer: null
   };
 
@@ -291,7 +291,13 @@
     map.getPane('outline').style.pointerEvents = 'none';
     state.surfaceLayer = L.layerGroup().addTo(map);
     state.layer = L.layerGroup().addTo(map);
-    map.on('zoomend moveend', function () { if (state.feed) drawStations(); });
+    map.createPane('cities').style.zIndex = 640;
+    state.cityLayer = L.layerGroup().addTo(map);
+    map.on('zoomend moveend', function () { if (state.feed) { drawStations(); drawCities(); } });
+    state.citiesP = fetch(BASE + 'cidades_g040.json', { cache: 'force-cache' }).then(function (r) { return r.json(); }).then(function (d) {
+      state.cities = (d && d.cidades) || [];
+      if (state.feed) drawCities();
+    }).catch(function () { state.cities = []; });
     map.on('click', onMapClick);
     map.on('mousemove', onMapHover);
     map.on('mouseout', function () { if (state.hoverTip) state.map.closeTooltip(state.hoverTip); });
@@ -483,6 +489,92 @@
     state.surfaceP = P;
   }
 
+  function loadMunis() {
+    if (state.munisLoading) return state.munisLoading;
+    state.munisLoading = (state.citiesP || Promise.resolve()).then(function () {
+      return fetch('assets/data/vulnerabilidade/municipios.geojson', { cache: 'force-cache' });
+    }).then(function (r) { return r.json(); }).then(function (gj) {
+      var keep = {};
+      (state.cities || []).forEach(function (c) { keep[c.cod_ibge] = c; });
+      gj.features = gj.features.filter(function (f) { return f.properties && keep[String(f.properties.cod_mun)]; });
+      state.munis = gj;
+      if (state.feed && state.mode === 'munis') drawMarkers();
+    });
+    return state.munisLoading;
+  }
+  var cityByCod = function (cod) { return (state.cities || []).find(function (c) { return c.cod_ibge === String(cod); }); };
+
+  // Município: mediana dos postos dentro do limite; sem posto, estimativa na sede (até 35 km de um posto).
+  function drawMunis(v) {
+    state.surfaceLayer.clearLayers();
+    state.muniVal = {};
+    var kind = VARS[v].kind;
+    if (kind === 'level') return;
+    if (!state.munis) { loadMunis(); return; }
+    var P = pointsFor(v);
+    L.geoJSON(state.munis, {
+      pane: 'surface',
+      style: function (f) {
+        var cod = String(f.properties.cod_mun), vals = P.pts.filter(function (p) { return inFeature(f, p.lon, p.lat); }).map(function (p) { return p.v; });
+        var agg = { v: median(vals), n: vals.length, max: vals.length ? Math.max.apply(null, vals) : null, est: false };
+        if (agg.v === null) {
+          var c = cityByCod(cod), r = c ? idw(P, c.lat, c.lon) : null;
+          if (r && r.v !== null && r.d <= 35) { agg.v = r.v; agg.est = true; agg.near = r.near; agg.d = r.d; }
+        }
+        f._agg = agg; state.muniVal[cod] = agg;
+        var has = agg.v !== null;
+        return { color: '#ffffff', weight: 1, fillColor: has ? colorFor(v, agg.v) : NODATA, fillOpacity: has ? (agg.est ? 0.55 : 0.85) : 0.3 };
+      },
+      onEachFeature: function (f, l) {
+        var a = f._agg || {};
+        var txt = a.v === null ? 'sem posto com dado por perto' :
+          (a.est ? '≈ ' + esc(fmtVal(v, a.v)) + ' · estimado (sem posto no município)' : 'mediana ' + esc(fmtVal(v, a.v)) + ' · maior ' + esc(fmtVal(v, a.max)) + '<br>' + a.n + ' posto(s) no município');
+        l.bindTooltip('<b>' + esc(f.properties.nome) + '</b><br>' + txt, { sticky: true, className: 'gis-tip' });
+        l.on('click', function (e) { L.DomEvent.stopPropagation(e); onMapClick(e); });
+      }
+    }).addTo(state.surfaceLayer);
+    state.surfaceP = P;
+  }
+
+  // Rótulos das cidades: caixinha com nome e valor, com seta para a sede. Mais cidades aparecem com o zoom.
+  function cityValue(c, v) {
+    if (VARS[v].kind === 'level') return null;
+    if (state.mode === 'munis' && state.muniVal && state.muniVal[c.cod_ibge]) {
+      var a = state.muniVal[c.cod_ibge]; return a.v === null ? null : { v: a.v, est: a.est };
+    }
+    var P = state.surfaceP || (state.cityP && state.cityP.v === v ? state.cityP.P : null);
+    if (!P) { P = pointsFor(v); state.cityP = { v: v, P: P }; }
+    var r = idw(P, c.lat, c.lon);
+    return r.v === null || r.d > 35 ? null : { v: r.v, est: r.d > 3, near: r.near, d: r.d };
+  }
+  function drawCities() {
+    state.cityLayer.clearLayers();
+    if (!state.showCities || !state.cities || !state.feed) return;
+    var v = state.variable, size = state.map.getSize(), placed = [];
+    var bounds = state.map.getBounds().pad(0.05);
+    state.cities.forEach(function (c) {
+      if (!bounds.contains([c.lat, c.lon])) return;
+      var pt = state.map.latLngToContainerPoint([c.lat, c.lon]);
+      var cv = cityValue(c, v);
+      var vt = cv ? (VARS[v].unit === 'mm' ? fmtN(cv.v, cv.v < 10 ? 1 : 0) + ' mm' : fmtN(cv.v, 0) + '%') : '';
+      var w = c.nome.length * 6.6 + (vt ? vt.length * 6.4 + 18 : 0) + 14, h = 22;
+      var box = { x: pt.x - w / 2 - 3, y: pt.y - h - 12, w: w + 6, h: h + 12 };
+      if (box.x < 0 || box.x + box.w > size.x) return;
+      for (var i = 0; i < placed.length; i++) {
+        var q = placed[i];
+        if (box.x < q.x + q.w && q.x < box.x + box.w && box.y < q.y + q.h && q.y < box.y + box.h) return;
+      }
+      placed.push(box);
+      var dark = cv && isDark(VARS[v].kind, cv.v);
+      var html = '<div class="cb"><b>' + esc(c.nome) + '</b>' + (cv ? '<span class="cv" style="background:' + colorFor(v, cv.v) + ';color:' + (dark ? '#fff' : '#16241f') + '">' + esc(vt) + '</span>' : '') + '</div><i class="cdot"></i>';
+      var m = L.marker([c.lat, c.lon], { pane: 'cities', icon: L.divIcon({ className: 'gis-city', iconSize: [0, 0], iconAnchor: [0, 0], html: html }), keyboard: false });
+      var tip = '<b>' + esc(c.nome) + '</b>' + (cv ? '<br>' + (cv.est ? '≈ ' : '') + esc(fmtVal(v, cv.v)) + (state.mode === 'munis' ? (cv.est ? ' · estimado (sem posto no município)' : ' · mediana dos postos do município') : (cv.near ? ' · posto mais próximo: ' + esc(stLabel(cv.near.st)) + ' (' + fmtN(cv.d, 0) + ' km)' : '')) : '<br>sem posto com dado por perto') + '<br><small>toque para abrir o posto mais próximo</small>';
+      m.bindTooltip(tip, { className: 'gis-tip', direction: 'top', offset: [0, -30] });
+      m.on('click', function (e) { L.DomEvent.stopPropagation(e); onMapClick({ latlng: L.latLng(c.lat, c.lon) }); });
+      m.addTo(state.cityLayer);
+    });
+  }
+
   function drawStations() {
     state.layer.clearLayers();
     state.markers = {};
@@ -500,11 +592,16 @@
     // Etiquetas: maiores valores primeiro, para que não sejam as escondidas.
     if (chips) rows = rows.slice().reverse();
     var big = mode === 'points' || VARS[v].kind === 'level';
+    var stationsOn = state.showStations || big;
     rows.forEach(function (r) {
       var st = r.st, lat = num(st.latitude), lon = num(st.longitude);
       if (lat === null || lon === null) return;
       var sel = state.selected && state.selected.id === st.id, river = hasRiver(st), m;
-      if (chips && fin(r.val) && inView.contains([lat, lon]) && shown < 180 && free(lat, lon)) {
+      if (!stationsOn) {
+        // Camada de postos desligada: só o posto aberto no painel aparece.
+        if (!sel) return;
+        m = L.marker([lat, lon], { icon: L.divIcon({ className: 'gis-pin', html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: 1000 });
+      } else if (chips && fin(r.val) && inView.contains([lat, lon]) && shown < 180 && free(lat, lon)) {
         shown++;
         var txt = VARS[v].unit === 'mm' ? fmtN(r.val, r.val < 10 ? 1 : 0) : fmtN(r.val, 0) + '%';
         var dark = isDark(VARS[v].kind, r.val);
@@ -532,7 +629,7 @@
       state.markers[st.id] = m;
     });
     var hint = $('gis-zoom-hint');
-    if (hint) hint.hidden = !(mode !== 'points' && VARS[v].kind !== 'level' && !chips);
+    if (hint) hint.hidden = !(stationsOn && !big && !chips);
     return rows;
   }
 
@@ -540,9 +637,12 @@
     var v = state.variable;
     if (state.mode === 'surface') drawSurface(v);
     else if (state.mode === 'subs') drawSubbasins(v);
+    else if (state.mode === 'munis') drawMunis(v);
     else { state.surfaceLayer.clearLayers(); state.surfaceP = null; }
     if (VARS[v].kind === 'level') { state.surfaceLayer.clearLayers(); state.surfaceP = null; }
+    state.cityP = null;
     var rows = drawStations();
+    drawCities();
     renderList(rows);
     renderLegend();
   }
@@ -613,11 +713,12 @@
           }).join('') + '</div>';
       }
       var how = state.mode === 'surface' ? 'Mancha interpolada entre os postos (até 40 km); some onde não há posto por perto.' :
-        state.mode === 'subs' ? 'Cor = mediana dos postos dentro de cada sub-bacia.' : 'Cada círculo é um posto.';
+        state.mode === 'subs' ? 'Cor = mediana dos postos dentro de cada sub-bacia.' :
+        state.mode === 'munis' ? 'Cor = mediana dos postos do município; mais clara = estimada pelos postos vizinhos (município sem posto).' : 'Cada símbolo é um posto.';
       html += '<div class="extra"><span>' + esc(d.unit) + '</span>' + (state.mode === 'surface' ? '<span>transparente = sem posto por perto</span>' : '<span><i style="background:' + NODATA + '"></i>sem dado (não é zero)</span>') +
         '</div><div class="extra how">' + esc(how) + '</div>';
     }
-    html += '<div class="nets">' + NETS.map(function (n) {
+    if (state.showStations || state.mode === 'points' || d.kind === 'level') html += '<div class="nets">' + NETS.map(function (n) {
       return '<span>' + shapeSvg(n.shape, 12, '#ffffff', '#16241f') + esc(n.label) + '</span>';
     }).join('') + '<span>' + shapeSvg('diamond', 12, '#ffffff', '#0c2a22') + 'nível do rio</span></div>';
     $('gis-legend').innerHTML = html;
@@ -1027,12 +1128,15 @@
   // ---------------------------------------------------------------- controles
   function initControls() {
     $('gis-var').addEventListener('change', function (e) { state.variable = e.target.value; drawMarkers(); });
+    $('gis-show-cities').addEventListener('change', function (e) { state.showCities = e.target.checked; drawCities(); });
+    $('gis-show-stations').addEventListener('change', function (e) { state.showStations = e.target.checked; renderList(drawStations()); renderLegend(); });
     $('gis-mode').addEventListener('click', function (e) {
       var b = e.target.closest('[data-mode]');
       if (!b) return;
       state.mode = b.getAttribute('data-mode');
       $('gis-mode').querySelectorAll('[data-mode]').forEach(function (o) { o.setAttribute('aria-pressed', String(o === b)); });
       if (state.mode === 'subs' && !state.subs) return; // desenha quando o arquivo chegar
+      if (state.mode === 'munis' && !state.munis) { loadMunis(); return; }
       drawMarkers();
     });
     var qt;
