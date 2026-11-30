@@ -11,12 +11,12 @@ então 2024 é teste fora da amostra) e avalia, para cada cheia acima de 12 m:
   4. Sentinel-1: tempo entre o pico e a passagem mais próxima, e nível na passagem.
 Saída: pesquisas/igarss2027/resultados/trabalho2_*.csv/json
 """
-import json, sys
+import json, os, sys
 from pathlib import Path
 import numpy as np, pandas as pd
 
 RAIZ = Path(__file__).resolve().parents[2]
-RES = RAIZ / "pesquisas/igarss2027/resultados"
+RES = RAIZ / "pesquisas/igarss2027" / os.environ.get("IGARSS_RES", "resultados")
 DADOS = RAIZ / "pesquisas/igarss2027/dados"
 BANKFULL_M = 5.0
 
