@@ -272,9 +272,15 @@
     L.control.zoom({ position: 'topright' }).addTo(map);
     L.control.scale({ position: 'bottomright', imperial: false }).addTo(map);
     var bases = {
-      'Mapa claro': L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        maxZoom: 19, subdomains: 'abcd', attribution: '© OpenStreetMap · © CARTO'
-      }),
+      // Mapa claro sem chave de API (o CARTO passou a exigir chave).
+      'Mapa claro': L.layerGroup([
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 16, attribution: 'Base © Esri, HERE, Garmin, OpenStreetMap'
+        }),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+          maxZoom: 16, pane: 'shadowPane'
+        })
+      ]),
       'OpenStreetMap': L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
       'Satélite': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         maxZoom: 19, attribution: 'Imagem © Esri, Maxar, Earthstar Geographics'
@@ -1180,7 +1186,18 @@
     if (window.innerWidth > 760 && state.byId['ANA:86472600']) select('ANA:86472600', false);
   }
 
+  // A faixa institucional (logos) é injetada no deploy: mede a altura e desce o mapa e os painéis.
+  function syncSignature() {
+    var sig = document.getElementById('previne-institutions');
+    var h = sig ? Math.ceil(sig.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--sig', h + 'px');
+    if (state.map) state.map.invalidateSize();
+  }
+
   function boot() {
+    syncSignature();
+    window.addEventListener('resize', syncSignature);
+    window.addEventListener('load', syncSignature);
     if (!window.L) { $('gis-loading').textContent = 'Não foi possível carregar a biblioteca do mapa (Leaflet).'; return; }
     initMap();
     initControls();
