@@ -333,3 +333,45 @@ test("HAND: plano entre dois rios escoa para o rio mais perto, igual em todas as
     for (let x = 1; x < w - 1; x++)
       assert.equal(molhada.has(x + "," + y), x >= 21, `célula ${x},${y}`);
 });
+
+test("near com índice responde igual a near em qualquer latitude e margem", () => {
+  // gerador fixo (resultado repetível)
+  let semente = 7;
+  const sorteio = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
+  for (const lat of [0, -29.2, 51, 70]) {
+    const fs = [];
+    for (let k = 0; k < 60; k++) {
+      const x = -51 + sorteio() * 0.02,
+        y = lat + sorteio() * 0.02,
+        w = 0.0001 + sorteio() * 0.001,
+        h = 0.0001 + sorteio() * 0.001;
+      fs.push(
+        k % 7 === 0
+          ? f("Point", [x, y])
+          : f("Polygon", [
+              [
+                [x, y],
+                [x + w, y],
+                [x + w, y + h],
+                [x, y + h],
+                [x, y],
+              ],
+            ]),
+      );
+    }
+    for (const margem of [0.01, 15, 100, 300]) {
+      const perto = E.nearIndex(fs, margem);
+      for (let k = 0; k < 400; k++) {
+        const p = [
+          -51 - 0.003 + sorteio() * 0.026,
+          lat - 0.003 + sorteio() * 0.026,
+        ];
+        assert.equal(
+          perto(p),
+          E.near(p, fs, margem),
+          `lat ${lat} margem ${margem} ponto ${p}`,
+        );
+      }
+    }
+  }
+});

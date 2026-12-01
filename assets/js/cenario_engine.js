@@ -84,6 +84,67 @@
         ),
     );
   }
+  // Caixa [oeste, sul, leste, norte] de uma geometria.
+  function caixa(g) {
+    const b = [Infinity, Infinity, -Infinity, -Infinity],
+      add = ([x, y]) => {
+        b[0] = Math.min(b[0], x);
+        b[1] = Math.min(b[1], y);
+        b[2] = Math.max(b[2], x);
+        b[3] = Math.max(b[3], y);
+      };
+    if (g.type === "Point") add(g.coordinates);
+    else for (const l of lines(g)) l.forEach(add);
+    return b;
+  }
+  // Graus que cobrem com folga uma distância em metros perto da latitude lat (para os índices abaixo).
+  const grausLat = (m) => (m / 110540) * 1.1 + 1e-9,
+    grausLon = (m, lat) =>
+      (m /
+        (111320 *
+          Math.max(0.01, Math.cos(Math.min(89, Math.abs(lat)) * rad)))) *
+        1.1 +
+      1e-9;
+  // near() com índice: só testa as feições cuja caixa, aumentada pela margem, contém o ponto. O resultado
+  // é o mesmo de near(p, features, margin); muda só o tempo (antes, cada ponto percorria a camada inteira).
+  function nearIndex(features, margin) {
+    const size = 0.002,
+      cells = new Map(),
+      key = (i, j) => i + "," + j;
+    for (const f of features) {
+      const b = caixa(f.geometry);
+      if (!(b[0] <= b[2])) continue;
+      const lat = Math.max(Math.abs(b[1]), Math.abs(b[3])) + grausLat(margin),
+        dx = grausLon(margin, lat),
+        dy = grausLat(margin),
+        e = [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy];
+      for (let i = Math.floor(e[0] / size); i <= Math.floor(e[2] / size); i++)
+        for (
+          let j = Math.floor(e[1] / size);
+          j <= Math.floor(e[3] / size);
+          j++
+        ) {
+          const k = key(i, j);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push({ f, e });
+        }
+    }
+    return (p) => {
+      const c = (
+        cells.get(key(Math.floor(p[0] / size), Math.floor(p[1] / size))) || []
+      ).filter(
+        ({ e }) => p[0] >= e[0] && p[0] <= e[2] && p[1] >= e[1] && p[1] <= e[3],
+      );
+      return (
+        c.length > 0 &&
+        near(
+          p,
+          c.map((x) => x.f),
+          margin,
+        )
+      );
+    };
+  }
   function hit(a, b, features, pointRadius = 15) {
     return features.some((f) => {
       const g = f.geometry;
@@ -746,10 +807,31 @@
       adj[b].push([a, cost, sec]);
       available.push([a, b]);
     }
+    // índice dos nós da rede: cada casa só compara com os nós a até snapMax dela (o mesmo resultado
+    // de antes, quando comparava com todos os nós da rede)
+    const snapMax = Number(o.snapMax || 150),
+      latMax = g.nodes.reduce((m, q) => Math.max(m, Math.abs(q[1])), 0),
+      cx = grausLon(snapMax, latMax + grausLat(snapMax)),
+      cy = grausLat(snapMax),
+      celulas = new Map();
+    g.nodes.forEach((q, node) => {
+      if (!adj[node].length) return;
+      const k = Math.floor(q[0] / cx) + "," + Math.floor(q[1] / cy);
+      if (!celulas.has(k)) celulas.set(k, []);
+      celulas.get(k).push(node);
+    });
     function snap(p) {
       let best = { node: -1, d: Infinity };
-      g.nodes.forEach((q, node) => {
-        if (!adj[node].length) return;
+      const i0 = Math.floor(p[0] / cx),
+        j0 = Math.floor(p[1] / cy),
+        perto = [];
+      for (let i = i0 - 1; i <= i0 + 1; i++)
+        for (let j = j0 - 1; j <= j0 + 1; j++)
+          perto.push(...(celulas.get(i + "," + j) || []));
+      // mesma ordem de antes (índice do nó): no empate de distância vale o primeiro
+      perto.sort((a, b) => a - b);
+      for (const node of perto) {
+        const q = g.nodes[node];
         const d = distance(p, q);
         if (
           d < best.d &&
@@ -758,11 +840,12 @@
           (!o.excludeFlood || !hit(p, q, flood))
         )
           best = { node, d };
-      });
-      return best.d <= Number(o.snapMax || 150)
-        ? best
-        : { node: -1, d: Infinity };
+      }
+      return best.d <= snapMax ? best : { node: -1, d: Infinity };
     }
+    const pertoDaMancha = nearIndex(flood, margin),
+      pertoDaMancha2 = nearIndex(flood, Math.max(0.01, margin)),
+      pertoDeBloqueio = nearIndex(blocks, 15);
     const buildings = data.buildings.features.map((f, i) => {
       const p = representative(f.geometry),
         props = f.properties || {},
@@ -775,14 +858,14 @@
         p,
         people: Math.ceil(n),
         estimated: raw == null,
-        required: inArea(p) && (o.allBuildings || near(p, flood, margin)),
+        required: inArea(p) && (o.allBuildings || pertoDaMancha(p)),
         ...snap(p),
       };
     });
     const safe = (p) =>
       inArea(p) &&
-      !near(p, flood, Math.max(0.01, margin)) &&
-      !near(p, blocks, 15) &&
+      !pertoDaMancha2(p) &&
+      !pertoDeBloqueio(p) &&
       (!elig.length || elig.some((f) => inside(p, f.geometry)));
     const destinations = [],
       rejected = [];
@@ -1058,6 +1141,7 @@
     plan,
     route,
     near,
+    nearIndex,
   };
   if (typeof module !== "undefined") module.exports = api;
   else root.CenarioEngine = api;
