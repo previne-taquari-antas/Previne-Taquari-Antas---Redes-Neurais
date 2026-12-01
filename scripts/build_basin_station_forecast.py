@@ -1348,7 +1348,8 @@ def build_feed(
 
     forecasts_by_coordinate: dict[tuple[float, float], dict[str, Any]] = {}
     forecast_locations = []
-    for location in _unique_forecast_locations(stations):
+    all_forecast_locations = _unique_forecast_locations(stations)
+    for location in all_forecast_locations:
         cached = forecast_cache.get(_coordinate_key(location))
         if cached is not None:
             forecasts_by_coordinate[_coordinate_key(location)] = cached
@@ -1440,7 +1441,8 @@ def build_feed(
         "scope": {
             "basin": "Taquari–Antas · G040",
             "station_count": len(stations),
-            "forecast_location_count": len(forecast_locations),
+            "forecast_location_count": len(all_forecast_locations),
+            "forecast_cache_location_count": len(all_forecast_locations) - len(forecast_locations),
             "forecast_station_count": available_forecasts,
             "observed_rain_station_count": available_observations,
             "observed_rain_hourly_station_count": available_hourly_observations,
