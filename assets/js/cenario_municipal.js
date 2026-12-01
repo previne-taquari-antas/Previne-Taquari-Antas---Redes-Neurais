@@ -296,6 +296,7 @@
       wrap.append(del);
       box.append(wrap);
     }
+    I.aplica([box], LANG);
   }
   function fit() {
     const features =
@@ -2048,7 +2049,7 @@
   const traduziveis = () => [
     document.querySelector("header"),
     document.querySelector(".guia"),
-    document.querySelector("#avancado > summary"),
+    $("avancado"),
     document.querySelector(".map-note"),
     $("viewAreaMap"),
     $("results"),
@@ -2059,6 +2060,11 @@
       localStorage.setItem("previne-idioma", lang);
     } catch (e) {}
     I.aplica(traduziveis(), lang);
+    // o mapa não entra na tradução do texto (o Leaflet escreve nele); só a descrição para leitor de tela
+    const m = $("map");
+    if (!m.dataset.ptLabel)
+      m.dataset.ptLabel = m.getAttribute("aria-label") || "";
+    m.setAttribute("aria-label", I.tr(m.dataset.ptLabel, lang));
     if (statusPt != null) $("status").textContent = I.tr(statusPt, lang);
     document
       .querySelectorAll("[data-lang]")

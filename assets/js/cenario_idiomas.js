@@ -1,11 +1,337 @@
 /* Idiomas do fluxo principal do cenário municipal (os três passos, os avisos e o resultado).
    A página é escrita em português; aqui cada frase tem a versão em inglês e em espanhol.
-   As opções avançadas ficam em português. tests/test_cenario_idiomas.cjs. */
+   As opções avançadas estão na lista AVANCADO. tests/test_cenario_idiomas.cjs. */
 (function (raiz) {
   "use strict";
   const IDIOMAS = ["pt", "en", "es"];
   // [frase em português (expressão regular, frase inteira), inglês, espanhol]; $1, $2… repetem os números
   const N = "([\\d.,]+)";
+  // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
+  const AVANCADO = [
+    [
+      "Importar meu MDT / modelo de elevação (GeoTIFF)",
+      "Import my DTM / elevation model (GeoTIFF)",
+      "Importar mi MDT / modelo de elevación (GeoTIFF)",
+    ],
+    [
+      "Mapa para configuração do cenário municipal",
+      "Map for setting up the municipal scenario",
+      "Mapa para configurar el escenario municipal",
+    ],
+    [
+      "Depois de calcular, dá para ajustar qualquer etapa aqui e tocar em “Calcular cenário e rotas” no fim.",
+      "After calculating, you can adjust any step here and tap “Calculate scenario and routes” at the end.",
+      "Después de calcular, puede ajustar cualquier etapa aquí y tocar “Calcular escenario y rutas” al final.",
+    ],
+    [
+      "Começar um município novo",
+      "Start a new municipality",
+      "Empezar un municipio nuevo",
+    ],
+    [
+      "1 · Município, área e terreno",
+      "1 · Municipality, area and terrain",
+      "1 · Municipio, área y terreno",
+    ],
+    [
+      "Município / identificação do cenário",
+      "Municipality / scenario name",
+      "Municipio / identificación del escenario",
+    ],
+    [
+      "Importar área de interesse (GeoJSON ou Shapefile ZIP)",
+      "Import area of interest (GeoJSON or Shapefile ZIP)",
+      "Importar área de interés (GeoJSON o Shapefile ZIP)",
+    ],
+    [
+      "A poligonal define o recorte do terreno e a área do planejamento. Arquivos vetoriais de área: até 25 MB; este limite não se aplica ao MDT.",
+      "The polygon defines the terrain clip and the planning area. Vector area files: up to 25 MB; this limit does not apply to the DTM.",
+      "El polígono define el recorte del terreno y el área de planificación. Archivos vectoriales de área: hasta 25 MB; este límite no se aplica al MDT.",
+    ],
+    ["Desenhar área", "Draw area", "Dibujar área"],
+    ["Baixar poligonal", "Download polygon", "Descargar polígono"],
+    [
+      "Terreno (modelo de elevação, MDT)",
+      "Terrain (elevation model, DTM)",
+      "Terreno (modelo de elevación, MDT)",
+    ],
+    [
+      "Opcional: só é preciso para gerar a mancha pelo terreno (etapa 5), e a página busca sozinha quando precisa. Para baixar um modelo ou ler somente o recorte de um arquivo grande, desenhe ou importe a área de interesse primeiro.",
+      "Optional: only needed to generate the flood area from the terrain (step 5), and the page fetches it on its own when needed. To download a model or read only the clip of a large file, draw or import the area of interest first.",
+      "Opcional: solo se necesita para generar la mancha desde el terreno (etapa 5), y la página lo busca sola cuando hace falta. Para descargar un modelo o leer solo el recorte de un archivo grande, dibuje o importe primero el área de interés.",
+    ],
+    [
+      "GeoTIFF sem limite fixo de 25 MB ou 100 MB. Leitura por partes, com recorte pela área selecionada e uso de versões reduzidas quando disponíveis. O tamanho suportado depende da memória do navegador e da organização do arquivo. Use EPSG:4326 e alturas em metros.",
+      "GeoTIFF with no fixed 25 MB or 100 MB limit. Read in parts, clipped to the selected area, using reduced versions when available. The supported size depends on the browser's memory and on how the file is organized. Use EPSG:4326 and heights in meters.",
+      "GeoTIFF sin límite fijo de 25 MB o 100 MB. Lectura por partes, con recorte por el área seleccionada y uso de versiones reducidas cuando existen. El tamaño admitido depende de la memoria del navegador y de la organización del archivo. Use EPSG:4326 y alturas en metros.",
+    ],
+    [
+      "O relevo é carregado direto na página, sem baixar nem importar arquivo. Vem de bases abertas que cobrem o mundo (cerca de 30 m por ponto); se o município tem um MDT melhor, importe acima. Ao gerar a mancha na etapa 5, o relevo também é buscado sozinho.",
+      "The terrain is loaded straight into the page, with no file to download or import. It comes from open data covering the world (about 30 m per point); if the municipality has a better DTM, import it above. When generating the flood area in step 5, the terrain is also fetched on its own.",
+      "El relieve se carga directamente en la página, sin descargar ni importar archivos. Viene de bases abiertas que cubren el mundo (unos 30 m por punto); si el municipio tiene un MDT mejor, impórtelo arriba. Al generar la mancha en la etapa 5, el relieve también se busca solo.",
+    ],
+    [
+      "2 · Mapas do município (ruas, edificações, mancha)",
+      "2 · Municipal maps (streets, buildings, flood area)",
+      "2 · Mapas del municipio (calles, edificaciones, mancha)",
+    ],
+    [
+      "Baixar ruas e edificações do OpenStreetMap",
+      "Download streets and buildings from OpenStreetMap",
+      "Descargar calles y edificaciones de OpenStreetMap",
+    ],
+    [
+      "Funciona em qualquer lugar do mundo, para a área de interesse da etapa 1 (até 20 km²). O OpenStreetMap é feito por voluntários: pode faltar rua ou casa; confira no mapa. Se o município tem bases próprias, importe abaixo; elas substituem as baixadas.",
+      "Works anywhere in the world, for the area of interest from step 1 (up to 20 km²). OpenStreetMap is made by volunteers: streets or houses may be missing; check on the map. If the municipality has its own data, import it below; it replaces the downloaded data.",
+      "Funciona en cualquier lugar del mundo, para el área de interés de la etapa 1 (hasta 20 km²). OpenStreetMap lo hacen voluntarios: pueden faltar calles o casas; revise en el mapa. Si el municipio tiene bases propias, impórtelas abajo; reemplazan las descargadas.",
+    ],
+    [
+      "Ou importar os seus arquivos",
+      "Or import your own files",
+      "O importar sus propios archivos",
+    ],
+    ["Camada a importar", "Layer to import", "Capa a importar"],
+    ["Área de interesse", "Area of interest", "Área de interés"],
+    ["Vias", "Streets", "Vías"],
+    ["Edificações", "Buildings", "Edificaciones"],
+    ["Mancha de inundação", "Flood area", "Mancha de inundación"],
+    [
+      "Áreas elegíveis para destinos",
+      "Eligible areas for destinations",
+      "Áreas elegibles para destinos",
+    ],
+    [
+      "Pontos de encontro e abrigos",
+      "Meeting points and shelters",
+      "Puntos de encuentro y refugios",
+    ],
+    ["Bloqueios", "Blockages", "Bloqueos"],
+    [
+      "Arquivo GeoJSON ou Shapefile ZIP",
+      "GeoJSON or Shapefile ZIP file",
+      "Archivo GeoJSON o Shapefile ZIP",
+    ],
+    [
+      "O ZIP deve incluir .shp, .shx, .dbf e .prj. Cada importação substitui apenas a camada selecionada. Coordenadas internas em WGS84. Limite para estas camadas vetoriais: 25 MB. Esse limite não se aplica ao GeoTIFF do MDT, importado na etapa 1.",
+      "The ZIP must include .shp, .shx, .dbf and .prj. Each import replaces only the selected layer. Coordinates are handled in WGS84. Limit for these vector layers: 25 MB. This limit does not apply to the DTM GeoTIFF, imported in step 1.",
+      "El ZIP debe incluir .shp, .shx, .dbf y .prj. Cada importación reemplaza solo la capa seleccionada. Coordenadas internas en WGS84. Límite para estas capas vectoriales: 25 MB. Ese límite no se aplica al GeoTIFF del MDT, importado en la etapa 1.",
+    ],
+    [
+      "Fonte / identificação da base",
+      "Source / data identification",
+      "Fuente / identificación de la base",
+    ],
+    [
+      "Tipos de vias utilizados",
+      "Street types used",
+      "Tipos de vías utilizados",
+    ],
+    [
+      "Classes highway separadas por vírgula",
+      "Highway classes separated by commas",
+      "Clases highway separadas por comas",
+    ],
+    [
+      "Usa acesso a pé; exclui foot=no e access=no. Pontes e túneis em níveis distintos não são conectados nos cruzamentos. A rede é refeita ao calcular. Para ligar níveis diferentes em acessos de pontes, forneça identificadores de nó compartilhados na base (node_ids ou osm_node_ids no GeoJSON). Só a coincidência de coordenadas não confirma uma ligação entre níveis.",
+      "Uses walking access; excludes foot=no and access=no. Bridges and tunnels on different levels are not connected at crossings. The network is rebuilt when calculating. To connect different levels at bridge approaches, provide shared node identifiers in the data (node_ids or osm_node_ids in the GeoJSON). Matching coordinates alone do not confirm a connection between levels.",
+      "Usa acceso a pie; excluye foot=no y access=no. Puentes y túneles en niveles distintos no se conectan en los cruces. La red se rehace al calcular. Para unir niveles distintos en accesos de puentes, proporcione identificadores de nodo compartidos en la base (node_ids u osm_node_ids en el GeoJSON). La sola coincidencia de coordenadas no confirma una unión entre niveles.",
+    ],
+    [
+      "3 · Tempo e população",
+      "3 · Time and population",
+      "3 · Tiempo y población",
+    ],
+    ["Velocidade (m/s)", "Speed (m/s)", "Velocidad (m/s)"],
+    [
+      "Pessoas por edificação sem cadastro populacional",
+      "People per building without population records",
+      "Personas por edificación sin registro de población",
+    ],
+    [
+      "Tempo de deslocamento na rede, com velocidade constante. Não estima quando a água chega nem ajusta a velocidade à declividade. O cadastro pode informar pessoas/population/ocupantes por edificação.",
+      "Travel time along the network, at constant speed. It does not estimate when the water arrives or adjust speed to the slope. The records may give pessoas/population/ocupantes per building.",
+      "Tiempo de desplazamiento por la red, a velocidad constante. No estima cuándo llega el agua ni ajusta la velocidad a la pendiente. El registro puede informar pessoas/population/ocupantes por edificación.",
+    ],
+    [
+      "Considerar todas as edificações da área de interesse",
+      "Include all buildings in the area of interest",
+      "Considerar todas las edificaciones del área de interés",
+    ],
+    [
+      "4 · Bloqueios e desenhos no mapa",
+      "4 · Blockages and drawings on the map",
+      "4 · Bloqueos y dibujos en el mapa",
+    ],
+    ["(opcional)", "(optional)", "(opcional)"],
+    [
+      "Ruas fechadas, pontos e áreas desenhados à mão",
+      "Closed streets, points and areas drawn by hand",
+      "Calles cerradas, puntos y áreas dibujados a mano",
+    ],
+    ["Desenhar no mapa", "Draw on the map", "Dibujar en el mapa"],
+    ["Bloqueio por linha", "Line blockage", "Bloqueo por línea"],
+    ["Área obstruída", "Obstructed area", "Área obstruida"],
+    [
+      "Bloqueio pontual (raio de 15 m)",
+      "Point blockage (15 m radius)",
+      "Bloqueo puntual (radio de 15 m)",
+    ],
+    ["Destino", "Destination", "Destino"],
+    ["Área elegível", "Eligible area", "Área elegible"],
+    ["Iniciar desenho", "Start drawing", "Empezar a dibujar"],
+    [
+      "Remover todos os bloqueios",
+      "Remove all blockages",
+      "Quitar todos los bloqueos",
+    ],
+    [
+      "Edite ou exclua os desenhos pelas ferramentas no mapa. Alterações invalidam os resultados anteriores.",
+      "Edit or delete drawings with the map tools. Changes invalidate previous results.",
+      "Edite o elimine los dibujos con las herramientas del mapa. Los cambios invalidan los resultados anteriores.",
+    ],
+    ["5 · Mancha de inundação", "5 · Flood area", "5 · Mancha de inundación"],
+    [
+      "Importe a mancha na etapa 2 ou desenhe na etapa 4. Se não houver nenhuma, baixe o relevo na etapa 1 e gere uma mancha aproximada aqui embaixo.",
+      "Import the flood area in step 2 or draw it in step 4. If there is none, get the terrain in step 1 and generate an approximate flood area below.",
+      "Importe la mancha en la etapa 2 o dibújela en la etapa 4. Si no hay ninguna, obtenga el relieve en la etapa 1 y genere una mancha aproximada aquí abajo.",
+    ],
+    ["Natureza da mancha", "Type of flood area", "Naturaleza de la mancha"],
+    ["Histórica observada", "Observed (historical)", "Histórica observada"],
+    ["Modelada / simulada", "Modeled / simulated", "Modelada / simulada"],
+    ["HAND experimental", "Experimental HAND", "HAND experimental"],
+    ["Evento / referência", "Event / reference", "Evento / referencia"],
+    [
+      "Afastamento mínimo dos destinos (m)",
+      "Minimum distance of destinations from the flood (m)",
+      "Distancia mínima de los destinos (m)",
+    ],
+    [
+      "Excluir também as vias já inundadas",
+      "Also exclude streets already flooded",
+      "Excluir también las vías ya inundadas",
+    ],
+    [
+      "Sem essa opção, o cenário representa deslocamento antes da inundação: as vias na mancha permanecem disponíveis. Bloqueios manuais sempre são excluídos. Uma mancha histórica não é o limite de uma cheia futura.",
+      "Without this option, the scenario represents moving before the flood: streets in the flood area stay available. Manual blockages are always excluded. A historical flood area is not the limit of a future flood.",
+      "Sin esta opción, el escenario representa el desplazamiento antes de la inundación: las vías en la mancha siguen disponibles. Los bloqueos manuales siempre se excluyen. Una mancha histórica no es el límite de una crecida futura.",
+    ],
+    [
+      "Não tenho a mancha: gerar pelo terreno (HAND, experimental)",
+      "I don't have a flood area: generate it from the terrain (HAND, experimental)",
+      "No tengo la mancha: generarla desde el terreno (HAND, experimental)",
+    ],
+    [
+      "A página busca o relevo e os rios mapeados (OpenStreetMap) da área e marca como inundado tudo o que fica até o nível escolhido acima do rio mais próximo. Como os rios vêm do mapa, não é preciso ter a bacia inteira para achar o rio. O que o terreno não diz é quanto o rio sobe: informe o nível com base na régua ou numa cheia conhecida.",
+      "The page fetches the terrain and the mapped rivers (OpenStreetMap) of the area and marks as flooded everything up to the chosen level above the nearest river. Since the rivers come from the map, the whole basin is not needed to find the river. What the terrain does not tell is how much the river rises: enter the level from the river gauge or a known flood.",
+      "La página busca el relieve y los ríos mapeados (OpenStreetMap) del área y marca como inundado todo lo que queda hasta el nivel elegido sobre el río más cercano. Como los ríos vienen del mapa, no hace falta tener toda la cuenca para encontrar el río. Lo que el terreno no dice es cuánto sube el río: indique el nivel según la regla o una crecida conocida.",
+    ],
+    [
+      "Córregos sem nome no mapa: área mínima que drena para eles (km²)",
+      "Streams not on the map: minimum area draining into them (km²)",
+      "Arroyos que no están en el mapa: área mínima que drena hacia ellos (km²)",
+    ],
+    [
+      "Quanto o rio sobe acima do nível normal (m)",
+      "How much the river rises above its normal level (m)",
+      "Cuánto sube el río sobre su nivel normal (m)",
+    ],
+    [
+      "Gerar a mancha pelo terreno",
+      "Generate the flood area from the terrain",
+      "Generar la mancha desde el terreno",
+    ],
+    [
+      "Modelo experimental (HAND, fluxo D8), na grade do próprio relevo (cerca de 15 a 30 m por ponto) sobre a área e uma margem em volta. Rio que não está no OpenStreetMap só aparece se a área que drena para ele estiver dentro do recorte. Não representa propagação, velocidade ou horário de chegada da cheia e não usa cotas de régua sem calibração.",
+      "Experimental model (HAND, D8 flow), on the terrain's own grid (about 15 to 30 m per point) over the area and a margin around it. A river that is not in OpenStreetMap only appears if the area draining into it is inside the clip. It does not represent how the flood spreads, its speed or arrival time, and it does not use gauge levels without calibration.",
+      "Modelo experimental (HAND, flujo D8), en la grilla del propio relieve (unos 15 a 30 m por punto) sobre el área y un margen alrededor. Un río que no está en OpenStreetMap solo aparece si el área que drena hacia él está dentro del recorte. No representa la propagación, la velocidad ni la hora de llegada de la crecida y no usa cotas de regla sin calibración.",
+    ],
+    [
+      "6 · Pontos de encontro e capacidade",
+      "6 · Meeting points and capacity",
+      "6 · Puntos de encuentro y capacidad",
+    ],
+    [
+      "Seleção dos destinos",
+      "Choice of destinations",
+      "Selección de los destinos",
+    ],
+    [
+      "Destinos cadastrados + sugestões",
+      "Registered destinations + suggestions",
+      "Destinos registrados + sugerencias",
+    ],
+    [
+      "Somente destinos cadastrados",
+      "Registered destinations only",
+      "Solo destinos registrados",
+    ],
+    ["Somente sugestões", "Suggestions only", "Solo sugerencias"],
+    [
+      "Clique em “Destino” na etapa 4 para cadastrar no mapa. Polígonos de abrigos importados recebem um ponto representativo para ligação à rede; revise o acesso real.",
+      "Click “Destination” in step 4 to add one on the map. Imported shelter polygons get a representative point to connect to the network; check the real access.",
+      "Haga clic en “Destino” en la etapa 4 para registrarlo en el mapa. Los polígonos de refugios importados reciben un punto representativo para conectarse a la red; revise el acceso real.",
+    ],
+    [
+      "Exigir capacidade informada em todos os destinos",
+      "Require a stated capacity for every destination",
+      "Exigir capacidad informada en todos los destinos",
+    ],
+    [
+      "Capacidades conhecidas sempre são respeitadas. Sem a exigência acima, destinos com capacidade desconhecida podem receber pessoas e ficam destacados como pendentes de validação. Sugestões automáticas não têm capacidade cadastrada. Grupos de uma edificação permanecem juntos.",
+      "Known capacities are always respected. Without the requirement above, destinations with unknown capacity can receive people and are flagged as pending validation. Automatic suggestions have no registered capacity. People from one building stay together.",
+      "Las capacidades conocidas siempre se respetan. Sin la exigencia anterior, los destinos con capacidad desconocida pueden recibir personas y quedan marcados como pendientes de validación. Las sugerencias automáticas no tienen capacidad registrada. Los grupos de una edificación permanecen juntos.",
+    ],
+    [
+      "Calcular cenário e rotas",
+      "Calculate scenario and routes",
+      "Calcular escenario y rutas",
+    ],
+    [
+      "7 · Salvar o cenário e baixar relatórios",
+      "7 · Save the scenario and download reports",
+      "7 · Guardar el escenario y descargar informes",
+    ],
+    [
+      "Salvar este cenário (arquivo)",
+      "Save this scenario (file)",
+      "Guardar este escenario (archivo)",
+    ],
+    ["Reabrir cenário JSON", "Reopen scenario JSON", "Reabrir escenario JSON"],
+    ["Baixar relatório CSV", "Download CSV report", "Descargar informe CSV"],
+    [
+      "Baixar rotas GeoJSON",
+      "Download routes GeoJSON",
+      "Descargar rutas GeoJSON",
+    ],
+    [
+      "Os arquivos ficam no seu dispositivo. O cenário inclui bases, fontes, parâmetros e bloqueios; o terreno é salvo separadamente. Nenhum cadastro é enviado ao servidor.",
+      "Files stay on your device. The scenario includes data, sources, parameters and blockages; the terrain is saved separately. No records are sent to the server.",
+      "Los archivos quedan en su dispositivo. El escenario incluye bases, fuentes, parámetros y bloqueos; el terreno se guarda por separado. Ningún registro se envía al servidor.",
+    ],
+    [
+      "Ex.: Município · cenário de planejamento",
+      "E.g.: Municipality · planning scenario",
+      "Ej.: Municipio · escenario de planificación",
+    ],
+    [
+      "Órgão, levantamento e data",
+      "Agency, survey and date",
+      "Organismo, levantamiento y fecha",
+    ],
+    [
+      "Data, nível de referência e fonte",
+      "Date, reference level and source",
+      "Fecha, nivel de referencia y fuente",
+    ],
+    ["Nome", "Name", "Nombre"],
+    ["Tipo", "Type", "Tipo"],
+    ["Capacidade (pessoas)", "Capacity (people)", "Capacidad (personas)"],
+    ["Ocupação atual", "Current occupancy", "Ocupación actual"],
+    ["Excluir destino", "Delete destination", "Eliminar destino"],
+    ["Abrigo", "Shelter", "Refugio"],
+    ["Desconhecida", "Unknown", "Desconocida"],
+  ];
+  const literal = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const FRASES = [
     // cabeçalho e passos
     [
@@ -77,8 +403,8 @@
     ["Opções avançadas", "Advanced options", "Opciones avanzadas"],
     [
       "importar arquivos do município, relevo, bloqueios, pontos de encontro e capacidade, salvar e relatórios",
-      "import municipal files, terrain, blockages, meeting points and capacity, save and reports (in Portuguese)",
-      "importar archivos del municipio, relieve, bloqueos, puntos de encuentro y capacidad, guardar e informes (en portugués)",
+      "import municipal files, terrain, blockages, meeting points and capacity, save and reports",
+      "importar archivos del municipio, relieve, bloqueos, puntos de encuentro y capacidad, guardar e informes",
     ],
     [
       "Nome da cidade, bairro ou endereço",
@@ -456,7 +782,9 @@
       "Point not used: $1 — outside the eligibility, distance or street-access criteria.",
       "Punto no usado: $1 — fuera de los criterios de elegibilidad, distancia o acceso a la red.",
     ],
-  ].map(([pt, en, es]) => [new RegExp("^" + pt + "$"), en, es]);
+  ]
+    .concat(AVANCADO.map(([pt, en, es]) => [literal(pt), en, es]))
+    .map(([pt, en, es]) => [new RegExp("^" + pt + "$"), en, es]);
 
   // abre em português; muda pelo endereço (?lang=en) ou pela escolha da pessoa, que fica guardada
   function idioma() {
