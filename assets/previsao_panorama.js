@@ -546,7 +546,7 @@
     svg.replaceChildren();
     const previous=Array.isArray(opts.previous)?opts.previous:[];
     // Nuvem: saídas de outros modelos em teste (cinza, ao fundo). Só a página pública de Muçum a fornece.
-    const nuvem=Array.isArray(opts.nuvem)?opts.nuvem.filter(c=>c&&Array.isArray(c.pts)&&c.pts.length):[];
+    const nuvem=opts.showTestModels===true&&Array.isArray(opts.nuvem)?opts.nuvem.filter(c=>c&&Array.isArray(c.pts)&&c.pts.length):[];
     const nuvemPts=nuvem.flatMap(c=>c.pts);
     const anchor=points.length?points[points.length-1]:null;
     if(!points.length&&!items.length&&!previous.length){
@@ -647,15 +647,7 @@
         });
       });
       svg.appendChild(g);
-      // Linha central: melhor modelo de cada horizonte, partindo da leitura atual.
-      const centro=items.filter(p=>!p.stale).slice().sort((a,b)=>a.time-b.time);
-      if(anchor&&centro.length){
-        const seq=[anchor,...centro];
-        const d=seq.map((p,i)=>`${i?'L':'M'}${X(p.time.getTime()).toFixed(1)},${Y(p.cm).toFixed(1)}`).join(' ');
-        const linha=svgNode('path',{d,fill:'none',stroke:'var(--panorama-central, #1b1f1d)','stroke-width':2.4,opacity:.85,'stroke-linejoin':'round','stroke-linecap':'round'});
-        linha.appendChild(svgNode('title',{},'Melhor modelo de cada horizonte'));
-        svg.appendChild(linha);
-      }
+      // Os horizontes são previsões independentes; não os conecte como uma curva contínua.
     }
 
     // Previsões anteriores da RNA (atrás do observado e dos horizontes ativos).
@@ -735,8 +727,13 @@
     box.replaceChildren(legendEntry('Nível observado','observed'));
     box.classList.toggle('com-nuvem',!!nuvemN||fixedMucum);
     if(nuvemN){
-      box.appendChild(legendEntry('Melhor modelo de cada horizonte','central'));
-      box.appendChild(legendEntry(`Outros ${nuvemN} modelos em teste`,'nuvem'));
+      const note=document.createElement('span');
+      note.className='legend-note';
+      note.style.color='var(--muted, #6c7a72)';
+      note.style.fontSize='11px';
+      note.style.fontStyle='italic';
+      note.textContent=`${nuvemN} modelos em teste ocultos`;
+      box.appendChild(note);
     }
     if(hasPrevious) box.appendChild(legendEntry('O que a RNA previu antes','previous'));
     if(fixedMucum){
