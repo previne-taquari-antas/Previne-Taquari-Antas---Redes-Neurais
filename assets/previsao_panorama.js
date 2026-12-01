@@ -546,7 +546,7 @@
     svg.replaceChildren();
     const previous=Array.isArray(opts.previous)?opts.previous:[];
     // Nuvem: saídas de outros modelos em teste (cinza, ao fundo). Só a página pública de Muçum a fornece.
-    const nuvem=opts.showTestModels===true&&Array.isArray(opts.nuvem)?opts.nuvem.filter(c=>c&&Array.isArray(c.pts)&&c.pts.length):[];
+    const nuvem=Array.isArray(opts.nuvem)?opts.nuvem.filter(c=>c&&Array.isArray(c.pts)&&c.pts.length):[];
     const nuvemPts=nuvem.flatMap(c=>c.pts);
     const anchor=points.length?points[points.length-1]:null;
     if(!points.length&&!items.length&&!previous.length){
@@ -636,18 +636,26 @@
       nuvem.forEach(c=>{
         if(c.pts.length>1){
           const d=c.pts.map((p,i)=>`${i?'L':'M'}${X(p.time.getTime()).toFixed(1)},${Y(p.cm).toFixed(1)}`).join(' ');
-          const path=svgNode('path',{d,fill:'none',stroke:cinza,'stroke-width':1.2,opacity:.38,'stroke-linejoin':'round','stroke-linecap':'round'});
+          const path=svgNode('path',{d,fill:'none',stroke:cinza,'stroke-width':1.2,opacity:.24,'stroke-linejoin':'round','stroke-linecap':'round'});
           path.appendChild(svgNode('title',{},c.nome));
           g.appendChild(path);
         }
         c.pts.slice(1).forEach(p=>{
-          const dot=svgNode('circle',{cx:X(p.time.getTime()),cy:Y(p.cm),r:2.4,fill:cinza,opacity:.5});
+          const dot=svgNode('circle',{cx:X(p.time.getTime()),cy:Y(p.cm),r:2.4,fill:cinza,opacity:.34});
           dot.appendChild(svgNode('title',{},`${c.nome}: ${fmtLevel(p.cm)} para ${fmtWhen(p.time)}`));
           g.appendChild(dot);
         });
       });
       svg.appendChild(g);
-      // Os horizontes são previsões independentes; não os conecte como uma curva contínua.
+      // Curva de referência dos horizontes publicados, conforme a leitura operacional.
+      const centro=items.filter(p=>!p.stale).slice().sort((a,b)=>a.time-b.time);
+      if(anchor&&centro.length){
+        const seq=[anchor,...centro];
+        const d=seq.map((p,i)=>`${i?'L':'M'}${X(p.time.getTime()).toFixed(1)},${Y(p.cm).toFixed(1)}`).join(' ');
+        const linha=svgNode('path',{d,fill:'none',stroke:'var(--panorama-central, #1b1f1d)','stroke-width':2.4,opacity:.85,'stroke-linejoin':'round','stroke-linecap':'round'});
+        linha.appendChild(svgNode('title',{},'Melhor modelo de cada horizonte'));
+        svg.appendChild(linha);
+      }
     }
 
     // Previsões anteriores da RNA (atrás do observado e dos horizontes ativos).
@@ -726,15 +734,7 @@
     if(!box) return;
     box.replaceChildren(legendEntry('Nível observado','observed'));
     box.classList.toggle('com-nuvem',!!nuvemN||fixedMucum);
-    if(nuvemN){
-      const note=document.createElement('span');
-      note.className='legend-note';
-      note.style.color='var(--muted, #6c7a72)';
-      note.style.fontSize='11px';
-      note.style.fontStyle='italic';
-      note.textContent=`${nuvemN} modelos em teste ocultos`;
-      box.appendChild(note);
-    }
+    if(nuvemN) box.appendChild(legendEntry(`${nuvemN} modelos em teste · sombra`,'nuvem'));
     if(hasPrevious) box.appendChild(legendEntry('O que a RNA previu antes','previous'));
     if(fixedMucum){
       [2,4,8,12].forEach(h=>{
