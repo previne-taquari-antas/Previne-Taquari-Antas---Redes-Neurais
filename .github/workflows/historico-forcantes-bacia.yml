@@ -38,9 +38,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      # Codigo do ramo que disparou a rodada (agenda = main); a publicacao
+      # abaixo sempre grava os DADOS no main.
       - uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 1
 
       - uses: actions/setup-python@v5
