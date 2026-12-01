@@ -34,6 +34,7 @@ COTAS = ["86125500", "86430900", "86448000", "86505400"]  # cotas de reservatór
 ACUM = [1, 3, 6, 12, 24, 48]
 ANOS_TESTE = [2023, 2024, 2025, 2026]
 MIN_COB = 0.0  # cobertura mínima de um pluviômetro no período para entrar (v2: 0.5)
+LAG_EARLY = 4  # horas; v2: 5 (meia-hora t-5..t-4:30 publicada ~4 h depois => disponível antes de t)
 
 
 def carregar_niveis():
@@ -76,7 +77,7 @@ def montar_features(niv, config):
         for c in g.columns:
             partes.append(acumulados(g[c], c)[[f"{c}_a6", f"{c}_a24"]])
         partes.append(pd.DataFrame({"pluvio_n_ok": g.notna().sum(axis=1)}, index=niv.index))
-    for tag, prod, lag in [("B", "final", 0), ("Bop", "early", 4)]:
+    for tag, prod, lag in [("B", "final", 0), ("Bop", "early", LAG_EARLY)]:
         usar = ("B" in config and "op" not in config and tag == "B") or ("op" in config and tag == "Bop")
         if not usar:
             continue
@@ -291,10 +292,12 @@ def main():
     ap.add_argument("--metodos", nargs="+", default=["mlp", "lstm"])
     ap.add_argument("--fim", default=None, help="corta a série (ex.: 2025-09-30, fim do IMERG Final V07)")
     ap.add_argument("--saida", default=None, help="pasta de resultados (padrão: resultados)")
+    ap.add_argument("--lag-early", type=int, default=4, help="atraso do IMERG Early em horas (v2: 5)")
     ap.add_argument("--min-cobertura", type=float, default=0.0, help="cobertura mínima de um pluviômetro (v2: 0.5)")
     a = ap.parse_args()
-    global OUT, ANOS_TESTE, MIN_COB
+    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY
     MIN_COB = a.min_cobertura
+    LAG_EARLY = a.lag_early
     if a.saida:
         OUT = RAIZ / "pesquisas/igarss2027" / a.saida
     OUT.mkdir(parents=True, exist_ok=True)
