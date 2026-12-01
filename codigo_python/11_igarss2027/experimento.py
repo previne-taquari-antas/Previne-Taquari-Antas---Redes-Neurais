@@ -13,6 +13,8 @@ Configurações de entrada (mesmo estado hidrológico em todas, só muda a chuva
   AB_op: A + B_op
 
 Métodos: MLP (sklearn) e LSTM (PyTorch), 3 sementes cada.
+  v2 (resultados_v2): mlpc = MLP 32/16 com validação cronológica; mlpp = MLP com camadas
+  proporcionais às entradas (2n, n); lgbm = LightGBM; pluviômetros com >= 50% de dados.
 Validação: deixa-um-ano-fora (2023, 2024, 2025, 2026 jan-jul).
 Métricas: NSE, PERS (índice de persistência), RMSE, e as mesmas na faixa de cheia
 (nível atual ou futuro acima do P95), além de erro de pico por evento.
@@ -31,6 +33,7 @@ NIVEIS_CM = ["MUCUM", "STA.TEREZA", "L.JOSE", "86298000", "86306000", "86447000"
 COTAS = ["86125500", "86430900", "86448000", "86505400"]  # cotas de reservatório (só variação)
 ACUM = [1, 3, 6, 12, 24, 48]
 ANOS_TESTE = [2023, 2024, 2025, 2026]
+MIN_COB = 0.0  # cobertura mínima de um pluviômetro no período para entrar (v2: 0.5)
 
 
 def carregar_niveis():
@@ -44,7 +47,7 @@ def carregar_chuva_gauge(idx):
     r.index = pd.to_datetime(r.COD_SEQUENCIAL.astype(str), format="%Y%m%d%H%M")
     cols = [c for c in r.columns if c.startswith("chuva_") and r[c].notna().sum() > 1000]
     r = r[cols].reindex(idx)
-    return r
+    return r[[c for c in r.columns if r[c].notna().mean() >= MIN_COB]]
 
 
 def acumulados(s, prefixo, lag=0):
@@ -178,6 +181,53 @@ def treinar_lstm(Xtr, ytr, Xva, yva, seed, seq=24):
     return prever
 
 
+def treinar_mlp_torch(Xtr, ytr, Xva, yva, seed, ocultas):
+    """MLP com parada antecipada em validação cronológica (fim do treino)."""
+    import torch, torch.nn as nn
+    torch.manual_seed(seed); np.random.seed(seed)
+    torch.set_num_threads(4)
+    camadas, nin = [], Xtr.shape[1]
+    for k in ocultas:
+        camadas += [nn.Linear(nin, k), nn.ReLU()]; nin = k
+    net = nn.Sequential(*camadas, nn.Linear(nin, 1))
+    opt = torch.optim.Adam(net.parameters(), 1e-3, weight_decay=1e-5)
+    Xt, yt = torch.tensor(Xtr), torch.tensor(ytr)
+    Xv, yv = torch.tensor(Xva), torch.tensor(yva)
+    best, best_state, pac = 1e18, None, 0
+    for ep in range(300):
+        net.train()
+        perm = torch.randperm(len(Xt))
+        for i in range(0, len(Xt), 256):
+            b = perm[i:i + 256]
+            opt.zero_grad()
+            loss = ((net(Xt[b]).squeeze(-1) - yt[b]) ** 2).mean()
+            loss.backward(); opt.step()
+        net.eval()
+        with torch.no_grad():
+            lv = ((net(Xv).squeeze(-1) - yv) ** 2).mean().item()
+        if lv < best:
+            best, best_state, pac = lv, {k: v.clone() for k, v in net.state_dict().items()}, 0
+        else:
+            pac += 1
+            if pac >= 20:
+                break
+    net.load_state_dict(best_state); net.eval()
+
+    def prever(X):
+        with torch.no_grad():
+            return net(torch.tensor(X)).squeeze(-1).numpy()
+    return prever
+
+
+def treinar_lgbm(Xtr, ytr, Xva, yva, seed):
+    import lightgbm as lgb
+    m = lgb.LGBMRegressor(n_estimators=2000, learning_rate=0.03, num_leaves=31, min_child_samples=40,
+                          subsample=0.8, subsample_freq=1, colsample_bytree=0.8, reg_lambda=1.0,
+                          random_state=seed, verbose=-1, n_jobs=4)
+    m.fit(Xtr, ytr, eval_set=[(Xva, yva)], callbacks=[lgb.early_stopping(100, verbose=False)])
+    return lambda X: m.predict(X)
+
+
 def sequencias(Xn, idx_validos, seq):
     return np.stack([Xn[i - seq + 1:i + 1] for i in idx_validos])
 
@@ -210,6 +260,14 @@ def rodar(alvo, h, config, metodo, niv, seeds=(1, 2, 3), seq=24):
             if metodo == "mlp":
                 f = treinar_mlp(Xn[itr], yn[itr], None, None, s)
                 P.append(f(Xn[ite]))
+            elif metodo in ("mlpc", "mlpp"):
+                nin = Xn.shape[1]
+                oc = (32, 16) if metodo == "mlpc" else (2 * nin, nin)
+                f = treinar_mlp_torch(Xn[itr2], yn[itr2], Xn[iv], yn[iv], s, oc)
+                P.append(f(Xn[ite]))
+            elif metodo == "lgbm":
+                f = treinar_lgbm(Xn[itr2], yn[itr2], Xn[iv], yn[iv], s)
+                P.append(f(Xn[ite]))
             else:
                 f = treinar_lstm(sequencias(Xn, itr2, seq), yn[itr2], sequencias(Xn, iv, seq), yn[iv], s, seq)
                 P.append(np.concatenate([f(sequencias(Xn, ite[i:i + 4096], seq)) for i in range(0, len(ite), 4096)]))
@@ -233,8 +291,10 @@ def main():
     ap.add_argument("--metodos", nargs="+", default=["mlp", "lstm"])
     ap.add_argument("--fim", default=None, help="corta a série (ex.: 2025-09-30, fim do IMERG Final V07)")
     ap.add_argument("--saida", default=None, help="pasta de resultados (padrão: resultados)")
+    ap.add_argument("--min-cobertura", type=float, default=0.0, help="cobertura mínima de um pluviômetro (v2: 0.5)")
     a = ap.parse_args()
-    global OUT, ANOS_TESTE
+    global OUT, ANOS_TESTE, MIN_COB
+    MIN_COB = a.min_cobertura
     if a.saida:
         OUT = RAIZ / "pesquisas/igarss2027" / a.saida
     OUT.mkdir(parents=True, exist_ok=True)
