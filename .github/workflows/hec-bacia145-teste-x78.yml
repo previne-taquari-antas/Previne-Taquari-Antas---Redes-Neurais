@@ -1,0 +1,68 @@
+name: HEC bacia 145 - teste cego X78/X79
+
+# Pré-registro: hec_calibracao_20261005/PRE_REGISTRO_X78_X79.md (fora do repositório). Uma retroativa por emissão e
+# modelo: titular pc-f8-c025 + d_piv (com a sombra da combinação no mesmo JSON) e rollback md-val2-c002 + aditiva.
+# Chuva observada em rede (ANA + CEMADEN 720 h). PESQUISA — não é alerta oficial.
+
+on:
+  push:
+    branches: ["claude/hec-bacia145-teste-x78"]
+    paths:
+      - ".github/workflows/hec-bacia145-teste-x78.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  retro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        t0: ["2026-11-20T19:00|x78_m24", "2026-11-21T07:00|x78_m12", "2026-11-21T13:00|x78_m06",
+             "2026-11-24T09:00|x79_m24", "2026-11-24T21:00|x79_m12", "2026-11-25T03:00|x79_m06"]
+        modelo: ["titular", "c002"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: calibracao_hec_bacia145
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependências
+        run: pip install --disable-pip-version-check numpy requests "eccodes==2.49.0" ecmwflibs
+      - name: Cache HEC-HMS 4.13
+        id: cache-hec
+        uses: actions/cache@v4
+        with:
+          path: .hec
+          key: hec-hms-4.13-linux64-v1
+      - name: Baixar HEC-HMS 4.13
+        if: steps.cache-hec.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .hec
+          curl -L --fail --retry 3 --retry-delay 4 -o /tmp/HEC-HMS-4.13-linux64.tar.gz https://github.com/HydrologicEngineeringCenter/hec-downloads/releases/download/1.0.38/HEC-HMS-4.13-linux64.tar.gz
+          tar -xzf /tmp/HEC-HMS-4.13-linux64.tar.gz -C .hec
+      - name: Retroativa
+        env:
+          ENTRADA: ${{ matrix.t0 }}
+          MODELO: ${{ matrix.modelo }}
+        run: |
+          HEC_SH="$(find "$PWD/.hec" -type f -name 'hec-hms.sh' | head -n 1)"
+          chmod +x "$HEC_SH"
+          T0="${ENTRADA%%|*}"; ROT="${ENTRADA##*|}"
+          if [ "$MODELO" = "c002" ]; then EXTRA="--modelo md-val2-c002 --pos aditiva"; ROT="${ROT}_c002"; else EXTRA=""; fi
+          mkdir -p "$RUNNER_TEMP/cem" "$RUNNER_TEMP/saida"
+          cd calibracao_hec_bacia145/operacional
+          python -B ciclo.py --modo retro --t0 "$T0" --horizonte 72 --cenarios ecmwf,gfs,zero --fonte-obs rede \
+            --cemaden "$RUNNER_TEMP/cem" $EXTRA --rotulo "$ROT" \
+            --hec-cmd "$HEC_SH" --trabalho "$RUNNER_TEMP/trabalho" --saida "$RUNNER_TEMP/saida" 2>&1 | tee "$RUNNER_TEMP/saida/log_${ROT}.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x78-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/saida
+          retention-days: 7
+          if-no-files-found: warn
