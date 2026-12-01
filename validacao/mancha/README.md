@@ -6,9 +6,10 @@ acima do rio. Aqui ela é comparada com cheias reais.
 
 ## Como foi medido
 
-- A mancha foi gerada **pela própria página publicada**, com a área de cada lugar importada e "Rio sobe" de
-  2 a 28 m (`gera.js`).
-- A comparação é **pelas casas** (`casas.py`): edificações do OpenStreetMap na zona, quais a cheia de verdade
+- A mancha é gerada **pelo código da página**, em partes do tamanho que uma pessoa marca na página (cerca de
+  13 km²), com "Rio sobe" de 12 a 24 m (veja "Resultado"). A primeira validação usou a zona inteira de cada lugar
+  e "Rio sobe" de 2 a 28 m (`gera.js`; veja "Validação anterior").
+- A comparação é **pelas casas** (`casas_partes.py`; antes, `casas.py`): edificações do OpenStreetMap na zona, quais a cheia de verdade
   atingiu e quais a mancha marcou. O leito do rio não tem casas, então não pesa. Uma casa conta como atingida
   se estiver a até ~15 m da área atingida.
 - "Pegou" = das casas atingidas, quantas a mancha marcou. "Acertou" = das casas que a mancha marcou, quantas
@@ -26,33 +27,48 @@ acima do rio. Aqui ela é comparada com cheias reais.
 ## Resultado (melhor nível de cada lugar)
 
 Cheia de maio de 2024, vale do Taquari, contra o Mapa Único do RS, **nas condições de uso da página**
-(`gera_partes.js` e `casas_partes.py`, novembro de 2026):
+(dezembro de 2026):
 
 - cada zona foi dividida em 4 partes de cerca de 13 km², abaixo do limite de 20 km² da página;
-- a página gerou a mancha em cada parte, com os rios do OpenStreetMap (a parte que não recebeu os rios foi
-  tentada de novo, até 4 vezes) e drenagem de 10 km²;
-- as manchas, recortadas por parte, foram juntadas;
-- o relevo é lido na grade dos próprios pixels (veja "Grade do relevo" abaixo).
+- em cada parte, a mancha foi gerada pelo código da página (`assets/js/cenario_osm.js` para a grade do relevo e a
+  máscara de rios, `assets/js/cenario_terreno.js` para o HAND), com os rios do OpenStreetMap e drenagem de 10 km²;
+- as manchas, recortadas por parte, foram juntadas e comparadas pelas casas (`casas_partes.py`).
 
-| Cidade | Partes | Casas atingidas / na zona | Rio sobe · pegou · acertou · nota |
-|---|---|---|---|
-| Muçum | 2 de 4 | 1.014 / 1.774 | +24 m · 88% · 89% · 89 |
-| Santa Tereza | 4 de 4 | 772 / 1.436 | +20 m · 95% · 75% · 84 |
-| Roca Sales | 4 de 4 | 3.268 / 6.103 | +16 m · 84% · 75% · 79 |
-| Cruzeiro do Sul | 4 de 4 | 5.913 / 13.246 | +16 m · 87% · 72% · 79 |
-| Estrela | 4 de 4 | 5.604 / 15.273 | +16 m · 86% · 73% · 79 |
-| Colinas | 4 de 4 | 1.446 / 2.942 | +24 m · 80% · 76% · 78 |
-| Arroio do Meio | 4 de 4 | 5.305 / 10.786 | +20 m · 89% · 66% · 76 |
-| Encantado | 4 de 4 | 3.976 / 9.443 | +16 m · 82% · 68% · 75 |
-| Lajeado | 4 de 4 | 3.926 / 12.459 | +16 m · 79% · 69% · 74 |
+| Cidade | Casas atingidas / na zona | Rio sobe · pegou · acertou · nota |
+|---|---|---|
+| Muçum | 3.593 / 5.507 | +24 m · 88% · 82% · 85 |
+| Santa Tereza | 772 / 1.436 | +20 m · 95% · 75% · 84 |
+| Cruzeiro do Sul | 5.913 / 13.246 | +16 m · 83% · 75% · 79 |
+| Roca Sales | 3.268 / 6.103 | +16 m · 82% · 75% · 78 |
+| Estrela | 5.604 / 15.273 | +16 m · 83% · 73% · 78 |
+| Colinas | 1.446 / 2.942 | +24 m · 77% · 76% · 77 |
+| Encantado | 3.976 / 9.443 | +20 m · 89% · 64% · 75 |
+| Arroio do Meio | 5.305 / 10.786 | +20 m · 88% · 65% · 75 |
+| Lajeado | 3.926 / 12.459 | +16 m · 79% · 71% · 75 |
 
-Média da nota: 79. Na subida que melhor reproduziu 2024 em cada cidade (16 a 24 m), a mancha pegou de 79% a 95%
-das casas atingidas, e das casas que ela marcou, de 66% a 89% foram mesmo atingidas. Detalhe por nível em
+Média da nota: 78. Na subida que melhor reproduziu 2024 em cada cidade (16 a 24 m), a mancha pegou de 77% a 95%
+das casas atingidas, e das casas que ela marcou, de 64% a 82% foram mesmo atingidas. Detalhe por nível em
 `resultado_partes.txt`.
 
-Em Muçum, duas das quatro partes não receberam os rios do OpenStreetMap em nenhuma das tentativas (o pedido
-separado dos rios não respondeu no prazo de 20 s); a medida vale só para as duas partes calculadas. No uso normal
-da página, os rios vêm junto com as ruas e não dependem desse pedido.
+Há dois caminhos para refazer, com o mesmo código de cálculo:
+
+- **Pela página** (`gera_partes.js`): abre a página no navegador, importa cada parte e gera a mancha. Depende do
+  pedido separado dos rios, que às vezes não responde (em novembro de 2026, duas partes de Muçum ficaram sem
+  rios em todas as tentativas).
+- **Sem navegador** (`partes_grades.js`, `partes_baixa.py`, `partes_hand.js`): baixa uma vez o relevo e os rios de
+  cada parte, guarda em `entradas/` e roda o HAND da página sobre eles. Serve também para comparar duas versões do
+  HAND com as mesmas entradas (`TERRENO=` outra versão, `SAIDA=` outra pasta). Pela página e sem navegador, o
+  mesmo HAND deu a mesma nota nas cidades em que as duas rodadas tiveram as 4 partes (por exemplo, Encantado 74,5,
+  Lajeado 73,9 e Santa Tereza 84,1).
+
+### Terreno plano
+
+No condicionamento do relevo (Priority-Flood), a água em terreno plano seguia a ordem interna da fila de
+prioridade, que depende da grade inteira e das bordas. Desde dezembro de 2026, as células planas ou enchidas vão
+para uma fila simples, e as células de um mesmo nível saem juntas (Barnes et al. 2014): no plano, a água vai para
+a saída mais próxima. Em Muçum, entre a área base e a mesma área deslocada 300 m para leste, as células que
+mudavam de molhada para seca caíram de 490 para 9 (de 1,47% para 0,03%). Com as mesmas entradas, a nota média
+ficou igual (78,4 antes e depois).
 
 ### Grade do relevo
 
@@ -60,8 +76,8 @@ Antes, a página lia o relevo numa grade de 320 pontos solta sobre a área, pega
 próximo. A mesma rua caía em pixels diferentes conforme a área marcada: em Muçum, deslocar a área 300 m mudava
 o relevo em 1,5 m na média (até 18 m em encosta) e trocava de 3% a 13% das casas de dentro para fora da mancha.
 Agora cada ponto da grade é um pixel do relevo (ou a média de um bloco fixo de pixels, em área grande); o mesmo
-deslocamento troca de 2% a 8% das casas, por causa do caminho da água em terreno plano. Na validação acima, as
-duas grades acertaram o mesmo (nota média 79,0 a antiga, 79,1 a nova, nas partes que as duas calcularam).
+deslocamento passou a trocar de 2% a 8% das casas, e o resto foi resolvido no terreno plano (acima). Pela página,
+as duas grades acertaram o mesmo (nota média 79,0 a antiga, 79,1 a nova, nas partes que as duas calcularam).
 
 ### Validação anterior
 
@@ -93,6 +109,8 @@ Outros lugares, contra o satélite (Copernicus), medidos com o limite anterior d
 ```
 python3 prepara.py                 # zonas e referências em prep/
 python3 agua.py                    # edificações do OpenStreetMap (osm/)
-NODE_PATH=$(npm root -g) node gera_partes.js   # manchas pela página, em 4 partes por zona (BASE=, SO=, NIVEIS=, DRAIN=, SAIDA=)
+# sem navegador: grades e consultas, relevo e rios (com cache em entradas/), HAND da página
+node partes_grades.js && python3 partes_baixa.py && node partes_hand.js
+# ou pela página: NODE_PATH=$(npm root -g) node gera_partes.js (BASE=, SO=, NIVEIS=, DRAIN=, SAIDA=partes)
 python3 casas_partes.py partes     # comparação pelas casas (com duas pastas, compara as duas rodadas)
 ```
