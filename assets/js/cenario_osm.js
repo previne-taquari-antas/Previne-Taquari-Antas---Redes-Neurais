@@ -362,10 +362,35 @@
               : null,
           limite:
             g && (g.type === "Polygon" || g.type === "MultiPolygon") ? g : null,
+          // relação do OSM (município): permite achar a sede quando o ponto central cai no interior
+          relacao: r.osm_type === "relation" && r.osm_id ? r.osm_id : null,
         };
       })
       .filter(Boolean)
       .filter((l, i, t) => t.findIndex((x) => x.nome === l.nome) === i);
+  }
+
+  // Sede do município: o Nominatim às vezes dá o centro geométrico do território (em Pelotas, a
+  // 23 km da cidade). A relação no OSM costuma apontar a sede (admin_centre) ou o rótulo (label).
+  const urlRelacao = (id) =>
+    "https://api.openstreetmap.org/api/0.6/relation/" + id + ".json";
+  const urlNo = (id) =>
+    "https://api.openstreetmap.org/api/0.6/node/" + id + ".json";
+  function sedeDaRelacao(resp) {
+    const m = resp?.elements?.[0]?.members || [],
+      no = (papel) => m.find((x) => x.type === "node" && x.role === papel);
+    return (no("admin_centre") || no("label"))?.ref ?? null;
+  }
+  function pontoDoNo(resp, caixa) {
+    const n = resp?.elements?.[0],
+      p = [Number(n?.lon), Number(n?.lat)];
+    return p.every(Number.isFinite) &&
+      p[0] >= caixa[0] &&
+      p[0] <= caixa[2] &&
+      p[1] >= caixa[1] &&
+      p[1] <= caixa[3]
+      ? p
+      : null;
   }
 
   // rios mapeados: a drenagem do HAND sem precisar da bacia inteira
@@ -526,6 +551,41 @@
       "Área grande demais para buscar o relevo. Reduza a área de interesse.",
     );
   }
+  // Grade do relevo presa aos pixels dos quadros (no zoom z): cada ponto da grade é um pixel do
+  // relevo (ou a média de um bloco fixo de f × f pixels, em área grande). Assim a mesma rua cai
+  // sempre no mesmo valor, qualquer que seja a área marcada; com uma grade solta, a escolha do
+  // pixel mais próximo mudava o relevo em 1 a 2 m e a mancha mudava de casa em casa.
+  function gradeRelevo(caixa, maxCelulas = 250000) {
+    const { z } = quadrosRelevo(caixa),
+      P = 256,
+      [w, s, e, n] = caixa,
+      lon = (X) => (X / (P * 2 ** z)) * 360 - 180,
+      lat = (Y) =>
+        (Math.atan(Math.sinh(Math.PI * (1 - (2 * Y) / (P * 2 ** z)))) * 180) /
+        Math.PI;
+    for (let f = 1; ; f++) {
+      const X0 = Math.floor((tx(w, z) * P) / f) * f,
+        X1 = Math.ceil((tx(e, z) * P) / f) * f,
+        Y0 = Math.floor((ty(n, z) * P) / f) * f,
+        Y1 = Math.ceil((ty(s, z) * P) / f) * f,
+        width = (X1 - X0) / f,
+        height = (Y1 - Y0) / f;
+      if (width * height <= maxCelulas)
+        return {
+          z,
+          f,
+          X0,
+          Y0,
+          width,
+          height,
+          bbox: [lon(X0), lat(Y1), lon(X1), lat(Y0)],
+          x0: Math.floor(X0 / P),
+          x1: Math.floor((X1 - 1) / P),
+          y0: Math.floor(Y0 / P),
+          y1: Math.floor((Y1 - 1) / P),
+        };
+    }
+  }
   // metros a partir das cores de um ponto do quadro
   const alturaTerrarium = (r, g, b) => r * 256 + g + b / 256 - 32768;
   // caixa aumentada em volta da área (o rio e as margens costumam passar da borda)
@@ -560,6 +620,7 @@
     junta,
     deMapa,
     quadrosRelevo,
+    gradeRelevo,
     alturaTerrarium,
     folga,
     trechos,
@@ -570,6 +631,10 @@
     converte,
     urlLugar,
     lugares,
+    urlRelacao,
+    urlNo,
+    sedeDaRelacao,
+    pontoDoNo,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else raiz.CenarioOSM = api;
