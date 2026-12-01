@@ -70,7 +70,7 @@ def baixar(sess, prod, t):
     f = CACHE / prod / f"{t:%Y%m%d%H%M}.npy"
     if f.exists():
         return t, np.load(f)
-    for tent in range(5):
+    for tent in range(12):
         try:
             r = sess.get(url(prod, t), timeout=60)
             if r.status_code == 404:
@@ -82,7 +82,7 @@ def baixar(sess, prod, t):
             return t, a
         except Exception as e:  # noqa
             err = e
-            time.sleep(2 * (tent + 1))
+            time.sleep(min(60, 3 * (tent + 1)))
     print("falhou", t, err, file=sys.stderr)
     return t, None
 
