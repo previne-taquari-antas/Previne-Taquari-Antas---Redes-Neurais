@@ -12,6 +12,11 @@ Configurações de entrada (mesmo estado hidrológico em todas, só muda a chuva
   AB   : A + B
   AB_op: A + B_op
 
+v3 (--v3, resultados_v3): correções da revisão independente — ffill (sem interpolar com o futuro),
+  QC de 'zero travado' nos pluviômetros, pluviômetros defasados 1 h, faltas preenchidas pela média dos
+  outros postos + fração de falta nas últimas 24 h, log1p nos acumulados de chuva, corte em ±50 dp,
+  zona de exclusão entre treino e ano de teste, Final com lag 1, Early com lag 5 (até t-4 h),
+  previsões por semente gravadas.
 Métodos: MLP (sklearn) e LSTM (PyTorch), 3 sementes cada.
   v2 (resultados_v2): mlpc = MLP 32/16 com validação cronológica; mlpp = MLP com camadas
   proporcionais às entradas (2n, n); lgbm = LightGBM (não usado: só redes neurais);
@@ -34,7 +39,11 @@ NIVEIS_CM = ["MUCUM", "STA.TEREZA", "L.JOSE", "86298000", "86306000", "86447000"
 COTAS = ["86125500", "86430900", "86448000", "86505400"]  # cotas de reservatório (só variação)
 ACUM = [1, 3, 6, 12, 24, 48]
 ANOS_TESTE = [2023, 2024, 2025, 2026]
+COMMIT = ""
 MIN_COB = 0.0  # cobertura mínima de um pluviômetro no período para entrar (v2: 0.5)
+V3 = False      # correções da revisão (ver docstring)
+EARLY_CSV = ""  # sufixo do CSV do Early (ex.: _p30 = todas as meias-horas)
+SEEDS = (1, 2, 3)
 LAG_EARLY = 4  # horas; v2: 5 (meia-hora t-5..t-4:30 publicada ~4 h depois => disponível antes de t)
 
 
@@ -52,6 +61,27 @@ def carregar_chuva_gauge(idx):
     return r[[c for c in r.columns if r[c].notna().mean() >= MIN_COB]]
 
 
+def qc_pluviometros(g):
+    """v3: remove 'zero travado' — dia com < 1 mm no posto enquanto o IMERG Final na bacia ou
+    outro posto passa de 10 mm; mês com < 30% do IMERG Final (quando este >= 60 mm).
+    (O Final é usado só para limpeza histórica, nunca como entrada do modelo.)"""
+    fin = pd.read_csv(DADOS / "imerg_final_zonas.csv", index_col=0, parse_dates=True)["BACIA"]
+    g = g.copy()
+    dia = g.resample("1D").sum(min_count=12)
+    fd = fin.resample("1D").sum(min_count=12).reindex(dia.index)
+    for c in g.columns:
+        outros = dia.drop(columns=c).max(axis=1)
+        ruim = (dia[c] < 1) & ((fd >= 10) | (outros >= 10))
+        mes = g[c].resample("MS").sum(min_count=24 * 20)
+        fm = fin.resample("MS").sum(min_count=24 * 20).reindex(mes.index)
+        mes_ruim = (fm >= 60) & (mes < 0.3 * fm)
+        dias_ruins = set(ruim[ruim].index.normalize())
+        meses_ruins = set(mes_ruim[mes_ruim].index.to_period("M"))
+        m = g.index.normalize().isin(list(dias_ruins)) | g.index.to_period("M").isin(list(meses_ruins))
+        g.loc[m, c] = np.nan
+    return g
+
+
 def acumulados(s, prefixo, lag=0):
     """Acumulados móveis terminando em t-lag (lag simula latência)."""
     s = s.shift(lag) if lag else s
@@ -60,31 +90,42 @@ def acumulados(s, prefixo, lag=0):
 
 def montar_features(niv, config):
     f = {}
+    preencher = (lambda x: x.ffill(limit=3)) if V3 else (lambda x: x.interpolate(limit=3))  # v3: só passado
+    rlog = (lambda d: np.log1p(d.clip(lower=0))) if V3 else (lambda d: d)  # v3: log1p nos acumulados de chuva
     for c in NIVEIS_CM:
-        x = niv[c].interpolate(limit=3)
+        x = preencher(niv[c])
         f[f"{c}_n"] = x
         for d in [1, 2, 4, 8]:
             f[f"{c}_d{d}"] = x - x.shift(d)
     for c in COTAS:
-        x = niv[c].interpolate(limit=3)
+        x = preencher(niv[c])
         for d in [1, 4]:
             f[f"{c}_d{d}"] = x - x.shift(d)
     F = pd.DataFrame(f, index=niv.index)
     partes = [F]
-    if "A" in config:
+    if "A" in config and V3:
+        g = qc_pluviometros(carregar_chuva_gauge(niv.index)).shift(1)  # rótulo pode ir até H+45 min -> usa só até t-1
+        falta = g.isna()
+        gi = g.apply(lambda col: col.fillna(g.drop(columns=col.name).mean(axis=1)))  # preenche pela média dos outros postos
+        partes.append(rlog(acumulados(gi.mean(axis=1), "pluvio_med")))
+        for c in g.columns:
+            partes.append(rlog(acumulados(gi[c], c)[[f"{c}_a6", f"{c}_a24"]]))
+            partes.append(pd.DataFrame({f"{c}_falta": falta[c].rolling(24, min_periods=1).mean()}, index=niv.index))
+    elif "A" in config:
         g = carregar_chuva_gauge(niv.index)
         media = g.mean(axis=1)  # média das estações disponíveis
         partes.append(acumulados(media, "pluvio_med"))
         for c in g.columns:
             partes.append(acumulados(g[c], c)[[f"{c}_a6", f"{c}_a24"]])
         partes.append(pd.DataFrame({"pluvio_n_ok": g.notna().sum(axis=1)}, index=niv.index))
-    for tag, prod, lag in [("B", "final", 0), ("Bop", "early", LAG_EARLY)]:
+    for tag, prod, lag in [("B", "final", 1 if V3 else 0), ("Bop", "early", LAG_EARLY)]:
         usar = ("B" in config and "op" not in config and tag == "B") or ("op" in config and tag == "Bop")
         if not usar:
             continue
-        im = pd.read_csv(DADOS / f"imerg_{prod}_zonas.csv", index_col=0, parse_dates=True).reindex(niv.index)
+        suf = EARLY_CSV if prod == "early" else ""
+        im = pd.read_csv(DADOS / f"imerg_{prod}_zonas{suf}.csv", index_col=0, parse_dates=True).reindex(niv.index)
         for z in im.columns:
-            a = acumulados(im[z], f"im_{z}", lag)
+            a = rlog(acumulados(im[z], f"im_{z}", lag))
             partes.append(a if z == "BACIA" else a[[f"im_{z}_a6", f"im_{z}_a24", f"im_{z}_a48"]])
     X = pd.concat(partes, axis=1)
     return X
@@ -279,7 +320,8 @@ def sequencias(Xn, idx_validos, seq):
     return np.stack([Xn[i - seq + 1:i + 1] for i in idx_validos])
 
 
-def rodar(alvo, h, config, metodo, niv, seeds=(1, 2, 3), seq=24):
+def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
+    seeds = seeds or SEEDS
     X = montar_features(niv, config)
     atual = niv[alvo]
     fut = niv[alvo].shift(-h)
@@ -292,8 +334,12 @@ def rodar(alvo, h, config, metodo, niv, seeds=(1, 2, 3), seq=24):
     for teste in ANOS_TESTE:
         tr_mask = ok & (ano != teste)
         te_mask = ok & (ano == teste)
+        if V3:  # zona de exclusão: alvo do treino não pode cair no ano de teste, nem janelas de 48 h o atravessarem
+            ini, fim_ = X.index[ano == teste].min(), X.index[ano == teste].max()
+            gap = (X.index >= ini - pd.Timedelta(hours=h + 1)) & (X.index <= fim_ + pd.Timedelta(hours=72))
+            tr_mask = tr_mask & ~gap
         mu, sd = X[tr_mask].mean(), X[tr_mask].std().replace(0, 1)
-        Xn = ((X - mu) / sd).fillna(0).clip(-10, 10).values.astype(np.float32)
+        Xn = ((X - mu) / sd).fillna(0).clip(-50 if V3 else -10, 50 if V3 else 10).values.astype(np.float32)
         ysd = float(y[tr_mask].std())
         pos = np.arange(len(X))
         itr = pos[tr_mask.values & (pos >= seq)]
@@ -322,12 +368,17 @@ def rodar(alvo, h, config, metodo, niv, seeds=(1, 2, 3), seq=24):
                 f = treinar_lstm(sequencias(Xn, itr2, seq), yn[itr2], sequencias(Xn, iv, seq), yn[iv], s, seq)
                 P.append(np.concatenate([f(sequencias(Xn, ite[i:i + 4096], seq)) for i in range(0, len(ite), 4096)]))
         pm = np.mean(P, axis=0) * ysd
-        preds.append(pd.DataFrame({"obs": fut.values[ite], "atual": atual.values[ite],
-                                   "prev": atual.values[ite] + pm, "ano_teste": teste}, index=X.index[ite]))
+        Dt = pd.DataFrame({"obs": fut.values[ite], "atual": atual.values[ite],
+                           "prev": atual.values[ite] + pm, "ano_teste": teste}, index=X.index[ite])
+        for s_, p_ in zip(seeds, P):
+            Dt[f"prev_s{s_}"] = atual.values[ite] + p_ * ysd
+        preds.append(Dt)
     D = pd.concat(preds)
     m = metricas(D.obs.values, D.prev.values, D.atual.values, limiar)
     m.update({"alvo": alvo, "horizonte_h": h, "config": config, "metodo": metodo, "limiar_P95_cm": limiar,
-              "n_features": X.shape[1]})
+              "n_features": X.shape[1], "v3": V3, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
+              "seeds": list(seeds), "commit": COMMIT})
+    m["PERS_sementes"] = [float(pers(D.obs.values, D[c].values, D.atual.values)) for c in D if c.startswith("prev_s")]
     por_ano = {int(a): metricas(g.obs.values, g.prev.values, g.atual.values, limiar) for a, g in D.groupby("ano_teste")}
     picos = eventos_pico(D.index, D.obs.values, D.prev.values, limiar)
     return m, por_ano, picos, D
@@ -341,10 +392,16 @@ def main():
     ap.add_argument("--metodos", nargs="+", default=["mlp", "lstm"])
     ap.add_argument("--fim", default=None, help="corta a série (ex.: 2025-09-30, fim do IMERG Final V07)")
     ap.add_argument("--saida", default=None, help="pasta de resultados (padrão: resultados)")
-    ap.add_argument("--lag-early", type=int, default=4, help="atraso do IMERG Early em horas (v2: 5)")
+    ap.add_argument("--v3", action="store_true", help="aplica as correções da revisão")
+    ap.add_argument("--early-csv", default="", help="sufixo do CSV do Early (ex.: _p30)")
+    ap.add_argument("--sementes", type=int, default=3)
+    ap.add_argument("--lag-early", type=int, default=5, help="atraso do IMERG Early em horas (v2: 5)")
     ap.add_argument("--min-cobertura", type=float, default=0.0, help="cobertura mínima de um pluviômetro (v2: 0.5)")
     a = ap.parse_args()
-    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY
+    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, EARLY_CSV, SEEDS, COMMIT
+    V3, EARLY_CSV, SEEDS = a.v3, a.early_csv, tuple(range(1, a.sementes + 1))
+    import subprocess
+    COMMIT = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=RAIZ).stdout.strip()
     MIN_COB = a.min_cobertura
     LAG_EARLY = a.lag_early
     if a.saida:

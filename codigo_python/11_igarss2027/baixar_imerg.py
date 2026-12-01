@@ -94,6 +94,7 @@ def main():
     ap.add_argument("--fim", default="2026-07-31")
     ap.add_argument("--threads", type=int, default=16)
     ap.add_argument("--passo", type=int, default=30, help="minutos entre meias-horas baixadas (60 = uma por hora, a 1a meia-hora)")
+    ap.add_argument("--sufixo", default="", help="sufixo do CSV de saída (ex.: _p30)")
     a = ap.parse_args()
     nomes, W = pesos()
     sess = requests.Session()
@@ -112,13 +113,13 @@ def main():
                 print(a.produto, n, len(ts), t, flush=True)
     df = pd.DataFrame.from_dict(lin, orient="index", columns=nomes).sort_index()
     area = W.sum(axis=(1, 2))
-    df["BACIA"] = (df[nomes] * area).sum(axis=1) / area.sum()
+    df["BACIA"] = (df[nomes] * area).sum(axis=1, min_count=len(nomes)) / area.sum()
     df.index = pd.to_datetime(df.index) - pd.Timedelta(hours=3)  # UTC -> BRT
     # mm/h médio das meias-horas disponíveis na hora = mm na hora
     # (com --passo 60 a taxa da 1a meia-hora representa a hora inteira)
     hor = df.resample("1h").mean()
     hor.index.name = "hora_brt"
-    out = SAIDA / f"imerg_{a.produto}_zonas.csv"
+    out = SAIDA / f"imerg_{a.produto}_zonas{a.sufixo}.csv"
     hor.round(3).to_csv(out)
     print("gravado", out, hor.shape, "faltando", int(hor["BACIA"].isna().sum()))
 
