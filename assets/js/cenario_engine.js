@@ -145,6 +145,52 @@
       );
     };
   }
+  // hit() com índice: só testa as feições cuja caixa (aumentada pelo raio dos pontos, ou por poucos
+  // centímetros nas linhas e polígonos) cruza a caixa do trecho. Mesmo resultado de hit(a, b, features).
+  function hitIndex(features, pointRadius = 15) {
+    const size = 0.002,
+      cells = new Map(),
+      key = (i, j) => i + "," + j,
+      itens = [];
+    for (const f of features) {
+      const b = caixa(f.geometry);
+      if (!(b[0] <= b[2])) continue;
+      const m = f.geometry.type === "Point" ? pointRadius : 0.05,
+        lat = Math.max(Math.abs(b[1]), Math.abs(b[3])) + grausLat(m),
+        dx = grausLon(m, lat),
+        dy = grausLat(m),
+        it = { f, e: [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy] };
+      itens.push(it);
+      for (
+        let i = Math.floor(it.e[0] / size);
+        i <= Math.floor(it.e[2] / size);
+        i++
+      )
+        for (
+          let j = Math.floor(it.e[1] / size);
+          j <= Math.floor(it.e[3] / size);
+          j++
+        ) {
+          const k = key(i, j);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(it);
+        }
+    }
+    if (!itens.length) return () => false;
+    return (a, b) => {
+      const w = Math.min(a[0], b[0]),
+        e = Math.max(a[0], b[0]),
+        s = Math.min(a[1], b[1]),
+        n = Math.max(a[1], b[1]),
+        vistos = new Set();
+      for (let i = Math.floor(w / size); i <= Math.floor(e / size); i++)
+        for (let j = Math.floor(s / size); j <= Math.floor(n / size); j++)
+          for (const it of cells.get(key(i, j)) || [])
+            if (it.e[0] <= e && it.e[2] >= w && it.e[1] <= n && it.e[3] >= s)
+              vistos.add(it.f);
+      return vistos.size > 0 && hit(a, b, [...vistos], pointRadius);
+    };
+  }
   function hit(a, b, features, pointRadius = 15) {
     return features.some((f) => {
       const g = f.geometry;
@@ -775,6 +821,8 @@
       adj = g.nodes.map(() => []),
       available = [];
     let removed = 0;
+    const cruzaBloqueio = hitIndex(blocks),
+      cruzaMancha = o.excludeFlood ? hitIndex(flood) : () => false;
     // Andar dentro da mancha custa mais na escolha do caminho: a rota sai dela pelo caminho
     // mais curto e não volta a entrar. O tempo mostrado continua sendo o real.
     const pen = Number(o.floodPenalty ?? 10),
@@ -795,8 +843,8 @@
         q = g.nodes[b];
       if (
         !withinArea(p, q) ||
-        hit(p, q, blocks) ||
-        (o.excludeFlood && hit(p, q, flood))
+        cruzaBloqueio(p, q) ||
+        (o.excludeFlood && cruzaMancha(p, q))
       ) {
         removed++;
         continue;
@@ -836,8 +884,8 @@
         if (
           d < best.d &&
           withinArea(p, q) &&
-          !hit(p, q, blocks) &&
-          (!o.excludeFlood || !hit(p, q, flood))
+          !cruzaBloqueio(p, q) &&
+          (!o.excludeFlood || !cruzaMancha(p, q))
         )
           best = { node, d };
       }
@@ -1142,6 +1190,7 @@
     route,
     near,
     nearIndex,
+    hitIndex,
   };
   if (typeof module !== "undefined") module.exports = api;
   else root.CenarioEngine = api;

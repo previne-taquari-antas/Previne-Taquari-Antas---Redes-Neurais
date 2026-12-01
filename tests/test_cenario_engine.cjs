@@ -375,3 +375,51 @@ test("near com índice responde igual a near em qualquer latitude e margem", () 
     }
   }
 });
+
+test("hit com índice responde igual a hit (polígonos, linhas e pontos de bloqueio)", () => {
+  let semente = 11;
+  const sorteio = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
+  for (const lat of [0, -29.2, 51, 70]) {
+    const fs = [];
+    for (let k = 0; k < 60; k++) {
+      const x = -51 + sorteio() * 0.02,
+        y = lat + sorteio() * 0.02,
+        w = 0.0001 + sorteio() * 0.001,
+        h = 0.0001 + sorteio() * 0.001;
+      fs.push(
+        k % 5 === 0
+          ? f("Point", [x, y])
+          : k % 5 === 1
+            ? f("LineString", [
+                [x, y],
+                [x + w, y + h],
+              ])
+            : f("Polygon", [
+                [
+                  [x, y],
+                  [x + w, y],
+                  [x + w, y + h],
+                  [x, y + h],
+                  [x, y],
+                ],
+              ]),
+      );
+    }
+    const cruza = E.hitIndex(fs);
+    let sim = 0;
+    for (let k = 0; k < 600; k++) {
+      const a = [
+          -51 - 0.002 + sorteio() * 0.024,
+          lat - 0.002 + sorteio() * 0.024,
+        ],
+        // trechos curtos (rua comum) e alguns longos, que passam por várias células do índice
+        L = k % 10 === 0 ? 0.01 : 0.0008,
+        b = [a[0] + (sorteio() - 0.5) * L, a[1] + (sorteio() - 0.5) * L],
+        esperado = E.hit(a, b, fs);
+      if (esperado) sim++;
+      assert.equal(cruza(a, b), esperado, `lat ${lat} trecho ${a} ${b}`);
+    }
+    assert(sim > 30 && sim < 570, `casos dos dois lados (${sim})`);
+  }
+  assert.equal(E.hitIndex([])([0, 0], [1, 1]), false);
+});
