@@ -47,8 +47,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Testes offline do robo
-        run: python -B scripts/historico_bacia/test_baixar_historico_bacia.py
+      - name: Testes offline do robo e do catalogo
+        run: |
+          pip install --quiet pandas numpy
+          python -B scripts/historico_bacia/test_baixar_historico_bacia.py
+          python -B scripts/historico_bacia/test_catalogo_cheias.py
 
       - name: Baixar historico (incremental)
         env:
@@ -62,9 +65,7 @@ jobs:
 
       - name: Catalogo de cheias e episodios de chuva (com e sem cheia)
         continue-on-error: true
-        run: |
-          pip install --quiet pandas numpy
-          python -B scripts/historico_bacia/catalogo_cheias.py
+        run: python -B scripts/historico_bacia/catalogo_cheias.py
 
       - name: Resumo de cobertura
         run: |

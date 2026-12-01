@@ -35,6 +35,8 @@ import numpy as np
 import pandas as pd
 
 RAIZ = Path(__file__).resolve().parents[2]
+SUBBACIAS_GEOJSON = RAIZ / "assets/data/hec_hms_g040_full_basin/full_basin_subbasins.geojson"
+MIN_COBERTURA_RESPOSTA = 0.8
 ESTACOES = {  # codigo: (nome, limiares de cota em cm)
     "86472600": ("Santa Tereza", [1000, 1300, 1500]),
     "86510000": ("Muçum", [1800]),
@@ -59,6 +61,8 @@ def chuva_bacia_ana(base: Path) -> pd.DataFrame:
     if not series:
         return pd.DataFrame(columns=["chuva_ana_mm", "n_postos"])
     df = pd.DataFrame(series)
+    # calendario diario completo: dia sem nenhum posto aparece como vazio
+    df = df.reindex(pd.date_range(df.index.min(), df.index.max(), freq="D"))
     n = df.notna().sum(axis=1)
     media = df.mean(axis=1).where(n >= MIN_POSTOS)
     return pd.DataFrame({"chuva_ana_mm": media, "n_postos": n})
@@ -76,14 +80,19 @@ def era5_bacia(base: Path) -> pd.DataFrame:
     if not partes:
         return pd.DataFrame()
     cols = ["chuva_mm", "umid_0_7", "umid_7_28", "umid_28_100"]
+    # Denominador = area TOTAL das 32 sub-bacias, nao so das ja baixadas
+    # (durante a carga inicial so parte das sub-bacias existe).
+    gj = json.loads(SUBBACIAS_GEOJSON.read_text(encoding="utf-8"))
+    area_total = sum(float(f["properties"].get("area_km2") or 0) for f in gj["features"])
     out = {}
     for c in cols:
         m = pd.concat([d[c].rename(i) for i, d in enumerate(partes) if c in d], axis=1)
         w = pd.Series(pesos, index=range(len(pesos)))[m.columns]
         val = (m * w).sum(axis=1, min_count=1) / m.notna().mul(w).sum(axis=1)
         # so usa o dia se >= 80% da area tiver dado
-        out[f"era5_{c}"] = val.where(m.notna().mul(w).sum(axis=1) >= 0.8 * w.sum())
-    return pd.DataFrame(out)
+        out[f"era5_{c}"] = val.where(m.notna().mul(w).sum(axis=1) >= 0.8 * area_total)
+    df = pd.DataFrame(out)
+    return df.reindex(pd.date_range(df.index.min(), df.index.max(), freq="D")) if len(df) else df
 
 
 def picos(cota: pd.Series, limiar: float) -> pd.DataFrame:
@@ -111,6 +120,7 @@ def api(chuva: pd.Series, k: float = 0.90) -> pd.Series:
 
 
 def episodios(chuva: pd.Series, cotas: dict, era5: pd.DataFrame, fonte: str) -> pd.DataFrame:
+    chuva = chuva.asfreq("D")          # janelas = dias de calendario, nao observacoes
     p3 = chuva.rolling(3, min_periods=3).sum()
     p5 = chuva.rolling(5, min_periods=5).sum()
     api90 = api(chuva)
@@ -142,6 +152,11 @@ def episodios(chuva: pd.Series, cotas: dict, era5: pd.DataFrame, fonte: str) -> 
             resp = c.loc[ini: fim + pd.Timedelta(days=JANELA_RESPOSTA_DIAS)]
             linha[f"cota_base_{cod}"] = base.min() if base.notna().any() else np.nan
             linha[f"cota_max_{cod}"] = resp.max() if resp.notna().any() else np.nan
+            dias_janela = (fim - ini).days + JANELA_RESPOSTA_DIAS + 1
+            fim_janela = fim + pd.Timedelta(days=JANELA_RESPOSTA_DIAS)
+            completa = (resp.notna().sum() / dias_janela >= MIN_COBERTURA_RESPOSTA
+                        and c.last_valid_index() is not None and c.last_valid_index() >= fim_janela)
+            linha[f"janela_completa_{cod}"] = bool(completa)
         linhas.append(linha)
     df = pd.DataFrame(linhas)
     for cod, (nome, limiares) in ESTACOES.items():
@@ -149,8 +164,11 @@ def episodios(chuva: pd.Series, cotas: dict, era5: pd.DataFrame, fonte: str) -> 
         if col not in df:
             continue
         for lim in limiares:
-            # 1 = cheia, 0 = nao, vazio = sem cota (nunca vira "nao")
-            df[f"cheia_{cod}_{lim}"] = np.where(df[col].isna(), np.nan, (df[col] >= lim).astype(float))
+            # 1 = cota observada passou o limiar; 0 so com janela de resposta
+            # completa e encerrada; senao vazio (falta de dado nunca vira "nao")
+            acima = df[col] >= lim
+            df[f"cheia_{cod}_{lim}"] = np.where(acima, 1.0,
+                                                np.where(df[f"janela_completa_{cod}"], 0.0, np.nan))
     return df
 
 
@@ -180,9 +198,10 @@ def main(argv=None) -> int:
             resumo[f"cota_{cod}"] = {"primeiro": str(cotas[cod].first_valid_index()),
                                      "ultimo": str(cotas[cod].last_valid_index()),
                                      "dias_validos": int(cotas[cod].notna().sum())}
-    if cat:
-        catalogo = pd.concat(cat, ignore_index=True)
-        catalogo.to_csv(base / "catalogo_cheias.csv", index=False)
+    catalogo = pd.concat(cat, ignore_index=True) if cat else \
+        pd.DataFrame(columns=["estacao", "limiar_cm", "data_pico", "cota_cm", "dias_acima"])
+    catalogo.to_csv(base / "catalogo_cheias.csv", index=False)   # sempre regrava (sem arquivo velho)
+    if not catalogo.empty:
         resumo["picos_por_limiar"] = {f"{e} >= {l} cm": int(n) for (e, l), n in
                                       catalogo.groupby(["estacao", "limiar_cm"]).size().items()}
 
@@ -194,9 +213,10 @@ def main(argv=None) -> int:
     if not era5.empty and "era5_chuva_mm" in era5:
         eps.append(episodios(era5["era5_chuva_mm"], cotas, era5, "ERA5-Land"))
     eps = [e for e in eps if not e.empty]
-    if eps:
-        ep = pd.concat(eps, ignore_index=True)
-        ep.to_csv(base / "episodios_chuva.csv", index=False)
+    ep = pd.concat(eps, ignore_index=True) if eps else pd.DataFrame(columns=["fonte_chuva", "inicio", "p3_mm"])
+    ep.to_csv(base / "episodios_chuva.csv", index=False)       # sempre regrava (sem arquivo velho)
+    resumo["episodios"] = {}
+    if not ep.empty:
         tab = {}
         for fonte, g in ep.groupby("fonte_chuva"):
             d = {"episodios": int(len(g))}

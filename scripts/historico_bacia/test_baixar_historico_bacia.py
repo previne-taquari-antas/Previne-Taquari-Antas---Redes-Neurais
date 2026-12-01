@@ -65,6 +65,15 @@ def test_open_meteo():
     assert "umid_0_7" not in d.get("2024-05-02", {})           # dia incompleto nao vira media
 
 
+def test_open_meteo_chuva_horaria():
+    horas = [f"2024-05-01T{i:02d}:00" for i in range(24)] + ["2024-05-02T00:00"]
+    j = {"hourly": {"time": horas, "precipitation": [2.5] * 24 + [7.0],
+                    "soil_moisture_0_to_7cm": [0.4] * 25}}
+    d = R.parse_open_meteo(json.dumps(j).encode())
+    assert d["2024-05-01"]["chuva_mm"] == 60.0                 # soma das 24 h
+    assert "chuva_mm" not in d.get("2024-05-02", {})           # dia incompleto fica vazio
+
+
 def test_centroides():
     c = R.centroides_subbacias()
     assert len(c) == 32, len(c)
