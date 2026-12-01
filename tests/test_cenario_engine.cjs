@@ -308,3 +308,28 @@ test("HAND uses contributing area, higher level increases extent; nodata rejecte
   z[0] = NaN;
   assert.throws(() => T.hand(z, w, h, 100, 300, 1, [0, 0, 1, 1]), /nodata/);
 });
+
+test("HAND: plano entre dois rios escoa para o rio mais perto, igual em todas as linhas", () => {
+  // terraço plano (5 m) entre rio a oeste (0 m) e rio a leste (3 m), paredes de 10 m em cima e embaixo
+  const w = 41,
+    h = 11,
+    z = [],
+    rios = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const parede = y === 0 || y === h - 1;
+      z.push(x === 0 ? 0 : x === w - 1 ? 3 : parede ? 10 : 5);
+      rios.push(x === 0 || x === w - 1 ? 1 : 0);
+    }
+  // nível 3 m: o lado que escoa para o rio leste (2 m acima dele) inunda, o do rio oeste (5 m) não
+  const r = T.hand(z, w, h, 100, 1e12, 3, [0, 0, w, h], rios);
+  const molhada = new Set();
+  for (const f of r.features) {
+    const c = f.geometry.coordinates[0];
+    for (let x = c[0][0]; x < c[1][0]; x++)
+      molhada.add(Math.round(x) + "," + Math.round(h - c[2][1]));
+  }
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++)
+      assert.equal(molhada.has(x + "," + y), x >= 21, `célula ${x},${y}`);
+});

@@ -69,8 +69,22 @@
           seen[i] = 1;
           push(z[i], i);
         }
-    while (heap.length) {
-      const [, i] = pop();
+    // Células enchidas ou planas (no nível de quem as alcançou) vão para uma fila simples, processada
+    // antes da fila de prioridade (Priority-Flood com fila simples, Barnes et al. 2014), e as células
+    // de um mesmo nível saem juntas da fila de prioridade. No plano, a água vai para a saída mais
+    // próxima, e não segue a ordem interna da fila de prioridade: o resultado muda menos quando a
+    // área marcada muda.
+    const fila = [];
+    let fi = 0;
+    while (heap.length || fi < fila.length) {
+      if (fi >= fila.length) {
+        // todas as células do mesmo nível entram juntas: o plano avança a partir de todas as saídas
+        const [v, i0] = pop();
+        fila.length = fi = 0;
+        fila.push(i0);
+        while (heap.length && heap[0][0] === v) fila.push(pop()[1]);
+      }
+      const i = fila[fi++];
       order.push(i);
       const x = i % width,
         y = Math.floor(i / width);
@@ -83,9 +97,11 @@
           const j = yy * width + xx;
           if (seen[j]) continue;
           seen[j] = 1;
-          z[j] = Math.max(z[j], z[i]);
           parent[j] = i;
-          push(z[j], j);
+          if (z[j] <= z[i]) {
+            z[j] = z[i];
+            fila.push(j);
+          } else push(z[j], j);
         }
     }
     const acc = new Float64Array(n).fill(cellArea),
