@@ -14,7 +14,8 @@ Configurações de entrada (mesmo estado hidrológico em todas, só muda a chuva
 
 Métodos: MLP (sklearn) e LSTM (PyTorch), 3 sementes cada.
   v2 (resultados_v2): mlpc = MLP 32/16 com validação cronológica; mlpp = MLP com camadas
-  proporcionais às entradas (2n, n); lgbm = LightGBM; pluviômetros com >= 50% de dados.
+  proporcionais às entradas (2n, n); lgbm = LightGBM (não usado: só redes neurais);
+  cnn = CNN 1D temporal (24 h); IMERG Early até t-4 h (--lag-early 5); pluviômetros com >= 50% de dados.
 Validação: deixa-um-ano-fora (2023, 2024, 2025, 2026 jan-jul).
 Métricas: NSE, PERS (índice de persistência), RMSE, e as mesmas na faixa de cheia
 (nível atual ou futuro acima do P95), além de erro de pico por evento.
@@ -220,6 +221,51 @@ def treinar_mlp_torch(Xtr, ytr, Xva, yva, seed, ocultas):
     return prever
 
 
+def treinar_cnn(Xtr, ytr, Xva, yva, seed, seq=24):
+    """CNN 1D temporal: 2 convoluções (32 filtros, kernel 3) sobre a janela de 24 h + densa 16."""
+    import torch, torch.nn as nn
+    torch.manual_seed(seed); np.random.seed(seed)
+    torch.set_num_threads(4)
+
+    class Net(nn.Module):
+        def __init__(s, nin):
+            super().__init__()
+            s.c = nn.Sequential(nn.Conv1d(nin, 32, 3, padding=1), nn.ReLU(), nn.Conv1d(32, 32, 3, padding=1), nn.ReLU())
+            s.o = nn.Sequential(nn.Linear(64, 16), nn.ReLU(), nn.Linear(16, 1))
+        def forward(s, x):
+            z = s.c(x.transpose(1, 2))
+            return s.o(torch.cat([z[:, :, -1], z.mean(-1)], 1)).squeeze(-1)
+
+    net = Net(Xtr.shape[2])
+    opt = torch.optim.Adam(net.parameters(), 1e-3, weight_decay=1e-5)
+    Xt, yt = torch.tensor(Xtr, dtype=torch.float32), torch.tensor(ytr, dtype=torch.float32)
+    Xv, yv = torch.tensor(Xva, dtype=torch.float32), torch.tensor(yva, dtype=torch.float32)
+    best, best_state, pac = 1e18, None, 0
+    for ep in range(80):
+        net.train()
+        perm = torch.randperm(len(Xt))
+        for i in range(0, len(Xt), 256):
+            b = perm[i:i + 256]
+            opt.zero_grad()
+            loss = ((net(Xt[b]) - yt[b]) ** 2).mean()
+            loss.backward(); opt.step()
+        net.eval()
+        with torch.no_grad():
+            lv = ((net(Xv) - yv) ** 2).mean().item()
+        if lv < best:
+            best, best_state, pac = lv, {k: v.clone() for k, v in net.state_dict().items()}, 0
+        else:
+            pac += 1
+            if pac >= 10:
+                break
+    net.load_state_dict(best_state); net.eval()
+
+    def prever(X):
+        with torch.no_grad():
+            return net(torch.tensor(X, dtype=torch.float32)).numpy()
+    return prever
+
+
 def treinar_lgbm(Xtr, ytr, Xva, yva, seed):
     import lightgbm as lgb
     m = lgb.LGBMRegressor(n_estimators=2000, learning_rate=0.03, num_leaves=31, min_child_samples=40,
@@ -269,6 +315,9 @@ def rodar(alvo, h, config, metodo, niv, seeds=(1, 2, 3), seq=24):
             elif metodo == "lgbm":
                 f = treinar_lgbm(Xn[itr2], yn[itr2], Xn[iv], yn[iv], s)
                 P.append(f(Xn[ite]))
+            elif metodo == "cnn":
+                f = treinar_cnn(sequencias(Xn, itr2, seq), yn[itr2], sequencias(Xn, iv, seq), yn[iv], s, seq)
+                P.append(np.concatenate([f(sequencias(Xn, ite[i:i + 4096], seq)) for i in range(0, len(ite), 4096)]))
             else:
                 f = treinar_lstm(sequencias(Xn, itr2, seq), yn[itr2], sequencias(Xn, iv, seq), yn[iv], s, seq)
                 P.append(np.concatenate([f(sequencias(Xn, ite[i:i + 4096], seq)) for i in range(0, len(ite), 4096)]))
