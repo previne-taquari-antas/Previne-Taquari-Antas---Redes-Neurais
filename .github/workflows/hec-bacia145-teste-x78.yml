@@ -21,9 +21,8 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        t0: ["2026-11-20T19:00|x78_m24", "2026-11-21T07:00|x78_m12", "2026-11-21T13:00|x78_m06",
-             "2026-11-24T09:00|x79_m24", "2026-11-24T21:00|x79_m12", "2026-11-25T03:00|x79_m06"]
-        modelo: ["arquivoD"]   # 2ª rodada (01/12): titular com a chuva montada do arquivo (forcamento_x78.py); 1ª: ["titular", "c002"] em rede
+        t0: ["2026-11-20T19:00|x78_m24", "2026-11-24T21:00|x79_m12"]
+        modelo: ["redeD"]   # 2ª rodada (01/12): titular com a chuva montada do arquivo (forcamento_x78.py); 1ª: ["titular", "c002"] em rede
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,7 +52,7 @@ jobs:
           HEC_SH="$(find "$PWD/.hec" -type f -name 'hec-hms.sh' | head -n 1)"
           chmod +x "$HEC_SH"
           T0="${ENTRADA%%|*}"; ROT="${ENTRADA##*|}"
-          if [ "$MODELO" = "c002" ]; then EXTRA="--modelo md-val2-c002 --pos aditiva"; ROT="${ROT}_c002"; elif [ "$MODELO" = "arquivo" ]; then EXTRA="--janela-arquivo X20261104"; ROT="${ROT}_arq"; elif [ "$MODELO" = "arquivoD" ]; then EXTRA="--janela-arquivo X20261104D"; ROT="${ROT}_arqD"; else EXTRA=""; fi
+          if [ "$MODELO" = "c002" ]; then EXTRA="--modelo md-val2-c002 --pos aditiva"; ROT="${ROT}_c002"; elif [ "$MODELO" = "arquivo" ]; then EXTRA="--janela-arquivo X20261104"; ROT="${ROT}_arq"; elif [ "$MODELO" = "arquivoD" ]; then EXTRA="--janela-arquivo X20261104D"; ROT="${ROT}_arqD"; elif [ "$MODELO" = "redeD" ]; then EXTRA=""; ROT="${ROT}_redeD"; else EXTRA=""; fi
           mkdir -p "$RUNNER_TEMP/cem" "$RUNNER_TEMP/saida"
           cd calibracao_hec_bacia145/operacional
           python -B ciclo.py --modo retro --t0 "$T0" --horizonte 72 --cenarios ecmwf,gfs,zero --fonte-obs "$( case "$MODELO" in arquivo*) echo arquivo;; *) echo rede;; esac )" \

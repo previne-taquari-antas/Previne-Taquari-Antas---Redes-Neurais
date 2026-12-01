@@ -18,6 +18,7 @@ CEMADEN pelo endpoint horário de 720 h (cemaden.baixar_720); QC por janela (qc_
 """
 import json
 import math
+import os
 import time
 from datetime import datetime, timedelta
 
@@ -25,6 +26,7 @@ import numpy as np
 
 import cemaden
 import chuva_observada as co
+import defesa_civil
 import geo
 import inmet
 import telemetria_ana as ta
@@ -148,10 +150,11 @@ def qc_janela(series, horas, xy, min_horas=24):
 
 
 class RedeAoVivo(co.FonteChuvaObservada):
-    nome = "rede ao vivo ANA + CEMADEN (todas da bacia, endpoint 720 h) + INMET (QC causal avtelqc2, IDW p=2)"
+    nome = ("rede ao vivo ANA + CEMADEN (todas da bacia, endpoint 720 h) + INMET + Defesa Civil RS "
+            "(QC causal avtelqc2, IDW p=2)")
 
     def __init__(self, pasta_cemaden=None, coletar_agora=True, paralelo_ana=1, min_estacoes_hora=5,
-                 frac_ultima_hora=0.5, rede=None, fontes=("ANA", "CEMADEN", "INMET"), todos_postos=True,
+                 frac_ultima_hora=0.5, rede=None, fontes=("ANA", "CEMADEN", "INMET", "DCRS"), todos_postos=True,
                  qc_janela=True):
         r = rede or json.loads((geo.DADOS / "postos_rede.json").read_text(encoding="utf-8"))
         self.negra = set(r.get("lista_negra", []))
@@ -170,6 +173,15 @@ class RedeAoVivo(co.FonteChuvaObservada):
                 self.cem_720[c] = e["idestacao"]
                 self.postos.setdefault(c, dict(fonte="CEMADEN", lat=e["lat"], lon=e["lon"], nome_publico=e["nome"],
                                                municipio=e["municipio"], origem="cemaden_bacia.json"))
+        # 01/12/2026: rede da Defesa Civil RS (25 estações na bacia + 10 km), consulta historic horária
+        self.dcrs = {}
+        if "DCRS" in fontes and not os.environ.get("HEC_SEM_DCRS"):
+            for c, e in defesa_civil.estacoes_bacia().items():
+                if c in self.negra:
+                    continue
+                self.dcrs[c] = e
+                self.postos.setdefault(c, dict(fonte="DCRS", lat=e["lat"], lon=e["lon"], nome_publico=e["nome"],
+                                               origem="defesa_civil_bacia.json"))
         self.pasta_cem, self.coletar_agora = pasta_cemaden, coletar_agora
         self.paralelo, self.min_est, self.frac = paralelo_ana, min_estacoes_hora, frac_ultima_hora
         self.fontes = fontes
@@ -268,6 +280,21 @@ class RedeAoVivo(co.FonteChuvaObservada):
                 info["INMET"] = dict(consultados=len(inm), com_chuva_horaria=sum(1 for c in inm if c in series),
                                      falhas_rede=fal)
         tempos["INMET"] = round(time.time() - t, 1)
+
+        # Defesa Civil RS (opcional)
+        t = time.time()
+        if self.dcrs:
+            hs = set(horas)
+            sd, fal = defesa_civil.baixar(self.dcrs, ini, ate)
+            for c, s in sd.items():
+                s = {h: v for h, v in s.items() if h in hs and 0 <= v <= co.MAX_MM_H}
+                if s:
+                    series[c] = s
+            info["DCRS"] = dict(consultados=len(self.dcrs), com_chuva_horaria=sum(1 for c in self.dcrs if c in series),
+                                falhas=fal)
+        elif "DCRS" in self.fontes:
+            info["DCRS"] = dict(consultados=0, pulado="HEC_SEM_DCRS" if os.environ.get("HEC_SEM_DCRS") else "sem estações")
+        tempos["DCRS"] = round(time.time() - t, 1)
 
         # QC causal + IDW
         cs = sorted(self.postos)
