@@ -60,6 +60,12 @@ jobs:
           if [ -n "$INICIO" ]; then ARGS="$ARGS --inicio $INICIO"; fi
           python -B scripts/historico_bacia/baixar_historico_bacia.py $ARGS
 
+      - name: Catalogo de cheias e episodios de chuva (com e sem cheia)
+        continue-on-error: true
+        run: |
+          pip install --quiet pandas numpy
+          python -B scripts/historico_bacia/catalogo_cheias.py
+
       - name: Resumo de cobertura
         run: |
           python - <<'PY'

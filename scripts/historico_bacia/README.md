@@ -32,5 +32,6 @@ publica o que já baixou e a próxima continua de onde parou. Depois disso, roda
 
 1. Catálogo objetivo de cheias 1980–2026 a partir da cota diária (Santa Tereza, Muçum, Encantado, Estrela).
 2. Casos negativos: todo episódio com chuva de 72 h ≥ 80 mm na bacia que não virou cheia.
-3. Testes: curva chuva do evento × umidade antecedente, logística com 3–5 variáveis, validação
+3. `catalogo_cheias.py` gera `catalogo_cheias.csv`, `episodios_chuva.csv` e `catalogo_resumo.json` (roda no fim do workflow).
+4. Testes: curva chuva do evento × umidade antecedente, logística com 3–5 variáveis, validação
    deixando um evento de fora e divisão temporal (até 2022 × 2023–2026).
