@@ -579,10 +579,26 @@
       "Flood area generated from the terrain, starting from the mapped rivers.",
       "Mancha generada por el relieve, a partir de los ríos mapeados.",
     ],
+    // a mensagem é traduzida frase a frase: cada frase numa entrada
     [
-      "Mancha gerada pelo terreno. Não foi possível ler os rios do OpenStreetMap: a drenagem saiu só do relevo dentro da área e pode falhar para rio que vem de fora.",
-      "Flood area generated from the terrain. The OpenStreetMap rivers could not be read: drainage came only from the terrain inside the area and may miss a river coming from outside.",
-      "Mancha generada por el relieve. No se pudieron leer los ríos de OpenStreetMap: el drenaje salió solo del relieve dentro del área y puede fallar para un río que viene de afuera.",
+      "Mancha gerada pelo terreno\\.",
+      "Flood area generated from the terrain.",
+      "Mancha generada por el relieve.",
+    ],
+    [
+      "Não foi possível ler os rios do OpenStreetMap: a drenagem saiu só do relevo dentro da área e pode falhar para rio que vem de fora\\.",
+      "The OpenStreetMap rivers could not be read: drainage came only from the terrain inside the area and may miss a river coming from outside.",
+      "No se pudieron leer los ríos de OpenStreetMap: el drenaje salió solo del relieve dentro del área y puede fallar para un río que viene de afuera.",
+    ],
+    [
+      "Não há rio mapeado no OpenStreetMap nesta área: a drenagem saiu só do relevo e pode falhar para rio que vem de fora\\.",
+      "There is no river mapped in OpenStreetMap in this area: drainage came only from the terrain and may miss a river coming from outside.",
+      "No hay ningún río mapeado en OpenStreetMap en esta área: el drenaje salió solo del relieve y puede fallar para un río que viene de afuera.",
+    ],
+    [
+      "Confira se o rio aparece no mapa\\.",
+      "Check whether the river shows on the map.",
+      "Revise si el río aparece en el mapa.",
     ],
     [
       "Confira no mapa e ajuste o nível acima do rio antes de calcular.",

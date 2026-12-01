@@ -769,7 +769,12 @@
       let acabou = false;
       const cancelaOficial = new AbortController();
       const viaConsulta = overpass(O.consulta(bbox, caixaRios)),
-        viaOficial = espera(15000).then(() => {
+        // o oficial entra aos 15 s, ou antes, se todos os servidores de consulta já falharam
+        viaOficial = Promise.race([
+          espera(15000),
+          // só a falha (null) adianta o oficial; com dados, quem resolve é a consulta
+          viaConsulta.then((v) => (v ? new Promise(() => {}) : null)),
+        ]).then(() => {
           if (acabou) return null;
           status(
             "Os servidores de consulta estão lentos. Baixando também do servidor oficial do OpenStreetMap…",
@@ -1874,8 +1879,9 @@
       osm = g;
     else {
       status("Buscando os rios mapeados da área…");
-      // os rios são um pedido leve: se nenhum servidor responder em 20 s, a mancha segue só com o relevo
-      osm = await overpass(O.consultaRios(t.bbox), 20, 20);
+      // sem os rios, a mancha sai só do relevo e piora bastante: espera até 45 s (com o servidor
+      // lento, uma área de 9 km levou de 20 a 26 s; com 20 s de prazo, os rios nunca chegavam)
+      osm = await overpass(O.consultaRios(t.bbox), 45, 45);
       // reserva: o servidor oficial, se a caixa do relevo couber em poucos ladrilhos
       if (!osm && O.ladrilhos(t.bbox).length <= 16) {
         status("Buscando os rios no servidor oficial do OpenStreetMap…");
@@ -1891,7 +1897,8 @@
     }
     if (osm) {
       const r = O.mascaraRios(osm, t.bbox, t.width, t.height);
-      if (r.celulas) return r;
+      // leu, mas não há rio mapeado na área: é diferente de não conseguir ler
+      return r.celulas ? r : { vazio: true };
     }
     return null;
   }
@@ -1965,7 +1972,7 @@
           limiteKm2 * 1e6,
           Number($("handLevel").value),
           t.bbox,
-          rios ? rios.mascara : null,
+          rios?.celulas ? rios.mascara : null,
         ]);
       let limite = Number($("drainArea").value),
         layer;
@@ -1985,7 +1992,7 @@
       state.layers.flood = layer;
       state.sources.flood =
         t.source +
-        (rios ? " · rios do OpenStreetMap" : "") +
+        (rios?.celulas ? " · rios do OpenStreetMap" : "") +
         " · HAND D8 experimental · área contribuinte " +
         limite +
         " km² · nível " +
@@ -2003,9 +2010,11 @@
       render();
       status(
         "Mancha gerada pelo terreno" +
-          (rios
+          (rios?.celulas
             ? ", a partir dos rios mapeados."
-            : ". Não foi possível ler os rios do OpenStreetMap: a drenagem saiu só do relevo dentro da área e pode falhar para rio que vem de fora.") +
+            : rios?.vazio
+              ? ". Não há rio mapeado no OpenStreetMap nesta área: a drenagem saiu só do relevo e pode falhar para rio que vem de fora. Confira se o rio aparece no mapa."
+              : ". Não foi possível ler os rios do OpenStreetMap: a drenagem saiu só do relevo dentro da área e pode falhar para rio que vem de fora.") +
           " Confira no mapa e ajuste o nível acima do rio antes de calcular.",
       );
     });

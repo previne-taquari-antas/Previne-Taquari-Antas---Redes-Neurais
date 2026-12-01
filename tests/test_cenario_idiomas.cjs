@@ -54,3 +54,24 @@ test("motivos do cálculo", () => {
     "Punto no usado: Ginásio de Esportes — fuera de los criterios de elegibilidad, distancia o acceso a la red.",
   );
 });
+
+test("mensagens da mancha sem rios: traduzidas frase a frase", () => {
+  const fim =
+    " Confira no mapa e ajuste o nível acima do rio antes de calcular.";
+  assert.equal(
+    I.tr(
+      "Mancha gerada pelo terreno. Não foi possível ler os rios do OpenStreetMap: a drenagem saiu só do relevo dentro da área e pode falhar para rio que vem de fora." +
+        fim,
+      "en",
+    ),
+    "Flood area generated from the terrain. The OpenStreetMap rivers could not be read: drainage came only from the terrain inside the area and may miss a river coming from outside. Check it on the map and adjust the level above the river before calculating.",
+  );
+  assert.equal(
+    I.tr(
+      "Mancha gerada pelo terreno. Não há rio mapeado no OpenStreetMap nesta área: a drenagem saiu só do relevo e pode falhar para rio que vem de fora. Confira se o rio aparece no mapa." +
+        fim,
+      "es",
+    ),
+    "Mancha generada por el relieve. No hay ningún río mapeado en OpenStreetMap en esta área: el drenaje salió solo del relieve y puede fallar para un río que viene de afuera. Revise si el río aparece en el mapa. Revísela en el mapa y ajuste el nivel sobre el río antes de calcular.",
+  );
+});
