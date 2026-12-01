@@ -432,3 +432,11 @@ Fase 1 (lr-g8-c038, só ANA): ao vivo no PC 75–196 s (o download do GFS domina
   da janela de teste (04/10, Muçum 1112 m³/s) e do volume do modelo (frente de recalibração a jusante).
 - Estrela sem correção nem curva; Santa Tereza sem ponto próprio; ensemble ECMWF e viés da chuva prevista: só os
   encaixes da fase 1.
+
+### Defesa Civil RS na chuva ao vivo (01/12/2026, Claude)
+`defesa_civil.py` + `dados/defesa_civil_bacia.json`: as 25 estações da Rede Hidrometeorológica da Defesa Civil RS com chuva
+na bacia + 10 km, pela consulta `historic` (HOUR_1, horário de Brasília, rótulo = fim da hora; conferido em fase com a
+ANA nas 25) da API GraphQL pública. Só os últimos 3 meses; 15 consultas/60 s por IP, então ~2–10 min por ciclo
+(orçamento de 15 min; falha ou estouro vira aviso em `chuva_observada.por_fonte.DCRS`). `HEC_SEM_DCRS=1` desliga.
+Efeito no teste X78/X79 (chuva do arquivo, titular): chuva da bacia −2 % (20–21/11: 64,9 → 63,6 mm), pico previsto
+em Muçum −0,11 a +0,02 m; 24 das 25 passaram no QC.
