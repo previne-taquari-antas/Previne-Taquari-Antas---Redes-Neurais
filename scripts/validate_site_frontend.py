@@ -34,7 +34,7 @@ def validate(root=ROOT):
         if duplicates:errors.append(str(path)+': duplicate ids '+str(duplicates))
         for attrs,code in page.scripts:
             if 'src' in attrs or not code.strip() or attrs.get('type','') not in ('','text/javascript','application/javascript','module'):continue
-            with tempfile.NamedTemporaryFile(mode='w',suffix='.mjs' if attrs.get('type')=='module' else '.js') as temp:
+            with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', suffix='.mjs' if attrs.get('type')=='module' else '.js') as temp:
                 temp.write(code);temp.flush();check(temp.name,str(path));inline+=1
     for path in sorted((root/'assets').rglob('*.js')):
         if 'generated' in path.parts or path.parent==root/'assets' or path.parent==root/'assets/js':check(path,str(path));count+=1

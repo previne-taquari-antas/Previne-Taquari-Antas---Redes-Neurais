@@ -118,6 +118,11 @@ class WorkflowContractTests(unittest.TestCase):
         text = (ROOT / ".github/workflows/basin-station-forecast.yml").read_text(encoding="utf-8")
         self.assertIn("      - previne-rain-updated", text)
 
+    def test_inline_workflow_gates_close_json_handles(self):
+        for workflow in ("previsao-ao-vivo-mucum.yml", "previsao-sombra-mucum.yml"):
+            text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8")
+            self.assertNotIn("json.load(open(", text, msg=workflow)
+
     def test_runtime_and_workflow_tests_are_in_trigger_and_sparse_contracts(self):
         for writer in ("chuvas-horarias", "basin-station-forecast"):
             text = (ROOT / ".github/workflows" / (writer + ".yml")).read_text(encoding="utf-8")
