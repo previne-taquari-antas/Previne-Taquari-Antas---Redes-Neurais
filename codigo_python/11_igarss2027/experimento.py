@@ -157,6 +157,55 @@ def chuva_zonas_ana(idx):
     return Z, pd.Series(M.sum(axis=1), index=idx)
 
 
+LAG_EC = 9          # h: uma rodada do ECMWF (base b) só é usada a partir de b + 9 h (publicação dos dados abertos ~7-8 h)
+IDADE_MAX_EC = 18   # h: se a rodada mais recente faltar, usa a anterior, desde que tenha no máximo 18 h em t
+JANELAS_EC = [3, 6, 12, 18]
+
+
+def chuva_ecmwf(idx):
+    """Chuva PREVISTA pelo ECMWF IFS HRES para (t, t+k], k em JANELAS_EC, por zona, usando só a rodada mais recente
+    já publicada em t (base <= t - LAG_EC). O acumulado de 3 em 3 h é interpolado linearmente por hora.
+    Antes de 12/07/2023 (início do arquivo aberto) as variáveis ficam vazias e ec_falta = 1."""
+    T = pd.read_csv(DADOS / "ecmwf_tp_zonas.csv", parse_dates=["base"])
+    T["base"] = T["base"] - pd.Timedelta(hours=3)  # UTC -> BRT (índice dos níveis está em UTC-3)
+    zonas = [c for c in T.columns if c not in ("base", "passo_h")]
+    passos = np.arange(0, 37)
+    cum = {}
+    for b, g in T.groupby("base"):
+        g = g.set_index("passo_h")[zonas].reindex(range(0, 37, 3))
+        g.loc[0] = 0.0
+        if g.isna().any().any():
+            g = g.interpolate(limit_area="inside")
+        if g.isna().any().any():
+            continue
+        cum[b] = np.stack([np.interp(passos, g.index.values, np.maximum.accumulate(g[z].values)) for z in zonas], 1)
+    bases = np.array(sorted(cum), dtype="datetime64[ns]")
+    kmax = max(JANELAS_EC)
+    out = np.full((len(idx), len(zonas), len(JANELAS_EC)), np.nan)
+    idade = np.full(len(idx), np.nan)
+    tv = idx.values.astype("datetime64[ns]")
+    pos = np.searchsorted(bases, tv - np.timedelta64(LAG_EC, "h"), side="right") - 1
+    for i, p in enumerate(pos):
+        if p < 0:
+            continue
+        b = bases[p]
+        a = int((tv[i] - b) / np.timedelta64(1, "h"))
+        if a > IDADE_MAX_EC or a + kmax > 36:
+            continue
+        C = cum[pd.Timestamp(b)]
+        for j, k in enumerate(JANELAS_EC):
+            out[i, :, j] = C[a + k] - C[a]
+        idade[i] = a
+    f = {}
+    for zi, z in enumerate(zonas):
+        for j, k in enumerate(JANELAS_EC):
+            if z == "BACIA" or k in (6, 12, 18):
+                f[f"ec_{z}_f{k}"] = np.log1p(np.maximum(out[:, zi, j], 0))
+    f["ec_idade"] = idade
+    f["ec_falta"] = np.isnan(idade).astype(float)
+    return pd.DataFrame(f, index=idx)
+
+
 def acumulados(s, prefixo, lag=0):
     """Acumulados móveis terminando em t-lag (lag simula latência)."""
     s = s.shift(lag) if lag else s
@@ -220,6 +269,8 @@ def montar_features(niv, config):
         k = (p.where(m).rolling(720, min_periods=360).sum() / e.where(m).rolling(720, min_periods=360).sum()).clip(1 / 3, 3)
         partes.append(rlog(acumulados(e * k.ffill().fillna(1), "imcorr_BACIA")))
         partes.append(pd.DataFrame({"imcorr_k": np.log(k.ffill().fillna(1))}, index=niv.index))
+    if "EC" in config:  # chuva prevista pelo ECMWF (modelo europeu), só a rodada já publicada em t
+        partes.append(chuva_ecmwf(niv.index))
     X = pd.concat(partes, axis=1)
     return X
 
