@@ -57,6 +57,7 @@
     "handLevel",
     "destinationPriority",
     "minElevation",
+    "minElevationGain",
   ];
   const defaultOptions = Object.fromEntries(
     optionIds.map((id) => [
@@ -1243,6 +1244,7 @@
         ? "As sugestões priorizam terrenos mais altos com rota no tempo escolhido, fora da mancha. Cotas estimadas pelo modelo de elevação; confirme o local em campo."
         : "A prioridade é atender mais pessoas. As cotas são apresentadas para conferência."));
     if (s.downhill) box.append(el("p", "alerta", `${s.downhill} edificações têm destino com cota inferior à origem. Revise os pontos e as rotas antes de confirmar o plano.`));
+    if (s.destinationPriorityApplied === "higher") box.append(el("p", "muted", `Diferença mínima de cota usada: ${s.minElevationGain} m. Não é uma margem de segurança validada contra inundação.`));
     const unknown = state.layers.flood?.metadata?.unresolvedCells;
     if (unknown) box.append(el("p", "alerta", `${unknown} células sem ligação com a drenagem conhecida: não podem ser consideradas secas.`));
     if (unknown && state.layers.flood.metadata.totalCells)
@@ -1335,6 +1337,7 @@
       "Sem acesso à rede após os bloqueios": "Revise os acessos e bloqueios ou preveja transporte específico.",
       "Sem destino alcançável no tempo escolhido": "Revise a conectividade e os destinos. Aumente o tempo somente se o trajeto estiver disponível.",
       "Sem destino mais alto alcançável no tempo escolhido": "Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.",
+      "Sem destino com a diferença de cota exigida no tempo escolhido": "Revise a diferença mínima e a qualidade do MDT, amplie a área ou preveja transporte para terreno mais alto.",
       "Cota da origem não verificada no relevo": "Importe um MDT que cubra as edificações e os destinos.",
     };
     for (const [reason, n] of Object.entries(reasons)) {

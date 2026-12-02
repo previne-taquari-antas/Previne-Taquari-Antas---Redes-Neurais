@@ -694,6 +694,7 @@
       });
     const terrain = o.terrain || null,
       higherGround = o.destinationPriority === "higher" && !!terrain,
+      minimumGain = o.minElevationGain == null || o.minElevationGain === "" ? 1 : Number(o.minElevationGain),
       minimum = o.minElevation == null || o.minElevation === "" ? null : Number(o.minElevation),
       heightAt = p => elevationAt(terrain, p),
       flood = data.flood?.features || [],
@@ -703,6 +704,7 @@
     if (!data.roads || !data.buildings)
       throw Error("Importe vias e edificações antes de calcular.");
     if (minimum !== null && !Number.isFinite(minimum)) throw Error("Cota mínima inválida.");
+    if (!Number.isFinite(minimumGain) || minimumGain < 0) throw Error("Diferença mínima de cota inválida.");
     if (minimum !== null && !terrain) throw Error("Carregue o relevo para verificar a cota mínima dos destinos.");
     if (!flood.length && !o.allBuildings)
       throw Error("Selecione uma mancha ou marque todas as edificações.");
@@ -917,11 +919,14 @@
     function feasible(d, b) {
       const w = way(d, b);
       return w &&
-        (!higherGround || d.origin === "usuario" || (b.elevation !== null && d.elevation > b.elevation)) &&
+        (!higherGround || d.origin === "usuario" || verifiedGain(d,b)) &&
         (!o.enforceCapacity || (d.capacity !== null && d.occupancy !== null)) &&
         b.people <= d.remaining
         ? w
         : null;
+    }
+    function verifiedGain(d,b) {
+      return b.elevation !== null && d.elevation !== null && d.elevation > b.elevation && d.elevation-b.elevation >= minimumGain;
     }
     function put(d, i, w) {
       const b = buildings[i];
@@ -1059,8 +1064,8 @@
           ? "Sem acesso à rede após os bloqueios"
           : higherGround && b.elevation === null
             ? "Cota da origem não verificada no relevo"
-          : higherGround && reachable.length && reachable.every(d => d.origin !== "usuario" && d.elevation <= b.elevation)
-            ? "Sem destino mais alto alcançável no tempo escolhido"
+          : higherGround && reachable.length && reachable.every(d => d.origin !== "usuario" && !verifiedGain(d,b))
+            ? "Sem destino com a diferença de cota exigida no tempo escolhido"
           : reachable.length
             ? "Sem capacidade disponível ou informada"
             : "Sem destino alcançável no tempo escolhido";
@@ -1079,6 +1084,7 @@
         inAreaBuildings: buildings.filter(b => inArea(b.p)).length,
         terrainUsed: !!terrain,
         destinationPriorityApplied: higherGround ? "higher" : "coverage",
+        minElevationGain: higherGround ? minimumGain : null,
         elevationUnverified: selected.filter(d => d.elevation === null).length,
         unverifiedOrigins: required.filter(b => b.elevation === null).length,
         downhill: assigned.filter(b => b.elevation !== null && selected[b.destination].elevation !== null && selected[b.destination].elevation < b.elevation).length,

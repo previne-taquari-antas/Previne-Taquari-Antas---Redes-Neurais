@@ -460,6 +460,8 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Não é uma margem de segurança validada contra inundação.", "This is not a validated flood safety margin.", "No es un margen de seguridad validado contra inundaciones."],
+    ["Revise a diferença mínima e a qualidade do MDT, amplie a área ou preveja transporte para terreno mais alto.", "Review the minimum elevation gain and DTM quality, enlarge the area or plan transport to higher ground.", "Revise la diferencia mínima y la calidad del MDT, amplíe el área o prevea transporte a terreno más alto."],
     ["Sem destino mais alto alcançável no tempo escolhido", "No higher destination reachable within the chosen time", "Sin destino más alto alcanzable en el tiempo elegido"],
     ["Cota da origem não verificada no relevo", "Origin elevation not verified in the terrain", "Cota de origen no verificada en el relieve"],
     ["Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.", "Enlarge the area, register a validated destination or plan transport to higher ground.", "Amplíe el área, registre un destino validado o prevea transporte a terreno más alto."],
@@ -515,6 +517,7 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    ["Diferença mínima de cota usada: " + N + " m\\.", "Minimum elevation gain used: $1 m.", "Diferencia mínima de cota usada: $1 m."],
     ["Resultado parcial · (.+)", "Partial result · $1", "Resultado parcial · $1"],
     ["Cota estimada: (-?[\\d.,]+) m", "Estimated elevation: $1 m", "Cota estimada: $1 m"],
     [N + " edificações da base estão dentro da área de interesse\\.", "$1 buildings from the dataset are within the area of interest.", "$1 edificaciones de la base están dentro del área de interés."],

@@ -100,5 +100,12 @@ test('base outside the selected area is distinguishable from valid zero demand',
 test('automatic higher-ground destinations cannot be level with or below the origin',()=>{
   const r=E.plan(data(),{...options,mode:'automatico',destinationPriority:'higher',terrain:{...slopeTerrain,values:Array(9).fill(5)}});
   A.equal(r.summary.served,0);
-  A.equal(r.buildings[0].reason,'Sem destino mais alto alcançável no tempo escolhido');
+  A.equal(r.buildings[0].reason,'Sem destino com a diferença de cota exigida no tempo escolhido');
+});
+test('centimetre differences do not qualify under the default elevation gain',()=>{
+  const terrain={...slopeTerrain,values:[5,5.1,5.2,5,5.1,5.2,5,5.1,5.2]},d=data();
+  A.equal(E.plan(d,{...options,mode:'automatico',destinationPriority:'higher',terrain}).summary.served,0);
+  const r=E.plan(d,{...options,mode:'automatico',destinationPriority:'higher',terrain,minElevationGain:.1});
+  A.equal(r.summary.served,3);A.equal(r.summary.minElevationGain,.1);
+  A.throws(()=>E.plan(d,{...options,minElevationGain:-1}),/Diferença mínima/);
 });
