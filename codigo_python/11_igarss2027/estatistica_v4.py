@@ -17,7 +17,7 @@ Para cada estação x horizonte x modelo:
   - dPERS estratificado por disponibilidade dos postos a montante (L.JOSE, 86298000, 86306000) em t.
 Saída: <pasta>/estatistica.csv
 """
-import json, sys
+import json, os, sys
 from pathlib import Path
 import numpy as np, pandas as pd
 from math import erf, sqrt
@@ -80,7 +80,7 @@ def bh(ps):
 
 
 def carregar(pasta, alvo, hh, cfg, met):
-    src = BASE / "resultados_v4" if cfg in ("N0", "A") else pasta
+    src = BASE / os.environ.get("IGARSS_REF", "resultados_v4") if cfg in ("N0", "A") else pasta
     f = src / f"{alvo}_{hh}_{cfg}_{met}_pred.csv.gz"
     if not f.exists():
         return None, None
