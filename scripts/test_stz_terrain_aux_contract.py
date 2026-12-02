@@ -13,6 +13,7 @@ import json
 import math
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -241,15 +242,20 @@ class EntryPointGuardTests(unittest.TestCase):
         self.assertEqual(document["casas"], result["casas"])
         self.assertEqual(document["pontos"], result["pontos"])
 
-    def test_explicit_mucum_contour_request_preserves_generation_path_in_memory(self):
-        sink = mock.mock_open()
-        with mock.patch.object(gp, "contorno_hand", return_value=(box(0, 0, 1, 1), 20.6)) as contour, \
+    def test_explicit_mucum_contour_request_preserves_generation_without_production_inputs(self):
+        # Exercise both writing and the producer's size read in an isolated
+        # destination. A mocked open hid an accidental dependency on an
+        # existing production file in a complete local checkout.
+        with tempfile.TemporaryDirectory(prefix="mucum-hand-fixture-") as folder, \
+                mock.patch.object(pe, "DADOS", folder), \
+                mock.patch.object(gp, "contorno_hand", return_value=(box(0, 0, 1, 1), 20.6)) as contour, \
                 mock.patch.object(mh.preparar_mancha, "recorta", side_effect=lambda gs, c: gs[0]), \
-                mock.patch("builtins.open", sink), redirect_stdout(io.StringIO()):
+                redirect_stdout(io.StringIO()):
             mh.main(["mucum"])
+            output = Path(folder) / "hand_maior_cheia_mucum.geojson"
+            result = json.loads(output.read_text(encoding="utf-8"))
         contour.assert_called_once_with("mucum", 20.51)
-        text = "".join(c.args[0] for c in sink().write.call_args_list)
-        self.assertEqual(json.loads(text)["features"][0]["properties"]["zero_regua_m"], 5.)
+        self.assertEqual(result["features"][0]["properties"]["zero_regua_m"], 5.)
 
 
 if __name__ == "__main__":
