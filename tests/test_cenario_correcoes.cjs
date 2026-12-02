@@ -109,3 +109,86 @@ test('centimetre differences do not qualify under the default elevation gain',()
   A.equal(r.summary.served,3);A.equal(r.summary.minElevationGain,.1);
   A.throws(()=>E.plan(d,{...options,minElevationGain:-1}),/Diferença mínima/);
 });
+const balancedOptions={...options,pointObjective:'balanced',mode:'automatico',speed:1};
+function medianData(){return {roads:fc([feature('LineString',[[0,0],[.001,0],[.002,0]])]),buildings:fc([feature('Point',[0,0],{population:9,id:'left'}),feature('Point',[.002,0],{population:1,id:'right'})])};}
+test('few-points objective uses the population-weighted median, not the highest or farthest vertex',()=>{
+ const d=medianData(),r=E.plan(d,balancedOptions);
+ A.equal(r.destinations.length,1);A.equal(r.summary.served,10);A.equal(r.destinations[0].p[0],0);
+ const independentlyWeighted=r.buildings.reduce((s,b)=>s+b.people*b.seconds,0)/10;
+ A.equal(r.summary.meanWalkSeconds,independentlyWeighted);A(r.summary.maxWalkSeconds<=1200);
+ A.equal(r.alternatives[0].points,1);A.equal(r.alternatives[1].points,2);
+ A(r.alternatives[1].meanSeconds<r.alternatives[0].meanSeconds);
+});
+test('additional-point comparison keeps coverage and exports the chosen assignment',()=>{
+ const d=medianData(),few=E.plan(d,balancedOptions),extra=E.plan(d,{...balancedOptions,pointAlternative:1});
+ A.equal(extra.summary.served,few.summary.served);A.equal(extra.destinations.length,2);
+ A.equal(extra.summary.meanWalkSeconds,0);A.equal(extra.summary.selectedAlternative,1);
+ A.deepEqual(extra.buildings.map(b=>E.route(extra,extra.buildings.indexOf(b)).at(-1)),extra.buildings.map(b=>b.p));
+});
+test('coverage and the walking deadline cannot be traded for a smaller point count',()=>{
+ const d=medianData(),r=E.plan(d,{...balancedOptions,minutes:.5});
+ A.equal(r.summary.served,10);A.equal(r.destinations.length,2);
+ A(r.buildings.every(b=>b.seconds<=30));
+});
+test('a blocked network cannot be merged by point-count minimization',()=>{
+ const d=medianData();d.blocks=fc([feature('Point',[.001,0])]);
+ const r=E.plan(d,balancedOptions);A.equal(r.summary.served,10);A.equal(r.destinations.length,2);
+ for(let i=0;i<r.buildings.length;i++){const route=E.route(r,i);for(let j=1;j<route.length;j++)A(!E.hit(route[j-1],route[j],d.blocks.features));}
+});
+test('altitude is a feasibility filter while mean walking time chooses among eligible locations',()=>{
+ const d=data();delete d.destinations;d.roads.features[0].geometry.coordinates=[[0,0],[.001,0],[.002,0],[.003,0]];
+ const r=E.plan(d,{...balancedOptions,destinationPriority:'higher',terrain:slopeTerrain,minElevationGain:1});
+ A.equal(r.summary.served,3);A.equal(r.destinations.length,1);A.equal(r.destinations[0].p[0],.001);
+ A.equal(r.destinations[0].elevation,12.5);A(r.destinations[0].elevation>r.buildings[0].elevation+1);
+});
+test('registered destinations stay fixed even when another coordinate would improve the mean',()=>{
+ const d=medianData();d.destinations=fc([feature('Point',[.001,0],{name:'Fixed destination'})]);
+ for(const pointAlternative of [0,1,2]){
+  const r=E.plan(d,{...balancedOptions,mode:'misto',pointAlternative});
+  A(r.destinations.some(d=>d.name==='Fixed destination'&&d.origin==='usuario'));A.equal(r.summary.served,10);
+ }
+});
+test('unreachable people are explicit and are not counted as zero-time walks in the average',()=>{
+ const d=medianData();d.buildings.features[1].geometry.coordinates=[1,1];
+ const r=E.plan(d,balancedOptions);A.equal(r.summary.served,9);A.equal(r.summary.people,10);A.equal(r.summary.unassigned,1);
+ A.equal(r.summary.meanWalkSeconds,r.buildings[0].seconds);
+});
+test('capacity-aware moves can free a shelter for a whole pending household',()=>{
+ const d=medianData();d.destinations=fc([feature('Point',[.002,0],{name:'Large',capacity:9,occupancy:0}),feature('Point',[0,0],{name:'Small',capacity:1,occupancy:0})]);
+ const r=E.plan(d,{...balancedOptions,mode:'manual',enforceCapacity:true});
+ A.equal(r.summary.served,10);A.equal(r.summary.unassigned,0);
+ A.equal(r.destinations[0].used,9);A.equal(r.destinations[1].used,1);
+ for(const target of r.destinations)A(target.used+target.occupancy<=target.capacity);
+});
+test('swapping households between full shelters reduces mean time without exceeding capacity',()=>{
+ const d=medianData();d.roads.features[0].geometry.coordinates=[[0,0],[.0014,0],[.003,0]];
+ d.buildings.features[0].properties.population=1;d.buildings.features[1].properties.population=1;d.buildings.features[1].geometry.coordinates=[.003,0];
+ d.destinations=fc([feature('Point',[.0014,0],{name:'Middle',capacity:1,occupancy:0}),feature('Point',[0,0],{name:'Left',capacity:1,occupancy:0})]);
+ const legacy=E.plan(structuredClone(d),{...balancedOptions,mode:'manual',pointObjective:'legacy'}),r=E.plan(d,{...balancedOptions,mode:'manual'});
+ A.equal(r.summary.served,2);A(r.summary.meanWalkSeconds<legacy.summary.meanWalkSeconds);
+ A.equal(r.destinations[r.buildings[0].destination].name,'Left');A.equal(r.destinations[r.buildings[1].destination].name,'Middle');
+ A(r.destinations.every(d=>d.used<=d.capacity));
+});
+test('household indivisibility and occupied shelter slots remain hard constraints',()=>{
+ const d=medianData();d.buildings.features=[feature('Point',[0,0],{population:2})];
+ d.destinations=fc([feature('Point',[0,0],{capacity:2,occupancy:1}),feature('Point',[.002,0],{capacity:1,occupancy:0})]);
+ const r=E.plan(d,{...balancedOptions,mode:'manual',enforceCapacity:true});A.equal(r.summary.served,0);A.equal(r.summary.meanWalkSeconds,null);
+ A(r.destinations.every(d=>d.used===0));
+});
+test('reported Porto Alegre scenario: fewer points and lower mean with preserved coverage and constraints',()=>{
+ const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
+ const fixture=JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'fixtures/brasil_osm/porto_alegre_planejamento.json.gz'))));
+ const r=E.plan(fixture.data,{...fixture.options,terrain:fixture.terrain,pointObjective:'balanced'});
+ A(r.destinations.length<fixture.baseline.points);
+ A(r.summary.served>=fixture.baseline.served);
+ A(r.summary.meanWalkSeconds<fixture.baseline.meanSeconds);
+ const oldUnserved=new Set(fixture.baseline.unserved);
+ for(const b of r.buildings){
+  if(b.required&&!oldUnserved.has(b.id))A(b.destination!=null,`coverage lost for${b.id}`);
+  if(b.destination!=null){A(b.seconds<=1200+1e-7);A(r.destinations[b.destination].elevation-b.elevation>=1-1e-8);}
+ }
+ for(let i=1;i<r.alternatives.length;i++){
+  A.equal(r.alternatives[i].served,r.alternatives[0].served);
+  A(r.alternatives[i].meanSeconds<r.alternatives[i-1].meanSeconds);
+ }
+});

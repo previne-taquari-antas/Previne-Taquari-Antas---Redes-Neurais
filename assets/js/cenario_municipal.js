@@ -58,6 +58,8 @@
     "destinationPriority",
     "minElevation",
     "minElevationGain",
+    "pointObjective",
+    "pointAlternative",
   ];
   const defaultOptions = Object.fromEntries(
     optionIds.map((id) => [
@@ -702,6 +704,10 @@
     );
     u.searchParams.set("rio", $("autoLevel").value);
     u.searchParams.set("tempo", $("minutes").value);
+    u.searchParams.set("pontos", $("pointAlternative").value);
+    u.searchParams.set("ganho", $("minElevationGain").value);
+    u.searchParams.set("cotas", $("destinationPriority").value);
+    if ($("minElevation").value !== "") u.searchParams.set("cota_min", $("minElevation").value);
     if ($("municipality").value.trim())
       u.searchParams.set("lugar", $("municipality").value.trim());
     if (LANG !== "pt") u.searchParams.set("lang", LANG);
@@ -1084,6 +1090,7 @@
       if (!r.summary.inAreaBuildings)
         throw Error("Nenhuma edificação da base está dentro da área de interesse. Baixe as ruas e edificações desta área ou importe uma base compatível.");
       state.result = r;
+      $("pointAlternative").value = r.summary.selectedAlternative || 0;
       if (showResults(r) === false) {
         state.result = null;
         status("Demanda não determinada: revise a cobertura da drenagem ou importe uma mancha validada.", true);
@@ -1174,6 +1181,26 @@
         `de ${n0(s.people)} pessoas chegam a um ponto em até ${minutos} min a pé`,
       ),
     );
+    if (s.meanWalkSeconds !== null)
+      box.append(big(Math.round(s.meanWalkSeconds/6)/10,"min de caminhada em média por pessoa atendida"));
+    if (s.objective === "balanced") {
+      box.append(el("p", "notice", "Objetivo: atender mais pessoas, usar poucos locais e reduzir o tempo médio por pessoa. A altitude funciona como filtro. Pessoas sem atendimento não entram nessa média."));
+      if (r.alternatives?.length > 1) {
+        const comparison=el("fieldset", ""),title=el("legend", "", "Comparar quantidade de locais e tempo médio");
+        comparison.id="pointTradeoffs";comparison.append(title);
+        comparison.append(el("p", "muted", "Estas opções mantêm a mesma cobertura calculada. Mais locais podem reduzir a caminhada."));
+        for (const a of r.alternatives) {
+          if (a.meanSeconds === null) continue;
+          const button=el("button", "", `${a.points} locais · ${(a.meanSeconds/60).toLocaleString(LOC(),{maximumFractionDigits:1})} min em média`);
+          button.type="button";button.dataset.extraPoints=a.extraPoints;
+          button.setAttribute("aria-pressed",String(a.extraPoints === s.selectedAlternative));
+          button.disabled=a.extraPoints === s.selectedAlternative;
+          button.onclick=()=>{$("pointAlternative").value=a.extraPoints;invalidate();$("calculate").onclick();};
+          comparison.append(button);
+        }
+        box.append(comparison);
+      }
+    }
     const barra = el("div", "barra");
     barra.setAttribute("role", "img");
     barra.setAttribute("aria-label", pct + "% das pessoas chegam no tempo");
@@ -1256,7 +1283,7 @@
       box.append(el("p", "alerta", "Há destinos com altitude não verificada. Carregue um MDT que cubra a área antes de confirmar os pontos."));
     else if (r.destinations.length)
       box.append(el("p", "notice", s.destinationPriorityApplied === "higher"
-        ? "As sugestões priorizam terrenos mais altos com rota no tempo escolhido, fora da mancha. Cotas estimadas pelo modelo de elevação; confirme o local em campo."
+        ? "As cotas do relevo são usadas para filtrar os locais. A seleção combina cobertura, quantidade de pontos e tempo médio de caminhada. Confirme os locais em campo."
         : "A prioridade é atender mais pessoas. As cotas são apresentadas para conferência."));
     if (s.downhill) box.append(el("p", "alerta", `${s.downhill} edificações têm destino com cota inferior à origem. Revise os pontos e as rotas antes de confirmar o plano.`));
     if (s.destinationPriorityApplied === "higher") box.append(el("p", "muted", `Diferença mínima de cota usada: ${s.minElevationGain} m. Não é uma margem de segurança validada contra inundação.`));
@@ -1580,6 +1607,9 @@
             "desnivel_m",
             "fonte_cotas",
             "cenario_parcial",
+            "criterio_escolha",
+            "quantidade_pontos",
+            "tempo_medio_min",
           ],
         ];
       for (const b of r.buildings) {
@@ -1604,6 +1634,9 @@
           d?.elevation != null && b.elevation !== null ? (d.elevation-b.elevation).toFixed(1) : "",
           r.terrainSource || "nao_informada",
           !!state.layers.flood?.metadata?.unresolvedCells,
+          r.summary.objective,
+          r.destinations.length,
+          r.summary.meanWalkSeconds == null ? "" : (r.summary.meanWalkSeconds/60).toFixed(2),
         ]);
       }
       const csv =
@@ -2278,6 +2311,10 @@
           $("municipality").value = q.get("lugar").slice(0, 140);
         if (q.get("rio")) $("autoLevel").value = q.get("rio");
         if (q.get("tempo")) $("minutes").value = q.get("tempo");
+        if (["0","1","2"].includes(q.get("pontos"))) $("pointAlternative").value=q.get("pontos");
+        if (q.has("ganho")) $("minElevationGain").value=q.get("ganho");
+        if (["higher","coverage"].includes(q.get("cotas"))) $("destinationPriority").value=q.get("cotas");
+        if (q.has("cota_min")) $("minElevation").value=q.get("cota_min");
         $("placeQuery").value = q.get("lugar") || "";
         marcaArea(area);
         render();
