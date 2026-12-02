@@ -51,7 +51,9 @@ class SantaTerezaMdtRefinementTests(unittest.TestCase):
         self.assertNotIn("mdt_santa_tereza_10m_refinado_visual.png", text)
         self.assertNotIn("MIN_VISUAL_HOLE_M2", text)
         self.assertNotIn("visualFeature(feat)", text)
-        self.assertIn("if(feat) layer.addData(feat);", text)
+        # Full and lazy loading both pass the original feature to Leaflet;
+        # the functional field-web tests check ring identity in both paths.
+        self.assertIn("layer.addData(feat)", text)
         self.assertIn("if(value===255) return null;", text)
         self.assertIn("return {dm:value,saturated:value===Number(HAND.saturated_value)};", text)
         self.assertTrue(

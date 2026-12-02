@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -30,6 +31,10 @@ class EvacuationUnknownTests(unittest.TestCase):
                  "contratoContornosQuantitativos", "featureCenario", "projetarCasa", "carregarPontosCasas", "recalcularCotasCasas",
                  "indiceBordaNivel", "distanciaAteMancha", "classePorDistancia", "renderImpacto")
         functions = "\n".join(function_code(source, name) for name in names)
+        # The new upstream panel localizes display numbers with this real helper.
+        display_helpers = re.search(r"(?m)^const f1=.*;$", source)
+        if display_helpers:
+            functions = display_helpers.group(0) + "\n" + functions
         if "function suspenderComparacaoCasas(" in source:
             functions += "\n" + function_code(source, "suspenderComparacaoCasas")
         code = r"""

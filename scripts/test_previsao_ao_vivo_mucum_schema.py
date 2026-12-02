@@ -25,6 +25,26 @@ LIVE_SPEC.loader.exec_module(LIVE)
 
 
 class MucumFeedContractTests(unittest.TestCase):
+    def test_history_is_not_rewritten_when_only_stamps_change(self) -> None:
+        import tempfile
+        live = LIVE
+        reg = {"id": "a", "hora_alvo": "2026-10-21T10:00:00-03:00", "nivel_previsto_cm": 300,
+               "status_auditoria": "sem_dado_ana", "criado_em": "2026-10-21T08:05:00-03:00",
+               "auditado_em": "2026-10-21T10:30:00-03:00"}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(live, "HISTORICO_SAIDA", str(Path(d) / "h.json")):
+            self.assertTrue(live.salvar_historico([dict(reg)]))
+            antes = Path(live.HISTORICO_SAIDA).read_bytes()
+            # novo ciclo: mesmo conteúdo, carimbos novos -> arquivo intacto
+            self.assertFalse(live.salvar_historico([dict(reg, criado_em="x", auditado_em="y")]))
+            self.assertEqual(Path(live.HISTORICO_SAIDA).read_bytes(), antes)
+            # conferência real: grava, com o novo carimbo
+            conferido = dict(reg, status_auditoria="conferido", observado_cm=310, auditado_em="z")
+            self.assertTrue(live.salvar_historico([conferido]))
+            salvo = json.loads(Path(live.HISTORICO_SAIDA).read_text(encoding="utf-8"))["registros"]
+            self.assertEqual(salvo, [dict(conferido, criado_em=reg["criado_em"])])
+            # registro novo também grava
+            self.assertTrue(live.salvar_historico([conferido, dict(reg, id="b")]))
+
     def setUp(self) -> None:
         self.data = {
             "telemetria_ultima_em": "2026-08-28T18:15:00",
@@ -147,6 +167,23 @@ class MucumFeedContractTests(unittest.TestCase):
         out = data["4h"]
         self.assertEqual(out["qualidade_ao_vivo"]["status"], "ATENCAO")
         self.assertIn("erro recente do modelo ativo acima do guardrail", out["status"])
+        self.assertEqual(out["bloqueio_publicacao"], "erro_recente_acima_guardrail")
+        self.assertFalse(out["disponivel"])
+        self.assertIsNone(out["nivel_previsto_cm"])
+        self.assertEqual(out["previsao_reprovada_qualidade_cm"], 100.0)
+
+    def test_normal_error_does_not_block_version_b(self) -> None:
+        item = self._item("4h", 4, 15, "principal", 1)
+        audit = {
+            "n_conferidas": 10,
+            "mae_24h_cm": 8.0,
+            "maior_erro_abs_24h_cm": 19.0,
+        }
+        with mock.patch.object(LIVE, "resumo_auditoria", return_value=audit):
+            LIVE.aplicar_guardrail_qualidade_horizontes({"4h": item}, [])
+        self.assertTrue(item["disponivel"])
+        self.assertEqual(item["nivel_previsto_cm"], 100.0)
+        self.assertNotIn("bloqueio_publicacao", item)
 
     def test_live_freshness_guard_hides_two_hour_old_base(self) -> None:
         item = self._item("8h", 8, 26, "principal", 1)

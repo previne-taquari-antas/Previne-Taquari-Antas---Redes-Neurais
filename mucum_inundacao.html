@@ -114,7 +114,7 @@
     <div class="tl">
       <div class="q" style="margin-top:2px">Quando isso pode acontecer?</div>
       <div class="head"><button class="play" id="play">▶</button>
-        <div style="flex:1"><div class="tlab" id="tlab">—</div><input type="range" id="time" min="0" max="1" value="0"></div></div>
+        <div style="flex:1"><div class="tlab" id="tlab">—</div><input type="range" id="time" min="0" max="1" value="0" aria-label="Momento da cheia na linha do tempo"></div></div>
       <div class="hint">Arraste a linha do tempo (ou dê play) para ver a água avançar. Clique em um ponto do mapa para a profundidade ali.</div>
     </div>
 
@@ -132,13 +132,6 @@
         <div class="row"><span>Nova área potencial</span><b id="s-newarea" class="prev">—</b></div>
         <div class="row"><span>Área total prevista</span><b id="s-atot">—</b></div>
         <div class="conf">Confiança da previsão: <span class="dot" id="s-confdot"></span><b id="s-conf">—</b></div>
-      </div>
-
-      <div class="tl">
-        <div class="q" style="margin-top:14px">Quando isso pode acontecer?</div>
-        <div class="head"><button class="play" id="play">▶</button>
-          <div><div class="tlab" id="tlab">—</div><input type="range" id="time" min="0" max="1" value="0"></div></div>
-        <div class="hint">Arraste a linha do tempo (ou dê play) para ver a água avançar. Clique em um ponto do mapa para a profundidade ali.</div>
       </div>
 
       <details class="card"><summary>Como esta previsão é feita?</summary><div class="body">
@@ -192,7 +185,7 @@
 
       <h4>Calibração · nível normal ↔ terreno</h4>
       <p class="disc" style="margin-top:2px"><b>Nível normal / zero operacional da régua</b>: leitura adotada como início da mancha no leito do rio (HAND 0). Padrão provisório adotado em <b>5,0 m</b>; ajuste apenas para auditoria visual. Atual: <b id="bfval">—</b> · registrado: <b id="bfevent">—</b></p>
-      <input type="range" id="bankfull" min="100" max="900" step="10" value="500" style="width:100%">
+      <input type="range" id="bankfull" min="100" max="900" step="10" value="500" style="width:100%" aria-label="Nível normal da régua (HAND 0), em centímetros">
       <div class="disc"><b>Prova de conceito — não validado em nível de rua.</b> Terreno: mosaico 2&nbsp;m (drone + ANADEM). O nível normal (HAND 0) adotado é <b>500 cm</b> na régua 86510000. A cota de inundação oficial é <b>18 m</b> (SGB/CPRM). Fora do footprint do drone a borda segue a resolução do ANADEM.</div>
     </div>
   </aside>
@@ -470,3 +463,4 @@ init();
 </script>
 </body>
 </html>
+

@@ -10,6 +10,7 @@ import importlib.util
 import re
 import sys
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest import mock
 
@@ -23,7 +24,18 @@ import rede_casas as houses
 from stz_street_legacy_guard import require_supported_street_pipeline
 
 PAGE = ROOT / "santa_tereza_painel_casas.html"
-PRESERVED_DATA_SHA256 = "880914d46614ab139d38e1de9228d78e4cd19eae1e002fbf421882ffb093d9ab"
+# Payload from the incoming main commit 9d177cf2, preserved while quarantined.
+PRESERVED_DATA_SHA256 = "da96e3d6833a21fcde019ac7984eefa5f30c2100c15534296b941823c8a6e849"
+
+
+class ScriptTags(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.scripts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self.scripts.append(dict(attrs))
 
 
 class StreetGuardTests(unittest.TestCase):
@@ -42,6 +54,9 @@ class StreetGuardTests(unittest.TestCase):
             lambda: routes.nivel_de_projeto(routes.CIDADES["santa_tereza"], "live", 0),
             lambda: routes.Inundacao(routes.CIDADES["santa_tereza"]),
             lambda: panel.gera("santa_tereza"),
+            lambda: panel._contornos("santa_tereza"),
+            lambda: panel.completa({}, "santa_tereza"),
+            lambda: panel.republica("santa_tereza"),
             lambda: houses.casas_com_rota({"meta": {"municipio": "Santa Tereza"}}),
             lambda: houses.GradeCasas({"meta": {"municipio": "Santa Tereza"}}),
         )
@@ -73,9 +88,14 @@ class StreetGuardTests(unittest.TestCase):
         self.assertIsNotNone(data)
         self.assertEqual(hashlib.sha256(data[1].encode("utf-8")).hexdigest(), PRESERVED_DATA_SHA256)
         self.assertIn('data-stz-street-contract="blocked_unvalidated"', source)
-        scripts = re.findall(r"<script([^>]*)>", source)
-        self.assertEqual(len(scripts), 1)
-        self.assertIn('type="application/x-stz-legacy-blocked"', scripts[0])
+        parser = ScriptTags()
+        parser.feed(source)
+        self.assertEqual(len(parser.scripts), 4)
+        for script in parser.scripts:
+            self.assertEqual(script.get("type"), "application/x-stz-legacy-blocked")
+        self.assertEqual(sum("src" in script for script in parser.scripts), 2)
+        self.assertEqual(sum(script.get("data-stz-street-contract") == "preserved_inert"
+                             for script in parser.scripts), 1)
         self.assertIn("Ausência de mancha não significa segurança", source)
         self.assertIn("Não é alerta oficial", source)
         self.assertIn('href="santa_tereza_painel_evacuacao.html"', source)

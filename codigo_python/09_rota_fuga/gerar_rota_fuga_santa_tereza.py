@@ -35,9 +35,9 @@ próprios; não recria nem sobrescreve os produtos históricos congelados.
 import os
 import re
 import io
+import sys
 import json
 import base64
-import sys
 import hashlib
 import html as html_lib
 import argparse
@@ -51,6 +51,7 @@ RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(RAIZ, "scripts"))
 PAGINA_HAND = os.path.join(RAIZ, "santa_tereza_previsao_inundacao.html")
 FORECAST = os.path.join(RAIZ, "previsao_ao_vivo.json")
+ABRIGOS = os.path.join(RAIZ, "assets", "data", "servicos", "abrigos.geojson")
 
 
 def caminhos_saida(cenario):
@@ -449,6 +450,18 @@ CORES = {"limiar_na_origem": "#1e5fbf", "margem_negativa": "#b3382c",
          "terreno_saturado": "#635c42"}
 
 
+def mesmo_conteudo(SAIDA_JSON, quadras, meta):
+    """Skip only an identical semantic product; freshness decisions stay explicit."""
+    try:
+        with open(SAIDA_JSON, encoding="utf-8") as stream:
+            previous = json.load(stream)
+    except (OSError, ValueError):
+        return False
+    clean = lambda value: {k: v for k, v in (value or {}).items() if k != "gerado_em"}
+    current = json.loads(json.dumps({"quadras": quadras, "meta": meta}, allow_nan=False))
+    return previous.get("quadras") == current["quadras"] and clean(previous.get("meta")) == clean(current["meta"])
+
+
 def escreve_json(quadras, meta, SAIDA_JSON):
     os.makedirs(os.path.dirname(SAIDA_JSON), exist_ok=True)
     resumo = {c: sum(1 for q in quadras if q["classe"] == c) for c in CORES}
@@ -497,7 +510,8 @@ def render_html(quadras, passo_lat, passo_lon, meta, resumo):
     )
     dados = json.dumps({"quadras": quadras, "dlat": passo_lat, "dlon": passo_lon,
                         "seguro": ps, "estacao": meta["estacao"], "ponte": meta["ponte"],
-                        "cores": CORES}, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
+                        "cores": CORES, "telemetria_em": temporal["origem_em"],
+                        "velho_min": MAX_IDADE_TELEMETRIA_MIN}, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
     return (_TEMPLATE.replace("__DADOS__", dados).replace("__BANNER__", banner_conf)
             .replace("__NIVEL__", esc(meta["nivel_txt"]))
             .replace("__CENARIO__", esc(meta["cenario_rotulo"]))
@@ -525,6 +539,7 @@ _TEMPLATE = r"""<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
  .hud .sub{color:#5b6b62;font-size:12.5px;margin:2px 0}
  .aviso{background:#fdecea;border:1px solid #f2b8b2;color:#b3382c;border-radius:8px;
         padding:8px 10px;font-size:12px;margin-top:8px}
+ .canais{background:#f3f6f4;border-radius:8px;padding:6px 9px;font-size:12px;margin-top:8px;color:#12211b}
  .leg{position:absolute;z-index:500;bottom:14px;left:10px;background:#fff;border-radius:10px;
        box-shadow:0 2px 12px rgba(0,0,0,.15);padding:10px 12px;font-size:12.5px;
        max-width:min(340px,calc(100vw - 60px));max-height:30vh;overflow:auto}
@@ -538,15 +553,27 @@ _TEMPLATE = r"""<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
   <div class="sub">Calibração de campo: régua 1,60 m = HAND 0 · somente rio principal.</div>
   <div class="sub">Conversão: HAND = max(0, régua_m − 1,60).</div>
   <div class="sub">Nível: <span class="lv">__NIVEL__</span></div>
+  <div class="sub" id="leitura"></div>
+  <div class="aviso" id="velho" hidden></div>
   <div class="sub">Gerado: __GERADO__</div>
   __TEMPORAL__
   __BANNER__
+  <div class="canais">Em emergência: <b>193</b> (Bombeiros) · <b>199</b> (Defesa Civil). Alertas oficiais por SMS: envie seu CEP para <b>40199</b>. Siga a Defesa Civil municipal.</div>
 </div>
 <div class="leg" id="leg"></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const D=__DADOS__, RES=__RESUMO__;
-const map=L.map('map');
+// idade da leitura calculada no navegador: vale mesmo se o robô parar de rodar
+let VELHO=false;
+if(D.telemetria_em){const t=new Date(D.telemetria_em),min=Math.round((Date.now()-t)/60000);
+  const f=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  document.getElementById('leitura').textContent='Leitura do rio: '+f.format(t)+' (Brasília) · há '+
+    (min<60?min+' min':Math.floor(min/60)+' h '+String(min%60).padStart(2,'0')+' min');
+  if(min>D.velho_min){VELHO=true;const v=document.getElementById('velho');v.hidden=false;
+    v.innerHTML='<b>Dado desatualizado</b>: a última leitura do rio tem mais de '+Math.round(D.velho_min/60)+' h. Este mapa não mostra a situação de agora.';}}
+const map=L.map('map',{zoomControl:false});
+L.control.zoom({position:'topright'}).addTo(map);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
  {maxZoom:19,attribution:'Esri World Imagery'}).addTo(map);
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
@@ -560,8 +587,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const b=L.latLngBounds();
 D.quadras.forEach(q=>{
   const dy=D.dlat/2, dx=D.dlon/2;
+  const op=.65*(VELHO?.3:1);
   const rect=L.rectangle([[q.lat-dy,q.lon-dx],[q.lat+dy,q.lon+dx]],
-    {stroke:false,fillColor:D.cores[q.classe],fillOpacity:.65});
+    {stroke:false,fillColor:D.cores[q.classe],fillOpacity:op});
   const tempo=Number.isFinite(q.min_ate_limiar)
     ? (q.min_ate_limiar===0?'limiar atingido na referência':q.min_ate_limiar+' min desde a referência')
     : ROT[q.classe];
@@ -612,6 +640,8 @@ def main():
         "gerado_em": dt.datetime.now(dt.timezone.utc).isoformat(),
         "cenario": cenario, "argumento_cenario": args.cenario, "cenario_rotulo": temporal["rotulo"],
         "nivel_atual_cm": nivel_cm, "nivel_txt": nivel_txt,
+        "telemetria_em": temporal["origem_em"],
+        "template": hashlib.sha1(_TEMPLATE.encode("utf-8")).hexdigest()[:12],
         "zero_regua_m": ZERO_REGUA_M, "bloco_m": BLOCO_M,
         "formula_regua_para_hand": "HAND = max(0, regua_m - 1.60)",
         "raster_contract": geo["raster_contract"], "temporal": temporal,
@@ -619,6 +649,9 @@ def main():
         "estacao": geo["station"], "ponte": geo.get("ponte"),
         "status": "pesquisa_exercicio_nao_operacional", "aviso": temporal["caveat"],
     }
+    if cenario == "ao_vivo" and mesmo_conteudo(SAIDA_JSON, quadras, meta):
+        print(f"cenario={args.cenario} nivel={nivel_txt}: sem mudança desde a última rodada, página mantida")
+        return
     resumo = escreve_json(quadras, meta, SAIDA_JSON)
     escreve_html(quadras, passo_lat, passo_lon, meta, resumo, SAIDA_HTML)
     print(f"cenario={cenario} nivel={nivel_txt} quadras={len(quadras)} resumo={resumo}")

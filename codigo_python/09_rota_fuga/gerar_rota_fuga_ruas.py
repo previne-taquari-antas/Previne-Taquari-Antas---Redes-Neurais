@@ -50,7 +50,7 @@ Uso:
   python codigo_python/09_rota_fuga/gerar_rota_fuga_ruas.py --cidade mucum --fonte live
   python codigo_python/09_rota_fuga/gerar_rota_fuga_ruas.py --cidade mucum --fonte cenario
 """
-import os, json, math, time, argparse, datetime as dt
+import os, sys, json, math, time, argparse
 import urllib.request, urllib.parse
 import numpy as np
 import networkx as nx
@@ -60,6 +60,9 @@ from shapely.geometry import shape, Point, LineString, Polygon, GeometryCollecti
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 from stz_street_legacy_guard import require_supported_street_pipeline
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import nivel_ao_vivo  # noqa: E402
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ABRIGOS = os.path.join(RAIZ, "assets", "data", "servicos", "abrigos.geojson")
@@ -84,21 +87,16 @@ VIAS_EXCLUIDAS = "motorway|motorway_link|construction|proposed|raceway|bus_guide
 SO_PE = {"footway", "path", "steps", "pedestrian", "corridor", "bridleway"}
 MARGEM_VIAS_GRAUS = 0.015
 
-# r.walk (GRASS) em s/m para o caminhante de referencia (0,72 s/m = 1,39 m/s).
-VEL_IDOSO = 0.9
-RW_A, RW_B, RW_C, RW_D = 0.72, 6.0, 1.9998, -1.9998
-RW_RAMPA_INGREME = -0.2125
-FATOR_IDOSO = 1.0 / (RW_A * VEL_IDOSO)     # escala o r.walk para 0,9 m/s no plano
-VEL_MAX_DESCIDA = 1.1       # idoso nao desce mais rapido que isso, mesmo em descida suave
-RAMPA_MAX = 0.35            # rampas maiores no MDT em via sao ruido (muro, talude, ponte)
-FATOR_ESCADA = 1.5
+# r.walk do GRASS para o idoso (0,9 m/s no plano): caminhada.py
+from caminhada import (VEL_IDOSO, RW_A, RW_B, RW_C, RW_D, RW_RAMPA_INGREME, FATOR_IDOSO,  # noqa: E402,F401
+                       VEL_MAX_DESCIDA, RAMPA_MAX, FATOR_ESCADA, haversine, tempo_trecho)
 
 COTA_NAO_ALAGA = 65535      # gerar_cota_alaga.py: nao alaga ate NIVEL_MAX_M
 NIVEL_MAX_M = 25.0
 PASSO_PERFIL_M = 4.0
 NIVEIS_ROTA_M = [float(n) for n in range(0, int(NIVEL_MAX_M) + 1)]
 AGUA_ILHADA_M = 0.0         # casa seca cuja rota cruza qualquer agua fica "ilhada" (mesma regra do painel)
-TELEMETRIA_VELHA_MIN = 180
+TELEMETRIA_VELHA_MIN = nivel_ao_vivo.TELEMETRIA_VELHA_MIN
 
 TEMPO_MAX_MIN = 30.0
 CAND_FOLGA_COTA_M = 2.0     # candidato so alaga pelo menos 2 m acima do nivel de projeto
@@ -125,6 +123,7 @@ CIDADES = {
         # por isso a cota de alagamento sai dos contornos e não do mosaico 2 m.
         "zero_regua_m": 1.6, "nivel_padrao": 13.4, "cenario_regua_cm": 1500.0,
         "cota_de_contornos": True,
+        "fonte_mancha": "HAND LiDAR de campo (contornos_mancha.json, 0-25 m, rasterizados por gerar_cota_alaga.py)",
         "alarmes_regua_m": {"inundacao": 15.0},
         "html": os.path.join(RAIZ, "santa_tereza_rota_fuga_ruas{suf}.html"),
     },
@@ -139,17 +138,11 @@ CIDADES = {
         # régua 86510000 = cota de atenção do Plano de Contingência. HAND 0
         # quando o rio deixa a calha. Definitivo ainda depende do RN SGB/ANA.
         "zero_regua_m": 5.0, "nivel_padrao": 8.0, "cenario_regua_cm": 1800.0,
+        "fonte_mancha": "HAND do mosaico MDT 2 m (gerar_cota_alaga.py, 0-25 m)",
         "alarmes_regua_m": {"atencao": 5.0, "alerta": 10.0, "inundacao": 18.0},
         "html": os.path.join(RAIZ, "mucum_rota_fuga_ruas{suf}.html"),
     },
 }
-
-
-def haversine(lon1, lat1, lon2, lat2):
-    R = 6371000.0
-    dlat, dlon = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
-    a = math.sin(dlat/2)**2 + math.cos(math.radians(lat1))*math.cos(math.radians(lat2))*math.sin(dlon/2)**2
-    return 2 * R * math.asin(math.sqrt(a))
 
 
 def cache_osm(cfg):
@@ -164,13 +157,6 @@ def caminhos_saida(cfg, fonte):
     suf = {"live": "", "cenario": "_cenario", "fixo": "_fixo"}.get(fonte, "")
     return (os.path.join(RAIZ, "assets", "data", "rota_fuga", f"rota_fuga_ruas_{cfg['slug']}{suf}.json"),
             cfg["html"].format(suf=suf))
-
-
-def _idade_min(iso):
-    try:
-        return round((dt.datetime.now() - dt.datetime.fromisoformat(iso)).total_seconds() / 60.0)
-    except (TypeError, ValueError):
-        return None
 
 
 def nivel_de_projeto(cfg, fonte, nivel_fixo):
@@ -189,15 +175,12 @@ def nivel_de_projeto(cfg, fonte, nivel_fixo):
         return regua/100.0 - z, {"fonte": "cenario", "rotulo": rotulo,
                                  "nivel_regua_cm": regua, **extra}
     d = json.load(open(cfg["forecast"], encoding="utf-8"))
-    atual = d.get("telemetria_ultima_nivel_cm") or d.get("nivel_atual_cm") or 0
-    niveis = [atual]
-    for hk in ("2h", "4h"):
-        hv = (d.get("horizontes") or {}).get(hk) or {}
-        if hv.get("disponivel") is False:
-            continue
-        niveis += [p[2] for p in hv.get("passos") or [] if len(p) > 2 and p[2] is not None]
+    atual = nivel_ao_vivo.nivel_atual_cm(d)
+    if atual is None:
+        raise SystemExit(f"{cfg['slug']}: previsão sem nível atual do rio — rota ao vivo não gerada")
+    niveis = [atual] + [cm for _hk, _min, cm in nivel_ao_vivo.previstos_cm(d)]
     pico_cm = max(niveis); hand = pico_cm/100.0 - z
-    idade = _idade_min(d.get("telemetria_ultima_em"))
+    idade = nivel_ao_vivo.idade_min(d.get("telemetria_ultima_em"))
     return hand, {"fonte": "live", "rotulo": "previsão ao vivo (RNA 2h/4h)",
                   "nivel_atual_cm": atual, "nivel_pico_cm": pico_cm,
                   "telemetria_em": d.get("telemetria_ultima_em"), "idade_telemetria_min": idade,
@@ -400,21 +383,6 @@ def cotas_dos_nos(cfg, osm):
     ok = sum(z is not None for z in out.values())
     print(f"cotas MDT: {ok}/{len(out)} nos")
     return out
-
-
-def tempo_trecho(d, dh, escada=False):
-    """Segundos de caminhada (idoso) num trecho de d metros com desnível dh (+ sobe)."""
-    if d <= 0:
-        return 0.0
-    rampa = max(-RAMPA_MAX, min(RAMPA_MAX, dh / d))
-    dh = rampa * d
-    t = RW_A * d
-    if dh > 0:
-        t += RW_B * dh
-    elif dh < 0:
-        t += (RW_C if rampa > RW_RAMPA_INGREME else RW_D) * dh
-    t = max(t * FATOR_IDOSO, d / VEL_MAX_DESCIDA)
-    return t * (FATOR_ESCADA if escada else 1.0)
 
 
 def _perfil_linha(p1, p2, comp):
@@ -910,8 +878,9 @@ def main():
     tm = sorted(c[9] for c in casas if c[8] and c[9] is not None)
     td = sorted(c[12] for c in casas if c[8] and c[12] is not None)
     if tm:
+        direta = f"direta pela agua mediana {td[len(td)//2]/60:.0f} min; " if td else ""
         print(f"  na mancha: rota evitando agua mediana {tm[len(tm)//2]/60:.0f} min, max {tm[-1]/60:.0f} min; "
-              f"direta pela agua mediana {td[len(td)//2]/60:.0f} min; {n_exc} acima de {args.tempo_max:.0f} min")
+              f"{direta}{n_exc} acima de {args.tempo_max:.0f} min")
     for cd in candidatos:
         dm = demanda.get(cd["id"], {})
         print(f"  {cd['id']} (cobre {cd['n_cobre']}): {cd['n_casas']} casas {cd['motivos']}, pior "
@@ -963,7 +932,7 @@ def main():
         "meta": {"municipio": cfg["municipio"], "nivel_projeto_m": round(nivel, 2), "nivel_mancha_m": nn,
                  "nivel_acima_do_mapeado": acima, "nivel_max_mapeado_m": NIVEL_MAX_M,
                  "penal_agua": PENAL_AGUA,
-                 "gerado_em": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                 "gerado_em": nivel_ao_vivo.agora().strftime("%Y-%m-%d %H:%M"),
                  "n_nos": len(nos), "n_arestas": len(EDGES), "n_casas": len(casas),
                  "n_casas_mancha": n_mancha, "n_casas_sem_rota": n_sem,
                  "n_casas_excede": n_exc, "n_casas_excede_com_candidatos": restantes,
@@ -982,7 +951,7 @@ def main():
                  "referencia_metodo": "Gandra Franco (2026), doi:10.5281/zenodo.20402230",
                  "fonte_rede": "© OpenStreetMap contributors (ODbL), vias a pé",
                  "fonte_casas": "© OpenStreetMap contributors (ODbL), building",
-                 "fonte_mancha": "HAND mosaico 2m (contornos_mancha.json até 15 m; raster acima)"},
+                 "fonte_mancha": cfg["fonte_mancha"]},
         "abrigos": [{"id": a["id"], "nome": a["nome"], "lat": round(a["lat"], 6), "lon": round(a["lon"], 6),
                      "node": idx.get(a["node"], -1), "snap_m": a["snap_m"],
                      "cota_alaga_m": _num(a["cota_alaga"], 1), "demanda": demanda.get(a["id"])} for a in abrigos],
@@ -1102,7 +1071,7 @@ const txtDemanda=dm=>!dm?'':`<br>Demanda no cenário: ~<b>${dm.pessoas}</b> pess
   (dm.casas_fora_censo?`; ${dm.casas_fora_censo} casas sem moradores no Censo contam 0`:'')+'.';
 const MOT={tempo:m=>`${m} passam de ${TMAX} min até o abrigo oficial`,sem_rota:m=>`${m} sem caminho até abrigo oficial`,ilhada:m=>`${m} ilhadas (rota cruza água)`};
 const txtMotivos=cd=>Object.entries(cd.motivos||{}).map(([k,v])=>(MOT[k]||(m=>m+' '+k))(v)).join(', ');
-D.abrigos.forEach(a=>{b.extend([a.lat,a.lon]);L.marker([a.lat,a.lon]).addTo(map).bindPopup('<b>'+a.nome+'</b><br>ponto de encontro / abrigo oficial'+
+D.abrigos.forEach(a=>{b.extend([a.lat,a.lon]);L.marker([a.lat,a.lon],{title:a.nome,alt:a.nome}).addTo(map).bindPopup('<b>'+a.nome+'</b><br>ponto de encontro / abrigo oficial'+
   (a.cota_alaga_m!=null?`<br>alaga a partir de HAND ${a.cota_alaga_m} m${regua(a.cota_alaga_m)}`:'')+txtDemanda(a.demanda));});
 (D.candidatos||[]).forEach(cd=>L.circleMarker([cd.lat,cd.lon],{radius:10,color:'#5b2a86',weight:3,dashArray:'4 3',fillColor:'#d9c6f0',fillOpacity:.7}).addTo(map)
   .bindPopup(`<b>Local candidato</b> (não oficial)<br>Grupo de ${cd.n_casas} casas: ${txtMotivos(cd)}.<br>`+

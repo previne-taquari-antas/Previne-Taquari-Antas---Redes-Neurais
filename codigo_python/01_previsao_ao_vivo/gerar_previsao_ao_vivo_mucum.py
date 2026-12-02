@@ -610,8 +610,19 @@ def aplicar_guardrail_qualidade_horizontes(horizontes, historico):
                 "maior_erro_abs_24h_cm": max24,
                 "modelo": out.get("modelo"),
             }
+            # Falha no guardrail: manter o candidato somente para auditoria,
+            # sem permitir que a interface pública o interprete como previsão.
+            if out.get("nivel_previsto_cm") is not None:
+                out["previsao_reprovada_qualidade_cm"] = out["nivel_previsto_cm"]
+            if out.get("passos"):
+                out["passos_reprovados_qualidade"] = out["passos"]
+            out["nivel_previsto_cm"] = None
+            out["passos"] = []
+            out["disponivel"] = False
+            out["bloqueio_publicacao"] = "erro_recente_acima_guardrail"
             out["status"] = (
-                f"{out['status']} - atencao: erro recente do modelo ativo acima do guardrail"
+                "indisponivel: erro recente do modelo ativo acima do guardrail "
+                "(candidato preservado apenas para auditoria)"
             )
         else:
             out["qualidade_ao_vivo"] = {
@@ -711,15 +722,42 @@ def carregar_historico():
         return []
 
 
+# Carimbos que só registram a passagem do robô pelo registro. Quando o resto do registro
+# não mudou, os carimbos anteriores são mantidos e o arquivo não é regravado: antes, o
+# histórico inteiro era reescrito (e versionado) a cada ciclo de 5 min só por eles.
+CARIMBOS_HISTORICO = ("auditado_em", "criado_em", "criado_em_utc")
+
+
+def preservar_carimbos(registros, anteriores):
+    """Mantém os carimbos anteriores dos registros cujo conteúdo não mudou."""
+    def sem_carimbo(r):
+        return {k: v for k, v in r.items() if k not in CARIMBOS_HISTORICO}
+
+    por_id = {r.get("id"): r for r in anteriores if isinstance(r, dict) and r.get("id")}
+    saida = []
+    for reg in registros:
+        velho = por_id.get(reg.get("id"))
+        if velho is not None and sem_carimbo(reg) == sem_carimbo(velho):
+            reg = {**reg, **{k: velho[k] for k in CARIMBOS_HISTORICO if k in velho and k in reg}}
+        saida.append(reg)
+    return saida
+
 def salvar_historico(registros):
+    """Grava o histórico; devolve False quando nada além dos carimbos mudou (arquivo intacto).
+    Mesma regra de previne/robo/gerar_previsao_ao_vivo.py."""
+    anteriores = carregar_historico()
+    registros = preservar_carimbos(registros[-1200:], anteriores)
+    if os.path.exists(HISTORICO_SAIDA) and registros == anteriores[-1200:]:
+        return False
     pacote = {
         "atualizado_em": agora_brt().isoformat(timespec="seconds"),
         "local": LOCAL,
         "estacao": ALVO,
-        "registros": registros[-1200:],
+        "registros": registros,
     }
     with open(HISTORICO_SAIDA, "w", encoding="utf-8") as f:
         json.dump(pacote, f, ensure_ascii=False, indent=1)
+    return True
 
 
 def hora_cheia(value):
@@ -892,7 +930,11 @@ def escrever(top, horizontes, max_stale_h=6):
     # Resiliência: se este ciclo NÃO tem previsão (telemetria da ANA falhou),
     # preserva a última previsão boa (se ainda recente) em vez de apagá-la —
     # assim a página não "cai" para o replay num hiccup transitório da ANA.
-    if not _tem_previsao(top) and os.path.exists(SAIDA):
+    reprovacao_explicita = any(
+        isinstance(item, dict) and item.get("bloqueio_publicacao")
+        for item in (horizontes or {}).values()
+    )
+    if not _tem_previsao(top) and not reprovacao_explicita and os.path.exists(SAIDA):
         try:
             ant = json.load(open(SAIDA, encoding="utf-8"))
             hm = _hora_previsao_mais_recente(ant)

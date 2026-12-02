@@ -5,6 +5,19 @@ on:
     branches:
       - main
     paths:
+      - "**/*.html"
+      - "assets/previsao_fila.js"
+      - "scripts/validate_site_frontend.py"
+      - "scripts/optimize_static_site.py"
+      - "scripts/test_static_site_optimization.py"
+      - "scripts/test_site_accessibility.py"
+      - "scripts/test_site_recovery.js"
+      - "scripts/test_gt_page.js"
+      - "scripts/test_live_feed.js"
+      - "scripts/test_ai_lab.js"
+      - "scripts/test_research_patterns.js"
+      - "scripts/test_range_controls.js"
+      - "scripts/test_public_forecast.js"
       - "index.html"
       - "projeto.html"
       - "pesquisas.html"
@@ -31,9 +44,6 @@ on:
       - "assets/logos/**"
       - "assets/previsao_panorama.js"
       - "assets/previsao_panorama.css"
-      - "assets/previsao_panorama_usuario.js"
-      - "assets/previsao_panorama_usuario.css"
-      - "assets/previsao_fila_usuario.js"
       - "assets/data/research_*.json"
       - "assets/data/acervo_pesquisas.json"
       - "assets/data/ai_lab/**"
@@ -44,6 +54,10 @@ on:
       - "assets/data/basin_station_forecast_latest.json"
       - "assets/data/agenda_pesquisas.json"
       - "scripts/validate_osm_tiles.py"
+      - "codigo_python/02_mdt_hand_mancha/dividir_contornos_por_nivel.py"
+      - "scripts/test_contornos_por_nivel.py"
+      - "scripts/test_validate_stz_site_artifact.py"
+      - "scripts/validate_stz_site_artifact.py"
       - "scripts/apply_institutional_logos.py"
       - "scripts/validar_panorama_site.py"
       - "scripts/validate_santa_tereza_lidar_contract.py"
@@ -56,6 +70,9 @@ on:
       - "assets/data/estudo_caso_resposta_v002.json"
       - "assets/data/estudo_caso_territorio/**"
       - "assets/data/rota_fuga_santa_tereza*.json"
+      # Dados das páginas de rotas (ex.: santa_tereza_rotas_altas_set2023.json); antes
+      # só o publish-pages.yml, agora manual, publicava JSON fora destas pastas.
+      - "assets/data/rota_fuga/**"
       # HAND/MDT LiDAR de Santa Tereza: qualquer derivado publicado deve
       # disparar Pages imediatamente, sem depender do cron de 2 h.
       - "assets/data/santa_tereza_inundacao/**"
@@ -69,6 +86,7 @@ on:
       - "assets/data/santa_tereza_eventwise_replay_rna_2h/**"
       - "assets/data/servicos/**"
       - "assets/data/vulnerabilidade/**"
+      - "assets/data/porto_alegre/**"
       - ".github/workflows/deploy-pages.yml"
   schedule:
     # Republica o HTML/assets a cada 2 h. O JSON do robô não vai no
@@ -94,6 +112,7 @@ on:
       - "G040 Stage-2 readiness"
       - "Serviços públicos — dados IEDE (bacia Taquari-Antas)"
       - "Vulnerabilidade — dados IBGE (bacia Taquari-Antas)"
+      - "Publicar dados cartográficos Porto Alegre"
     types:
       - completed
 
@@ -106,7 +125,7 @@ concurrency:
   # Todos os eventos publicam o MESMO site: um único deploy por vez.
   # A fila mantém a rodada pendente mais recente; o checkout lê main atual,
   # inclusive mudanças manuais anteriores, sem criar um backlog de builds.
-  group: github-pages-site
+  group: github-pages-site-recovery-20261024
   cancel-in-progress: false
 
 jobs:
@@ -143,6 +162,14 @@ jobs:
             !*.md
             !*.yml
             !*.yaml
+            scripts/validate_site_frontend.py
+            scripts/optimize_static_site.py
+            scripts/test_static_site_optimization.py
+            scripts/test_site_accessibility.py
+            scripts/test_contornos_por_nivel.py
+            scripts/validate_stz_site_artifact.py
+            scripts/test_validate_stz_site_artifact.py
+            scripts/test_*.js
             scripts/validate_osm_tiles.py
             scripts/apply_institutional_logos.py
             scripts/validar_panorama_site.py
@@ -152,6 +179,7 @@ jobs:
             codigo_python/02_mdt_hand_mancha/gerar_mosaico_mdt.py
             codigo_python/02_mdt_hand_mancha/gerar_mancha_mosaico.py
             codigo_python/02_mdt_hand_mancha/gerar_contornos_vetoriais.py
+            codigo_python/02_mdt_hand_mancha/dividir_contornos_por_nivel.py
             codigo_python/02_mdt_hand_mancha/refinar_mdt_santa_tereza.py
             codigo_python/09_rota_fuga/gerar_rota_fuga_santa_tereza.py
             codigo_python/09_rota_fuga/gerar_rota_fuga_ruas.py
@@ -182,10 +210,36 @@ jobs:
       - name: Instalar dependencias do painel de pesquisa
         run: python -m pip install numpy pillow
 
+      - name: Configurar Node para frontend e guarda do artefato
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Regenerar e conferir painel de pesquisa com o feed deste checkout
         run: |
           python -B codigo_python/09_rota_fuga/gerar_rota_fuga_santa_tereza.py --cenario ao_vivo
           python -B scripts/test_stz_pages_route_build.py --validate-product
+      - name: Validate frontend syntax, DOM and recovery contracts
+        run: |
+          python scripts/validate_site_frontend.py
+          python scripts/test_static_site_optimization.py
+          python scripts/test_site_accessibility.py
+          python scripts/test_contornos_por_nivel.py
+          python scripts/test_validate_stz_site_artifact.py
+          node scripts/test_contornos_por_nivel.js
+          node scripts/test_live_feed.js
+          node scripts/test_ai_lab.js
+          node scripts/test_research_patterns.js
+          node scripts/test_range_controls.js
+          node scripts/test_public_forecast.js
+          node scripts/test_site_recovery.js
+          node scripts/test_fmt_quando.js
+          node scripts/test_basin_level_display.js
+          node scripts/test_stz_shadow_ui.js
+          node scripts/test_stz_v11_ui.js
+
+      - name: Smoke test GT map for Santa Tereza and Mucum
+        run: node scripts/test_gt_page.js
 
       - name: Validate OpenStreetMap tile contract
         run: python scripts/validate_osm_tiles.py
@@ -226,7 +280,7 @@ jobs:
                 mkdir -p "_site/$(dirname "$file")"
                 cp -p -- "$file" "_site/$file"
                 ;;
-              .github/*|scripts/*|*.tif|*.py|*.md|*.yml|*.yaml|Gemfile|Gemfile.lock)
+              .github/*|scripts/*|tests/*|docs/*|*.tif|*.py|*.md|*.yml|*.yaml|Gemfile|Gemfile.lock)
                 continue
                 ;;
               *.mat)
@@ -241,8 +295,19 @@ jobs:
 
           touch _site/.nojekyll
 
+      - name: Dividir contornos de extravasamento por nível
+        # As páginas de previsão baixam um índice leve e só os níveis desenhados
+        # (assets/js/contornos_por_nivel.js); sem isto, voltam ao arquivo completo.
+        run: python -B codigo_python/02_mdt_hand_mancha/dividir_contornos_por_nivel.py --site-dir _site
+
       - name: Aplicar logos PREVINE, UFRGS e LAGAM nas páginas públicas
         run: python -B scripts/apply_institutional_logos.py --site-dir _site
+
+      - name: Optimize cacheable static assets
+        run: python scripts/optimize_static_site.py --site-dir _site
+
+      - name: Reconciliar fonte, niveis e consumidores STZ no artefato final
+        run: python -B scripts/validate_stz_site_artifact.py --source-dir . --site-dir _site
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4

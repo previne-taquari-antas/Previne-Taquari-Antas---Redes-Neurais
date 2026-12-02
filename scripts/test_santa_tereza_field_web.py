@@ -249,6 +249,7 @@ context={liveMode:true,COLS:3,ROWS:1,HAND:{W:0,E:3,N:1,S:0,max_hand_m:25,saturat
  firstNumber:value=>value==null?null:Number(value),
  mapForecastHorizons:()=>['2h','4h','8h'].map(key=>({key,ready:true,D:{nivel_previsto_cm:context.currentLevel,hand_zero_cm:160}})),
  L:{popup:()=>({setLatLng(){return this;},setContent(value){html=value;return this;},openOn(){return this;}})}};
+context.PrevineSiteRuntime=require(RUNTIME);
 vm.createContext(context);vm.runInContext(FUNCTIONS,context);
 const click=vm.runInContext('('+CALLBACK+')',context);
 (async()=>{
@@ -265,7 +266,7 @@ const click=vm.runInContext('('+CALLBACK+')',context);
  }
  console.log(JSON.stringify({decoded,points,cases}));
 })().catch(e=>{console.error(e);process.exitCode=1;});
-""".replace("FUNCTIONS", json.dumps(functions)).replace("CALLBACK", json.dumps(callback)).replace("IS_FORECAST", str(page != PAGES[1]).lower())
+""".replace("FUNCTIONS", json.dumps(functions)).replace("CALLBACK", json.dumps(callback)).replace("IS_FORECAST", str(page != PAGES[1]).lower()).replace("RUNTIME", json.dumps(str(ROOT / "assets/js/site_runtime.js")))
                 result = self.node(code)
                 self.assertEqual(result["decoded"], [0, 250, 255])
                 self.assertEqual(result["points"][:2], [{"dm": 0, "saturated": False}, {"dm": 250, "saturated": True}] if page != PAGES[1] else [0, 250])
@@ -328,13 +329,52 @@ console.log(JSON.stringify({selected,area,identity,holes,outside,cleared}));
                 self.assertIsNone(result["outside"])
                 self.assertTrue(result["cleared"])
 
+    def test_actual_lazy_layer_keeps_missing_geometry_unavailable_then_draws_original_rings(self):
+        for page in (PAGES[0], PAGES[2]):
+            with self.subTest(page=page):
+                source = (ROOT / page).read_text(encoding="utf-8")
+                functions = "\n".join(function_code(source, name) for name in ("achaFeature", "setLayer"))
+                code = r"""
+const vm=require('node:vm');
+(async()=>{
+ const geometry={type:'Polygon',coordinates:[[[0,0],[3,0],[3,3],[0,3],[0,0]],[[1,1],[1,2],[2,2],[2,1],[1,1]]]};
+ const feature={properties:{nivel_m:.1,area_ha:1},geometry:null};
+ let resolve,reject,redrawn=0,received='old',errors=0;
+ const context={contornos:{features:[feature],carregarGeometria:()=>new Promise(r=>{resolve=r;})},
+  redesenharContornos:()=>redrawn++,console:{error(){errors++;}}};
+ const layer={clearLayers(){received=null;},addData(f){received=f;}};
+ vm.createContext(context);vm.runInContext(FUNCTIONS,context);
+ const pending=context.setLayer(layer,.04),pendingEmpty=received===null;
+ feature.geometry=geometry;resolve(feature);await new Promise(setImmediate);
+ const ready=context.setLayer(layer,.04),original=received===feature&&received.geometry===geometry;
+ feature.geometry=null;context.contornos.carregarGeometria=()=>new Promise((r,j)=>{reject=j;});
+ const missing=context.setLayer(layer,.04);reject(new Error('wrong level/digest'));await new Promise(setImmediate);
+ console.log(JSON.stringify({pending,pendingEmpty,ready,original,rings:geometry.coordinates.length,
+  missing,failedEmpty:received===null,redrawn,errors}));
+})().catch(e=>{console.error(e);process.exitCode=1;});
+""".replace("FUNCTIONS", json.dumps(functions))
+                result = self.node(code)
+                self.assertIsNone(result["pending"])
+                self.assertTrue(result["pendingEmpty"])
+                self.assertEqual(result["ready"], 1)
+                self.assertTrue(result["original"])
+                self.assertEqual(result["rings"], 2)
+                self.assertIsNone(result["missing"])
+                self.assertTrue(result["failedEmpty"])
+                self.assertEqual(result["redrawn"], 1)
+                self.assertEqual(result["errors"], 1)
+
     def test_actual_loaders_reject_wrong_source_zero_scope_and_incomplete_simulation(self):
         for page in PAGES:
             text = (ROOT / page).read_text(encoding="utf-8")
             functions = function_code(text, "loadContornos")
             metadata = {"cidade": "santa_tereza", "hand_zero_cm": 160, "rio": "somente rio principal"}
-            metadata.update({"hand_source": {"source_id": SOURCE_ID}} if page != PAGES[1] else {"source_id": SOURCE_ID})
-            document = {"metadata": metadata, "features": [{"properties": {"nivel_m": i / 10}} for i in range(251)]}
+            metadata.update({"hand_source": {"source_id": SOURCE_ID, "scope": "somente rio principal",
+                             "hand_zero_cm": 160, "max_hand_m": 25,
+                             "hash_encoding": "json_utf8_sorted_keys_compact", "contours_sha256": "a"*64},
+                             "nivel_base_hand_m": 0} if page != PAGES[1] else {"source_id": SOURCE_ID})
+            document = {"metadata": metadata, "features": [{"properties": {"nivel_m": i / 10}}
+                        for i in range(0 if page == PAGES[1] else 1, 251)]}
             cases = [("valid", document, True)]
             for key, value in (("hand_zero_cm", 400), ("rio", "tributarios")):
                 changed = copy.deepcopy(document)
@@ -348,15 +388,28 @@ console.log(JSON.stringify({selected,area,identity,holes,outside,cleared}));
                 changed = copy.deepcopy(document)
                 changed["features"].pop()
                 cases.append(("missing_level", changed, False))
-            for label, document, accepted in cases:
+            # Exercise both paths through the actual lazy loader, with only
+            # transport replaced. Metadata validation remains in the page.
+            transports = ("complete",) if page == PAGES[1] else ("complete", "index")
+            cases = [(label + ":" + transport, document, accepted, transport)
+                     for label, document, accepted in cases for transport in transports]
+            for label, document, accepted, transport in cases:
                 with self.subTest(page=page, case=label):
                     code = """
-const vm=require('node:vm');const document=DOCUMENT;
-const context={HAND:{source_id:SOURCE},CONTORNOS_URL:'fixture',contornos:null,
- console:{info(){},error(){}},fetch:async()=>({ok:true,json:async()=>document})};
-vm.createContext(context);vm.runInContext(FUNCTIONS,context);
+const vm=require('node:vm');const fixture=DOCUMENT;
+const index={schema_version:'previne_contornos_por_nivel_v2',hash_encoding:'sha256_bytes_utf8',
+ fonte:'contornos.json',fonte_sha256:'b'.repeat(64),metadata:fixture.metadata,
+ field_metadata:{source_id:SOURCE,cidade:'santa_tereza',hand_zero_cm:160,rio:'somente rio principal',
+  superficie_inundacao:'CLIP_MOSAICO_LIDAR_RS.tif (LiDAR bruto)',superficie_roteamento:'FILL_CLIP_MOSAICO_LIDAR_RS.tif'},
+ niveis:fixture.features.map(f=>({properties:f.properties,sha256:'c'.repeat(64),
+  arquivo:'n'+String(Math.round(f.properties.nivel_m*100)).padStart(4,'0')+'.json'}))};
+const context={HAND:{source_id:SOURCE},CONTORNOS_URL:'https://fixture.invalid/contornos.json',contornos:null,
+ URL,document:{baseURI:'https://fixture.invalid/'},console:{info(){},error(){},warn(){}},
+ fetch:async url=>({ok:!(String(url).includes('/indice.json')&&TRANSPORT==='complete'),status:404,
+  json:async()=>String(url).includes('/indice.json')?index:fixture})};
+vm.createContext(context);vm.runInContext(LOADER,context);vm.runInContext(FUNCTIONS,context);
 context.loadContornos().then(()=>console.log(JSON.stringify(context.contornos!==null)));
-""".replace("DOCUMENT", json.dumps(document)).replace("SOURCE", json.dumps(SOURCE_ID)).replace("FUNCTIONS", json.dumps(functions))
+""".replace("DOCUMENT", json.dumps(document)).replace("SOURCE", json.dumps(SOURCE_ID)).replace("FUNCTIONS", json.dumps(functions)).replace("TRANSPORT", json.dumps(transport)).replace("LOADER", json.dumps((ROOT / "assets/js/contornos_por_nivel.js").read_text(encoding="utf-8")))
                     self.assertIs(self.node(code), accepted)
 
     def test_real_sync_rejects_invalid_raster_before_replacing_target(self):
