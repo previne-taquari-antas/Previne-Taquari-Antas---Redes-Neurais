@@ -460,6 +460,18 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Sem destino mais alto alcançável no tempo escolhido", "No higher destination reachable within the chosen time", "Sin destino más alto alcanzable en el tiempo elegido"],
+    ["Cota da origem não verificada no relevo", "Origin elevation not verified in the terrain", "Cota de origen no verificada en el relieve"],
+    ["Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.", "Enlarge the area, register a validated destination or plan transport to higher ground.", "Amplíe el área, registre un destino validado o prevea transporte a terreno más alto."],
+    ["Importe um MDT que cubra as edificações e os destinos.", "Import a DTM covering the buildings and destinations.", "Importe un MDT que cubra los edificios y los destinos."],
+    ["Cota estimada (m)", "Estimated elevation (m)", "Cota estimada (m)"],
+    ["Não verificada", "Not verified", "No verificada"],
+    ["Altitude não verificada", "Elevation not verified", "Altitud no verificada"],
+    ["Há destinos com altitude não verificada. Carregue um MDT que cubra a área antes de confirmar os pontos.", "Some elevations have not been verified. Load a DTM covering the area before confirming meeting points.", "Hay cotas sin verificar. Cargue un MDT que cubra el área antes de confirmar los puntos."],
+    ["As sugestões priorizam terrenos mais altos com rota no tempo escolhido, fora da mancha. Cotas estimadas pelo modelo de elevação; confirme o local em campo.", "Suggestions prioritize higher terrain reachable within the chosen time, outside the flood area. Elevations are estimated from the elevation model; check the location in the field.", "Las sugerencias priorizan el terreno más alto alcanzable en el tiempo elegido, fuera de la mancha. Cotas estimadas por el modelo de elevación; compruebe el lugar en campo."],
+    ["A prioridade é atender mais pessoas. As cotas são apresentadas para conferência.", "The priority is to serve more people. Elevations are shown for review.", "La prioridad es atender a más personas. Las cotas se muestran para revisión."],
+    ["Nenhuma edificação da base está dentro da área de interesse. Baixe as ruas e edificações desta área ou importe uma base compatível.", "No building in the dataset is within the area of interest. Download streets and buildings for this area or import a matching dataset.", "Ninguna edificación de la base está dentro del área de interés. Descargue calles y edificios de esta área o importe una base compatible."],
+    ["Carregue o relevo para verificar a cota mínima dos destinos.", "Load terrain to check the minimum destination elevation.", "Cargue el relieve para verificar la cota mínima de los destinos."],
     ["Terreno (modelo de elevação, MDT)", "Terrain (elevation model, DTM)", "Terreno (modelo de elevación, MDT)"],
     ["Importar meu MDT / modelo de elevação (GeoTIFF)", "Import my DTM / elevation model (GeoTIFF)", "Importar mi MDT / modelo de elevación (GeoTIFF)"],
     ["Buscar o relevo da área (automático)", "Fetch terrain for the area (automatic)", "Buscar el relieve del área (automático)"],
@@ -503,6 +515,11 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    ["Resultado parcial · (.+)", "Partial result · $1", "Resultado parcial · $1"],
+    ["Cota estimada: (-?[\\d.,]+) m", "Estimated elevation: $1 m", "Cota estimada: $1 m"],
+    [N + " edificações da base estão dentro da área de interesse\\.", "$1 buildings from the dataset are within the area of interest.", "$1 edificaciones de la base están dentro del área de interés."],
+    [N + "% do recorte do relevo está sem referência de drenagem\\.", "$1% of the terrain crop has no drainage reference.", "$1% del recorte del relieve no tiene referencia de drenaje."],
+    ["A demanda e os destinos deste cenário precisam de revisão com uma mancha validada ou um recorte maior\\.", "Demand and destinations in this scenario need review using a validated flood area or a larger terrain crop.", "La demanda y los destinos de este escenario requieren revisión con una mancha validada o un recorte mayor."],
     [N + " edificaç(?:ão|ões): Sem capacidade disponível ou informada\\.", "$1 building(s): no available or confirmed capacity/occupancy.", "$1 edificación(es): sin capacidad/ocupación disponible o confirmada."],
     [N + " edificaç(?:ão|ões): Sem acesso à rede após os bloqueios\\.", "$1 building(s): no street access after blockages.", "$1 edificación(es): sin acceso a la red tras los bloqueos."],
     [N + " edificaç(?:ão|ões): Sem destino alcançável no tempo escolhido\\.", "$1 building(s): no destination reachable within the chosen time.", "$1 edificación(es): sin destino alcanzable en el tiempo elegido."],
