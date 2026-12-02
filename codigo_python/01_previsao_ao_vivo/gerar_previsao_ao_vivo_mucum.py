@@ -1395,4 +1395,3 @@ if __name__ == "__main__":
         validar(alvo if os.path.isabs(alvo) else os.path.join(MAT_DIR, os.path.basename(alvo)))
     else:
         main()
-
