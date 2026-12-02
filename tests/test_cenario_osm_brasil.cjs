@@ -92,6 +92,7 @@ for (const slug of slugs) {
         f("Point", dest.p, {
           nome: "Destino sintético de teste",
           capacidade: 10000,
+          ocupacao: 0,
           tipo: "ponto_de_encontro",
         }),
       ]),
@@ -154,6 +155,13 @@ for (const slug of slugs) {
         mode: "manual",
         enforceCapacity: true,
       });
+      assert.equal(r.summary.assigned, 0);
+      return { summary: r.summary };
+    });
+    run("unknown occupancy in strict mode", () => {
+      const d = structuredClone(base);
+      delete d.destinations.features[0].properties.ocupacao;
+      const r = E.plan(d, { ...options, mode: "manual", enforceCapacity: true });
       assert.equal(r.summary.assigned, 0);
       return { summary: r.summary };
     });

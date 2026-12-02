@@ -344,7 +344,12 @@
       }
       f.properties = f.properties || {};
     }
-    return { type: "FeatureCollection", features: fs };
+    const out = { type: "FeatureCollection", features: fs };
+    if (kind === "flood" && input.metadata &&
+      ["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"].every(
+        (key) => Number.isFinite(input.metadata[key]) && input.metadata[key] >= 0))
+      out.metadata = Object.fromEntries(["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"].map((key) => [key, input.metadata[key]]));
+    return out;
   }
   function representative(g) {
     if (g.type === "Point") return g.coordinates;
@@ -792,17 +797,17 @@
       const p = representative(f.geometry),
         props = f.properties || {},
         s = snap(p),
-        raw = props.capacidade ?? props.capacity,
+        raw = Object.hasOwn(props, "capacidade") ? props.capacidade : props.capacity,
         cap = raw == null || raw === "" ? null : Number(raw),
-        occ = Number(props.ocupacao ?? props.occupancy ?? 0),
+        rawOcc = Object.hasOwn(props, "ocupacao") ? props.ocupacao : props.occupancy,
+        occ = rawOcc == null || rawOcc === "" ? null : Number(rawOcc),
         name = String(
           props.nome || props.name || "Destino " + (destinations.length + 1),
         );
       if (
         (cap !== null && (!Number.isInteger(cap) || cap < 0)) ||
-        !Number.isInteger(occ) ||
-        occ < 0 ||
-        (cap !== null && occ > cap)
+        (occ !== null && (!Number.isInteger(occ) || occ < 0)) ||
+        (cap !== null && occ !== null && occ > cap)
       )
         throw Error("Capacidade/ocupação inválida: " + name);
       if (!safe(p) || s.node < 0) {
@@ -819,7 +824,7 @@
         name,
         kind: props.tipo || "ponto_de_encontro",
         capacity: cap,
-        remaining: cap === null ? Infinity : cap - occ,
+        remaining: cap === null ? Infinity : cap - (occ ?? 0),
         occupancy: occ,
         origin: "usuario",
       });
@@ -873,7 +878,7 @@
     function feasible(d, b) {
       const w = way(d, b);
       return w &&
-        (!o.enforceCapacity || d.capacity !== null) &&
+        (!o.enforceCapacity || (d.capacity !== null && d.occupancy !== null)) &&
         b.people <= d.remaining
         ? w
         : null;
@@ -1028,7 +1033,7 @@
         people: required.reduce((s, b) => s + b.people, 0),
         served: assigned.reduce((s, b) => s + b.people, 0),
         estimated: required.filter((b) => b.estimated).length,
-        capacityVerified: !!o.enforceCapacity,
+        capacityVerified: selected.every((d) => d.capacity !== null && d.occupancy !== null),
       },
       options: o,
     };
