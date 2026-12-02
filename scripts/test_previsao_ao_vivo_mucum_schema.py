@@ -190,10 +190,11 @@ class MucumFeedContractTests(unittest.TestCase):
         item["hora_modelo"] = "2026-08-28T16:00:00"
         item["passos"] = [["2026-08-28T16:00:00", 100, 101, 120]]
         data = {"8h": item}
-        LIVE.aplicar_guardrail_frescor_horizontes(
-            data,
-            dt.datetime(2026, 8, 28, 18, 15),
-        )
+        with mock.patch.object(LIVE, "agora_brt", return_value=dt.datetime(2026, 8, 28, 18, 15)):
+            LIVE.aplicar_guardrail_frescor_horizontes(
+                data,
+                dt.datetime(2026, 8, 28, 18, 15),
+            )
         out = data["8h"]
         self.assertFalse(out["disponivel"])
         self.assertIsNone(out["nivel_previsto_cm"])
@@ -205,10 +206,11 @@ class MucumFeedContractTests(unittest.TestCase):
         item = self._item("4h", 4, 15, "principal", 1)
         item["hora_modelo"] = "2026-08-28T17:00:00"
         data = {"4h": item}
-        LIVE.aplicar_guardrail_frescor_horizontes(
-            data,
-            dt.datetime(2026, 8, 28, 18, 15),
-        )
+        with mock.patch.object(LIVE, "agora_brt", return_value=dt.datetime(2026, 8, 28, 18, 15)):
+            LIVE.aplicar_guardrail_frescor_horizontes(
+                data,
+                dt.datetime(2026, 8, 28, 18, 15),
+            )
         out = data["4h"]
         self.assertTrue(out["disponivel"])
         self.assertIsNotNone(out["nivel_previsto_cm"])
@@ -239,6 +241,41 @@ class MucumFeedContractTests(unittest.TestCase):
         self.assertNotIn('ant["consultado_em"] =', block)
         self.assertIn('ant["ultima_tentativa_em"] = tentativa', block)
 
+    def test_nivel_entrada_cobre_buraco_curto(self) -> None:
+        # 30/11/2026: buraco isolado de 1 h -> média dos vizinhos; leitura a ±15 min; 30 min não; só Muçum; auditoria exata.
+        t = dt.datetime(2026, 11, 26, 12); A = LIVE.ALVO; h = dt.timedelta(hours=1); m = dt.timedelta(minutes=15)
+        self.assertEqual(LIVE.nivel_entrada({t - h: 700.0, t + h: 680.0}, t, A), 690.0)
+        self.assertEqual(LIVE.nivel_entrada({t + m: 690.0}, t, A), 690.0)
+        self.assertIsNone(LIVE.nivel_entrada({t + 2 * m: 690.0}, t, A))
+        self.assertIsNone(LIVE.nivel_entrada({t + m: 500.0}, t, "86472000"))
+        self.assertIsNone(LIVE.nivel_exato({t + m: 690.0}, t, A))
+
+    def test_stale_base_is_not_publishable(self) -> None:
+        # 29/09/2026: ANA devolveu Muçum só até 28/09 23h; consulta às 05:38.
+        agora = dt.datetime(2026, 9, 29, 5, 38)
+        base = dt.datetime(2026, 9, 28, 22, 0)
+        horas, ok = LIVE.antecedencia_efetiva({"horizonte_h": 4}, base, agora)
+        self.assertLess(horas, 0)
+        self.assertFalse(ok)
+        horas, ok = LIVE.antecedencia_efetiva({"horizonte_h": 4}, dt.datetime(2026, 9, 29, 4, 0), agora)
+        self.assertTrue(ok)  # alvo 08:00, 2,4 h à frente
+        horas, ok = LIVE.antecedencia_efetiva({"horizonte_h": 8}, dt.datetime(2026, 9, 29, 0, 0), agora)
+        self.assertTrue(ok)  # 26/11: só exige alvo no futuro (o mínimo de 5 h derrubava o 8 h com a ANA atrasada)
+        horas, ok = LIVE.antecedencia_efetiva({"horizonte_h": 2}, dt.datetime(2026, 9, 29, 4, 0), agora)
+        self.assertTrue(ok)  # 2 h só exige alvo no futuro
+
+    def test_preserved_predictions_expire_after_target_time(self) -> None:
+        data = copy.deepcopy(self.data)
+        for item in data["horizontes"].values():
+            item["hora_alvo"] = "2026-08-28T22:00:00"
+        data["horizontes"]["8h"]["hora_alvo"] = "2026-08-29T02:00:00"
+        LIVE.expirar_previsoes_vencidas(data, agora=dt.datetime(2026, 8, 28, 23, 0))
+        self.assertIsNone(data["horizontes"]["4h"]["nivel_previsto_cm"])
+        self.assertFalse(data["horizontes"]["4h"]["disponivel"])
+        self.assertNotEqual(data["horizontes"]["4h"]["status"], "ok")
+        self.assertEqual(data["horizontes"]["8h"]["nivel_previsto_cm"], 100.0)
+        validate_data(data)
+
     def test_level_and_rain_reuse_one_ana_xml_response(self) -> None:
         xml = b"""<?xml version=\"1.0\"?>
         <root><row><DataHora>2026-09-20 08:00:00</DataHora>
@@ -262,6 +299,60 @@ class MucumFeedContractTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertTrue(levels)
         self.assertTrue(rain)
+
+
+    def test_missing_current_ana_allows_historical_levels_but_not_forecast(self) -> None:
+        data = copy.deepcopy(self.data)
+        data["telemetria_ultima_em"] = None
+        for item in data["horizontes"].values():
+            item["nivel_previsto_cm"] = None
+            item["disponivel"] = False
+            item["status"] = "sem dado recente em Muçum"
+        validate_data(data)
+        data["horizontes"]["2h"]["nivel_previsto_cm"] = 640
+        data["horizontes"]["2h"]["disponivel"] = True
+        with self.assertRaises(SystemExit):
+            validate_data(data)
+
+    def test_ana_query_uses_three_days_for_target_and_rain(self) -> None:
+        with mock.patch.object(LIVE, "_obter_xml_ana", return_value=None) as request:
+            LIVE.buscar_ana(LIVE.ALVO)
+            self.assertEqual(request.call_args.args[1], 3)
+            LIVE.buscar_ana_chuva(LIVE.ALVO)
+            self.assertEqual(request.call_args.args[1], 3)
+
+    def test_wall_clock_blocks_prediction_when_ana_telemetry_is_old(self) -> None:
+        base = dt.datetime(2026, 11, 4, 22)
+        item = self._item("2h", 2, 14, "principal", None)
+        item["hora_modelo"] = base.isoformat()
+        item["status"] = "ok"
+        with mock.patch.object(LIVE, "agora_brt", return_value=base + dt.timedelta(hours=8)):
+            LIVE.aplicar_guardrail_frescor_horizontes({"2h": item}, base)
+        self.assertIsNone(item["nivel_previsto_cm"])
+        self.assertFalse(item["disponivel"])
+        self.assertGreaterEqual(item["idade_base_relogio_h"], 8)
+
+    def test_previous_observed_ana_levels_are_retained_only_as_history(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "mucum.json"
+            path.write_text(json.dumps({"serie_observada_ana": [
+                {"hora": "2026-11-05T06:00", "nivel_cm": 575},
+                {"hora": "2026-11-05T07:00", "nivel_cm": 579},
+            ]}), encoding="utf-8")
+            with mock.patch.object(LIVE, "SAIDA", str(path)), mock.patch.object(
+                LIVE, "agora_brt", return_value=dt.datetime(2026, 11, 5, 9)
+            ):
+                vals = LIVE.serie_observada_ana_publica({
+                    LIVE.ALVO: {dt.datetime(2026, 11, 5, 7): 581,
+                                dt.datetime(2026, 11, 5, 8): 590}
+                })
+        self.assertEqual(
+            vals,
+            [{"hora": "2026-11-05T06:00", "nivel_cm": 575.0},
+             {"hora": "2026-11-05T07:00", "nivel_cm": 581.0},
+             {"hora": "2026-11-05T08:00", "nivel_cm": 590.0}],
+        )
 
 
 if __name__ == "__main__":

@@ -92,16 +92,18 @@ const vm=require('node:vm'),source=JSON.parse(require('node:fs').readFileSync(0,
 (async()=>{
  const rows=[];
  for(const [city,version] of [['santa_tereza','hand'],['santa_tereza','mup'],['mucum','hand'],['mucum','mup']]){
+  for(const mode of ['algoritmo','plano','plano+algoritmo']){
   const elements={},requests=[];
   const element=id=>elements[id]||(elements[id]={innerHTML:'',textContent:'',hidden:false,className:'',classList:{toggle(){return false;}}});
-  const ctx={URLSearchParams,location:{search:'?cidade='+city+'&mancha='+version},window:{},console:{warn(){}},
+  const ctx={URLSearchParams,URL,history:{replaceState(){}},location:{href:'https://fixture.invalid/pontos_encontro.html',search:'?cidade='+city+'&mancha='+version+'&modo='+encodeURIComponent(mode)},window:{},console:{warn(){}},
    document:{body:{dataset:{}},getElementById:element,querySelector:element},
    fetch:async url=>{requests.push(url);return {ok:false,status:503};}};
   vm.createContext(ctx);vm.runInContext(source,ctx,{timeout:2000});await new Promise(setImmediate);
-  const state=vm.runInContext('({blocked:STZ_HAND_BLOCKED,data:D,map})',ctx);
+  const state=vm.runInContext('({blocked:STZ_HAND_BLOCKED,selected:VER,data:D,map})',ctx);
   if(state.blocked&&typeof ctx.mostra==='function')ctx.mostra(0,0,null);
-  rows.push({city,version,requests,state,dataset:ctx.document.body.dataset,
+  rows.push({city,version,mode,requests,state,dataset:ctx.document.body.dataset,
     text:element('resultado').textContent,hidden:element('metricas').hidden});
+  }
  }
  console.log(JSON.stringify(rows));
 })().catch(error=>{console.error(error);process.exitCode=1;});
@@ -112,13 +114,14 @@ const vm=require('node:vm'),source=JSON.parse(require('node:fs').readFileSync(0,
                             text=True, encoding="utf-8", timeout=15)
     require(result.returncode == 0, "callback publicado de pontos_encontro falhou: " + result.stderr)
     rows = json.loads(result.stdout)
-    blocked = rows[0]
-    require(blocked["requests"] == [] and blocked["state"] == {"blocked": True, "data": None, "map": None}
-            and blocked["dataset"].get("stzStreetContract") == "blocked_unvalidated" and blocked["hidden"]
-            and "Ausência de mancha não significa segurança" in blocked["text"]
-            and "Não é alerta oficial" in blocked["text"],
-            "pontos_encontro STZ/HAND deve bloquear antes de fetch/mapa/rota")
-    for row in rows[1:]:
+    require(len(rows) == 12, "matriz incompleta de fontes/modos dos pontos de encontro")
+    for blocked in (row for row in rows if row["city"] == "santa_tereza"):
+        require(blocked["requests"] == [] and blocked["state"] == {"blocked": True, "selected": "hand", "data": None, "map": None}
+                and blocked["dataset"].get("stzStreetContract") == "blocked_unvalidated" and blocked["hidden"]
+                and "Ausência de mancha não significa segurança" in blocked["text"]
+                and "Não é alerta oficial" in blocked["text"],
+                "pontos_encontro STZ/HAND efetivo deve bloquear antes de fetch/mapa/rota, inclusive link MUP/plano")
+    for row in (row for row in rows if row["city"] == "mucum"):
         expected = "assets/data/rota_fuga/" + row["city"] + "_pontos_encontro_" + row["version"] + ".json"
         require(not row["state"]["blocked"] and row["requests"] == [expected],
                 "guarda STZ/HAND alterou outro município/fonte")

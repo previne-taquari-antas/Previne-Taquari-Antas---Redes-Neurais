@@ -13,6 +13,8 @@ on:
       - "scripts/test_stz_new_terrain_consumers.py"
       - "santa_tereza_rotas_altas_set2023.html"
       - "pontos_encontro.html"
+      - "cenario_municipal.html"
+      - "assets/js/cenario_municipal.js"
       - "scripts/test_stz_v002_copy.py"
       - "scripts/test_stz_terrain_aux_contract.py"
       - "codigo_python/09_rota_fuga/locais_altos.py"
@@ -36,6 +38,8 @@ on:
       - "scripts/test_stz_new_terrain_consumers.py"
       - "santa_tereza_rotas_altas_set2023.html"
       - "pontos_encontro.html"
+      - "cenario_municipal.html"
+      - "assets/js/cenario_municipal.js"
       - "scripts/test_stz_v002_copy.py"
       - "scripts/test_stz_terrain_aux_contract.py"
       - "codigo_python/09_rota_fuga/locais_altos.py"
@@ -129,6 +133,8 @@ jobs:
             scripts/test_stz_new_terrain_consumers.py
             santa_tereza_rotas_altas_set2023.html
             pontos_encontro.html
+            cenario_municipal.html
+            assets/js/cenario_municipal.js
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -140,4 +146,4 @@ jobs:
       - name: Desconhecido, limite HAND e quarentena dos novos consumidores
         run: |
           python -B scripts/test_stz_terrain_aux_contract.py -v
-          python -B -m unittest scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_historical_route_scripts_preserved_and_inert scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_actual_meeting_page_blocks_only_stz_hand_before_fetch_or_route -v
+          python -B -m unittest scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_historical_route_scripts_preserved_and_inert scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_actual_meeting_page_blocks_only_stz_hand_before_fetch_or_route scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_municipal_example_blocks_before_fetch_and_preserves_imported_state -v

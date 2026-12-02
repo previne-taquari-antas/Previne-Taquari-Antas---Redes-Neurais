@@ -38,6 +38,7 @@ MODELOS_AO_VIVO_JSON = os.path.join(RAIZ, "assets", "data", "mucum_modelos_ao_vi
 MAT_DIR = os.path.join(RAIZ, "assets", "mat")
 SAIDA = os.path.join(RAIZ, "previsao_ao_vivo_mucum.json")
 HISTORICO_SAIDA = os.path.join(RAIZ, "historico_previsoes_ao_vivo_mucum.json")
+ANA_NIVEIS_CACHE_SAIDA = os.path.join(RAIZ, "assets", "data", "mucum_niveis_observados_cache.json")
 AUDITORIA_MAX_GAP = dt.timedelta(minutes=30)
 BANKFULL_CM = 500            # nível normal / zero da mancha (régua 86510000)
 ALVO = "86510000"
@@ -75,10 +76,40 @@ ANA_TIMEOUT_CHUVA_S = 12
 ANA_RETRIES_NIVEL = 2
 ANA_RETRIES_CHUVA = 2
 HORIZONTES_AO_VIVO = {"2h", "4h", "8h", "8h_versao_b"}
+# Antecedência efetiva mínima (horário-alvo menos agora) para publicar como
+# "ok". Em 29/09/2026 a ANA devolveu Muçum só até a véspera e o robô publicou,
+# como "ok", uma base 6 h atrasada cujo alvo já tinha passado. O 2 h só exige
+# alvo no futuro; 4 h e 8 h exigem a antecedência que torna o aviso útil
+# (a telemetria chega com ~1 h de atraso, então o normal é ~2,5 h e ~6,5 h).
+# 26/11/2026: mínimo zerado (só exige alvo no futuro). Com 2/5 h a ANA atrasada ~3 h derrubou 4 h e 8 h na cheia.
+ANTECEDENCIA_MINIMA_H = {2: 0.0, 4: 0.0, 8: 0.0}
+
+
+def antecedencia_efetiva(cfg, t, agora=None):
+    """(antecedência em horas do horário-alvo em relação a agora, publicável?)."""
+    agora = agora or agora_brt()
+    horas = ((t + dt.timedelta(hours=cfg["horizonte_h"])) - agora).total_seconds() / 3600
+    minimo = ANTECEDENCIA_MINIMA_H.get(int(cfg["horizonte_h"]), 0.0)
+    return horas, horas > minimo
 HOURLY_BASE_WARN_LAG_H = 1.0
 HOURLY_BASE_STALE_LAG_H = 2.0
 LIVE_WARN_MAE_24H_CM = 30.0
 LIVE_WARN_MAX_24H_CM = 100.0
+
+
+# Contrato demonstrado nas planilhas operacionais e no Ptot dos respectivos
+# MAT. O V001 de 2h usa a mudanca da variacao de UMA hora: nao altera-lo.
+MODELOS_SEGUNDA_DIFERENCA = {
+    "015_alt_MUC_H04_V15_LJJ_AUDITADO_SEM32_R07_T8-21_V11-18-31",
+    "032_alt_MUC_H08_V24_RAIN24_UPSTREAM_R00_T31-33-34-35-37_V18-20-21",
+    "034_alt_MUC_H08_V24_RAIN18_24_48_R00_T31-33-34-35-37_V18-20-21",
+}
+FORMULA_SEGUNDA_DIFERENCA = "mucum_excel_second_difference_step_v2"
+
+
+def formula_contrato(modelo):
+    return (FORMULA_SEGUNDA_DIFERENCA if modelo in MODELOS_SEGUNDA_DIFERENCA
+            else "hourly_change_v1")
 
 
 # ---------- configuração dos modelos (a partir do JSON) ----------
@@ -116,6 +147,7 @@ def _cfg(m, hh):
         "contrato_chuva": m.get("contrato_chuva"),
         "input_contract_version": m.get("input_contract_version", "hourly_exact_v1"),
         "input_grade": m.get("input_grade", "hourly_exact"),
+        "formula_contract_version": formula_contrato(mid),
         "mat": os.path.join(RAIZ, mat) if mat.startswith("assets") else os.path.join(MAT_DIR, os.path.basename(mat)),
         "inputs": ins,
         "estacoes": sorted({str(i["estacao"]) for i in ins if not str(i.get("tipo", "")).startswith("chuva")}),
@@ -290,15 +322,14 @@ def _obter_xml_ana(cod, dias, timeout_s, tentativas_rede, parser, prefixo):
     return None
 
 
-def buscar_ana(cod, dias=6, tentativas_rede=ANA_RETRIES_NIVEL):
-    """Telemetria da ANA com janela ampliada na estação-alvo.
+def buscar_ana(cod, dias=3, tentativas_rede=ANA_RETRIES_NIVEL):
+    """Consulta curta de 3 dias para nivel observado real.
 
-    Muçum carrega 8 dias para o painel poder desenhar 7 dias de nível
-    observado diretamente da ANA/SGB, sem depender dos pares usados na
-    auditoria das RNAs. As estações auxiliares mantêm a janela curta.
+    A maior janela de chuva exige 48h e a maior defasagem de nivel e menor.
+    Requisitar 8 dias na estacao-alvo sobrecarregava o servico legado ANA.
+    O panorama de 7 dias e preservado juntando apenas observacoes anteriores.
     """
-    if cod == ALVO:
-        dias = max(int(dias or 0), 8)
+    dias = max(3, int(dias or 3))
     xml = _obter_xml_ana(cod, dias, ANA_TIMEOUT_NIVEL_S, tentativas_rede, _serie_de_xml, "ANA")
     if xml is None:
         return {}
@@ -311,10 +342,9 @@ def buscar_ana(cod, dias=6, tentativas_rede=ANA_RETRIES_NIVEL):
     return serie
 
 
-def buscar_ana_chuva(cod, dias=6, tentativas_rede=ANA_RETRIES_CHUVA):
-    """Busca chuva observada e devolve somente acumulados horários reais."""
-    if cod == ALVO:
-        dias = max(int(dias or 0), 8)
+def buscar_ana_chuva(cod, dias=3, tentativas_rede=ANA_RETRIES_CHUVA):
+    """Consulta 3 dias: 48h de chuva mais margem e reuso do XML de nivel."""
+    dias = max(3, int(dias or 3))
     xml = _obter_xml_ana(cod, dias, ANA_TIMEOUT_CHUVA_S, tentativas_rede, _serie_chuva_de_xml, "ANA chuva")
     if xml is None:
         return {}
@@ -333,6 +363,99 @@ def buscar_series_paralelo(codigos, funcao, max_workers=ANA_MAX_CONCORRENCIA):
         resultados = list(executor.map(funcao, codigos))
     return dict(zip(codigos, resultados))
 
+def complementar_niveis_cache_observado(series, caminho=ANA_NIVEIS_CACHE_SAIDA):
+    """Recupera lags de leituras REAIS previamente vistas pela ANA, sem interpolar.
+
+    A fonte ANA tem falhas intermitentes/series parciais. O cache conserva o
+    instante original de cada leitura por estacao e nunca transforma uma
+    previsao, lacuna ou zero sintetico em observacao.
+    """
+    agora = agora_brt()
+    corte = agora - dt.timedelta(days=4)
+    cache = {"schema_version": 1, "estacoes": {}}
+    if os.path.isfile(caminho):
+        with open(caminho, encoding="utf-8") as arq:
+            anterior = json.load(arq)
+        if anterior.get("schema_version") != 1 or not isinstance(anterior.get("estacoes"), dict):
+            raise ValueError("cache ANA de Muçum com contrato invalido")
+        cache = anterior
+    elif os.path.isfile(SAIDA):
+        # Semente auditavel: somente a serie explicitamente OBSERVADA no
+        # ultimo feed de Muçum. Nunca usar 'passos' ou previsoes da RNA.
+        try:
+            with open(SAIDA, encoding="utf-8") as arq:
+                feed_antigo = json.load(arq)
+            pontos = feed_antigo.get("serie_observada_ana") or []
+            if isinstance(pontos, list):
+                pares = []
+                for p in pontos:
+                    if not isinstance(p, dict):
+                        continue
+                    try:
+                        hora = dt.datetime.fromisoformat(str(p["hora"]))
+                        valor = float(p["nivel_cm"])
+                    except (ValueError, TypeError, KeyError):
+                        continue
+                    if hora.tzinfo is not None:
+                        hora = hora.astimezone(BRT).replace(tzinfo=None)
+                    if corte <= hora <= agora and nivel_plausivel(valor, ALVO):
+                        pares.append([hora.isoformat(timespec="seconds"), valor])
+                if pares:
+                    cache["estacoes"][ALVO] = pares
+        except (OSError, ValueError, TypeError) as exc:
+            print("[MUC cache] sem semente valida:", exc)
+
+    resultado = {}
+    houve_mudanca = not os.path.isfile(caminho)
+    for cod, atuais in list(series.items()):
+        if not isinstance(atuais, dict) or str(cod).startswith("__"):
+            continue
+        cod = str(cod)
+        previos = cache["estacoes"].get(cod, [])
+        mescla = {}
+        for item in previos:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                continue
+            try:
+                hora = dt.datetime.fromisoformat(str(item[0]))
+                valor = float(item[1])
+            except (TypeError, ValueError):
+                continue
+            if hora.tzinfo is not None:
+                hora = hora.astimezone(BRT).replace(tzinfo=None)
+            if corte <= hora <= agora and nivel_plausivel(valor, cod):
+                mescla[hora] = valor
+
+        n_anterior = len(mescla)
+        for hora, valor in atuais.items():
+            if (isinstance(hora, dt.datetime) and hora.tzinfo is None
+                    and corte <= hora <= agora and nivel_plausivel(valor, cod)):
+                mescla[hora] = float(valor)
+        # Lags sao exatos: a leitura preservada tem a propria hora ANA.
+        series[cod] = dict(sorted(mescla.items()))
+        pontos = [[h.isoformat(timespec="seconds"), v] for h, v in sorted(mescla.items())]
+        if pontos != previos:
+            houve_mudanca = True
+        cache["estacoes"][cod] = pontos
+        resultado[cod] = {
+            "observacoes_reais": len(pontos),
+            "recuperadas_do_cache": sum(h not in atuais for h in mescla),
+            "novas_ou_atualizadas": max(0, len(pontos) - n_anterior),
+        }
+        if mescla:
+            hora_ultima = max(mescla)
+            raw = ULTIMA_RAW.get(cod)
+            if raw is None or raw[0] < hora_ultima:
+                ULTIMA_RAW[cod] = (hora_ultima, mescla[hora_ultima])
+
+    if houve_mudanca:
+        os.makedirs(os.path.dirname(caminho), exist_ok=True)
+        with open(caminho, "w", encoding="utf-8") as arq:
+            json.dump(cache, arq, ensure_ascii=False, separators=(",", ":"))
+            arq.write("\n")
+    return resultado
+
+
 def nivel_plausivel(valor, estacao=None):
     try:
         valor = float(valor)
@@ -348,6 +471,27 @@ def nivel_exato(serie, t, estacao=None):
         return None
     valor = serie.get(t)
     return float(valor) if valor is not None and nivel_plausivel(valor, estacao) else None
+
+TOLERANCIA_LEITURA_MIN = 15
+
+
+def nivel_entrada(serie, t, estacao=None):
+    """Nível usado nas ENTRADAS da RNA (a auditoria continua com ``nivel_exato``).
+    Só para Muçum (ALVO), quando falta a leitura da hora cheia (30/11/2026, 12_LACUNAS):
+      1) buraco isolado de 1 h -> média das horas cheias vizinhas (erro ~2 cm em cheia);
+      2) senão, leitura a até ±15 min (média se houver as duas) -> erro ~4 cm em cheia, ~12 cm na subida rápida.
+    Leituras a 30 min ou mais não são usadas (erro ~25 cm na subida)."""
+    v = nivel_exato(serie, t, estacao)
+    if v is not None or not serie or str(estacao) != str(ALVO):
+        return v
+    a = nivel_exato(serie, t - dt.timedelta(hours=1), estacao)
+    b = nivel_exato(serie, t + dt.timedelta(hours=1), estacao)
+    if a is not None and b is not None:
+        return (a + b) / 2
+    perto = [nivel_exato(serie, t + dt.timedelta(minutes=m), estacao) for m in (-TOLERANCIA_LEITURA_MIN, TOLERANCIA_LEITURA_MIN)]
+    perto = [p for p in perto if p is not None]
+    return sum(perto) / len(perto) if perto else None
+
 
 def observar_nivel(serie, alvo):
     """Observa apenas a leitura ANA exatamente na hora-alvo."""
@@ -395,10 +539,11 @@ def montar_inputs(cfg, series, t):
     """Monta os inputs de um modelo na hora t, na ordem exata (campo `ordem`).
        nivel -> n(t - defasagem_h);
        vel_nivel -> n(t) - n(t - defasagem_h);
-       acel_nivel -> [n(t)-n(t-1h)] - [n(t-h)-n(t-(h+1)h)]."""
+       acel_nivel -> contrato do modelo: N(t)-2*N(t-h)+N(t-2h) para
+       as receitas operacionais 4h/8h; mudanca da variacao horaria no V001 2h."""
     def n(cod, h=0):
         s = series.get(str(cod))
-        return None if s is None else nivel_exato(s, t - dt.timedelta(hours=h), cod)
+        return None if s is None else nivel_entrada(s, t - dt.timedelta(hours=h), cod)
     x = []
     for inp in cfg["inputs"]:
         cod, tipo, h = inp["estacao"], inp["tipo"], inp["defasagem_h"]
@@ -408,9 +553,13 @@ def montar_inputs(cfg, series, t):
             a, b = n(cod, 0), n(cod, h)
             x.append(None if None in (a, b) else a - b)
         elif tipo in ("acel_nivel", "aceleracao"):
-            a, b = n(cod, 0), n(cod, 1)
-            c, d = n(cod, h), n(cod, h + 1)
-            x.append(None if None in (a, b, c, d) else (a - b) - (c - d))
+            if formula_contrato(cfg["modelo"]) == FORMULA_SEGUNDA_DIFERENCA:
+                a, b, c = n(cod, 0), n(cod, h), n(cod, 2 * h)
+                x.append(None if None in (a, b, c) else a - 2 * b + c)
+            else:
+                a, b = n(cod, 0), n(cod, 1)
+                c, d = n(cod, h), n(cod, h + 1)
+                x.append(None if None in (a, b, c, d) else (a - b) - (c - d))
         elif tipo == "chuva_acum":
             x.append(_chuva_acumulada(inp, series, t))
         elif tipo == "chuva_diferenca":
@@ -480,7 +629,9 @@ def melhor_hora(cfg, series, horas, limite_alvo=None):
     """Hora mais recente (até 12 h atrás) em que TODOS os inputs do modelo existem."""
     if not horas: return None
     t_ult = horas[-1]
-    for t in [h for h in reversed(horas) if h.minute == 0 and (t_ult - h) <= dt.timedelta(hours=12)]:
+    # grade de horas cheias (não só as que têm leitura): a hora cheia que faltou pode ser coberta por nivel_entrada
+    h0 = t_ult.replace(minute=0, second=0, microsecond=0)
+    for t in [h0 - dt.timedelta(hours=k) for k in range(13)]:
         if limite_alvo is not None and (t + dt.timedelta(hours=cfg["horizonte_h"])) <= limite_alvo:
             continue
         x = montar_inputs(cfg, series, t)
@@ -537,6 +688,7 @@ def base_saida(cfg, nivel_agora, nivel_prev, t, status, faltantes=None, nivel_ba
         "inputs_total": cfg["n_inputs"], "inputs_faltantes_n": len(faltantes or []),
         "inputs_faltantes": faltantes or [], "estacoes_status": [],
         "input_contract_version": cfg.get("input_contract_version", "hourly_exact_v1"),
+        "formula_contract_version": formula_contrato(cfg["modelo"]),
         "input_grade": cfg.get("input_grade", "hourly_exact"),
         "disponivel": nivel_prev is not None,
         "auditoria_inputs": {
@@ -579,12 +731,29 @@ def base_saida(cfg, nivel_agora, nivel_prev, t, status, faltantes=None, nivel_ba
     return out
 
 def serie_observada_ana_publica(series, dias=7):
-    """Série observada real de Muçum, independente da auditoria das RNAs."""
-    serie = (series or {}).get(ALVO, {}) or {}
+    """Une observacoes ANA de ciclos anteriores ao intervalo consultado.
+
+    O historico em SAIDA e exclusivamente de leituras reais anteriormente
+    publicadas, nao interpoladas. Nao retroalimenta os modelos nem altera
+    ULTIMA_RAW: nenhuma observacao velha vira nivel "agora".
+    """
+    serie = {}
+    if os.path.exists(SAIDA):
+        try:
+            with open(SAIDA, encoding="utf-8") as arq:
+                anterior = json.load(arq)
+            for item in anterior.get("serie_observada_ana", []):
+                hora = _parse_hora(item.get("hora"))
+                valor = item.get("nivel_cm")
+                if hora is not None and nivel_plausivel(valor, ALVO):
+                    serie[hora] = float(valor)
+        except (ValueError, TypeError, OSError, AttributeError) as exc:
+            print("[Mucum historico observado] nao foi possivel reaproveitar:", exc)
+    serie.update((series or {}).get(ALVO, {}) or {})
     if not serie:
         return []
-    ultimo = max(serie)
-    inicio = ultimo - dt.timedelta(days=dias)
+    # A janela e definida pelo horario de consulta, nunca pelo dado velho.
+    inicio = agora_brt() - dt.timedelta(days=dias)
     return [
         {"hora": hora.isoformat(timespec="minutes"), "nivel_cm": round(float(valor), 3)}
         for hora, valor in sorted(serie.items())
@@ -599,13 +768,15 @@ def aplicar_guardrail_qualidade_horizontes(horizontes, historico):
         out["auditoria"] = audit
         mae24 = audit.get("mae_24h_cm")
         max24 = audit.get("maior_erro_abs_24h_cm")
+        revalidando = (out.get("modelo") in MODELOS_SEGUNDA_DIFERENCA
+                       and audit.get("n_conferidas", 0) < 6)
         if str(out.get("status") or "").startswith("ok") and (
-            (mae24 is not None and mae24 > LIVE_WARN_MAE_24H_CM)
+            revalidando or (mae24 is not None and mae24 > LIVE_WARN_MAE_24H_CM)
             or (max24 is not None and max24 > LIVE_WARN_MAX_24H_CM)
         ):
             out["qualidade_ao_vivo"] = {
-                "status": "ATENCAO",
-                "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
+                "status": "REVALIDANDO_FORMULA" if revalidando else "ATENCAO",
+                "regra": "6 pares prospectivos da formula atual; MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
                 "mae_24h_cm": mae24,
                 "maior_erro_abs_24h_cm": max24,
                 "modelo": out.get("modelo"),
@@ -619,8 +790,11 @@ def aplicar_guardrail_qualidade_horizontes(horizontes, historico):
             out["nivel_previsto_cm"] = None
             out["passos"] = []
             out["disponivel"] = False
-            out["bloqueio_publicacao"] = "erro_recente_acima_guardrail"
+            out["bloqueio_publicacao"] = ("revalidacao_formula_corrigida" if revalidando
+                                           else "erro_recente_acima_guardrail")
             out["status"] = (
+                "indisponivel: aguardando 6 pares prospectivos da formula corrigida "
+                "(candidato preservado apenas para auditoria)" if revalidando else
                 "indisponivel: erro recente do modelo ativo acima do guardrail "
                 "(candidato preservado apenas para auditoria)"
             )
@@ -637,16 +811,22 @@ def aplicar_guardrail_qualidade_horizontes(horizontes, historico):
 
 def aplicar_guardrail_frescor_horizontes(horizontes, telemetria_em):
     """Não publica como previsão ao vivo uma RNA horária com base velha."""
-    if telemetria_em is None:
-        return horizontes
+    # A telemetria pode estar defasada (ou ausente) em relacao ao relogio real.
+    # Comparar apenas base x ultima telemetria permitiria publicar previsoes
+    # para horarios ja passados depois de uma longa falha ANA.
+    agora = agora_brt()
     for out in horizontes.values():
         hm = _parse_hora(out.get("hora_modelo") or "")
         if hm is None or out.get("nivel_previsto_cm") is None:
             continue
         if out.get("input_grade") != "hourly_exact":
             continue
-        atraso_h = (telemetria_em - hm).total_seconds() / 3600.0
-        out["atraso_base_telemetria_h"] = round(atraso_h, 3)
+        atraso_telemetria_h = ((telemetria_em - hm).total_seconds() / 3600.0
+                               if telemetria_em is not None else 0.0)
+        atraso_relogio_h = max(0.0, (agora - hm).total_seconds() / 3600.0)
+        atraso_h = max(atraso_telemetria_h, atraso_relogio_h)
+        out["atraso_base_telemetria_h"] = round(atraso_telemetria_h, 3)
+        out["idade_base_relogio_h"] = round(atraso_relogio_h, 3)
         if atraso_h >= HOURLY_BASE_STALE_LAG_H:
             out["previsao_stale_candidata_cm"] = out.get("nivel_previsto_cm")
             if out.get("passos"):
@@ -794,6 +974,7 @@ def upsert_previsao_historico(registros, saida):
         "horizonte_h": saida["horizonte_h"],
         "tipo": saida.get("tipo"),
         "modelo": saida["modelo"],
+        "formula_contract_version": saida.get("formula_contract_version"),
         "hora_modelo": saida["hora_modelo"],
         "hora_modelo_utc": saida.get("hora_modelo_utc"),
         "hora_alvo": saida["hora_alvo"],
@@ -812,7 +993,8 @@ def upsert_previsao_historico(registros, saida):
                 for k in ("observado_cm", "observado_em", "erro_cm", "erro_abs_cm", "status_auditoria", "auditado_em")
                 if k in reg
             }
-            novo.update(preservados)
+            if reg.get("formula_contract_version") == saida.get("formula_contract_version"):
+                novo.update(preservados)
             registros[i] = novo
             return registros
     registros.append(novo)
@@ -869,6 +1051,9 @@ def media(vals):
 
 def resumo_auditoria(registros, horizonte):
     regs = [r for r in registros if r.get("horizonte") == horizonte]
+    # Mantem o historico antigo auditavel, sem mistura-lo com a formula corrigida.
+    regs = [r for r in regs if r.get("modelo") not in MODELOS_SEGUNDA_DIFERENCA
+            or r.get("formula_contract_version") == FORMULA_SEGUNDA_DIFERENCA]
     conferidos = sorted(
         [r for r in regs if r.get("status_auditoria") == "conferido"],
         key=lambda r: r.get("hora_alvo") or ""
@@ -923,6 +1108,24 @@ def _hora_previsao_mais_recente(d):
     return max(candidatos) if candidatos else None
 
 
+def expirar_previsoes_vencidas(pacote, agora=None):
+    """Marca como indisponível toda previsão cujo horário-alvo já passou."""
+    agora = agora or agora_brt()
+    motivo = "previsão anterior expirada: o horário-alvo já passou; aguardando telemetria nova"
+    itens = [pacote] + [v for v in (pacote.get("horizontes") or {}).values() if isinstance(v, dict)]
+    for item in itens:
+        if item.get("nivel_previsto_cm") is None:
+            continue
+        alvo = _parse_hora(str(item.get("hora_alvo") or ""))
+        if alvo is None or alvo <= agora:
+            item["nivel_previsto_cm"] = None
+            item["disponivel"] = False
+            item["status"] = motivo
+            item.pop("delta_previsto_cm", None)
+            item.pop("passos", None)
+    return pacote
+
+
 def escrever(top, horizontes, max_stale_h=6):
     top = dict(top)
     if horizontes:
@@ -945,6 +1148,16 @@ def escrever(top, horizontes, max_stale_h=6):
             # O teste da hora-base precisa considerar os horizontes aninhados:
             # 2h pode estar sem inputs enquanto 4h/8h ainda têm previsoes boas.
             contrato_atual = isinstance(ant_horizontes, dict) and set(ant_horizontes) == HORIZONTES_AO_VIVO
+            if contrato_atual:
+                contrato_atual = all(
+                    item.get("modelo") not in MODELOS_SEGUNDA_DIFERENCA
+                    or item.get("formula_contract_version") == FORMULA_SEGUNDA_DIFERENCA
+                    for item in ant_horizontes.values() if isinstance(item, dict)
+                )
+            # Uma previsão preservada cujo horário-alvo já passou não pode
+            # continuar aparecendo como previsão: vira indisponível.
+            if contrato_atual:
+                expirar_previsoes_vencidas(ant)
             if contrato_atual and _tem_previsao(ant) and hm:
                 idade_h = (agora_brt() - hm).total_seconds() / 3600
                 if idade_h <= max_stale_h:
@@ -1041,6 +1254,11 @@ def main():
         + sorted(todas_chuvas - {ALVO})
     )
     series = buscar_series_paralelo(estacoes, buscar_ana, max_workers=ANA_MAX_CONCORRENCIA)
+    try:
+        print("[MUC cache] leituras observadas", complementar_niveis_cache_observado(series))
+    except Exception as exc:
+        # Falha do cache nao pode impedir consulta/uso de dados ANA atuais.
+        print("[MUC cache] indisponivel; mantendo somente ANA deste ciclo:", exc)
     series["__chuva_postos__"] = buscar_series_paralelo(
         estacoes_chuva, buscar_ana_chuva, max_workers=ANA_MAX_CONCORRENCIA
     )
@@ -1085,6 +1303,18 @@ def main():
             print(f"[{horizonte}] {cfg['modelo']} incompleto; saída explícita sem previsão")
             continue
         t, x = mh
+        antecedencia_h, publicavel = antecedencia_efetiva(cfg, t)
+        if not publicavel:
+            horizontes[horizonte] = base_saida(
+                cfg, nivel_agora, None, t,
+                f"base desatualizada ({t.isoformat(timespec='minutes')}): antecedência efetiva "
+                f"{antecedencia_h:.1f} h abaixo do mínimo de "
+                f"{ANTECEDENCIA_MINIMA_H.get(int(cfg['horizonte_h']), 0.0):.1f} h; previsão não publicada",
+                nivel_base=nivel_exato(series[ALVO], t, ALVO),
+                input_values=x,
+            )
+            print(f"[{horizonte}] {cfg['modelo']} base {t.isoformat()} desatualizada ({antecedencia_h:.1f} h)")
+            continue
         try:
             variacao = prever(cfg["mat"], x)
             nivel_base = nivel_exato(series[ALVO], t, ALVO)
@@ -1099,6 +1329,8 @@ def main():
                 print(f"[{horizonte}] {cfg['modelo']} rejeitado por faixa plausivel: {nivel_prev:.1f} cm")
                 continue
             out = base_saida(cfg, nivel_agora, nivel_prev, t, "ok", nivel_base=nivel_base, input_values=x)
+            out["antecedencia_efetiva_h"] = round(antecedencia_h, 2)
+            out["antecedencia_minima_h"] = ANTECEDENCIA_MINIMA_H.get(int(cfg["horizonte_h"]), 0.0)
             out["proxima_base_diagnostico"] = diagnosticar_proxima_base(cfg, series, t, limite_alvo)
             horizontes[horizonte] = out
             print(f"[{horizonte}] {cfg['modelo']} OK base={t.isoformat()} previsão={round(nivel_prev, 1)} cm")

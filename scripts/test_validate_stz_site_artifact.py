@@ -41,6 +41,7 @@ class ArtifactTests(unittest.TestCase):
         source, site = root / "source", root / "_site"
         stz_fixture(source)
         for name in ("assets/js/site_accessibility.js", "assets/js/contornos_por_nivel.js",
+                     "assets/js/pontos_plano.js",
                      "assets/css/site_accessibility.css", "assets/css/institutional_logos.css"):
             path = source / name; path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("/* fixture asset */", encoding="utf-8")

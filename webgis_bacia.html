@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WebGIS da bacia — PREVINE Taquari-Antas</title>
+<meta name="description" content="WebGIS da bacia Taquari-Antas (G040): chuva observada, chuva prevista por cinco modelos, nível e meteorologia de cada posto num só mapa. Pesquisa — não é alerta oficial.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --page:#f5f3ec; --surface:#ffffff; --surface-2:#f2efe6;
+    --ink:#16241f; --ink-2:#4a5b53; --muted:#7d8a83;
+    --grid:#e3e6e0; --baseline:#c3cbc3; --border:rgba(16,59,48,.12);
+    --chrome:#155c47; --chrome-soft:rgba(21,92,71,.10);
+    --obs:#1d5fa0; --fc:#7fb2e0; --fc-range:#3b6f9e; --level:#0c2a22;
+    --good:#1f7a1f; --good-bg:rgba(31,122,31,.12);
+    --warn:#8a5a00; --warn-bg:rgba(250,178,25,.20);
+    --bad:#b03030; --bad-bg:rgba(194,58,58,.12);
+    --shadow:0 10px 30px rgba(16,59,48,.14);
+    --font:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --page:#0f1714; --surface:#16211d; --surface-2:#1d2a25;
+      --ink:#e8efe9; --ink-2:#b4c2ba; --muted:#83928a;
+      --grid:#2a3832; --baseline:#3d4d46; --border:rgba(220,235,225,.12);
+      --chrome:#8dbf74; --chrome-soft:rgba(141,191,116,.14);
+      --obs:#6aa9e6; --fc:#2f5f8f; --fc-range:#a9cdf0; --level:#cfe0d2;
+      --good:#7fcf7f; --good-bg:rgba(127,207,127,.14);
+      --warn:#f5c76b; --warn-bg:rgba(245,199,107,.16);
+      --bad:#ef8a7a; --bad-bg:rgba(239,138,122,.14);
+      --shadow:0 10px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  /* Faixa institucional injetada no deploy: compacta e no topo; o mapa começa abaixo dela (--sig). */
+  html,body{overflow:hidden}
+  body > .previne-institutions{position:fixed;inset:0 0 auto 0;z-index:1001;padding:6px 12px;border-bottom:1px solid var(--border)}
+  body > .previne-institutions .previne-institutions__logos{gap:20px}
+  body > .previne-institutions .previne-institutions__frame--previne{width:84px}
+  body > .previne-institutions .previne-institutions__frame--ufrgs{width:46px}
+  body > .previne-institutions .previne-institutions__frame--lagam{width:98px}
+  html,body{margin:0;height:100%;background:var(--page);color:var(--ink);font:14px/1.45 var(--font)}
+  button,input,select{font:inherit;color:inherit}
+  a{color:var(--chrome)}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  /* ---------- barra superior ---------- */
+  .gis-top{position:fixed;inset:var(--sig,0px) 0 auto 0;z-index:1000;height:52px;display:flex;align-items:center;gap:12px;
+    padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+  .gis-brand{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:var(--ink);white-space:nowrap}
+  .gis-brand strong{font-weight:800;letter-spacing:-.02em}
+  .gis-brand span{font-size:12px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+  .gis-feed{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:var(--ink-2)}
+  .gis-feed-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700;
+    letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;background:var(--surface-2);color:var(--ink-2)}
+  .pill.ok{background:var(--good-bg);color:var(--good)}
+  .pill.warn{background:var(--warn-bg);color:var(--warn)}
+  .pill.bad{background:var(--bad-bg);color:var(--bad)}
+  .gis-back{font-size:12px;white-space:nowrap}
+
+  /* ---------- mapa ---------- */
+  #gis-map{position:fixed;inset:calc(52px + var(--sig,0px)) 0 0 0;background:var(--surface-2)}
+  .leaflet-container{font:12px/1.4 var(--font)}
+  .leaflet-tooltip.gis-tip{border-radius:8px;border:1px solid var(--border);box-shadow:var(--shadow);font-weight:600}
+
+  /* ---------- painel esquerdo (camadas + lista) ---------- */
+  .gis-panel{position:fixed;z-index:900;background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow)}
+  .gis-left{top:calc(64px + var(--sig,0px));left:12px;bottom:12px;width:310px;display:flex;flex-direction:column;overflow:hidden}
+  .gis-left header{padding:12px 14px 8px;border-bottom:1px solid var(--border)}
+  .gis-label{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:8px 0 4px}
+  .gis-left header .gis-label:first-child{margin-top:0}
+  .gis-select,.gis-search{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--border);background:var(--surface-2)}
+  .gis-chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--border);background:var(--surface);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--chrome);border-color:var(--chrome);color:var(--surface)}
+  .gis-count{font-size:12px;color:var(--muted);padding:6px 14px;border-bottom:1px solid var(--border)}
+  .gis-list{list-style:none;margin:0;padding:4px 6px;overflow:auto;flex:1}
+  .gis-list button{width:100%;display:grid;grid-template-columns:12px 1fr auto;gap:8px;align-items:center;text-align:left;
+    border:0;background:none;border-radius:8px;padding:7px 8px;cursor:pointer}
+  .gis-list button:hover,.gis-list button[aria-current="true"]{background:var(--chrome-soft)}
+  .gis-list .dot{width:12px;height:12px;display:flex}
+  .gis-list .nm{min-width:0}
+  .gis-list .nm b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gis-list .nm small{color:var(--muted);font-size:11px}
+  .gis-list .val{font-variant-numeric:tabular-nums;font-weight:700;font-size:13px}
+  .gis-list .val.na{color:var(--muted);font-weight:500}
+
+  .gis-seg{display:flex;border:1px solid var(--border);border-radius:9px;overflow:hidden}
+  .gis-seg button{flex:1;border:0;background:var(--surface-2);padding:7px 6px;font-size:12px;font-weight:600;cursor:pointer}
+  .gis-seg button+button{border-left:1px solid var(--border)}
+  .gis-seg button[aria-pressed="true"]{background:var(--chrome);color:var(--surface)}
+
+  .gis-toggles{display:flex;flex-direction:column;gap:4px;margin-top:8px;font-size:12.5px}
+  .gis-toggles label{display:flex;align-items:center;gap:7px;cursor:pointer}
+  .gis-toggles input{accent-color:var(--chrome);width:15px;height:15px}
+  .gis-seg button{padding:7px 2px;font-size:11.5px;white-space:nowrap}
+
+  /* ---------- rótulos das cidades ---------- */
+  .gis-city{background:none;border:0;cursor:pointer}
+  .gis-city .cb{position:absolute;left:0;bottom:9px;transform:translateX(-50%);display:flex;align-items:center;gap:5px;white-space:nowrap;
+    background:#fff;color:#16241f;border-radius:6px;padding:2px 3px 2px 7px;font:600 11.5px/18px var(--font);
+    box-shadow:0 1px 4px rgba(0,0,0,.3);border:1px solid rgba(22,36,31,.18)}
+  .gis-city .cb::after{content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border:6px solid transparent;border-bottom:0;border-top-color:#fff}
+  .gis-city .cv{border-radius:4px;padding:0 5px;font-weight:700;font-variant-numeric:tabular-nums;border:1px solid rgba(22,36,31,.15)}
+  .gis-city .cdot{position:absolute;left:-3.5px;top:-3.5px;width:7px;height:7px;border-radius:50%;background:#16241f;border:1.5px solid #fff}
+  .gis-city:hover .cb{box-shadow:0 2px 8px rgba(0,0,0,.4)}
+
+  /* ---------- marcas no mapa ---------- */
+  .gis-surface{image-rendering:auto}
+  .gis-chip{background:none;border:0}
+  .gis-chip span{display:inline-block;transform:translate(-50%,-50%);padding:1px 6px;border-radius:999px;font:700 11px/16px var(--font);
+    font-variant-numeric:tabular-nums;white-space:nowrap;border:1.5px solid rgba(255,255,255,.95);box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer}
+  .gis-sym{background:none;border:0;cursor:pointer}
+  .gis-sym svg{display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}
+  .gis-sym.sel svg{filter:drop-shadow(0 0 0 #f5a623) drop-shadow(0 0 3px #f5a623) drop-shadow(0 0 2px #f5a623)}
+  .gis-chip span svg{vertical-align:-1px;margin-right:3px}
+  .gis-legend .nets{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:6px;color:var(--ink-2)}
+  .gis-legend .nets span{display:inline-flex;align-items:center;gap:4px}
+  .gis-river span{display:block;width:14px;height:14px;transform:rotate(45deg);background:#fff;border:2.5px solid #0c2a22;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+  .gis-pin span{display:block;width:22px;height:22px;border-radius:50%;background:rgba(245,166,35,.25);border:3px solid #f5a623;box-shadow:0 0 0 2px #fff}
+  .lg-river{display:inline-block;width:9px;height:9px;transform:rotate(45deg);border:2px solid #0c2a22;background:#fff;margin-right:5px;vertical-align:0}
+  .gis-zoom-hint{position:fixed;z-index:850;top:calc(64px + var(--sig,0px));left:50%;transform:translateX(-50%);padding:6px 12px;font-size:12px;color:var(--ink-2);pointer-events:none}
+  .gis-zoom-hint[hidden]{display:none}
+  body.has-detail .gis-zoom-hint{left:calc(50% - 110px)}
+
+  /* ---------- legenda ---------- */
+  .gis-legend{position:fixed;z-index:850;left:334px;bottom:24px;padding:10px 14px;width:320px;font-size:12px}
+  .gis-legend h4{margin:0 0 6px;font-size:12px}
+  .gis-legend .ramp{display:flex;gap:2px}
+  .gis-legend .ramp span{flex:1;min-width:28px;text-align:center}
+  .gis-legend .ramp i{display:block;height:10px;border-radius:3px;margin-bottom:2px}
+  .gis-legend .ramp small{font-size:10px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .gis-legend .cramp{height:12px;border-radius:4px;border:1px solid var(--border)}
+  .gis-legend .cramp-l{position:relative;height:14px;margin-top:2px}
+  .gis-legend .cramp-l small{position:absolute;top:0;transform:translateX(-50%);font-size:10px;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .gis-legend .cramp-l small:first-child{transform:none}
+  .gis-legend .cramp-l small:last-child{transform:translateX(-100%)}
+  .gis-legend .cramp-l small.mid{transform:translateX(-50%)}
+  .gis-legend .extra{margin-top:6px;color:var(--ink-2);display:flex;flex-wrap:wrap;gap:4px 10px}
+  .gis-legend .extra i{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+
+  /* ---------- painel de detalhe ---------- */
+  .gis-detail{top:calc(64px + var(--sig,0px));right:12px;bottom:12px;width:440px;display:flex;flex-direction:column;overflow:hidden}
+  .gis-detail[hidden]{display:none}
+  .gd-head{padding:14px 16px 10px;border-bottom:1px solid var(--border);position:relative}
+  .gd-head h2{margin:0 36px 2px 0;font-size:18px;line-height:1.2}
+  .gd-head p{margin:0;color:var(--ink-2);font-size:12px}
+  .gd-close{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:50%;border:1px solid var(--border);
+    background:var(--surface);cursor:pointer;font-size:18px;line-height:1}
+  .gd-grip{display:none}
+  .gd-body{overflow:auto;padding:4px 16px 20px;flex:1}
+  .gd-sec{padding:12px 0;border-bottom:1px solid var(--border)}
+  .gd-sec:last-child{border-bottom:0}
+  .gd-sec h3{margin:0 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .gd-note{font-size:12px;color:var(--muted);margin:6px 0 0}
+  .gd-banner{margin:10px 0 0;padding:8px 10px;border-radius:9px;font-size:12px;background:var(--warn-bg);color:var(--warn)}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .tile{background:var(--surface-2);border-radius:9px;padding:7px 8px;min-width:0}
+  .tile small{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .tile b{display:block;font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tile em{display:block;font-style:normal;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile.na b{color:var(--muted);font-weight:500;font-size:13px}
+  .tile.part b::after{content:" *";color:var(--warn)}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-left:auto}
+  .seg button{border:0;background:none;padding:3px 9px;font-size:11px;cursor:pointer;text-transform:none;letter-spacing:0}
+  .seg button[aria-pressed="true"]{background:var(--chrome);color:var(--surface)}
+  .chart{width:100%;height:auto;display:block;margin-top:4px;touch-action:pan-y}
+  .chart text{font:10px var(--font);fill:var(--muted)}
+  .chart .grid{stroke:var(--grid);stroke-width:1}
+  .chart .base{stroke:var(--baseline);stroke-width:1}
+  .chart .now{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3}
+  .chart .now-l{fill:var(--ink);font-weight:700}
+  .chart .hit{fill:transparent;cursor:crosshair}
+  .chart .hit:hover{fill:var(--chrome-soft)}
+  .legend-row{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--ink-2);margin-top:6px}
+  .legend-row i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  table.gd-t{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+  .gd-t th,.gd-t td{padding:4px 4px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap}
+  .gd-t th:first-child,.gd-t td:first-child{text-align:left}
+  .gd-t thead th{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:700}
+  .gd-t tr.med td{font-weight:700;border-top:1px solid var(--baseline)}
+  .gd-t .mdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .gd-t td.na{color:var(--muted)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px;margin:0}
+  .kv dt{color:var(--muted)}
+  .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+  .twins{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .gis-tooltip{position:fixed;z-index:2000;pointer-events:none;background:var(--ink);color:var(--page);font-size:12px;
+    padding:6px 8px;border-radius:7px;max-width:240px;box-shadow:var(--shadow);display:none}
+  .gis-loading{position:fixed;z-index:1500;left:50%;top:50%;transform:translate(-50%,-50%);padding:16px 20px;text-align:center}
+  .gis-loading[hidden]{display:none}
+  .gis-disclaimer{position:fixed;z-index:850;right:12px;bottom:12px;font-size:11px;color:var(--ink-2);padding:6px 10px;max-width:360px}
+  body.has-detail .gis-disclaimer{display:none}
+  .gis-toggle-left{display:none}
+
+  /* ---------- telas médias ---------- */
+  @media (max-width:1100px){
+    .gis-detail{width:380px}
+    .tiles{grid-template-columns:repeat(3,1fr)}
+  }
+  /* ---------- celular: painel esquerdo recolhível, detalhe como folha inferior ---------- */
+  @media (max-width:760px){
+    .gis-zoom-hint{display:none!important}
+    .gis-legend{width:auto;padding:8px 12px}
+    .gis-legend .extra{display:none}
+    .gis-legend h4{font-size:11px}
+    .gis-brand span,.gis-back{display:none}
+    .gis-toggle-left{display:inline-flex;position:fixed;z-index:950;top:calc(62px + var(--sig,0px));left:10px;border:1px solid var(--border);
+      background:var(--surface);border-radius:10px;padding:8px 12px;box-shadow:var(--shadow);font-weight:600;cursor:pointer}
+    .gis-left{top:calc(104px + var(--sig,0px));left:10px;right:10px;bottom:auto;width:auto;max-height:calc(100% - 120px - var(--sig,0px))}
+    .gis-left:not(.open){display:none}
+    .gis-legend{left:10px;right:10px;bottom:16px;max-width:none}
+    body.has-detail .gis-legend{display:none}
+    .gis-disclaimer{display:none}
+    .gis-detail{top:auto;left:0;right:0;bottom:0;width:auto;height:62vh;border-radius:16px 16px 0 0;transition:height .2s}
+    .gis-detail.full{height:calc(100% - 56px - var(--sig,0px))}
+    body.detail-full .gis-toggle-left{display:none}
+    .gd-grip{display:block;width:44px;height:5px;border-radius:3px;background:var(--baseline);margin:0 auto 8px;border:0;padding:0;cursor:pointer}
+    .tiles{grid-template-columns:repeat(3,1fr)}
+  }
+  @media (max-width:380px){ .tiles{grid-template-columns:repeat(2,1fr)} }
+</style>
+</head>
+<body>
+<header class="gis-top">
+  <a class="gis-brand" href="index.html"><strong>PREVINE</strong><span>WebGIS · Taquari–Antas</span></a>
+  <div class="gis-feed" role="status" aria-live="polite">
+    <span class="pill" id="gis-feed-pill">carregando</span>
+    <span class="gis-feed-text" id="gis-feed-text">baixando a rodada da rede…</span>
+  </div>
+  <a class="gis-back" href="index.html#mapa">← painel completo</a>
+</header>
+
+<div id="gis-map" role="region" aria-label="Mapa da bacia Taquari-Antas"></div>
+
+<button class="gis-toggle-left" id="gis-toggle-left" type="button" aria-expanded="false" aria-controls="gis-left">☰ Camadas e postos</button>
+
+<aside class="gis-panel gis-left" id="gis-left" aria-label="Camadas e lista de postos">
+  <header>
+    <label class="gis-label" for="gis-var">O mapa colore por</label>
+    <select class="gis-select" id="gis-var">
+      <option value="obs24">Chuva que aconteceu · últimas 24 h</option>
+      <option value="obs72">Chuva que aconteceu · últimas 72 h</option>
+      <option value="fc24" selected>Chuva prevista · próximas 24 h</option>
+      <option value="fc72">Chuva prevista · próximas 72 h</option>
+      <option value="fcmax">Chuva prevista · maior modelo em 72 h</option>
+      <option value="prob">Probabilidade de chuva · máx. 24 h</option>
+      <option value="level">Nível observado (postos com nível)</option>
+    </select>
+    <span class="gis-label">Mostrar como</span>
+    <div class="gis-seg" id="gis-mode" role="group" aria-label="Forma de mostrar no mapa">
+      <button type="button" data-mode="surface" aria-pressed="true">Mancha</button>
+      <button type="button" data-mode="munis" aria-pressed="false">Municípios</button>
+      <button type="button" data-mode="subs" aria-pressed="false">Sub-bacias</button>
+      <button type="button" data-mode="points" aria-pressed="false">Postos</button>
+    </div>
+    <div class="gis-toggles">
+      <label><input type="checkbox" id="gis-show-cities" checked> Nomes das cidades</label>
+      <label><input type="checkbox" id="gis-show-stations"> Postos (ANA, INMET, CEMADEN, Defesa Civil)</label>
+    </div>
+    <label class="gis-label" for="gis-search">Buscar posto</label>
+    <input class="gis-search" id="gis-search" type="search" placeholder="nome, código, UPG ou município…" autocomplete="off">
+    <span class="gis-label">Rede</span>
+    <div class="gis-chips" id="gis-filters" role="group" aria-label="Filtrar postos">
+      <button class="chip" type="button" data-f="all" aria-pressed="true">Todas</button>
+      <button class="chip" type="button" data-f="observed" aria-pressed="false">Com chuva observada</button>
+      <button class="chip" type="button" data-f="level" aria-pressed="false">Com nível</button>
+      <button class="chip" type="button" data-f="ANA" aria-pressed="false">ANA</button>
+      <button class="chip" type="button" data-f="CEMADEN" aria-pressed="false">CEMADEN</button>
+      <button class="chip" type="button" data-f="INMET" aria-pressed="false">INMET</button>
+      <button class="chip" type="button" data-f="Defesa Civil" aria-pressed="false">Defesa Civil RS</button>
+    </div>
+  </header>
+  <div class="gis-count" id="gis-count">—</div>
+  <ul class="gis-list" id="gis-list" aria-label="Postos, do maior valor para o menor"></ul>
+</aside>
+
+<div class="gis-panel gis-legend" id="gis-legend" aria-live="polite"></div>
+<div class="gis-panel gis-zoom-hint" id="gis-zoom-hint" hidden>Aproxime o mapa para ver o valor de cada posto</div>
+<div class="gis-panel gis-disclaimer">Pesquisa · <strong>não é alerta oficial</strong>. Em emergência, siga a Defesa Civil (199).</div>
+
+<aside class="gis-panel gis-detail" id="gis-detail" hidden aria-labelledby="gd-title">
+  <div class="gd-head">
+    <button class="gd-grip" id="gd-grip" type="button" aria-label="Expandir ou recolher o painel"></button>
+    <h2 id="gd-title">—</h2>
+    <p id="gd-sub"></p>
+    <button class="gd-close" id="gd-close" type="button" aria-label="Fechar painel do posto">×</button>
+  </div>
+  <div class="gd-body" id="gd-body"></div>
+</aside>
+
+<div class="gis-panel gis-loading" id="gis-loading">Carregando rede de 500+ postos…<br><small>o arquivo da rodada tem ~15 MB</small></div>
+<div class="gis-tooltip" id="gis-tooltip" role="tooltip"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/js/webgis_bacia.js?v=20261130-7"></script>
+</body>
+</html>

@@ -104,6 +104,7 @@ HAND_ZERO_CM = 160
 SAIDA = "previsao_ao_vivo.json"   # na RAIZ: é onde o simulador publicado lê
 HISTORICO_SAIDA = "historico_previsoes_ao_vivo.json"
 AI_LAB_SHADOW_INPUTS_SAIDA = "assets/data/ai_lab/live_inputs_stz_2h.json"
+ANA_NIVEIS_CACHE_SAIDA = "assets/data/stz_ana_niveis_observados_cache.json"
 AI_LAB_2H_FEATURE_NAMES = [
     "input_01_Nivel_86472600", "input_02_DifN-1h_86472600",
     "input_03_DifN-2h_86472600", "input_04_DifN-4h_86472600",
@@ -171,8 +172,12 @@ POSTOS_CHUVA_36H = ["2851072"]
 # 240 s do workflow. O timeout menor mantém a tentativa no espelho, mas deixa
 # a rodada terminar e publicar o estado honesto de dado ausente quando uma
 # estação realmente não responde.
-ANA_TIMEOUT_NIVEL_S = 8
-ANA_TIMEOUT_CHUVA_S = 6
+# O WS legado da ANA tem respostas lentas/intermitentes. A janela de
+# dados operacionais foi reduzida para 48h; permitir ate 15s por rota
+# antes do espelho evita descartar respostas validas de 9-14 segundos.
+# O limite global do processo no GitHub continua impedindo travamento.
+ANA_TIMEOUT_NIVEL_S = 15
+ANA_TIMEOUT_CHUVA_S = 12
 ANA_RETRIES_NIVEL = 1
 ANA_RETRIES_CHUVA = 1
 ULTIMA_RAW = {}
@@ -395,6 +400,12 @@ FALLBACKS_HORIZONTE = {
     },
 }
 
+FORMULA_2H_4H_VERSION = "stz_excel_a20_ljj_19_20_v2"
+for _cfg_formula in MODELOS:
+    if _cfg_formula["horizonte"] in {"2h", "2h_versao_b", "4h"}:
+        _cfg_formula["formula_contract_version"] = FORMULA_2H_4H_VERSION
+
+
 def _local(tag):                          # remove {namespace} do nome da tag
     return tag.rsplit("}", 1)[-1]
 
@@ -539,19 +550,70 @@ def _obter_xml_ana(cod, dias, timeout_s, tentativas_rede, parser, prefixo):
     return None
 
 
-def buscar_ana(cod, dias=5, tentativas_rede=ANA_RETRIES_NIVEL):
-    """Retorna dict {timestamp_da_leitura: nivel_cm}.
+def _recuperar_horas_ana(cod, serie):
+    """Tenta preencher buracos recentes apenas com leituras observadas da ANA.
 
-    A estação-alvo de Santa Tereza carrega 8 dias para o painel poder desenhar
-    a série observada ANA de 7 dias sem depender dos pontos de auditoria da RNA.
-    As demais estações continuam com a janela curta usada pelos modelos.
+    Faz uma consulta independente, de janela curta, nos dois hosts oficiais.
+    Nunca interpola, arredonda timestamps ou substitui leituras existentes.
+    Se a hora exata nao estiver em nenhum endpoint, a auditoria continua
+    bloqueando a RNA normalmente.
     """
-    if cod == "86472600":
-        dias = max(int(dias or 0), 8)
+    if cod not in ("86472600", "86472000") or not serie:
+        return serie
+    ultima = max(serie)
+    if agora_brt() - ultima > dt.timedelta(hours=2):
+        return serie
+    base = ultima.replace(minute=0, second=0, microsecond=0)
+    faltantes = {
+        base - dt.timedelta(hours=h) for h in range(7)
+        if base - dt.timedelta(hours=h) not in serie
+    }
+    if not faltantes:
+        return serie
+    inicio = min(faltantes) - dt.timedelta(days=1)
+    fim = agora_brt()
+    for endpoint in (ANA_ESPELHO, ANA):
+        url = (
+            f"{endpoint}?codEstacao={cod}&dataInicio={inicio:%d/%m/%Y}"
+            f"&dataFim={fim:%d/%m/%Y}"
+        )
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "previne-robo/1.0"})
+            with ANA_HTTP_SEMA:
+                with urllib.request.urlopen(req, timeout=5) as resposta:
+                    xml = resposta.read()
+            observadas, _, _ = _serie_de_xml(xml)
+            recuperadas = []
+            for hora in sorted(faltantes):
+                valor = observadas.get(hora)
+                if valor is not None and _nivel_plausivel(valor, cod):
+                    serie[hora] = valor
+                    recuperadas.append(hora)
+            faltantes.difference_update(recuperadas)
+            print(
+                f"[ANA lacunas {cod}] endpoint={endpoint.split('/')[2]} "
+                f"horas_recuperadas={len(recuperadas)} horas_pendentes={len(faltantes)}"
+            )
+            if not faltantes:
+                break
+        except Exception as exc:
+            print(f"[ANA lacunas {cod}] consulta complementar falhou: {exc}")
+    return serie
+
+
+def buscar_ana(cod, dias=2, tentativas_rede=ANA_RETRIES_NIVEL):
+    """Consulta somente 48 h do legado ANA para conseguir respostas em tempo.
+
+    A RNA usa lags ate 21 h; o cache de observacoes reais preserva ate 8
+    dias para panorama e para preencher lags recebidos em ciclos anteriores.
+    Nunca completa lacunas com interpolacao ou previsao.
+    """
+    dias = max(2, int(dias or 2))
     xml = _obter_xml_ana(cod, dias, ANA_TIMEOUT_NIVEL_S, tentativas_rede, _serie_de_xml, "ANA")
     if xml is None:
         return {}
     serie, _, ultima_raw = _serie_de_xml(xml)
+    serie = _recuperar_horas_ana(cod, serie)
     if ultima_raw:
         ULTIMA_RAW[cod] = ultima_raw
     chuva, _, ultima_chuva = _serie_chuva_de_xml(xml)
@@ -714,6 +776,69 @@ def buscar_chuvas_8h(series):
     }
     series["__chuva8h_fontes__"] = fontes
     return postos
+
+
+def complementar_niveis_cache_observado(series, caminho=ANA_NIVEIS_CACHE_SAIDA):
+    """Une leituras reais de ciclos anteriores sem preencher horarios sinteticamente.
+
+    Somente observacoes ja recebidas e plausiveis entram. O retorno da ANA neste
+    ciclo prevalece quando houver duplicidade. O cache nao e fonte de telemetria
+    nova: nao alteramos ULTIMA_RAW nem o horario consultado.
+    """
+    codigos = ("86472600", "86472000")
+    if not any(len(series.get(cod) or {}) >= 10 for cod in codigos):
+        return {"cache_lido": False, "horas_resgatadas": {}, "cache_escrito": False}
+    anterior = {}
+    try:
+        with open(caminho, encoding="utf-8") as arquivo:
+            anterior = json.load(arquivo)
+    except (OSError, ValueError) as exc:
+        print(f"[ANA cache] sem cache anterior legivel: {exc}")
+    gravado = (anterior.get("estacoes") or {}) if isinstance(anterior, dict) else {}
+    agora = agora_brt()
+    inicio = agora - dt.timedelta(days=8)
+    novas = {}
+    resgatadas = {}
+    for cod in codigos:
+        atual = dict(series.get(cod) or {})
+        registros = {}
+        for item in (gravado.get(cod) or []):
+            if not isinstance(item, dict):
+                continue
+            ts = _parse_hora(str(item.get("hora") or ""))
+            val = item.get("nivel_cm")
+            try:
+                nivel_cm = float(val)
+            except (TypeError, ValueError):
+                continue
+            if ts and inicio <= ts <= agora and _nivel_plausivel(nivel_cm, cod):
+                registros[ts] = nivel_cm
+        resgatadas[cod] = len([ts for ts in registros if ts not in atual])
+        registros.update({
+            ts: float(val) for ts, val in atual.items()
+            if inicio <= ts <= agora and _nivel_plausivel(val, cod)
+        })
+        # O cache serve para completar lags passados. Uma leitura salva de outro
+        # ciclo nunca transforma uma consulta atual vazia em dado novo.
+        if atual:
+            series[cod] = {**registros, **atual}
+        novas[cod] = [
+            {"hora":ts.isoformat(timespec="minutes"), "nivel_cm": val}
+            for ts, val in sorted(registros.items())
+        ]
+    if any(len(v) >= 10 for v in novas.values()):
+        os.makedirs(os.path.dirname(caminho), exist_ok=True)
+        payload = {
+            "schema_version": "stz_ana_observacoes_exatas_v1",
+            "atualizado_em": agora.isoformat(timespec="seconds"),
+            "nota": "leituras reais ANA, sem interpolacao; cache nao substitui consulta atual",
+            "estacoes": novas,
+        }
+        with open(caminho, "w", encoding="utf-8") as arquivo:
+            json.dump(payload, arquivo, ensure_ascii=False, separators=(",", ":"))
+        print(f"[ANA cache] { {cod: len(v) for cod, v in novas.items()} }")
+        return {"cache_lido": bool(gravado), "horas_resgatadas": resgatadas, "cache_escrito": True}
+    return {"cache_lido": bool(gravado), "horas_resgatadas": resgatadas, "cache_escrito": False}
 
 
 def buscar_series_paralelo(codigos, funcao, max_workers=ANA_MAX_CONCORRENCIA):
@@ -938,7 +1063,7 @@ def _D_exato(series, cod, t, h):
 
 
 def _A_exato(series, cod, t, h):
-    vals = [_n_exato(series, cod, t, k) for k in (0, 1, h, h + 1)]
+    vals = [_n_exato(series, cod, t, k) for k in _acel_offsets_excel(cod, h)]
     return None if any(v is None for v in vals) else (vals[0] - vals[1]) - (vals[2] - vals[3])
 
 
@@ -955,8 +1080,10 @@ def _D(series, cod, t, h):
 
 def _acel_offsets_excel(cod, h):
     """Retorna os quatro offsets usados pela planilha-base para uma aceleração."""
-    # A-20h da planilha-base usa a janela t-20h/t-21h, assim como a regra
-    # geral: [N(t)-N(t-1h)] - [N(t-h)-N(t-(h+1)h)].
+    # DADOS_FORM!U100=(P100-P99)-(P81-P80), confirmado no Ptot
+    # dos dois MAT 2h: o rotulo A-20h usa t-19h/t-20h.
+    if str(cod) == "86472000" and h == 20:
+        return (0, 1, 19, 20)
     return (0, 1, h, h + 1)
 
 def _A_curv(series, cod, t, h):
@@ -1187,17 +1314,40 @@ def _chuva_horaria_fim_intervalo(xml):
     }
 
 
-def buscar_chuvas_4h_v11():
-    """Chuva ANA dos postos do V11, reaproveitando o XML de nivel do ciclo."""
+def buscar_chuvas_4h_v11(series=None):
+    """Chuva ANA V11 e recuperação de níveis reais do mesmo XML oficial.
+
+    Se a consulta principal de nível falhou mas o endpoint respondeu à
+    consulta de chuva, o XML contém os dois campos: nenhum dado observado
+    deve ser descartado. Nunca cria medições sintéticas.
+    """
     postos = {}
     for cod in POSTOS_CHUVA_4H_V11:
-        dias = 8 if cod == "86472600" else 5
+        # Janela V11 maxima = 15 h, com margem de 48 h.
+        # Para ST/LJJ preferir o mesmo XML que ja foi obtido pelo nivel;
+        # se a chuva nao estiver preenchida, ainda aproveitamos o nivel real.
+        dias = 2
+        parser = _serie_de_xml if cod in ("86472600", "86472000") else _serie_chuva_de_xml
         try:
             xml = _obter_xml_ana(
                 cod, dias, ANA_TIMEOUT_CHUVA_S, ANA_RETRIES_CHUVA,
-                _serie_chuva_de_xml, "ANA chuva 4h V11",
+                parser, "ANA chuva 4h V11",
             )
             postos[cod] = _chuva_horaria_fim_intervalo(xml) if xml else {}
+            if xml and series is not None and cod in ("86472600", "86472000"):
+                observados, _, raw = _serie_de_xml(xml)
+                serie_atual = series.setdefault(cod, {})
+                novos = 0
+                for hora, nivel_cm in observados.items():
+                    if hora not in serie_atual and _nivel_plausivel(nivel_cm, cod):
+                        serie_atual[hora] = nivel_cm
+                        novos += 1
+                if raw and _nivel_plausivel(raw[1], cod):
+                    anterior = ULTIMA_RAW.get(cod)
+                    if anterior is None or raw[0] > anterior[0]:
+                        ULTIMA_RAW[cod] = raw
+                if novos:
+                    print(f"[ANA niveis via chuva V11 {cod}] leituras_reais_recuperadas={novos}")
         except Exception as exc:
             print(f"[ANA chuva 4h V11 {cod}] erro: {exc}")
             postos[cod] = {}
@@ -1448,7 +1598,7 @@ def auditoria_inputs_2h(series, t, valores=None, grade=None):
     out["definicao_diferenca"] = "D_h(t) = N(t) - N(t-h)"
     out["definicao_aceleracao"] = {
         "padrao": "A_h(t) = [N(t)-N(t-1h)] - [N(t-h)-N(t-(h+1)h)]",
-        "input_15_excel": "A-20h LJ = [N(t)-N(t-1h)] - [N(t-20h)-N(t-21h)]",
+        "input_15_excel": "A-20h LJ = [N(t)-N(t-1h)] - [N(t-19h)-N(t-20h)]",
         "fonte": "modelo_2h_novo.xlsx / DADOS_FORM",
     }
     out["input_grade"] = grade or "hourly_exact"
@@ -1690,7 +1840,7 @@ def diagnosticar_inputs_faltantes(series, t, inputs):
         ("inp12", "Linha Jose Julio / Rio das Antas - nivel D-2h", "86472000", [0, 2]),
         ("inp13", "Linha Jose Julio / Rio das Antas - nivel D-5h", "86472000", [0, 5]),
         ("inp14", "Linha Jose Julio / Rio das Antas - aceleracao A-12h", "86472000", [0, 1, 12, 13]),
-        ("inp15", "Linha Jose Julio / Rio das Antas - aceleracao A-20h (regra Excel: t-20h/t-21h)", "86472000", list(_acel_offsets_excel("86472000", 20))),
+        ("inp15", "Linha Jose Julio / Rio das Antas - aceleracao A-20h (regra Excel: t-19h/t-20h)", "86472000", list(_acel_offsets_excel("86472000", 20))),
     ]
     faltantes = []
     for valor, (codigo_input, descricao, cod_estacao, atrasos) in zip(inputs, especificacoes):
@@ -2157,6 +2307,7 @@ def upsert_previsao_historico(registros, saida):
         "status_auditoria": "aguardando",
         "auditoria_versao": AUDITORIA_VERSAO,
         "input_contract_version": saida.get("input_contract_version"),
+        "formula_contract_version": saida.get("formula_contract_version"),
         "criado_em": saida.get("consultado_em"),
     }
     for i, reg in enumerate(registros):
@@ -2165,7 +2316,8 @@ def upsert_previsao_historico(registros, saida):
             # voltar para aguardando; os erros antigos podem ter usado uma
             # leitura vizinha e não são comparáveis aos novos.
             preservados = {}
-            if reg.get("auditoria_versao") == AUDITORIA_VERSAO:
+            if (reg.get("auditoria_versao") == AUDITORIA_VERSAO
+                    and reg.get("formula_contract_version") == saida.get("formula_contract_version")):
                 preservados = {k: reg.get(k) for k in ("observado_cm", "observado_em", "erro_cm", "erro_abs_cm", "status_auditoria", "auditado_em") if k in reg}
             novo.update(preservados)
             registros[i] = novo
@@ -2218,6 +2370,10 @@ def media(vals):
 def resumo_auditoria(registros, horizonte, modelo=None):
     regs = [r for r in registros if r.get("horizonte") == horizonte]
     excluidas_grade = 0
+    formula = next((c.get("formula_contract_version") for c in MODELOS
+                    if c["horizonte"] == horizonte and c["modelo"] == modelo), None)
+    if formula:
+        regs = [r for r in regs if r.get("formula_contract_version") == formula]
     if modelo:
         # Ao trocar a RNA ativa, o histÃ³rico antigo continua Ãºtil para
         # auditoria, mas nÃ£o pode contaminar o erro recente do modelo novo.
@@ -2507,6 +2663,22 @@ def diagnosticar_proxima_base(cfg, series, hora_modelo):
             and all(v is not None for v in valores)
             and (not audit or audit.get("status") == "NORMAL")
         )
+        # Um input interpolado nao aparece em "inputs_faltantes", pois tem
+        # valor numerico, mas NAO e um input horario exato da RNA. Exibir
+        # explicitamente a estacao e o horario que precisam ser recuperados.
+        dependencias_nao_exatas = {}
+        for entrada in (audit or {}).get("inputs") or []:
+            for dep in entrada.get("dependencias") or []:
+                if dep.get("metodo") == "EXATO":
+                    continue
+                chave = (str(entrada.get("estacao") or ""), str(dep.get("horario_solicitado") or ""))
+                dependencias_nao_exatas[chave] = {
+                    "estacao": chave[0],
+                    "hora": chave[1],
+                    "metodo_usado_apenas_para_diagnostico": dep.get("metodo"),
+                    "horarios_vizinhos": dep.get("horarios_usados") or [],
+                    "nao_aceito_pela_rna": True,
+                }
         return {
             "hora": candidata.isoformat(timespec="minutes"),
             "pronta": bool(pronta),
@@ -2514,6 +2686,8 @@ def diagnosticar_proxima_base(cfg, series, hora_modelo):
             "inputs_faltantes": faltantes[:12],
             "auditoria_status": (audit or {}).get("status"),
             "n_inputs_nao_exatos": (audit or {}).get("n_inputs_nao_exatos"),
+            "leituras_horarias_nao_exatas_n": len(dependencias_nao_exatas),
+            "leituras_horarias_nao_exatas": list(dependencias_nao_exatas.values())[:24],
         }
     except Exception as e:
         return {
@@ -2530,9 +2704,10 @@ def escrever_pacote(horizontes, historico, aviso, series=None):
     pacote = dict(principal)
     pacote["horizontes"] = horizontes
     observada = serie_observada_ana_publica(series)
+    pacote["serie_observada_ana"] = observada
+    pacote["serie_observada_ana_n"] = len(observada)
+    pacote["serie_observada_ana_status"] = "DISPONIVEL" if observada else "INDISPONIVEL"
     if observada:
-        pacote["serie_observada_ana"] = observada
-        pacote["serie_observada_ana_n"] = len(observada)
         pacote["serie_observada_ana_fonte"] = (
             "ANA/SGB Hidrotelemetria · estação 86472600 · série observada recente; "
             "independente dos pares usados na auditoria da RNA"
@@ -2601,6 +2776,7 @@ def escrever_janela_inputs_ai_lab(series, hora_modelo):
     pacote = {
         "schema_version": 1,
         "artifact_id": "previne_ai_lab_live_inputs_stz_2h",
+        "formula_contract_version": FORMULA_2H_4H_VERSION,
         "gerado_em": agora_brt().isoformat(timespec="seconds"),
         "estacao": "86472600",
         "horizonte_h": 2,
@@ -2637,6 +2813,81 @@ def carregar_saida_atual():
     return None
 
 
+def bloquear_previsao_com_alvo_vencido(out, agora=None):
+    """Nunca exibe previsao cujo horario-alvo ja passou como se fosse futura."""
+    if out.get("nivel_previsto_cm") is None:
+        return out
+    agora = agora or agora_brt()
+    alvo = _parse_hora(out.get("hora_alvo") or "")
+    if alvo is not None and alvo > agora:
+        return out
+    out["previsao_stale_candidata_cm"] = out.get("nivel_previsto_cm")
+    if out.get("passos"):
+        out["passos_stale_candidatos"] = out["passos"]
+    out["nivel_previsto_cm"] = None
+    out["passos"] = []
+    out["disponivel"] = False
+    out["status"] = "indisponivel: horario-alvo da previsao ja passou; aguardando base horaria nova"
+    out["bloqueio_publicacao"] = "hora_alvo_vencida"
+    audit = dict(out.get("auditoria_inputs") or {})
+    audit["status"] = "ATENCAO"
+    audit["motivo_publicacao"] = "previsao sem alvo futuro"
+    out["auditoria_inputs"] = audit
+    return out
+
+
+def recuperar_ultima_4h_emitida(cfg, indisponivel):
+    """Conserva uma previsao 4h JA EMITIDA enquanto seu alvo ainda e futuro.
+
+    Nunca calcula retroativamente a rede a partir de dados posteriores a t0.
+    Reaproveita somente o pacote completo ja publicado, com a emissao,
+    os 18 inputs e a auditoria originais. Sem isso, permanece indisponivel.
+    """
+    if indisponivel.get("nivel_previsto_cm") is not None:
+        return indisponivel
+    anterior = carregar_saida_atual()
+    if not isinstance(anterior, dict):
+        return indisponivel
+    prev = (anterior.get("horizontes") or {}).get("4h")
+    if not isinstance(prev, dict) or not prev.get("disponivel") or prev.get("nivel_previsto_cm") is None:
+        return indisponivel
+    if (prev.get("modelo") != cfg.get("modelo")
+            or prev.get("modelo_sha256") != cfg.get("modelo_sha256")
+            or prev.get("formula_contract_version") != cfg.get("formula_contract_version")
+            or prev.get("input_contract_version") != "hourly_exact_v1"
+            or prev.get("input_grade") != "hourly_exact"
+            or len(prev.get("input_values_cm") or []) != 18
+            or (prev.get("auditoria_inputs") or {}).get("status") != "NORMAL"
+            or (prev.get("qualidade_ao_vivo") or {}).get("status") != "NORMAL"):
+        return indisponivel
+
+    emitida = _parse_hora(prev.get("consultado_em") or "")
+    base = _parse_hora(prev.get("hora_modelo") or "")
+    alvo = _parse_hora(prev.get("hora_alvo") or "")
+    agora = agora_brt()
+    if (not emitida or not _eh_hora_cheia(base) or not alvo
+            or emitida > agora or emitida < base
+            or emitida >= base + dt.timedelta(hours=2)
+            or agora - emitida > dt.timedelta(minutes=90)
+            or alvo <= agora or alvo != base + dt.timedelta(hours=4)):
+        return indisponivel
+
+    copia = dict(prev)
+    copia["status"] = (
+        "ok - ultima previsao 4h emitida em "
+        + emitida.isoformat(timespec="minutes")
+        + "; aguardando entradas horarias para nova rodada"
+    )
+    copia["ultima_previsao_reaproveitada"] = True
+    copia["emissao_original_em"] = emitida.isoformat(timespec="seconds")
+    copia["ultima_tentativa_em"] = agora.isoformat(timespec="seconds")
+    copia["ultima_tentativa_status"] = "sem_base_atual"
+    copia["base_nova_status"] = indisponivel.get("status")
+    copia["proxima_base_diagnostico"] = indisponivel.get("proxima_base_diagnostico")
+    print("[STZ 4h] preservada emissao anterior valida, sem refazer RNA:", emitida, "->", alvo)
+    return copia
+
+
 def saida_respeita_contrato_horario_atual(atual):
     horizontes = (atual or {}).get("horizontes") or {}
     if set(horizontes) != {cfg["horizonte"] for cfg in MODELOS}:
@@ -2645,6 +2896,8 @@ def saida_respeita_contrato_horario_atual(atual):
         item = horizontes.get(cfg["horizonte"]) or {}
         fallback = FALLBACKS_HORIZONTE.get(cfg["horizonte"]) or {}
         if item.get("modelo") not in {cfg["modelo"], fallback.get("modelo")}:
+            return False
+        if cfg.get("formula_contract_version") and item.get("formula_contract_version") != cfg["formula_contract_version"]:
             return False
         if item.get("input_grade") != "hourly_exact":
             return False
@@ -2695,7 +2948,8 @@ def preservar_saida_valida_em_falha(motivo, aviso):
     """
     atual = carregar_saida_atual()
     if saida_respeita_contrato_horario_atual(atual):
-        agora = agora_brt().isoformat(timespec="seconds")
+        agora_dt = agora_brt()
+        agora = agora_dt.isoformat(timespec="seconds")
         # consultado_em é a hora da última consulta BEM-SUCEDIDA que gerou
         # estes dados. Não avançá-la numa falha: isso mascararia um feed velho
         # como se o robô tivesse acabado de publicar dados novos.
@@ -2712,6 +2966,24 @@ def preservar_saida_valida_em_falha(motivo, aviso):
                 item["status"] = "aguardando nova telemetria"
                 item["status_dados"] = "consulta ANA instavel; exibindo ultima previsao valida"
                 item["erro_robo_ultima_consulta"] = motivo
+                # Se o alvo ja passou, guardar somente o valor para auditoria.
+                # Uma falha ANA nunca deve manter previsao vencida como disponivel.
+                alvo = _parse_hora(item.get("hora_alvo") or "")
+                if alvo is None or alvo <= agora_dt:
+                    item["previsao_stale_candidata_cm"] = item["nivel_previsto_cm"]
+                    if item.get("passos"):
+                        item["passos_stale_candidatos"] = item["passos"]
+                    item["nivel_previsto_cm"] = None
+                    item["passos"] = []
+                    item["disponivel"] = False
+                    item["status"] = "indisponivel: horario-alvo vencido; aguardando nova telemetria"
+                    auditoria = dict(item.get("auditoria_inputs") or {})
+                    auditoria["status"] = "ATENCAO"
+                    auditoria["motivo_publicacao"] = "ultima previsao vencida durante falha de consulta ANA"
+                    item["auditoria_inputs"] = auditoria
+                    qualidade = dict(item.get("qualidade_ao_vivo") or {})
+                    qualidade["status"] = "BASE_DESATUALIZADA"
+                    item["qualidade_ao_vivo"] = qualidade
         # O horizonte 8 h nunca herda uma previsao antiga durante a suspensao.
         for cfg in MODELOS:
             if horizonte_stz_8h_suspenso(cfg):
@@ -2723,6 +2995,16 @@ def preservar_saida_valida_em_falha(motivo, aviso):
                 suspenso["ultima_tentativa_status"] = "falha"
                 suspenso["erro_robo_ultima_consulta"] = motivo
                 atual["horizontes"][cfg["horizonte"]] = suspenso
+        # Os campos da raiz alimentam paineis legados: sincronizar com 2h.
+        principal = (atual.get("horizontes") or {}).get("2h") or {}
+        if principal.get("nivel_previsto_cm") is None:
+            atual["nivel_previsto_cm"] = None
+            atual["passos"] = []
+            atual["disponivel"] = False
+            atual["status"] = principal.get("status") or "indisponivel: sem nova telemetria"
+            atual["qualidade_ao_vivo"] = principal.get("qualidade_ao_vivo") or {}
+            if "previsao_stale_candidata_cm" in principal:
+                atual["previsao_stale_candidata_cm"] = principal["previsao_stale_candidata_cm"]
         with open(SAIDA, "w", encoding="utf-8") as f:
             json.dump(atual, f, ensure_ascii=False, indent=1)
         print("mantida ultima previsao valida:", motivo)
@@ -2795,14 +3077,30 @@ def main():
         ANA_XML_CACHE.clear()
         # O endpoint ANA é consultado de forma serializada; um XML é suficiente
         # para extrair nível e chuva da mesma estação neste ciclo.
+        # Os modelos 8h permanecem suspensos: nao gastar minutos consultando
+        # nove estacoes adicionais e chuvas que nao podem gerar previsao.
+        # Os horizontes ativos 2h/4h exigem ST e Linha Jose Julio.
+        estacoes_ativas = (
+            ESTACOES if not SUSPENSAO_STZ_8H_ATIVA
+            else ("86472600", "86472000")
+        )
         series = buscar_series_paralelo(
-            ESTACOES, buscar_ana, max_workers=ANA_MAX_CONCORRENCIA
+            estacoes_ativas, buscar_ana, max_workers=ANA_MAX_CONCORRENCIA
         )
-        series["__chuva36h_postos__"] = buscar_series_paralelo(
-            POSTOS_CHUVA_36H, buscar_ana_chuva, max_workers=ANA_MAX_CONCORRENCIA
-        )
-        series["__chuva8h_postos__"] = buscar_chuvas_8h(series)
-        series["__chuva4h_v11_postos__"] = buscar_chuvas_4h_v11()
+        if SUSPENSAO_STZ_8H_ATIVA:
+            series["__chuva36h_postos__"] = {}
+            series["__chuva8h_postos__"] = {}
+        else:
+            series["__chuva36h_postos__"] = buscar_series_paralelo(
+                POSTOS_CHUVA_36H, buscar_ana_chuva, max_workers=ANA_MAX_CONCORRENCIA
+            )
+            series["__chuva8h_postos__"] = buscar_chuvas_8h(series)
+        series["__chuva4h_v11_postos__"] = buscar_chuvas_4h_v11(series)
+        try:
+            cache_meta = complementar_niveis_cache_observado(series)
+            print("[ANA cache] resumo", cache_meta)
+        except Exception as exc:
+            print("[ANA cache] contingencia nao bloqueante:", exc)
     except Exception as e:
         preservar_saida_valida_em_falha(f"falha na telemetria: {e}", aviso); return
 
@@ -2823,11 +3121,18 @@ def main():
         out = gerar_saida_modelo(cfg, series, t_modelo, aviso, estacoes_status)
         out["proxima_base_diagnostico"] = diagnosticar_proxima_base(cfg, series, t_modelo)
         out = aplicar_fallback_operacional(cfg, out, series, horas, aviso, estacoes_status)
+        if cfg["horizonte"] == "4h" and out.get("nivel_previsto_cm") is None:
+            out = recuperar_ultima_4h_emitida(cfg, out)
         horizontes[cfg["horizonte"]] = out
 
+    for out in horizontes.values():
+        bloquear_previsao_com_alvo_vencido(out)
+
+    # Mesmo sem RNA valida, publicar a telemetria observada deste ciclo.
+    # O painel precisa mostrar a medicao recente e os motivos de indisponibilidade,
+    # sem trocar a hora da consulta nem reaproveitar uma previsao vencida.
     if not algum_horizonte_com_previsao(horizontes):
-        preservar_saida_valida_em_falha("inputs incompletos por consulta instavel das estacoes a montante", aviso)
-        return
+        print("[STZ] nenhuma RNA valida neste ciclo; publicando observacoes e diagnosticos")
 
     historico = carregar_historico()
     for out in horizontes.values():
@@ -2862,6 +3167,8 @@ def main():
         else:
             if out.get("fallback_ativo"):
                 qualidade_status = "FALLBACK_OPERACIONAL"
+            elif out.get("bloqueio_publicacao") == "hora_alvo_vencida":
+                qualidade_status = "BASE_DESATUALIZADA"
             elif out.get("nivel_previsto_cm") is None and (out.get("auditoria_inputs") or {}).get("status") == "INVALIDO":
                 qualidade_status = "DADO_INVALIDO_REVISAR"
             else:
@@ -2916,6 +3223,13 @@ def main():
                     f"{out['status']} - atencao: base da RNA {atraso_h:.1f}h anterior a telemetria recente; "
                     "aguardando conjunto completo de entradas na mesma hora cheia"
                 )
+    for valor in horizontes.values():
+        if valor.get("ultima_previsao_reaproveitada") and valor.get("disponivel"):
+            qualidade = valor.setdefault("qualidade_ao_vivo", {})
+            # Mantem o estado ATENCAO reconhecido pelo painel, inclusive quando
+            # os erros recentes tambem pedem revisao.
+            qualidade["status"] = "ATENCAO"
+            qualidade["base_reaproveitada"] = True
     escrever_pacote(horizontes, historico, aviso, series)
     try:
         escrever_janela_inputs_ai_lab(series, (horizontes.get("2h") or {}).get("hora_modelo"))

@@ -229,14 +229,14 @@ class EntryPointGuardTests(unittest.TestCase):
         plane = pe.Plano(doc["nos"])
         x, y = plane.xy(*doc["nos"][0])
         flood = box(x - 10, y - 10, x + 10, y + 10)
-        result = pe.calcula(doc, flood, plane, "mucum")
+        result = pe.calcula(doc, flood, plane, "mucum", criterios="v1")
         self.assertEqual(result["no_seguro"], [False, True, True])
         self.assertTrue(result["pontos"])
         self.assertTrue(all(c[4] is not None for c in result["casas"]))
         with mock.patch.object(la, "payload", return_value=doc), \
                 mock.patch.object(pe, "le_mancha", return_value=flood), \
                 mock.patch.object(pe, "_sha256", return_value="synthetic-digest"):
-            document = pe.documento("mucum", "synthetic.geojson")
+            document = pe.documento("mucum", "synthetic.geojson", criterios="v1")
         self.assertEqual(document["municipio"], "Muçum")
         self.assertEqual(document["casas"], result["casas"])
         self.assertEqual(document["pontos"], result["pontos"])

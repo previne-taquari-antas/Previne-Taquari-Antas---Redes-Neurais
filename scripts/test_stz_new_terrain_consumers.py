@@ -1,6 +1,6 @@
 """Actual new terrain consumers retain unknown states and city/source scope.
 
-The quarantined historical scripts are preserved exactly from main 9d177cf2.
+The quarantined historical scripts are preserved exactly from main fe4d626b.
 This is a software check, not evidence of dry streets or available shelters.
 """
 from __future__ import annotations
@@ -45,7 +45,30 @@ class NewTerrainConsumerTests(unittest.TestCase):
             self.assertEqual(attrs.get("type"), "application/x-stz-legacy-blocked")
         scripts = "".join(code for attrs, code in parser.blocks if "src" not in attrs)
         self.assertEqual(hashlib.sha256(scripts.encode()).hexdigest(),
-                         "caa696e332b09b966f4f5838b1c7c855128397f0a218f896ba330ea290390d34")
+                         "f2077453257c7e71958057de082b168f331ed1680264dd4fb9f7e0660803a68f")
+
+    def test_municipal_example_blocks_before_fetch_and_preserves_imported_state(self):
+        source = (ROOT / "assets/js/cenario_municipal.js").read_text(encoding="utf-8")
+        start = source.index('  $("example").onclick =')
+        handler = source[start:source.index('  function areaBox()', start)]
+        script = r"""
+const vm=require('node:vm'), assert=require('node:assert/strict');
+const element={}, messages=[], state={layers:{roads:{user:'preserved'}},terrain:{user:'preserved'}};
+const before=JSON.stringify(state);
+const context={$:()=>element,state,status:(text,error)=>messages.push({text,error}),
+ fetch:()=>{throw Error('unexpected fetch')},confirm:()=>{throw Error('unexpected reset')}};
+vm.createContext(context);vm.runInContext(SOURCE,context);element.onclick();
+assert.equal(JSON.stringify(state),before);assert.equal(messages.length,1);
+assert.equal(messages[0].error,true);assert.match(messages[0].text,/1,60 m = HAND 0/);
+assert.match(messages[0].text,/Ausência de mancha não significa segurança/);
+""".replace("SOURCE", json.dumps(handler))
+        result = subprocess.run([shutil.which("node") or "node", "-e", script],
+                                capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("santa_tereza_pontos_encontro_hand.json", source)
+        page = (ROOT / "cenario_municipal.html").read_text(encoding="utf-8")
+        self.assertIn('id="exampleNotice"', page)
+        self.assertIn("régua 1,60 m = HAND 0", page)
 
     def test_actual_meeting_page_blocks_only_stz_hand_before_fetch_or_route(self):
         parser = ScriptBlocks()
@@ -56,17 +79,19 @@ const vm=require('node:vm'), source=SOURCE;
 (async()=>{
  const results=[];
  for(const [city,version] of [['santa_tereza','hand'],['santa_tereza','mup'],['mucum','hand'],['mucum','mup']]){
+  for(const mode of ['algoritmo','plano','plano+algoritmo']){
   const elements={},requests=[];
   const element=id=>elements[id]||(elements[id]={innerHTML:'',textContent:'',hidden:false,className:'',classList:{toggle(){return false;}}});
-  const context={URLSearchParams,location:{search:'?cidade='+city+'&mancha='+version},window:{},
+  const context={URLSearchParams,URL,history:{replaceState(){}},location:{href:'https://fixture.invalid/pontos_encontro.html',search:'?cidade='+city+'&mancha='+version+'&modo='+encodeURIComponent(mode)},window:{},
    console:{warn(){}},document:{body:{dataset:{}},getElementById:element,querySelector:element},
    fetch:async url=>{requests.push(url);return {ok:false,status:503};}};
   vm.createContext(context);vm.runInContext(source,context);await new Promise(setImmediate);
-  const state=vm.runInContext('({blocked:STZ_HAND_BLOCKED,data:D,map})',context);
+  const state=vm.runInContext('({blocked:STZ_HAND_BLOCKED,selected:VER,data:D,map})',context);
   if(state.blocked){context.mostra(0,0,null);}
-  results.push({city,version,requests,state,dataset:context.document.body.dataset,
+  results.push({city,version,mode,requests,state,dataset:context.document.body.dataset,
    text:element('resultado').textContent,metricsHidden:element('metricas').hidden,
    link:element('links').innerHTML});
+  }
  }
  console.log(JSON.stringify(results));
 })().catch(e=>{console.error(e);process.exitCode=1;});
@@ -75,16 +100,20 @@ const vm=require('node:vm'), source=SOURCE;
                                 capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)
-        blocked = rows[0]
-        self.assertEqual(blocked["requests"], [])
-        self.assertTrue(blocked["state"]["blocked"])
-        self.assertIsNone(blocked["state"]["data"])
-        self.assertIsNone(blocked["state"]["map"])
-        self.assertEqual(blocked["dataset"]["stzStreetContract"], "blocked_unvalidated")
-        self.assertIn("Ausência de mancha não significa segurança", blocked["text"])
-        self.assertIn("1,60 m = HAND 0", blocked["text"])
-        self.assertTrue(blocked["metricsHidden"])
-        for row in rows[1:]:
+        self.assertEqual(len(rows), 12)
+        # Main now routes STZ's legacy MUP URLs to its HAND preset. This
+        # effective source remains blocked in all three planner modes.
+        for blocked in (row for row in rows if row["city"] == "santa_tereza"):
+            self.assertEqual(blocked["requests"], [])
+            self.assertTrue(blocked["state"]["blocked"])
+            self.assertEqual(blocked["state"]["selected"], "hand")
+            self.assertIsNone(blocked["state"]["data"])
+            self.assertIsNone(blocked["state"]["map"])
+            self.assertEqual(blocked["dataset"]["stzStreetContract"], "blocked_unvalidated")
+            self.assertIn("Ausência de mancha não significa segurança", blocked["text"])
+            self.assertIn("1,60 m = HAND 0", blocked["text"])
+            self.assertTrue(blocked["metricsHidden"])
+        for row in (row for row in rows if row["city"] == "mucum"):
             self.assertFalse(row["state"]["blocked"])
             self.assertEqual(row["requests"], ["assets/data/rota_fuga/" + row["city"] +
                                               "_pontos_encontro_" + row["version"] + ".json"])
