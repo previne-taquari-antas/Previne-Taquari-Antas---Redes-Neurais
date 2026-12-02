@@ -1084,7 +1084,11 @@
       if (!r.summary.inAreaBuildings)
         throw Error("Nenhuma edificação da base está dentro da área de interesse. Baixe as ruas e edificações desta área ou importe uma base compatível.");
       state.result = r;
-      showResults(r);
+      if (showResults(r) === false) {
+        state.result = null;
+        status("Demanda não determinada: revise a cobertura da drenagem ou importe uma mancha validada.", true);
+        return;
+      }
       status(
         "Cenário calculado. Toque numa edificação no mapa para ver o caminho dela.",
       );
@@ -1111,6 +1115,17 @@
         d.append(el("b", "", n0(num)), el("span", "", text));
         return d;
       };
+    const drainage = state.layers.flood?.metadata;
+    if (!s.required && drainage?.unresolvedCells) {
+      box.append(el("h3", "alerta", "Demanda não determinada"));
+      box.append(el("p", "", `${s.inAreaBuildings} edificações da base estão dentro da área de interesse.`));
+      box.append(el("p", "alerta", `${Math.round(100*drainage.unresolvedCells/drainage.totalCells)}% do recorte do relevo está sem referência de drenagem.`));
+      box.append(el("p", "notice", "A mancha parcial não permite concluir que não há pessoas expostas. Revise a drenagem, amplie o recorte ou importe uma mancha validada antes de quantificar a demanda."));
+      $("csv").disabled = $("routes").disabled = true;
+      I.aplica([box], LANG);
+      box.scrollIntoView({ behavior: "smooth", block: "start" });
+      return false;
+    }
     // ponto sugerido ganha o nome da rua com nome mais perto (até 150 m); o número interno confunde
     const ruas = (state.layers.roads?.features || []).filter(
         (f) => f.properties?.name && f.geometry?.type === "LineString",
@@ -1564,6 +1579,7 @@
             "cota_destino_m",
             "desnivel_m",
             "fonte_cotas",
+            "cenario_parcial",
           ],
         ];
       for (const b of r.buildings) {
@@ -1587,6 +1603,7 @@
           d?.elevation ?? "nao_verificada",
           d?.elevation != null && b.elevation !== null ? (d.elevation-b.elevation).toFixed(1) : "",
           r.terrainSource || "nao_informada",
+          !!state.layers.flood?.metadata?.unresolvedCells,
         ]);
       }
       const csv =

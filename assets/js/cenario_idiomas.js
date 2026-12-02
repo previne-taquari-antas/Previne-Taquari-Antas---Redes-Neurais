@@ -460,6 +460,9 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Demanda não determinada", "Demand not determined", "Demanda no determinada"],
+    ["Demanda não determinada: revise a cobertura da drenagem ou importe uma mancha validada.", "Demand not determined: review drainage coverage or import a validated flood area.", "Demanda no determinada: revise la cobertura del drenaje o importe una mancha validada."],
+    ["A mancha parcial não permite concluir que não há pessoas expostas. Revise a drenagem, amplie o recorte ou importe uma mancha validada antes de quantificar a demanda.", "The partial flood area does not establish that nobody is exposed. Review drainage, enlarge the crop or import a validated flood area before quantifying demand.", "La mancha parcial no permite concluir que no hay personas expuestas. Revise el drenaje, amplíe el recorte o importe una mancha validada antes de cuantificar la demanda."],
     ["Não é uma margem de segurança validada contra inundação.", "This is not a validated flood safety margin.", "No es un margen de seguridad validado contra inundaciones."],
     ["Revise a diferença mínima e a qualidade do MDT, amplie a área ou preveja transporte para terreno mais alto.", "Review the minimum elevation gain and DTM quality, enlarge the area or plan transport to higher ground.", "Revise la diferencia mínima y la calidad del MDT, amplíe el área o prevea transporte a terreno más alto."],
     ["Sem destino mais alto alcançável no tempo escolhido", "No higher destination reachable within the chosen time", "Sin destino más alto alcanzable en el tiempo elegido"],
