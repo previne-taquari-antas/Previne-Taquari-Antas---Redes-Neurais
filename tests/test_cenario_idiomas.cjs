@@ -55,7 +55,7 @@ test("motivos do cálculo", () => {
   );
 });
 
-test("mensagens da mancha sem rios: traduzidas frase a frase", () => {
+test("mensagem da mancha sem rios lidos: traduzida frase a frase", () => {
   const fim =
     " Confira no mapa e ajuste o nível acima do rio antes de calcular.";
   assert.equal(
@@ -66,12 +66,42 @@ test("mensagens da mancha sem rios: traduzidas frase a frase", () => {
     ),
     "Flood area generated from the terrain. The OpenStreetMap rivers could not be read: drainage came only from the terrain inside the area and may miss a river coming from outside. Check it on the map and adjust the level above the river before calculating.",
   );
+});
+test("terreno principal, premissas e popups ficam no idioma escolhido", () => {
+  assert.equal(
+    I.tr("Importar meu MDT / modelo de elevação (GeoTIFF)", "en"),
+    "Import my DTM / elevation model (GeoTIFF)",
+  );
+  assert.equal(
+    I.tr("Nenhum terreno carregado.", "es"),
+    "Ningún terreno cargado.",
+  );
+  assert.equal(
+    I.tr("Altura sobre a drenagem (m)", "en"),
+    "Height above drainage (m)",
+  );
+  assert.equal(
+    I.tr("3/10 · ocupação não informada", "en"),
+    "3/10 · occupancy not stated",
+  );
+  assert.equal(I.tr("381 pessoas (estimadas)", "en"), "381 people (estimated)");
+  assert.equal(I.tr("capacidade não informada", "en"), "capacity not stated");
+  assert.equal(I.tr("Ponto 1", "es"), "Punto 1");
   assert.equal(
     I.tr(
-      "Mancha gerada pelo terreno. Não há rio mapeado no OpenStreetMap nesta área: a drenagem saiu só do relevo e pode falhar para rio que vem de fora. Confira se o rio aparece no mapa." +
-        fim,
-      "es",
+      "teste.tif · arquivo 64 MB · 320 × 320 pontos sobre a área (com folga em volta).",
+      "en",
     ),
-    "Mancha generada por el relieve. No hay ningún río mapeado en OpenStreetMap en esta área: el drenaje salió solo del relieve y puede fallar para un río que viene de afuera. Revise si el río aparece en el mapa. Revísela en el mapa y ajuste el nivel sobre el río antes de calcular.",
+    "teste.tif · file 64 MB · 320 × 320 points over the area (with a surrounding margin).",
+  );
+});
+
+test("frase que começa com número também é separada e traduzida", () => {
+  assert.equal(
+    I.tr(
+      "O limiar de drenagem foi ajustado de 10 para 1 km²; o campo mostra o valor usado. 12 células sem ligação com a drenagem conhecida: não podem ser consideradas secas.",
+      "en",
+    ),
+    "The drainage threshold was adjusted from 10 to 1 km²; the field shows the value used. 12 cells have no link to known drainage: they cannot be considered dry.",
   );
 });

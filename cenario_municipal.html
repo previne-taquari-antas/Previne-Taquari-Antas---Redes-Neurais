@@ -442,17 +442,17 @@
           flex-direction: column;
           height: auto;
         }
-        /* celular: legenda numa linha só, que rola de lado, para não cobrir o mapa */
+        /* todos os estados da legenda ficam visíveis também no celular */
         .map-note {
           left: 6px;
           right: 6px;
           bottom: 18px;
           font-size: 11px;
           padding: 4px 6px;
-          white-space: nowrap;
-          overflow-x: auto;
+          white-space: normal;
           pointer-events: auto;
         }
+        .map-note span { white-space: normal; }
         /* celular: um botão só para marcar a área, o que fica em cima do mapa */
         #passo2 #viewArea {
           display: none;
@@ -550,10 +550,10 @@
               <span id="areaOk" class="ok" hidden></span>
             </li>
             <li id="passo3">
-              <b>Quanto o rio sobe e quanto tempo a pé?</b>
+              <b>Qual altura de inundação e quanto tempo a pé?</b>
               <div class="linha dupla">
                 <label
-                  >Rio sobe (m)<input
+                  >Altura sobre a drenagem (m)<input
                     id="autoLevel"
                     type="number"
                     min="0"
@@ -571,20 +571,18 @@
                 /></label>
               </div>
               <span class="muted"
-                >O quanto o rio sobe vem da régua ou de uma cheia conhecida: a
-                ferramenta não prevê a cheia.</span
+                >No HAND, a altura é relativa ao terreno do canal de drenagem.
+                Não corresponde diretamente à leitura da régua nem à subida
+                acima da água normal. Para usar uma cheia conhecida, calibre
+                essa relação com dados locais.</span
               >
               <button id="autoAll" class="primary grande">Calcular</button>
               <details class="confianca">
                 <summary>Quanto dá para confiar na mancha?</summary>
                 <p>
-                  Testada na cheia de maio de 2024 em 9 cidades do vale do
-                  Taquari, contra a área atingida do Mapa Único do RS: com o rio
-                  subindo de 16 a 24 m, a mancha pegou de 77% a 95% das casas
-                  atingidas.
-                </p>
-                <p>
-                  Das casas que ela marca, de 64% a 82% foram mesmo atingidas.
+                  A mancha HAND é experimental. A direção de drenagem foi
+                  revisada; os resultados desta versão precisam ser comparados
+                  com cheias observadas e dados do município.
                 </p>
                 <p>
                   Não prevê a água que vem da chuva longe do rio, de diques que
@@ -749,6 +747,9 @@
             <p class="muted">
               Tempo de deslocamento na rede, com velocidade constante. Não
               estima quando a água chega nem ajusta a velocidade à declividade.
+              Reduzir a velocidade não verifica acessibilidade: escadas e
+              outras barreiras precisam de revisão para pessoas com mobilidade
+              reduzida.
               O cadastro pode informar pessoas/population/ocupantes por
               edificação.
             </p>
@@ -779,6 +780,19 @@
               >
               <button id="draw">Iniciar desenho</button
               ><button id="clearBlocks">Remover todos os bloqueios</button>
+              <fieldset>
+                <legend>Registrar ponto por coordenadas (também por teclado)</legend>
+                <label>Tipo de ponto<select id="coordinateKind">
+                  <option value="blocks">Bloqueio pontual (raio de 15 m)</option>
+                  <option value="destinations">Ponto de encontro ou abrigo</option>
+                </select></label>
+                <div class="row">
+                  <label>Latitude<input id="pointLatitude" type="number" min="-90" max="90" step="any" /></label>
+                  <label>Longitude<input id="pointLongitude" type="number" min="-180" max="180" step="any" /></label>
+                </div>
+                <button id="pointFromCenter">Preencher com o centro do mapa</button>
+                <button id="addCoordinatePoint">Registrar ponto por coordenadas</button>
+              </fieldset>
               <p class="muted">
                 Edite ou exclua os desenhos pelas ferramentas no mapa.
                 Alterações invalidam os resultados anteriores.
@@ -821,6 +835,8 @@
               inundação: as vias na mancha permanecem disponíveis. Bloqueios
               manuais sempre são excluídos. Uma mancha histórica não é o limite
               de uma cheia futura.
+              A penalização de trajetos na mancha não garante uma rota seca:
+              marque a exclusão acima para impedir passagem por vias inundadas.
             </p>
             <details>
               <summary>
@@ -829,10 +845,10 @@
               <p class="muted">
                 A página busca o relevo e os rios mapeados (OpenStreetMap) da
                 área e marca como inundado tudo o que fica até o nível escolhido
-                acima do rio mais próximo. Como os rios vêm do mapa, não é
+                acima da drenagem a que o terreno escoa. Como os rios vêm do mapa, não é
                 preciso ter a bacia inteira para achar o rio. O que o terreno
-                não diz é quanto o rio sobe: informe o nível com base na régua
-                ou numa cheia conhecida.
+                não diz é a altura da cheia: a cota relativa ao terreno do canal
+                precisa de calibração local antes de ser associada a uma régua.
               </p>
               <label
                 >Córregos sem nome no mapa: área mínima que drena para eles
@@ -844,7 +860,7 @@
                   value="10"
               /></label>
               <label
-                >Quanto o rio sobe acima do nível normal (m)<input
+                >Altura relativa ao terreno da drenagem (m)<input
                   id="handLevel"
                   type="number"
                   min="0"
@@ -882,11 +898,11 @@
             <div id="destinationList"></div>
             <label
               ><input id="enforceCapacity" type="checkbox" /> Exigir capacidade
-              informada em todos os destinos</label
+              e ocupação informadas em todos os destinos</label
             >
             <p class="muted">
-              Capacidades conhecidas sempre são respeitadas. Sem a exigência
-              acima, destinos com capacidade desconhecida podem receber pessoas
+              Capacidade e ocupação definem as vagas disponíveis. Sem a exigência
+              acima, ocupação desconhecida é presumida zero com aviso; destinos com capacidade desconhecida podem receber pessoas
               e ficam destacados como pendentes de validação. Sugestões
               automáticas não têm capacidade cadastrada. Grupos de uma
               edificação permanecem juntos.

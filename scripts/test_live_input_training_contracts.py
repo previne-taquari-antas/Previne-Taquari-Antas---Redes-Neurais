@@ -76,6 +76,26 @@ class TrainingContracts(unittest.TestCase):
                     for inp, actual in zip(cfg['inputs'], values):
                         if inp['tipo'].startswith('chuva') or actual is None:
                             continue
+                        # O feed ao vivo permite completar lacunas curtas por
+                        # interpolacao. A planilha de treinamento, porem,
+                        # guarda o input original e nao essa estimativa. Compare
+                        # a formula somente quando todos os niveis-fonte exatos
+                        # estao presentes neste evento historico.
+                        code = str(inp['estacao'])
+                        h = inp['defasagem_h']
+                        if inp['tipo'] == 'nivel':
+                            offsets = [h]
+                        elif inp['tipo'] == 'vel_nivel':
+                            offsets = [0, h]
+                        elif mucum.formula_contrato(cfg['modelo']) == mucum.FORMULA_SEGUNDA_DIFERENCA:
+                            offsets = [0, h, 2*h]
+                        else:
+                            offsets = [0, 1, h, h+1]
+                        levels = events[r[6]].get(code, {})
+                        if any(t-dt.timedelta(hours=lag) not in levels
+                               or levels[t-dt.timedelta(hours=lag)] is None
+                               for lag in offsets):
+                            continue
                         self.assertAlmostEqual(actual, r[7+inp['ordem']-1], places=7,
                                                msg=f"{cfg['modelo']} {t} {inp['nome']}")
                         checked += 1

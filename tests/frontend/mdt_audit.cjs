@@ -67,6 +67,12 @@ const server = http.createServer((req, res) => {
     });
   if (!process.env.MDT_ORIGIN)
     await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+  // os rios do OpenStreetMap também ficam de fora: o teste é do MDT importado, e um servidor de
+  // consulta lento seguraria a mancha até o prazo dos rios (45 s), além do tempo de espera do teste
+  if (!process.env.MDT_ORIGIN)
+    await page.route(/overpass|maps\.mail\.ru|api\.openstreetmap\.org\/api\/0\.6\/map/, (r) =>
+      r.abort(),
+    );
   await page.goto(origin + "/cenario_municipal.html?verify=mdt-20261113");
   const os = require("os"),
     T = require("../../assets/js/cenario_terreno.js");

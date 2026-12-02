@@ -32,9 +32,16 @@
       button.classList.toggle('on', ok && key === active);
       button.setAttribute('aria-pressed', ok && key === active ? 'true' : 'false');
       const label = document.createElement('span'); label.textContent = '+' + key.replace('h', ' h');
-      const when = document.createElement('small'); when.textContent = ok ? fmt().fmtClock(data.hora_alvo) : 'indisponível';
+      const targetTime = fmt().parseWhen(data && data.hora_alvo);
+      const expired = !!(targetTime && targetTime.getTime() <= Date.now());
+      const when = document.createElement('small');
+      when.textContent = ok ? fmt().fmtClock(data.hora_alvo) : expired ? 'alvo vencido' : 'indisponível';
       button.replaceChildren(label, when);
-      button.title = ok ? 'Previsão para ' + fmt().fmtClockDate(data.hora_alvo) : 'Previsão de ' + key.replace('h', ' horas') + ' indisponível';
+      button.title = ok
+        ? 'Previsão para ' + fmt().fmtClockDate(data.hora_alvo)
+        : expired
+          ? 'O alvo desta previsão passou em ' + fmt().fmtClockDate(data.hora_alvo) + '. Aguardando uma nova rodada.'
+          : 'Previsão de ' + key.replace('h', ' horas') + ' indisponível';
       if (!ok && !optional) {
         const state = String(data && data.status || '').toLowerCase();
         const hint = /base da rna|hora cheia|dependencias temporais|dependências temporais/.test(state)

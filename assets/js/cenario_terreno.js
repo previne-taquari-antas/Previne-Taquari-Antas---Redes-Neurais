@@ -21,14 +21,13 @@
       !Number.isFinite(level) ||
       level < 0 ||
       !Number.isFinite(threshold) ||
-      threshold <= 0
+      threshold <= 0 ||
+      !Number.isFinite(cellArea) || cellArea <= 0
     )
       throw Error("Nível e área de drenagem inválidos.");
     const n = values.length,
       z = Float64Array.from(values),
-      parent = new Int32Array(n).fill(-1),
       seen = new Uint8Array(n),
-      order = [],
       heap = [];
     function push(v, i) {
       let k = heap.length;
@@ -69,23 +68,8 @@
           seen[i] = 1;
           push(z[i], i);
         }
-    // Células enchidas ou planas (no nível de quem as alcançou) vão para uma fila simples, processada
-    // antes da fila de prioridade (Priority-Flood com fila simples, Barnes et al. 2014), e as células
-    // de um mesmo nível saem juntas da fila de prioridade. No plano, a água vai para a saída mais
-    // próxima, e não segue a ordem interna da fila de prioridade: o resultado muda menos quando a
-    // área marcada muda.
-    const fila = [];
-    let fi = 0;
-    while (heap.length || fi < fila.length) {
-      if (fi >= fila.length) {
-        // todas as células do mesmo nível entram juntas: o plano avança a partir de todas as saídas
-        const [v, i0] = pop();
-        fila.length = fi = 0;
-        fila.push(i0);
-        while (heap.length && heap[0][0] === v) fila.push(pop()[1]);
-      }
-      const i = fila[fi++];
-      order.push(i);
+    while (heap.length) {
+      const [, i] = pop();
       const x = i % width,
         y = Math.floor(i / width);
       for (let dy = -1; dy <= 1; dy++)
@@ -97,26 +81,86 @@
           const j = yy * width + xx;
           if (seen[j]) continue;
           seen[j] = 1;
-          parent[j] = i;
-          if (z[j] <= z[i]) {
-            z[j] = z[i];
-            fila.push(j);
-          } else push(z[j], j);
+          z[j] = Math.max(z[j], z[i]);
+          push(z[j], j);
         }
     }
-    const acc = new Float64Array(n).fill(cellArea),
-      drain = new Float64Array(n);
-    for (let k = order.length - 1; k >= 0; k--) {
-      const i = order[k];
-      if (parent[i] >= 0) acc[parent[i]] += acc[i];
+    // O preenchimento de depressões não define a direção de fluxo. D8 usa o
+    // maior declive do terreno condicionado; planícies seguem uma busca em
+    // largura até uma saída mais baixa ou um rio mapeado na mesma cota.
+    const flow = new Int32Array(n).fill(-2),
+      queue = new Int32Array(n),
+      [bw, bs, be, bn] = bbox,
+      sx = Math.abs((be - bw) / width * 111320 * Math.cos((bs + bn) * Math.PI / 360)),
+      sy = Math.abs((bn - bs) / height * 111320);
+    let head = 0, tail = 0;
+    for (let i = 0; i < n; i++) {
+      const x = i % width, y = Math.floor(i / width);
+      let slope = 0;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+          const j = yy * width + xx,
+            drop = (z[i] - z[j]) / Math.hypot(dx * sx, dy * sy);
+          if (drop > slope) { slope = drop; flow[i] = j; }
+        }
+      if (flow[i] >= 0 || (rivers && rivers[i])) {
+        if (flow[i] === -2) flow[i] = -1;
+        queue[tail++] = i;
+      }
     }
+    function resolveFlats() {
+      while (head < tail) {
+        const i = queue[head++], x = i % width, y = Math.floor(i / width);
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if ((!dx && !dy) || xx < 0 || yy < 0 || xx >= width || yy >= height) continue;
+            const j = yy * width + xx;
+            if (flow[j] === -2 && z[j] === z[i]) {
+              flow[j] = i;
+              queue[tail++] = j;
+            }
+          }
+      }
+    }
+    resolveFlats();
+    // Só as planícies ainda sem rio/saída usam a borda como exutório.
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const i = y * width + x;
+        if ((!x || !y || x === width - 1 || y === height - 1) && flow[i] === -2) {
+          flow[i] = -1;
+          queue[tail++] = i;
+        }
+      }
+    resolveFlats();
+    if (tail !== n) throw Error("Não foi possível resolver a drenagem das planícies deste recorte.");
+    const incoming = new Uint8Array(n),
+      acc = new Float64Array(n).fill(cellArea),
+      drain = new Float64Array(n).fill(NaN),
+      order = new Int32Array(n);
+    for (let i = 0; i < n; i++) if (flow[i] >= 0) incoming[flow[i]]++;
+    head = tail = 0;
+    for (let i = 0; i < n; i++) if (!incoming[i]) order[tail++] = i;
+    while (head < tail) {
+      const i = order[head++], j = flow[i];
+      if (j >= 0) {
+        acc[j] += acc[i];
+        if (!--incoming[j]) order[tail++] = j;
+      }
+    }
+    if (tail !== n) throw Error("Ciclo inesperado na drenagem do terreno.");
     const wet = new Uint8Array(n);
-    let streams = 0;
-    for (const i of order) {
+    let streams = 0, unknown = 0;
+    for (let k = n - 1; k >= 0; k--) {
+      const i = order[k];
       const stream = acc[i] >= threshold || !!(rivers && rivers[i]);
       if (stream) streams++;
-      drain[i] = stream ? z[i] : parent[i] >= 0 ? drain[parent[i]] : NaN;
+      drain[i] = stream ? z[i] : flow[i] >= 0 ? drain[flow[i]] : NaN;
       const h = z[i] - drain[i];
+      if (!Number.isFinite(h)) unknown++;
       if (Number.isFinite(h) && h <= level) wet[i] = 1;
     }
     if (!streams)
@@ -157,7 +201,9 @@
         }
       }
     }
-    return { type: "FeatureCollection", features };
+    return { type: "FeatureCollection", features,
+      metadata: { drainageThresholdM2: threshold, drainageCells: streams,
+        unresolvedCells: unknown, totalCells: n } };
   }
   function writeGeoTIFF(t) {
     const { width, height, bbox, values } = t;

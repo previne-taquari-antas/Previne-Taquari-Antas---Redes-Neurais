@@ -70,6 +70,7 @@ ANA_BASES = (
     "https://www.ana.gov.br/telemetria1ws/ServiceANA.asmx",
 )
 OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
+ERA5_VERSAO = 2  # v2: chuva = soma horaria (v1 veio vazia)
 UA = {"User-Agent": "PREVINE-historico-bacia/1.0 (pesquisa IPH/UFRGS)",
       "Accept": "text/xml,application/xml,application/json,*/*;q=0.8"}
 
@@ -165,6 +166,7 @@ def http_get(url: str, timeout: int = 90, tentativas: int = 4) -> bytes:
             ultimo = e
             # 429/503: a ANA e o Open-Meteo limitam taxa; espera progressiva.
             espera = 20 * k if e.code in (429, 503) else 4 * k
+            print(f"  HTTP {e.code} (tentativa {k}/{tentativas}); espera {espera}s", flush=True)
             time.sleep(espera)
         except Exception as e:  # rede, timeout, XML truncado
             ultimo = e
@@ -467,11 +469,17 @@ def parse_open_meteo(raw: bytes) -> dict:
     diario = {}
     d = j.get("daily", {})
     for t, p in zip(d.get("time", []), d.get("precipitation_sum", [])):
-        diario.setdefault(t, {})["chuva_mm"] = p
+        if p is not None:
+            diario.setdefault(t, {})["chuva_mm"] = p
     h = j.get("hourly", {})
     acum = {}
     for i, t in enumerate(h.get("time", [])):
         dia = t[:10]
+        # Chuva: soma das 24 horas locais (o daily precipitation_sum do modelo
+        # era5_land volta vazio no Open-Meteo; a chuva horaria existe).
+        pr = (h.get("precipitation") or [None] * (i + 1))[i]
+        if pr is not None:
+            acum.setdefault((dia, "chuva_mm"), []).append(pr)
         for var, col in (("soil_moisture_0_to_7cm", "umid_0_7"), ("soil_moisture_7_to_28cm", "umid_7_28"),
                          ("soil_moisture_28_to_100cm", "umid_28_100")):
             v = (h.get(var) or [None] * (i + 1))[i]
@@ -480,7 +488,10 @@ def parse_open_meteo(raw: bytes) -> dict:
     for (dia, col), vals in acum.items():
         # Media diaria so com o dia completo (24 h) — dia parcial fica vazio.
         if len(vals) == 24:
-            diario.setdefault(dia, {})[col] = round(sum(vals) / 24, 4)
+            if col == "chuva_mm":
+                diario.setdefault(dia, {})[col] = round(sum(vals), 2)
+            else:
+                diario.setdefault(dia, {})[col] = round(sum(vals) / 24, 4)
     return diario
 
 
@@ -491,6 +502,8 @@ def rodar_era5land(inicio, fim, orc, manifesto):
     for sb in centroides_subbacias():
         chave_m = f"era5land/{sb['id']}"
         reg = manifesto["series"].get(chave_m, {"anos_consultados": []})
+        if reg.get("versao") != ERA5_VERSAO:   # v1 baixou a chuva vazia -> refaz
+            reg["anos_consultados"] = []
         feitos = set(reg.get("anos_consultados", []))
         caminho = SAIDA / "era5land" / f"{sb['id']}.csv.gz"
         linhas = ler_csv_gz(caminho, "data")
@@ -505,8 +518,7 @@ def rodar_era5land(inicio, fim, orc, manifesto):
             params = urllib.parse.urlencode({
                 "latitude": sb["lat"], "longitude": sb["lon"],
                 "start_date": a0.isoformat(), "end_date": a1.isoformat(),
-                "daily": "precipitation_sum",
-                "hourly": "soil_moisture_0_to_7cm,soil_moisture_7_to_28cm,soil_moisture_28_to_100cm",
+                "hourly": "precipitation,soil_moisture_0_to_7cm,soil_moisture_7_to_28cm,soil_moisture_28_to_100cm",
                 "models": "era5_land", "timezone": "America/Sao_Paulo",
             })
             try:
@@ -531,7 +543,7 @@ def rodar_era5land(inicio, fim, orc, manifesto):
         reg.update({"nome": sb["nome"], "lat": sb["lat"], "lon": sb["lon"], "area_km2": sb["area_km2"],
                     "fonte": "ERA5-Land via Open-Meteo Archive (centroide da sub-bacia)",
                     "anos_consultados": sorted(feitos), "ultima_tentativa": hoje_iso(),
-                    **resumo_serie(linhas, "chuva_mm")})
+                    "versao": ERA5_VERSAO, **resumo_serie(linhas, "chuva_mm")})
         manifesto["series"][chave_m] = reg
         if orc.esgotado():
             print("[era5land] orcamento de tempo esgotado; continua na proxima rodada")
@@ -552,16 +564,27 @@ def main(argv=None) -> int:
                     help="minutos de trabalho antes de parar e salvar (o job do Actions vai ate 360)")
     a = ap.parse_args(argv)
 
+    try:
+        sys.stdout.reconfigure(line_buffering=True)   # log aparece em tempo real no Actions
+    except AttributeError:
+        pass
     fim = dt.date.fromisoformat(a.fim) if a.fim else dt.date.today()
-    orc = Orcamento(a.orcamento_min)
+    total = Orcamento(a.orcamento_min)
     manifesto = carregar_manifesto()
     SAIDA.mkdir(parents=True, exist_ok=True)
 
     padrao = {"ana-diario": "1980-01-01", "ana-telemetria": "2014-01-01", "era5land": "1990-01-01"}
-    fontes = ["era5land", "ana-diario", "ana-telemetria"] if a.fonte == "todas" else [a.fonte]
+    # ANA primeiro (e o dado mais importante e o mais rapido); cada fonte tem uma
+    # fatia do orcamento, para uma nao consumir a rodada inteira. Sobra passa adiante.
+    fatias = {"ana-diario": 0.35, "ana-telemetria": 0.30, "era5land": 1.0}
+    fontes = ["ana-diario", "ana-telemetria", "era5land"] if a.fonte == "todas" else [a.fonte]
     for fonte in fontes:
+        if total.esgotado():
+            break
+        restante = (total.fim - time.monotonic()) / 60
+        orc = Orcamento(min(restante, a.orcamento_min * fatias[fonte]) if len(fontes) > 1 else restante)
         inicio = dt.date.fromisoformat(a.inicio or padrao[fonte])
-        print(f"== {fonte}: {inicio} -> {fim}")
+        print(f"== {fonte}: {inicio} -> {fim} (orcamento {min(restante, a.orcamento_min * fatias[fonte]):.0f} min)")
         try:
             {"ana-diario": rodar_ana_diario, "ana-telemetria": rodar_ana_telemetria,
              "era5land": rodar_era5land}[fonte](inicio, fim, orc, manifesto)
@@ -572,8 +595,6 @@ def main(argv=None) -> int:
                               "script": "scripts/historico_bacia/baixar_historico_bacia.py"})
             MANIFESTO.write_text(json.dumps(manifesto, ensure_ascii=False, indent=1, sort_keys=True),
                                  encoding="utf-8")
-        if orc.esgotado():
-            break
     n = len(manifesto["series"])
     erros = sum(1 for v in manifesto["series"].values() if v.get("erro"))
     print(f"manifesto: {n} series, {erros} com erro na ultima tentativa")

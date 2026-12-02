@@ -38,17 +38,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      # Codigo do ramo que disparou a rodada (agenda = main); a publicacao
+      # abaixo sempre grava os DADOS no main.
       - uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 1
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Testes offline do robo
-        run: python -B scripts/historico_bacia/test_baixar_historico_bacia.py
+      - name: Testes offline do robo e do catalogo
+        run: |
+          pip install --quiet pandas numpy
+          python -B scripts/historico_bacia/test_baixar_historico_bacia.py
+          python -B scripts/historico_bacia/test_catalogo_cheias.py
 
       - name: Baixar historico (incremental)
         env:
@@ -59,6 +63,10 @@ jobs:
           ARGS="--fonte $FONTE --orcamento-min $ORCAMENTO"
           if [ -n "$INICIO" ]; then ARGS="$ARGS --inicio $INICIO"; fi
           python -B scripts/historico_bacia/baixar_historico_bacia.py $ARGS
+
+      - name: Catalogo de cheias e episodios de chuva (com e sem cheia)
+        continue-on-error: true
+        run: python -B scripts/historico_bacia/catalogo_cheias.py
 
       - name: Resumo de cobertura
         run: |
