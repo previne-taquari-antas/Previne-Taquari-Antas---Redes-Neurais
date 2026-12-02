@@ -159,7 +159,10 @@ def main(pasta):
     T.loc[~vsn0, "p_bh_global"] = bh(T.loc[~vsn0, "p_L168"].values)
     T["direcao"] = np.where(T.dPERS > 0, "melhora", "piora")
     T["significativo"] = (T.p_holm < 0.05) | (~vsn0 & (T.p_bh_global < 0.05))
-    T["robusto"] = T.significativo & (T.p_bh_global < 0.05) & (T.p_L336 < 0.05) & (T.sementes_com_ganho.isin([0, 5]))
+    from scipy.stats import binomtest
+    T["p_sinal_sementes"] = [binomtest(int(k), int(n), 0.5).pvalue if n else 1.0
+                             for k, n in zip(T.sementes_com_ganho, T.n_sementes)]
+    T["robusto"] = T.significativo & (T.p_bh_global < 0.05) & (T.p_L336 < 0.05) & (T.p_sinal_sementes < 0.05)
     T.round(5).to_csv(pasta / "estatistica.csv", index=False)
     print(T[vsn0 & T.significativo][["estacao", "horizonte_h", "modelo", "comparacao", "dPERS", "p_holm", "robusto"]].to_string())
 
