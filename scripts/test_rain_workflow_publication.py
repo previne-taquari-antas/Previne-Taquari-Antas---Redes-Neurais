@@ -114,6 +114,10 @@ class PairValidationTests(unittest.TestCase):
 
 
 class WorkflowContractTests(unittest.TestCase):
+    def test_basin_consumes_published_rain_dispatch_as_recovery_pulse(self):
+        text = (ROOT / ".github/workflows/basin-station-forecast.yml").read_text(encoding="utf-8")
+        self.assertIn("      - previne-rain-updated", text)
+
     def test_runtime_and_workflow_tests_are_in_trigger_and_sparse_contracts(self):
         for writer in ("chuvas-horarias", "basin-station-forecast"):
             text = (ROOT / ".github/workflows" / (writer + ".yml")).read_text(encoding="utf-8")
