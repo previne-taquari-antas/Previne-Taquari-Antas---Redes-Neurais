@@ -116,6 +116,15 @@ def escolher_inicio(reg_muc, corrige, t0, lim_ini, min_dias, fator):
             q[tc] = v[1]
     if not q:
         return teto, dict(regra="sem vazão de Muçum no período: t0 − dias mínimos", q_muc_inicio=None)
+    if os.environ.get("HEC_Q0_REGRA", "hora") != "hora":
+        # teste da partida (M1, 02/12/2026): média centrada de 24 h, para não escolher o vale do hydropeaking
+        hs = sorted(q)
+        m = {}
+        for t in hs:
+            v = [q[u] for u in hs if abs((u - t).total_seconds()) <= 12 * 3600]
+            if len(v) >= 12:
+                m[t] = sum(v) / len(v)
+        q = m or q
     qmin = min(q.values())
     ini = max(t for t, v in q.items() if v <= fator * qmin)
     return ini, dict(regra=f"última hora em [{lim_ini}, {teto}] com Q(Muçum) <= {fator} x mínima do período",

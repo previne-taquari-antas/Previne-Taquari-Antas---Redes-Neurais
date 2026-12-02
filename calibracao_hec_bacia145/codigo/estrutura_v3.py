@@ -285,16 +285,34 @@ for s in AREA:
         CTRL_DE[s] = "ENCANTADO"
 
 
-def q0_controles(sim):
-    """Vazão específica (m³/s/km²) no início da janela por controle, com fallback para o próximo controle maior."""
+REGULADOS = ("CASTRO_ALVES", "MONTE_CLARO", "LJJ")   # defluência de UHE (hydropeaking em vazão baixa)
+
+
+def q0_controles(sim, regra=None):
+    """Vazão específica (m³/s/km²) no início da janela por controle, com fallback para o próximo controle maior.
+
+    regra (ou $HEC_Q0_REGRA; teste da partida, revisão de 02/12/2026, M1):
+      hora   (padrão, a calibrada): a hora observada mais próxima do início (até ±6 h);
+      m24    média das horas observadas em [início − 12 h, início + 12 h] (mín. 6 h; senão, a regra hora);
+      m24cap m24 e, nos controles regulados (Castro Alves, Monte Claro, LJJ), q_esp ≤ 1,2 × q_esp(Muçum)."""
+    regra = regra or os.environ.get("HEC_Q0_REGRA", "hora")
+    if regra not in ("hora", "m24", "m24cap"):
+        raise ValueError(f"HEC_Q0_REGRA desconhecida: {regra}")
     ini = SIMULACOES[sim]["ini"]
     out = {}
     for nome, no in CTRL_NOS:
         cod, _, limite, _ = bi.CONTROLES[nome]
         obs = bi.obs_limpo(sim, cod)
         cand = [(abs((t - ini).total_seconds()), q) for t, q in obs.items() if abs((t - ini).total_seconds()) <= 6 * 3600]
-        if cand:
+        jan = [q for t, q in obs.items() if abs((t - ini).total_seconds()) <= 12 * 3600 and t.minute == 0]
+        if regra != "hora" and len(jan) >= 6:
+            out[nome] = sum(jan) / len(jan) / AREA_UP[no]
+        elif cand:
             out[nome] = min(cand)[1] / AREA_UP[no]
+    if regra == "m24cap" and "MUCUM" in out:
+        for nome in REGULADOS:
+            if nome in out:
+                out[nome] = min(out[nome], 1.2 * out["MUCUM"])
     ordem = [n for n, _ in sorted(CTRL_NOS, key=lambda c: AREA_UP[c[1]])]
     for i, nome in enumerate(ordem):
         if nome not in out:

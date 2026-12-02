@@ -1,0 +1,67 @@
+name: HEC bacia 145 - teste da partida (M1) nas emissões X78/X79
+
+# Pré-registro: hec_calibracao_20261005/PRE_REGISTRO_PARTIDA_M1.md (fora do repositório). SÓ RELATO: a escolha da regra
+# é feita no lote partida-m1 (eventos de calibração). Titular pc-f8-c025 + d_piv, chuva do arquivo X20261104D
+# (ANA + CEMADEN + Defesa Civil RS), regra do estado inicial por HEC_Q0_REGRA. PESQUISA — não é alerta oficial.
+
+on:
+  push:
+    branches: ["claude/hec-bacia145-partida"]
+    paths:
+      - ".github/workflows/hec-bacia145-partida.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  retro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        t0: ["2026-11-20T19:00|x78_m24", "2026-11-21T07:00|x78_m12", "2026-11-21T13:00|x78_m06",
+             "2026-11-24T09:00|x79_m24", "2026-11-24T21:00|x79_m12", "2026-11-25T03:00|x79_m06"]
+        regra: ["hora", "m24", "m24cap"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: calibracao_hec_bacia145
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependências
+        run: pip install --disable-pip-version-check numpy requests "eccodes==2.49.0" ecmwflibs
+      - name: Cache HEC-HMS 4.13
+        id: cache-hec
+        uses: actions/cache@v4
+        with:
+          path: .hec
+          key: hec-hms-4.13-linux64-v1
+      - name: Baixar HEC-HMS 4.13
+        if: steps.cache-hec.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .hec
+          curl -L --fail --retry 3 --retry-delay 4 -o /tmp/HEC-HMS-4.13-linux64.tar.gz https://github.com/HydrologicEngineeringCenter/hec-downloads/releases/download/1.0.38/HEC-HMS-4.13-linux64.tar.gz
+          tar -xzf /tmp/HEC-HMS-4.13-linux64.tar.gz -C .hec
+      - name: Retroativa
+        env:
+          ENTRADA: ${{ matrix.t0 }}
+          HEC_Q0_REGRA: ${{ matrix.regra }}
+        run: |
+          HEC_SH="$(find "$PWD/.hec" -type f -name 'hec-hms.sh' | head -n 1)"
+          chmod +x "$HEC_SH"
+          T0="${ENTRADA%%|*}"; ROT="${ENTRADA##*|}_${HEC_Q0_REGRA}"
+          mkdir -p "$RUNNER_TEMP/saida"
+          cd calibracao_hec_bacia145/operacional
+          python -B ciclo.py --modo retro --t0 "$T0" --horizonte 72 --cenarios ecmwf,gfs,zero --fonte-obs arquivo \
+            --janela-arquivo X20261104D --combinacao nao --rotulo "$ROT" \
+            --hec-cmd "$HEC_SH" --trabalho "$RUNNER_TEMP/trabalho" --saida "$RUNNER_TEMP/saida" 2>&1 | tee "$RUNNER_TEMP/saida/log_${ROT}.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: partida-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/saida
+          retention-days: 7
+          if-no-files-found: warn

@@ -9,6 +9,7 @@ Saída: <saida>/<id>/<janela>/vazao.csv (+ erro.txt se a rodada falhar).
 """
 import argparse
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -44,7 +45,10 @@ def main():
     meus = todos[a.shard::a.shards]
     print(f"shard {a.shard}/{a.shards}: {len(meus)} simulações de {len(todos)} ({len(cands)} candidatos x {len(sims)} janelas)", flush=True)
     hec.NOS_EXTRA = sorted({c[1] for c in bi.CONTROLES.values()})
-    jobs = [(RUNS / c["id"] / s, s, e3.bacia_v3(c["p"], s, c.get("rota", "mc"))) for c, s in meus]
+    jobs = []
+    for c, s in meus:   # "q0" opcional no candidato: regra do estado inicial (estrutura_v3.q0_controles)
+        os.environ["HEC_Q0_REGRA"] = c.get("q0", "hora")
+        jobs.append((RUNS / c["id"] / s, s, e3.bacia_v3(c["p"], s, c.get("rota", "mc"))))
     res = hec.rodar_lote(jobs, paralelo=a.paralelo, por_jvm=a.por_jvm)
     saida = Path(a.saida)
     falhas = 0
