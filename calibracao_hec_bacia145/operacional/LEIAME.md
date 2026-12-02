@@ -233,6 +233,27 @@ status, rodada UTC, idade em t0 e na emissão, cobertura, chuva prevista na baci
 `corrigido{cen}`, `nivel_previsto_cm{cen}`, `ultimo_observado_valido`, `erro_em_tv_m3s`, `tau_h_usado`, `curva`; em
 Muçum `cotas_previstas`; com ensemble `conjunto`; no retroativo `verificacao_apos_t0`), `avisos[]`, `tempos_s`.
 
+## Chuva observada com TODOS os postos (19/11/2026, Claude; branch `claude/hec-bacia145-cemaden-720h`)
+
+- **CEMADEN pelo endpoint horário de 720 h** (`cemaden.baixar_720`, `mapservices.cemaden.gov.br/MapaInterativoWS/resources/horario/{idestacao}/720`,
+  público): 30 dias de chuva horária por estação, rótulo no fim da hora em UTC (BRT = −3 h, conferido por defasagem
+  contra a ANA). Dispensa o coletor de 10 min para as horas fechadas (o coletor parou em 11/10; sem ele o CEMADEN só
+  entrava nas últimas ~6 h). A última hora sai ~40 min depois de fechar. 6 conexões, ~18 s para 125 estações.
+- **Todas as estações** da bacia + 10 km: `dados/cemaden_bacia.json` (125 CEMADEN com chuva, de todos os tipos; antes 66)
+  e `dados/ana_bacia.json` (154 ANA: rede + inventário v3 + telemétricas da lista oficial que faltavam; antes 72), menos
+  a lista negra. `RedeAoVivo(todos_postos=False)` volta à rede antiga.
+- **QC com as regras da chuva da calibração** (só horas até t0): `cobertura_minima` (posto com dado em < 50 % das
+  horas ou total zero não entra, como o MIN_COBERTURA do forcamento_v3/v4) e `qc_janela` (o `qc_iterativo`: total
+  < 0,4x ou > 2,5x a média dos 3 vizinhos, vizinhos > 30 mm, sai da janela toda). Extra só ao vivo: `excesso_forte`
+  (posto > 100 mm e > 5x os vizinhos sai mesmo com vizinhos < 30 mm, que é o começo de todo evento). Depois vem o QC
+  causal de 72 h de antes. `RedeAoVivo(qc_janela=False)` desliga tudo isso.
+- **Paridade com a calibração (X77, 25/10–09/11):** a chuva ao vivo dá 110,3 mm na bacia contra 110,0 do forcamento_v4,
+  sub-bacias p10–p90 dentro de ±5 %, correlação 0,98.
+- **X77 retro (rede ao vivo, pc-f8-c025 + d_piv, ECMWF), erro do pico em Muçum:** −24 h +1,09 m, −12 h −0,19 m,
+  −6 h +0,33 m (com o arquivo da calibração: +1,06 / −0,23 / +0,33). Sem a cobertura mínima, um posto morto e um com
+  77 de 260 h deixavam passar a ANA 86195000 (468 mm espúrios, picos de 90 mm/h) e derrubavam o CEMADEN bom ao lado:
+  o pico ia a +0,95 m em −12 h. Resultados: `D:\PREVINE\hec_calibracao_20261005\PRE_REGISTRO_X77.md` (`x77_rede*`).
+
 ## Onde guardar o histórico do CEMADEN e o estado
 
 | opção | prós | contras | uso |
@@ -411,3 +432,11 @@ Fase 1 (lr-g8-c038, só ANA): ao vivo no PC 75–196 s (o download do GFS domina
   da janela de teste (04/10, Muçum 1112 m³/s) e do volume do modelo (frente de recalibração a jusante).
 - Estrela sem correção nem curva; Santa Tereza sem ponto próprio; ensemble ECMWF e viés da chuva prevista: só os
   encaixes da fase 1.
+
+### Defesa Civil RS na chuva ao vivo (01/12/2026, Claude)
+`defesa_civil.py` + `dados/defesa_civil_bacia.json`: as 25 estações da Rede Hidrometeorológica da Defesa Civil RS com chuva
+na bacia + 10 km, pela consulta `historic` (HOUR_1, horário de Brasília, rótulo = fim da hora; conferido em fase com a
+ANA nas 25) da API GraphQL pública. Só os últimos 3 meses; 15 consultas/60 s por IP, então ~2–10 min por ciclo
+(orçamento de 15 min; falha ou estouro vira aviso em `chuva_observada.por_fonte.DCRS`). `HEC_SEM_DCRS=1` desliga.
+Efeito no teste X78/X79 (chuva do arquivo, titular): chuva da bacia −2 % (20–21/11: 64,9 → 63,6 mm), pico previsto
+em Muçum −0,11 a +0,02 m; 24 das 25 passaram no QC.
