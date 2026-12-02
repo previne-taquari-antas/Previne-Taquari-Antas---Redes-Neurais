@@ -19,10 +19,13 @@ on:
       - '.github/workflows/previsao-sombra-mucum.yml'
   schedule:
     # De hora em hora, longe dos minutos usados pelos robôs principais.
-    - cron: '41 * * * *'
+    - cron: '11,41 * * * *'
   workflow_dispatch:
+  repository_dispatch:
+    types:
+      - previne-mucum-shadow
   # O cron do GitHub é irregular; o robô ao vivo de Muçum (ciclo de ~5 min) serve de
-  # relógio. O passo "Janela horária" deixa rodar no máximo uma vez por hora, a partir de :35 BRT,
+  # relógio. O passo "Janela horária" permite recuperar uma rodada perdida mesmo após a virada da hora,
   # quando as leituras de hora cheia da ANA já chegaram. Necessário para o +8 h/+12 h da página pública.
   workflow_run:
     workflows:
@@ -33,7 +36,7 @@ on:
 jobs:
   sombra:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     concurrency:
       group: previsao-sombra-mucum
       cancel-in-progress: false
@@ -41,18 +44,28 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - name: Janela horária
         id: janela
         run: |
-          if [ "${{ github.event_name }}" != "workflow_run" ]; then echo "rodar=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          case "${{ github.event_name }}" in
+            push|workflow_dispatch) echo "rodar=1" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, datetime as dt
-          agora = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)
+          agora = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).replace(tzinfo=None)
           try:
-              g = json.load(open("previsao_sombra_mucum.json"))["gerado_em"][:13]
-          except Exception:
-              g = ""
-          print("rodar=" + ("1" if agora.minute >= 35 and g != agora.strftime("%Y-%m-%dT%H") else "0"))
+              sombra = json.load(open("previsao_sombra_mucum.json"))
+              g = dt.datetime.fromisoformat(sombra["gerado_em"])
+              base = dt.datetime.fromisoformat(sombra["ultima_hora_alvo"])
+              live = json.load(open("previsao_ao_vivo_mucum.json"))
+              obs = dt.datetime.fromisoformat(live["telemetria_ultima_em"]).replace(minute=0, second=0, microsecond=0)
+              idade = (agora - g).total_seconds() / 60
+              rodar = idade >= 70 or (idade >= 35 and obs > base)
+          except (OSError, KeyError, ValueError, TypeError):
+              rodar = True
+          print("rodar=" + ("1" if rodar else "0"))
           PY
       - uses: actions/setup-python@v7
         if: steps.janela.outputs.rodar == '1'
@@ -69,19 +82,22 @@ jobs:
           git pull --rebase --autostash origin main
           python -B -m unittest scripts.test_previsao_sombra_mucum
           # cada alvo é independente: falha em um não impede o outro
-          timeout --signal=TERM --kill-after=20s 600s python -B codigo_python/01_previsao_ao_vivo/gerar_previsao_sombra_mucum.py || echo "falha na sombra de Muçum"
-          timeout --signal=TERM --kill-after=20s 600s python -B codigo_python/01_previsao_ao_vivo/gerar_previsao_sombra_mucum.py --contrato assets/data/santa_tereza_modelos_sombra.json || echo "falha na sombra de Santa Tereza"
+          mucum_rc=0
+          # V4T consulta dezenas de postos ANA e CEMADEN; preserve os controles de qualidade.
+          timeout --signal=TERM --kill-after=20s 1200s python -u -B codigo_python/01_previsao_ao_vivo/gerar_previsao_sombra_mucum.py || mucum_rc=$?
+          if [ "$mucum_rc" -ne 0 ]; then echo "::error::Falha na sombra de Muçum (exit=$mucum_rc)"; fi
+          timeout --signal=TERM --kill-after=20s 600s python -u -B codigo_python/01_previsao_ao_vivo/gerar_previsao_sombra_mucum.py --contrato assets/data/santa_tereza_modelos_sombra.json || echo "falha na sombra de Santa Tereza"
           for f in previsao_sombra_mucum.json historico_previsao_sombra_mucum.jsonl previsao_sombra_mucum_recente.json estado_chuva_subbacias_mucum.csv previsao_sombra_santa_tereza.json historico_previsao_sombra_santa_tereza.jsonl previsao_sombra_santa_tereza_recente.json; do
             if [ -f "$f" ]; then git add "$f"; fi
           done
           if git diff --staged --quiet; then
             echo "sem mudanca neste ciclo"
-            exit 0
+            exit "$mucum_rc"
           fi
           git commit -m "bot: previsao em sombra Mucum e Santa Tereza v2 [skip ci]"
           for tentativa in 1 2 3 4 5; do
             if git pull --rebase --autostash origin main && git push; then
-              exit 0
+              exit "$mucum_rc"
             fi
             echo "push rejeitado (${tentativa}), rebase..."
             sleep 3

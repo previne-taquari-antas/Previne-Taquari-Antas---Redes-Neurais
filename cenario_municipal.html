@@ -393,6 +393,26 @@
         font-weight: 400;
         color: #526c62;
       }
+      details.confianca {
+        margin: 10px 0 0;
+        font-size: 13px;
+      }
+      details.confianca p {
+        margin: 6px 0;
+      }
+      .acoes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0;
+      }
+      .acoes button {
+        margin: 0;
+      }
+      .acoes .link {
+        flex-basis: 100%;
+        font-size: 12px;
+      }
       .map-cta {
         position: absolute;
         z-index: 700;
@@ -422,12 +442,16 @@
           flex-direction: column;
           height: auto;
         }
+        /* celular: legenda numa linha só, que rola de lado, para não cobrir o mapa */
         .map-note {
           left: 6px;
           right: 6px;
           bottom: 18px;
           font-size: 11px;
           padding: 4px 6px;
+          white-space: nowrap;
+          overflow-x: auto;
+          pointer-events: auto;
         }
         /* celular: um botão só para marcar a área, o que fica em cima do mapa */
         #passo2 #viewArea {
@@ -486,6 +510,22 @@
             casas, o relevo e os rios, e mostra quantas pessoas chegam a pé a um
             lugar seguro no tempo escolhido.
           </p>
+          <fieldset id="terrainStart">
+            <legend>Terreno (modelo de elevação, MDT)</legend>
+            <label
+              >Importar meu MDT / modelo de elevação (GeoTIFF)<input
+                id="terrainFile"
+                type="file"
+                accept=".tif,.tiff"
+            /></label>
+            <button id="copernicus" class="primary">
+              Buscar o relevo da área (automático)
+            </button>
+            <button id="downloadTerrain">Salvar o relevo em arquivo</button>
+            <p id="terrainInfo" class="muted" role="status" aria-live="polite">
+              Nenhum terreno carregado.
+            </p>
+          </fieldset>
           <ol class="passos">
             <li id="passo1">
               <b>Onde fica?</b>
@@ -535,6 +575,23 @@
                 ferramenta não prevê a cheia.</span
               >
               <button id="autoAll" class="primary grande">Calcular</button>
+              <details class="confianca">
+                <summary>Quanto dá para confiar na mancha?</summary>
+                <p>
+                  Testada na cheia de maio de 2024 em 9 cidades do vale do
+                  Taquari, contra a área atingida do Mapa Único do RS: com o rio
+                  subindo de 16 a 24 m, a mancha pegou de 79% a 95% das casas
+                  atingidas.
+                </p>
+                <p>
+                  Das casas que ela marca, de 66% a 89% foram mesmo atingidas.
+                </p>
+                <p>
+                  Não prevê a água que vem da chuva longe do rio, de diques que
+                  rompem ou de enxurradas, e é menos precisa em planícies. Um
+                  modelo de terreno do município (MDT) melhora o resultado.
+                </p>
+              </details>
             </li>
           </ol>
           <div id="status" class="status" role="status" aria-live="polite">
@@ -593,12 +650,6 @@
               ler somente o recorte de um arquivo grande, desenhe ou importe a
               área de interesse primeiro.
             </p>
-            <label
-              >Importar meu MDT / modelo de elevação (GeoTIFF)<input
-                id="terrainFile"
-                type="file"
-                accept=".tif,.tiff"
-            /></label>
             <p id="terrainLimits" class="muted">
               GeoTIFF sem limite fixo de 25 MB ou 100 MB. Leitura por partes,
               com recorte pela área selecionada e uso de versões reduzidas
@@ -606,19 +657,13 @@
               navegador e da organização do arquivo. Use EPSG:4326 e alturas em
               metros.
             </p>
-            <button id="copernicus" class="primary">
-              Buscar o relevo da área (automático)
-            </button>
-            <button id="downloadTerrain">Salvar o relevo em arquivo</button>
             <p class="muted">
               O relevo é carregado direto na página, sem baixar nem importar
               arquivo. Vem de bases abertas que cobrem o mundo (cerca de 30 m
               por ponto); se o município tem um MDT melhor, importe acima. Ao
               gerar a mancha na etapa 5, o relevo também é buscado sozinho.
             </p>
-            <p id="terrainInfo" class="muted" role="status" aria-live="polite">
-              Nenhum terreno carregado.
-            </p>
+
           </fieldset>
           <fieldset>
             <legend>2 · Mapas do município (ruas, edificações, mancha)</legend>
@@ -627,7 +672,7 @@
             </button>
             <p class="muted">
               Funciona em qualquer lugar do mundo, para a área de interesse da
-              etapa 1 (até 60 km²). O OpenStreetMap é feito por voluntários:
+              etapa 1 (até 20 km²). O OpenStreetMap é feito por voluntários:
               pode faltar rua ou casa; confira no mapa. Se o município tem bases
               próprias, importe abaixo; elas substituem as baixadas.
             </p>
@@ -797,7 +842,7 @@
                   type="number"
                   min="0.001"
                   step="0.001"
-                  value="1"
+                  value="10"
               /></label>
               <label
                 >Quanto o rio sobe acima do nível normal (m)<input
@@ -812,11 +857,12 @@
                 Gerar a mancha pelo terreno
               </button>
               <p class="notice">
-                Modelo experimental (HAND, fluxo D8), numa grade de até 320 ×
-                320 pontos sobre a área. Rio que não está no OpenStreetMap só
-                aparece se a área que drena para ele estiver dentro do recorte.
-                Não representa propagação, velocidade ou horário de chegada da
-                cheia e não usa cotas de régua sem calibração.
+                Modelo experimental (HAND, fluxo D8), na grade do próprio relevo
+                (cerca de 15 a 30 m por ponto) sobre a área e uma margem em
+                volta. Rio que não está no OpenStreetMap só aparece se a área
+                que drena para ele estiver dentro do recorte. Não representa
+                propagação, velocidade ou horário de chegada da cheia e não usa
+                cotas de régua sem calibração.
               </p>
             </details>
           </fieldset>
@@ -877,10 +923,17 @@
           Usar esta parte do mapa
         </button>
         <div class="map-note">
-          <span><i style="background: #2479c7"></i>inundação</span>
+          <span
+            ><i style="background: #2479c7"></i
+            ><span id="legInund">inundação</span></span
+          >
           <span><i style="background: #be731a"></i>edificação</span>
           <span
             ><i style="background: #126b47"></i>chega a um ponto no tempo</span
+          >
+          <span
+            ><i style="background: #ffd60a; border: 1px solid #5c4300"></i
+            >chega, mas a rota passa pela mancha</span
           >
           <span><i style="background: #b91c1c"></i>não chega no tempo</span>
           <span
@@ -915,3 +968,4 @@
     <script src="assets/js/cenario_municipal.js"></script>
   </body>
 </html>
+
