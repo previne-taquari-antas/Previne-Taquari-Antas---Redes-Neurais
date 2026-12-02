@@ -8,7 +8,7 @@ Ele traz os dados que hoje faltam no repositório (auditoria de 26/11/2026):
 | Chuva só de 3 pluviômetros do vale, desde dez/2022 | Chuva **diária** dos ~149 postos ANA da bacia, desde 1980 | ANA HidroSerieHistorica |
 | Nível só em janelas de evento (antes de set/2026) | **Cota e vazão diárias** contínuas de 15 estações-chave | ANA HidroSerieHistorica |
 | Sem chuva horária das cabeceiras fora de set/2023 | Chuva/nível/vazão **horários** de 20 estações telemétricas, desde 2014 | ANA telemetria |
-| Sem umidade do solo nem reanálise | Chuva e **umidade do solo** (0–7, 7–28, 28–100 cm) por sub-bacia, desde 1990 | ERA5-Land (Open-Meteo Archive) |
+| Sem umidade do solo nem reanálise | **Umidade do solo** (0–7, 7–28, 28–100 cm; ERA5-Land) e chuva (ERA5 0,25°) por sub-bacia, desde 1990 | Open-Meteo Archive |
 
 Saída em `assets/data/historico_bacia/` (CSV gzip) e `manifesto_latest.json` (cobertura e erros por série).
 
