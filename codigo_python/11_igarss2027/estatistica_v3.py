@@ -17,7 +17,8 @@ import numpy as np, pandas as pd
 from math import erf, sqrt
 
 RAIZ = Path(__file__).resolve().parents[2]
-RES = RAIZ / "pesquisas/igarss2027/resultados_v3"
+import os
+RES = RAIZ / "pesquisas/igarss2027" / os.environ.get("IGARSS_RES", "resultados_v3")
 B = 1000
 BLOCO = 24 * 7
 rng = np.random.default_rng(42)
