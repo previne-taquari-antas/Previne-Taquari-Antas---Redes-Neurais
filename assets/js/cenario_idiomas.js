@@ -804,6 +804,11 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["min de caminhada em média por pessoa atendida", "min average walk per person served", "min de caminata media por persona atendida"],
+    ["Objetivo: atender mais pessoas, usar poucos locais e reduzir o tempo médio por pessoa. A altitude funciona como filtro. Pessoas sem atendimento não entram nessa média.", "Objective: serve more people, use few locations and reduce mean time per person. Elevation is an eligibility filter. Unserved people are excluded from this average.", "Objetivo: atender a más personas, usar pocos lugares y reducir el tiempo medio por persona. La altitud es un filtro. Las personas sin atención no entran en esta media."],
+    ["Comparar quantidade de locais e tempo médio", "Compare location count and mean time", "Comparar cantidad de lugares y tiempo medio"],
+    ["Estas opções mantêm a mesma cobertura calculada. Mais locais podem reduzir a caminhada.", "These options retain the same calculated coverage. More locations can shorten walks.", "Estas opciones mantienen la misma cobertura calculada. Más lugares pueden reducir la caminata."],
+    ["As cotas do relevo são usadas para filtrar os locais. A seleção combina cobertura, quantidade de pontos e tempo médio de caminhada. Confirme os locais em campo.", "Terrain elevations filter eligible locations. Selection combines coverage, point count and mean walking time. Check locations in the field.", "Las cotas del relieve filtran los lugares. La selección combina cobertura, cantidad de puntos y tiempo medio de caminata. Compruebe los lugares en campo."],
     ["Demanda não determinada", "Demand not determined", "Demanda no determinada"],
     ["Demanda não determinada: revise a cobertura da drenagem ou importe uma mancha validada.", "Demand not determined: review drainage coverage or import a validated flood area.", "Demanda no determinada: revise la cobertura del drenaje o importe una mancha validada."],
     ["A mancha parcial não permite concluir que não há pessoas expostas. Revise a drenagem, amplie o recorte ou importe uma mancha validada antes de quantificar a demanda.", "The partial flood area does not establish that nobody is exposed. Review drainage, enlarge the crop or import a validated flood area before quantifying demand.", "La mancha parcial no permite concluir que no hay personas expuestas. Revise el drenaje, amplíe el recorte o importe una mancha validada antes de cuantificar la demanda."],
@@ -1048,6 +1053,7 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    [N + " locais · " + N + " min em média", "$1 locations · $2 min on average", "$1 lugares · $2 min de media"],
     ["Diferença mínima de cota usada: " + N + " m\\.", "Minimum elevation gain used: $1 m.", "Diferencia mínima de cota usada: $1 m."],
     ["Resultado parcial · (.+)", "Partial result · $1", "Resultado parcial · $1"],
     ["Cota estimada: (-?[\\d.,]+) m", "Estimated elevation: $1 m", "Cota estimada: $1 m"],

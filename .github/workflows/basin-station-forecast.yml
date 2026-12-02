@@ -23,6 +23,9 @@ on:
   repository_dispatch:
     types:
       - previne-basin-station
+      # A chuva publicada é um pulso de recuperação: se o encadeamento de
+      # cinco minutos parar, a próxima coleta de chuva ainda reacende o mapa.
+      - previne-rain-updated
   schedule:
     # Bootstrap/recuperação. O ciclo nominal é encadeado por repository_dispatch
     # para não depender do scheduler público do GitHub a cada 5 minutos.

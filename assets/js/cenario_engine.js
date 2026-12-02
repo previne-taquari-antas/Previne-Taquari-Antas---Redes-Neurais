@@ -843,6 +843,7 @@
         allowEmpty: !["roads", "buildings"].includes(kind),
       });
     const terrain = o.terrain || null,
+      balanced = o.pointObjective === "balanced",
       higherGround = o.destinationPriority === "higher" && !!terrain,
       minimumGain = o.minElevationGain == null || o.minElevationGain === "" ? 1 : Number(o.minElevationGain),
       minimum = o.minElevation == null || o.minElevation === "" ? null : Number(o.minElevation),
@@ -1110,14 +1111,17 @@
         ? { via: "fast", sec: quick, cost: d.quick.t[b.node] + extra }
         : null;
     }
-    function feasible(d, b) {
+    function permittedWay(d, b) {
       const w = way(d, b);
       return w &&
         (!higherGround || d.origin === "usuario" || verifiedGain(d,b)) &&
-        (!o.enforceCapacity || (d.capacity !== null && d.occupancy !== null)) &&
-        b.people <= d.remaining
+        (!o.enforceCapacity || (d.capacity !== null && d.occupancy !== null))
         ? w
         : null;
+    }
+    function feasible(d,b) {
+      const w=permittedWay(d,b);
+      return w && b.people<=d.remaining ? w : null;
     }
     function verifiedGain(d,b) {
       return b.elevation !== null && d.elevation !== null && d.elevation > b.elevation && d.elevation-b.elevation >= minimumGain;
@@ -1150,23 +1154,20 @@
     function greedy() {
       while (o.mode !== "manual" && pending.size) {
         let best = null,
-          score = 0;
+          score = 0, bestSeconds = Infinity;
         for (const d of destinations) {
           if (selected.includes(d)) continue;
-          const s = [...pending].reduce(
-            (n, i) => n + (feasible(d, buildings[i]) ? buildings[i].people : 0),
-            0,
-          );
-          if (
-            s > 0 &&
-            (!best ||
-              (higherGround
-                ? d.elevation > best.elevation ||
-                  (d.elevation === best.elevation && s > score)
-                : s > score))
-          ) {
+          let s = 0, seconds = 0;
+          for (const i of pending) {
+            const w = feasible(d,buildings[i]);
+            if (w) { s += buildings[i].people; seconds += buildings[i].people*w.sec; }
+          }
+          if (s > 0 && (!best || (higherGround
+            && !balanced ? d.elevation > best.elevation || (d.elevation === best.elevation && s > score)
+            : s > score || (balanced && s === score && seconds < bestSeconds)))) {
             best = d;
             score = s;
+            bestSeconds = seconds;
           }
         }
         if (!best) break;
@@ -1197,13 +1198,9 @@
           bw = feasible(cur, b) || { cost: Infinity };
         for (const d of open) {
           const w = d === cur ? null : feasible(d, b);
-          if (
-            w &&
-            (higherGround && d.elevation !== null && best.elevation !== null
-              ? d.elevation > best.elevation ||
-                (d.elevation === best.elevation && w.cost < bw.cost)
-              : w.cost < bw.cost)
-          ) {
+          if (w && (balanced ? w.sec < bw.sec : higherGround && d.elevation !== null && best.elevation !== null
+            ? d.elevation > best.elevation || (d.elevation === best.elevation && w.cost < bw.cost)
+            : w.cost < bw.cost)) {
             best = d;
             bw = w;
           }
@@ -1223,6 +1220,171 @@
             b.destination = kept.indexOf(selected[b.destination]);
         selected.splice(0, selected.length, ...kept);
       }
+    }
+    let alternatives = [], selectedAlternative = 0;
+    // Instalações sem limite cadastral: cobertura primeiro, poucos locais e
+    // trocas de um local por vez para reduzir o tempo ponderado por pessoas.
+    // Locais cadastrados permanecem fixos. Capacidades finitas usam a seleção
+    // e alocação anterior, sem relaxar vagas ou dividir famílias.
+    if (balanced && o.mode !== "manual" && !o.enforceCapacity &&
+      destinations.every(d => d.capacity === null)) {
+      const ids = buildings.map((b,i)=>b.required?i:-1).filter(i=>i>=0),
+        count = ids.length,
+        weights = ids.map(i=>buildings[i].people),
+        times = destinations.map(d=>Float64Array.from(ids,i=>feasible(d,buildings[i])?.sec ?? Infinity)),
+        fast = destinations.map(d=>Uint8Array.from(ids,i=>feasible(d,buildings[i])?.via === "fast" ? 1 : 0)),
+        fixed = destinations.map((d,i)=>d.origin === "usuario"?i:-1).filter(i=>i>=0),
+        fixedSet = new Set(fixed);
+      function evaluate(set) {
+        const owners = new Int32Array(count).fill(-1), seconds = new Float64Array(count).fill(Infinity);
+        let people = 0, total = 0, maximum = 0;
+        for (let r=0;r<count;r++) {
+          for (const c of set) if (times[c][r] < seconds[r]) { seconds[r]=times[c][r]; owners[r]=c; }
+          if (owners[r]>=0) { people+=weights[r]; total+=weights[r]*seconds[r]; maximum=Math.max(maximum,seconds[r]); }
+        }
+        return {owners,seconds,people,total,maximum};
+      }
+      function prune(set) {
+        let current=evaluate(set), changed=true;
+        while(changed) {
+          changed=false;
+          let remove=-1, next=null;
+          for(const c of set) {
+            if(fixedSet.has(c))continue;
+            const trial=evaluate(set.filter(x=>x!==c));
+            if(trial.people===current.people && (!next || trial.total<next.total)) {remove=c;next=trial;}
+          }
+          if(remove>=0){set=set.filter(x=>x!==remove);current=next;changed=true;}
+        }
+        return set;
+      }
+      function improve(set) {
+        // Limite de trabalho: mantém o cálculo interativo em áreas densas.
+        let budget=20000000;
+        for(let pass=0;pass<4 && count;pass++) {
+          const current=evaluate(set), used=new Set(set), second=new Float64Array(count).fill(Infinity);
+          for(let r=0;r<count;r++)for(const c of set)
+            if(c!==current.owners[r] && times[c][r]<second[r])second[r]=times[c][r];
+          let best=null, bestTotal=current.total;
+          outer:for(const out of set) {
+            if(fixedSet.has(out))continue;
+            for(let c=0;c<destinations.length;c++) {
+              if(used.has(c))continue;
+              if((budget-=count)<0)break outer;
+              let people=0,total=0;
+              for(let r=0;r<count;r++) {
+                const sec=Math.min(current.owners[r]===out?second[r]:current.seconds[r],times[c][r]);
+                if(Number.isFinite(sec)){people+=weights[r];total+=weights[r]*sec;}
+              }
+              if(people===current.people && total<bestTotal-1e-6){best=[out,c];bestTotal=total;}
+            }
+          }
+          if(!best)break;
+          set=set.map(c=>c===best[0]?best[1]:c);
+        }
+        return set;
+      }
+      let base = selected.map(d=>destinations.indexOf(d));
+      base=prune(improve(prune(base)));
+      base=improve(base);
+      const choices=[{set:base,extraPoints:0}];
+      for(let extra=1;extra<=2 && count;extra++) {
+        const previous=choices.at(-1).set, current=evaluate(previous), used=new Set(previous);
+        let best=-1, bestTotal=current.total;
+        for(let c=0;c<destinations.length;c++) {
+          if(used.has(c))continue;
+          let total=0;
+          for(let r=0;r<count;r++)if(current.owners[r]>=0)
+            total+=weights[r]*Math.min(current.seconds[r],times[c][r]);
+          if(total<bestTotal-1e-6){best=c;bestTotal=total;}
+        }
+        if(best<0)break;
+        const set=improve([...previous,best]), evaluated=evaluate(set);
+        if(evaluated.people!==current.people)break;
+        choices.push({set,extraPoints:extra});
+      }
+      alternatives=choices.map(c=>{const v=evaluate(c.set);return {extraPoints:c.extraPoints,points:c.set.length,served:v.people,meanSeconds:v.people?v.total/v.people:null,maxSeconds:v.maximum};});
+      const wanted=Number(o.pointAlternative || 0), chosen=choices.find(c=>c.extraPoints===wanted)||choices[0];
+      selectedAlternative=chosen.extraPoints;
+      const evaluated=evaluate(chosen.set);
+      selected.splice(0,selected.length,...chosen.set.map(i=>destinations[i]));
+      for(const d of selected){d.assigned=[];d.used=0;}
+      pending.clear();
+      for(let r=0;r<count;r++) {
+        const i=ids[r],b=buildings[i],c=evaluated.owners[r];
+        delete b.destination;delete b.seconds;delete b.via;
+        if(c<0)pending.add(i);
+        else put(destinations[c],i,{sec:times[c][r],via:fast[c][r]?"fast":"route"});
+      }
+    }
+    if (balanced && selected.some(d=>d.capacity!==null)) {
+      function release(d,i) {
+        const b=buildings[i];d.assigned.splice(d.assigned.indexOf(i),1);d.used-=b.people;
+        if(d.capacity!==null)d.remaining+=b.people;
+      }
+      let budget=100000;
+      // Realoca famílias já atendidas para abrir as vagas necessárias a uma
+      // família pendente, sem perder atendimento nem dividir seus moradores.
+      for(const i of [...pending]) {
+        const b=buildings[i];
+        for(const target of selected) {
+          const w=permittedWay(target,b);
+          if(!w || target.remaining>=b.people || (target.capacity!==null && target.capacity-(target.occupancy??0)<b.people))continue;
+          const free=selected.map(d=>d.remaining), planned=[], moved=new Set();
+          const ti=selected.indexOf(target);
+          while(free[ti]<b.people && budget>0) {
+            let best=null,extra=Infinity;
+            for(const j of target.assigned) {
+              if(moved.has(j))continue;
+              const household=buildings[j];
+              for(let k=0;k<selected.length;k++) {
+                if(--budget<0)break;
+                if(k===ti || free[k]<household.people)continue;
+                const route=permittedWay(selected[k],household);
+                const cost=route?(route.sec-household.seconds)*household.people:Infinity;
+                if(cost<extra){extra=cost;best={j,k,route};}
+              }
+            }
+            if(!best)break;
+            moved.add(best.j);planned.push(best);
+            free[ti]+=buildings[best.j].people;free[best.k]-=buildings[best.j].people;
+          }
+          if(free[ti]<b.people)continue;
+          for(const move of planned){release(target,move.j);put(selected[move.k],move.j,move.route);}
+          put(target,i,w);pending.delete(i);break;
+        }
+        if(budget<=0)break;
+      }
+      for(let pass=0;pass<3;pass++) {
+        let changed=false;
+        for(let i=0;i<buildings.length;i++) {
+          const b=buildings[i];if(b.destination==null)continue;
+          const current=selected[b.destination];let best=null,bestWay=null;
+          for(const d of selected) {
+            if(d===current)continue;
+            const w=feasible(d,b);
+            if(w && w.sec<b.seconds-1e-6 && (!bestWay || w.sec<bestWay.sec)){best=d;bestWay=w;}
+          }
+          if(best){release(current,i);put(best,i,bestWay);changed=true;}
+        }
+        // Trocas entre locais lotados também podem diminuir a média.
+        let swaps=50000;
+        for(let x=0;x<selected.length && swaps>0;x++)for(let y=x+1;y<selected.length && swaps>0;y++) {
+          const a=selected[x],b=selected[y],left=a.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds).slice(0,32),right=b.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds).slice(0,32);
+          for(const i of left)for(const j of right) {
+            if(--swaps<0)break;
+            const u=buildings[i],v=buildings[j];
+            if(u.destination!==x || v.destination!==y || a.remaining+u.people<v.people || b.remaining+v.people<u.people)continue;
+            const uw=permittedWay(b,u),vw=permittedWay(a,v);
+            if(uw && vw && u.people*uw.sec+v.people*vw.sec<u.people*u.seconds+v.people*v.seconds-1e-6){release(a,i);release(b,j);put(b,i,uw);put(a,j,vw);changed=true;}
+          }
+        }
+        for(const d of selected)take(d);
+        if(!changed)break;
+      }
+      const kept=selected.filter(d=>d.origin==="usuario" || d.assigned.length);
+      for(const b of buildings)if(b.destination!=null)b.destination=kept.indexOf(selected[b.destination]);
+      selected.splice(0,selected.length,...kept);
     }
     for (const d of selected) {
       if (d.assigned.some((i) => buildings[i].via === "fast"))
@@ -1282,7 +1444,12 @@
       buildings,
       destinations: selected,
       rejected,
+      alternatives,
       summary: {
+        objective: balanced ? "balanced" : "legacy",
+        selectedAlternative,
+        meanWalkSeconds: assigned.length ? assigned.reduce((sum,b)=>sum+b.people*b.seconds,0)/assigned.reduce((sum,b)=>sum+b.people,0) : null,
+        maxWalkSeconds: assigned.length ? assigned.reduce((max,b)=>Math.max(max,b.seconds),0) : null,
         inputBuildings: buildings.length,
         inAreaBuildings: buildings.filter((b) => inArea(b.p)).length,
         terrainUsed: !!terrain,

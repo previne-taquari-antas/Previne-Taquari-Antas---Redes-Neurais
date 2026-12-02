@@ -915,14 +915,17 @@
           </fieldset>
           <fieldset>
             <legend>6 · Pontos de encontro e capacidade</legend>
-            <label>Prioridade dos pontos sugeridos<select id="destinationPriority">
-              <option value="higher">Terrenos mais altos alcançáveis</option>
-              <option value="coverage">Maior cobertura de pessoas</option>
+            <input id="pointObjective" type="hidden" value="balanced" />
+            <input id="pointAlternative" type="hidden" value="0" />
+            <p>O cálculo busca atender mais pessoas no tempo escolhido, reduzir a quantidade de locais e diminuir o tempo médio por pessoa. Quando possível, mostra opções com mais locais e caminhadas menores.</p>
+            <label>Condição de altitude dos locais sugeridos<select id="destinationPriority">
+              <option value="higher">Exigir desnível em relação às origens</option>
+              <option value="coverage">Usar somente a cota mínima e a mancha</option>
             </select></label>
             <label>Cota mínima dos destinos no modelo (m, opcional)<input id="minElevation" type="number" step="0.1" placeholder="Sem limite mínimo" /></label>
             <label>Diferença mínima de cota entre sugestão e origem (m)<input id="minElevationGain" type="number" min="0" step="0.1" value="1" /></label>
             <p class="muted">A diferença mínima evita tratar variações de centímetros como terreno mais alto. Ajuste à qualidade do MDT. Não é uma margem de segurança validada contra a cheia.</p>
-            <p class="muted">A cota vem do relevo carregado, no mesmo referencial vertical do arquivo. Não é a altura HAND. Na prioridade de terreno mais alto, sugestões automáticas devem ficar acima das origens atendidas; sem alternativa alcançável, a edificação fica sem destino. Reveja escadas, declividade e acesso real. Sem MDT, a altitude fica não verificada. Cota maior não comprova segurança.</p>
+            <p class="muted">A cota é um filtro de elegibilidade, no referencial do relevo carregado, e não a altura HAND. Locais automáticos são sugestões para vistoria. Reveja escadas, declividade, espaço e acesso real. Sem MDT, a altitude fica não verificada. Cota maior não comprova segurança.</p>
             <label
               >Seleção dos destinos<select id="mode">
                 <option value="misto">Destinos cadastrados + sugestões</option>
