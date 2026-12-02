@@ -1111,6 +1111,7 @@
       ($("municipality").value || "Município não identificado");
     box.append(h);
     const n0 = (v) => Number(v).toLocaleString(LOC()),
+      walkMinutes = (seconds) => Number.isFinite(seconds) ? (seconds/60).toLocaleString(LOC(),{maximumFractionDigits:1}) : "—",
       el = (tag, cls, text) => {
         const e = document.createElement(tag);
         if (cls) e.className = cls;
@@ -1183,6 +1184,11 @@
     );
     if (s.meanWalkSeconds !== null)
       box.append(big(Math.round(s.meanWalkSeconds/6)/10,"min de caminhada em média por pessoa atendida"));
+    if (s.p90WalkSeconds !== null && s.maxWalkSeconds !== null) {
+      const distribution=el("p","",`90% das pessoas atendidas chegam em até ${walkMinutes(s.p90WalkSeconds)} min. Maior caminhada: ${walkMinutes(s.maxWalkSeconds)} min.`);
+      distribution.id="walkDistribution";box.append(distribution);
+      box.append(el("p","muted","Os tempos consideram o número de moradores de cada edificação. Não incluem preparação ou embarque."));
+    }
     if (s.objective === "balanced") {
       box.append(el("p", "notice", "Objetivo: atender mais pessoas, usar poucos locais e reduzir o tempo médio por pessoa. A altitude funciona como filtro. Pessoas sem atendimento não entram nessa média."));
       if (r.alternatives?.length > 1) {
@@ -1191,12 +1197,17 @@
         comparison.append(el("p", "muted", "Estas opções mantêm a mesma cobertura calculada. Mais locais podem reduzir a caminhada."));
         for (const a of r.alternatives) {
           if (a.meanSeconds === null) continue;
+          const option=el("div","point-option");option.dataset.walkOption=a.extraPoints;
           const button=el("button", "", `${a.points} locais · ${(a.meanSeconds/60).toLocaleString(LOC(),{maximumFractionDigits:1})} min em média`);
           button.type="button";button.dataset.extraPoints=a.extraPoints;
           button.setAttribute("aria-pressed",String(a.extraPoints === s.selectedAlternative));
           button.disabled=a.extraPoints === s.selectedAlternative;
           button.onclick=()=>{$("pointAlternative").value=a.extraPoints;invalidate();$("calculate").onclick();};
-          comparison.append(button);
+          option.append(button,el("p","muted",`${n0(a.served)} pessoas atendidas · 90% em até ${walkMinutes(a.p90Seconds)} min · maior caminhada ${walkMinutes(a.maxSeconds)} min`));
+          const base=r.alternatives[0];
+          if(a.extraPoints && a.meanSeconds<base.meanSeconds)
+            option.append(el("p","muted",`Reduz ${walkMinutes(base.meanSeconds-a.meanSeconds)} min por pessoa em relação à opção com menos locais.`));
+          comparison.append(option);
         }
         box.append(comparison);
       }
@@ -1314,7 +1325,7 @@
       const tdn = document.createElement("td");
       tdn.append(el("span", "dest-ic sm", String(i + 1)));
       tr.append(tdn);
-      for (const t of [
+      for (const [column,t] of [
         nomeCurto(d.name),
         n0(d.used),
         d.capacity === null
@@ -1323,9 +1334,11 @@
             ? `${d.used}/${d.capacity} · ocupação não informada`
             : `${d.used + d.occupancy}/${d.capacity}`,
         d.elevation === null ? "Não verificada" : n0(Math.round(d.elevation * 10) / 10),
-      ]) {
+      ].entries()) {
         const td = document.createElement("td");
         td.textContent = t;
+        if(column===0 && d.walking?.people)
+          td.append(el("div","muted walk-times",`Média: ${walkMinutes(d.walking.meanSeconds)} min · Maior: ${walkMinutes(d.walking.maxSeconds)} min`));
         tr.append(td);
       }
       table.append(tr);
@@ -1610,6 +1623,10 @@
             "criterio_escolha",
             "quantidade_pontos",
             "tempo_medio_min",
+            "tempo_90_porcento_min",
+            "maior_tempo_min",
+            "media_destino_min",
+            "maior_tempo_destino_min",
           ],
         ];
       for (const b of r.buildings) {
@@ -1637,6 +1654,10 @@
           r.summary.objective,
           r.destinations.length,
           r.summary.meanWalkSeconds == null ? "" : (r.summary.meanWalkSeconds/60).toFixed(2),
+          r.summary.p90WalkSeconds == null ? "" : (r.summary.p90WalkSeconds/60).toFixed(2),
+          r.summary.maxWalkSeconds == null ? "" : (r.summary.maxWalkSeconds/60).toFixed(2),
+          d?.walking?.meanSeconds == null ? "" : (d.walking.meanSeconds/60).toFixed(2),
+          d?.walking?.maxSeconds == null ? "" : (d.walking.maxSeconds/60).toFixed(2),
         ]);
       }
       const csv =
@@ -1686,7 +1707,7 @@
       download(
         JSON.stringify({
           type: "FeatureCollection",
-          metadata: { options: options(), sources: state.sources, elevationSource: r.terrainSource },
+          metadata: { options: options(), sources: state.sources, elevationSource: r.terrainSource, summary: r.summary, alternatives: r.alternatives },
           features,
         }),
         "rotas_municipais.geojson",

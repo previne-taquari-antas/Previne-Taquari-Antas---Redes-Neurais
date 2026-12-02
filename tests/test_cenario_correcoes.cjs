@@ -191,4 +191,46 @@ test('reported Porto Alegre scenario: fewer points and lower mean with preserved
   A.equal(r.alternatives[i].served,r.alternatives[0].served);
   A(r.alternatives[i].meanSeconds<r.alternatives[i-1].meanSeconds);
  }
+ const reversed=structuredClone(fixture.data);reversed.roads.features.reverse();
+ const repeat=E.plan(reversed,{...fixture.options,terrain:fixture.terrain,pointObjective:'balanced'});
+ A.deepEqual(repeat.summary,r.summary);
+ A.deepEqual(repeat.destinations.map(d=>d.p),r.destinations.map(d=>d.p));
+ A.deepEqual(repeat.alternatives,r.alternatives);
+});
+test('weighted 90th percentile distinguishes nine residents from one distant household',()=>{
+ const d=medianData();d.destinations=fc([feature('Point',[0,0],{name:'Fixed'})]);
+ let r=E.plan(d,{...balancedOptions,mode:'manual'});
+ A.equal(r.summary.p90WalkSeconds,0);A(r.summary.maxWalkSeconds>200);
+ A.equal(r.destinations[0].walking.people,10);
+ A.equal(r.destinations[0].walking.p90Seconds,0);
+ d.buildings.features[0].properties.population=8;d.buildings.features[1].properties.population=2;
+ r=E.plan(d,{...balancedOptions,mode:'manual'});
+ A.equal(r.summary.p90WalkSeconds,r.summary.maxWalkSeconds);
+ A(Math.abs(r.summary.meanWalkSeconds-r.summary.maxWalkSeconds*.2)<1e-8);
+});
+test('unserved residents and empty registered points have no fabricated walking percentile',()=>{
+ const d=medianData();d.destinations=fc([feature('Point',[.001,0],{name:'Fixed'})]);
+ const r=E.plan(d,{...balancedOptions,mode:'manual',minutes:.1});
+ A.equal(r.summary.served,0);A.equal(r.summary.p90WalkSeconds,null);A.equal(r.summary.maxWalkSeconds,null);
+ A.deepEqual(r.destinations[0].walking,{people:0,meanSeconds:null,p90Seconds:null,maxSeconds:null});
+});
+test('automatic sampling cannot discard reachable demand in small disconnected neighborhoods',()=>{
+ const d={roads:fc([]),buildings:fc([])};
+ for(let i=0;i<201;i++){
+  const x=i*.01;d.roads.features.push(feature('LineString',[[x,0],[x+.0001,0]]));
+  d.buildings.features.push(feature('Point',[x,0],{population:1,id:'house-'+i}));
+ }
+ const r=E.plan(d,balancedOptions);
+ A.equal(r.summary.served,201);A.equal(r.summary.unassigned,0);A.equal(r.destinations.length,201);
+ A(r.destinations.every(d=>d.walking.people===1));
+});
+test('every alternative reports resident-weighted distribution for its own assignment',()=>{
+ const d=medianData();const base=E.plan(d,balancedOptions);
+ for(const a of base.alternatives){
+  const r=E.plan(d,{...balancedOptions,pointAlternative:a.extraPoints});
+  A.equal(a.meanSeconds,r.summary.meanWalkSeconds);A.equal(a.p90Seconds,r.summary.p90WalkSeconds);A.equal(a.maxSeconds,r.summary.maxWalkSeconds);
+  A(r.summary.p90WalkSeconds<=r.summary.maxWalkSeconds);
+  const weighted=r.destinations.reduce((sum,d)=>sum+d.walking.people*d.walking.meanSeconds,0)/r.summary.served;
+  A(Math.abs(weighted-r.summary.meanWalkSeconds)<1e-8);
+ }
 });

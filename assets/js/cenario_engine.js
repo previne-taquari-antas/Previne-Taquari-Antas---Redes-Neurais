@@ -687,6 +687,14 @@
     return (samples[0]*(1-(x-x0))+samples[1]*(x-x0))*(1-(y-y0)) +
       (samples[2]*(1-(x-x0))+samples[3]*(x-x0))*(y-y0);
   }
+  function walkStats(rows) {
+    const ordered=rows.filter(b=>Number.isFinite(b.seconds) && b.people>0).slice().sort((a,b)=>a.seconds-b.seconds);
+    const people=ordered.reduce((sum,b)=>sum+b.people,0);
+    if(!people)return {people:0,meanSeconds:null,p90Seconds:null,maxSeconds:null};
+    let cumulative=0,p90Seconds=null;
+    for(const b of ordered){cumulative+=b.people;if(p90Seconds===null && cumulative>=people*.9)p90Seconds=b.seconds;}
+    return {people,meanSeconds:ordered.reduce((sum,b)=>sum+b.people*b.seconds,0)/people,p90Seconds,maxSeconds:ordered.at(-1).seconds};
+  }
   function plan(data, o) {
     for (const [kind, layer] of Object.entries(data))
       validate(layer, kind, {
@@ -731,7 +739,14 @@
       ts.sort((a, b) => a - b);
       return ts.every((t, i) => !i || inArea(lerp(p, q, (t + ts[i - 1]) / 2)));
     }
-    const g = graph(data.roads.features, {
+    // A ordem das feições no GeoJSON não é um parâmetro do planejamento.
+    // Canoniza antes de criar nós, cruzamentos, amostras e desempates.
+    const roads = balanced ? data.roads.features.map(f => ({f,key:JSON.stringify([
+      f.geometry.type,f.geometry.coordinates,f.properties.layer ?? 0,
+      f.properties.bridge ?? "no",f.properties.tunnel ?? "no",
+      f.properties.node_ids ?? f.properties.osm_node_ids ?? null,
+    ])})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0).map(x=>x.f) : data.roads.features;
+    const g = graph(roads, {
         ...o,
         clipAreas: aoi,
         roadTypes:
@@ -858,10 +873,12 @@
         origin: "usuario",
       });
     }
+    let automaticNodes = [];
     if (o.mode !== "manual") {
       const nodes = g.nodes
         .map((p, node) => ({ p, node, elevation: heightAt(p) }))
         .filter((x) => adj[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null));
+      automaticNodes = nodes;
       let candidates;
       if (higherGround) {
         // Soma altos locais a uma amostra de cobertura: um alto inacessível
@@ -993,6 +1010,35 @@
       for (const d of [...selected]) take(d);
       greedy();
     }
+    // Uma amostra espacial pode ignorar o único acesso a terreno elegível.
+    // Busca na rede os destinos dos moradores ainda pendentes antes de reduzir
+    // a quantidade de locais. Mantém o limite de 300 candidatos do motor.
+    if (balanced && o.mode !== "manual" && !o.enforceCapacity &&
+      destinations.every(d=>d.capacity===null) && pending.size) {
+      const component=new Int32Array(adj.length).fill(-1);
+      let group=0;
+      for(let node=0;node<adj.length;node++)if(component[node]<0){
+        const stack=[node];component[node]=group;
+        while(stack.length){const u=stack.pop();for(const [v] of adj[u])if(component[v]<0){component[v]=group;stack.push(v);}}
+        group++;
+      }
+      const groups=new Map();
+      for(const c of automaticNodes){const k=component[c.node];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
+      const missing=[...pending].sort((i,j)=>buildings[i].p[0]-buildings[j].p[0] || buildings[i].p[1]-buildings[j].p[1] || String(buildings[i].id).localeCompare(String(buildings[j].id)));
+      for(const i of missing){
+        if(!pending.has(i) || destinations.length>=300)continue;
+        const b=buildings[i];if(b.node<0)continue;
+        const eligible=(groups.get(component[b.node])||[]).filter(c=>!higherGround || verifiedGain(c,b));
+        if(!eligible.length)continue;
+        const fromOrigin=shortest(adj,b.node,true);
+        let best=null,seconds=limit+1e-8;
+        for(const c of eligible){const sec=fromOrigin.s[c.node]+b.d/speed;if(sec<=limit && sec<seconds){best=c;seconds=sec;}}
+        if(!best || destinations.some(d=>d.node===best.node))continue;
+        const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(adj,best.node)};
+        if(wet){const q=shortest(adj,best.node,true);d.quick={s:q.s,t:q.t};}
+        destinations.push(d);assign(d);
+      }
+    }
     // A escolha gulosa manda cada casa ao primeiro ponto escolhido que a alcança. Entre pontos sem
     // limite de vagas, passa cada casa ao de menor custo (o caminho mais curto e mais seco).
     const open = selected.filter((d) => d.capacity === null);
@@ -1109,7 +1155,7 @@
         if(evaluated.people!==current.people)break;
         choices.push({set,extraPoints:extra});
       }
-      alternatives=choices.map(c=>{const v=evaluate(c.set);return {extraPoints:c.extraPoints,points:c.set.length,served:v.people,meanSeconds:v.people?v.total/v.people:null,maxSeconds:v.maximum};});
+      alternatives=choices.map(c=>{const v=evaluate(c.set),stats=walkStats(ids.map((i,r)=>({people:weights[r],seconds:v.seconds[r]})));return {extraPoints:c.extraPoints,points:c.set.length,served:v.people,meanSeconds:stats.meanSeconds,p90Seconds:stats.p90Seconds,maxSeconds:stats.maxSeconds};});
       const wanted=Number(o.pointAlternative || 0), chosen=choices.find(c=>c.extraPoints===wanted)||choices[0];
       selectedAlternative=chosen.extraPoints;
       const evaluated=evaluate(chosen.set);
@@ -1242,7 +1288,9 @@
             : "Sem destino alcançável no tempo escolhido";
     }
     const required = buildings.filter((b) => b.required),
-      assigned = required.filter((b) => b.destination != null);
+      assigned = required.filter((b) => b.destination != null),
+      walking = walkStats(assigned);
+    for(const d of selected)d.walking=walkStats(d.assigned.map(i=>buildings[i]));
     return {
       graph: g,
       available,
@@ -1254,8 +1302,9 @@
       summary: {
         objective: balanced ? "balanced" : "legacy",
         selectedAlternative,
-        meanWalkSeconds: assigned.length ? assigned.reduce((sum,b)=>sum+b.people*b.seconds,0)/assigned.reduce((sum,b)=>sum+b.people,0) : null,
-        maxWalkSeconds: assigned.length ? assigned.reduce((max,b)=>Math.max(max,b.seconds),0) : null,
+        meanWalkSeconds: walking.meanSeconds,
+        p90WalkSeconds: walking.p90Seconds,
+        maxWalkSeconds: walking.maxSeconds,
         inputBuildings: buildings.length,
         inAreaBuildings: buildings.filter(b => inArea(b.p)).length,
         terrainUsed: !!terrain,

@@ -85,6 +85,21 @@ for (const slug of slugs) {
     };
   });
   if (automatic) {
+    run("balanced objective: coverage, walking distribution and road-order invariance", () => {
+      const balanced=E.plan(structuredClone(data),{...options,pointObjective:"balanced"}),
+        reversed=structuredClone(data);
+      reversed.roads.features.reverse();
+      const repeated=E.plan(reversed,{...options,pointObjective:"balanced"});
+      assert(balanced.summary.served>=automatic.summary.served);
+      assert.deepEqual(repeated.summary,balanced.summary);
+      assert.deepEqual(repeated.destinations.map(d=>d.p),balanced.destinations.map(d=>d.p));
+      assert(balanced.summary.maxWalkSeconds<=options.minutes*60);
+      assert(balanced.summary.p90WalkSeconds<=balanced.summary.maxWalkSeconds);
+      const served=new Set(balanced.buildings.filter(b=>b.destination!=null).map(b=>b.id));
+      for(const b of automatic.buildings)if(b.destination!=null)assert(served.has(b.id));
+      for(const alternative of balanced.alternatives)assert.equal(alternative.served,balanced.summary.served);
+      return {summary:balanced.summary,destinations:balanced.destinations.length};
+    });
     const dest = automatic.destinations[0];
     base = {
       ...data,
