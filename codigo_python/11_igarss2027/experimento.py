@@ -17,7 +17,12 @@ v3 (--v3, resultados_v3): correções da revisão independente — ffill (sem in
   outros postos + fração de falta nas últimas 24 h, log1p nos acumulados de chuva, corte em ±50 dp,
   zona de exclusão entre treino e ano de teste, Final com lag 1, Early com lag 5 (até t-4 h),
   previsões por semente gravadas.
-Métodos: MLP (sklearn) e LSTM (PyTorch), 3 sementes cada.
+v4 (--v4, resultados_v4): 2ª revisão — QC dos pluviômetros só com o passado e sem IMERG Final;
+  máscaras de falta (instantânea e 24 h) para cada posto de nível; CNN e LSTM com o mesmo orçamento
+  do MLP (300 épocas, paciência 20); LSTM com acesso direto a x_t; exclusão de 96 h após o ano de teste;
+  picos indexados no tempo de validade (t+h); commit marcado como -dirty se o código não estiver commitado.
+  Obs.: o corte ±50 é nas entradas padronizadas (desvios-padrão), não no alvo.
+Métodos usados no artigo: mlpc (MLP 32/16), cnn, lstm; 5 sementes.
   v2 (resultados_v2): mlpc = MLP 32/16 com validação cronológica; mlpp = MLP com camadas
   proporcionais às entradas (2n, n); lgbm = LightGBM (não usado: só redes neurais);
   cnn = CNN 1D temporal (24 h); IMERG Early até t-4 h (--lag-early 5); pluviômetros com >= 50% de dados.
@@ -42,6 +47,8 @@ ANOS_TESTE = [2023, 2024, 2025, 2026]
 COMMIT = ""
 MIN_COB = 0.0  # cobertura mínima de um pluviômetro no período para entrar (v2: 0.5)
 V3 = False      # correções da revisão (ver docstring)
+V4 = False      # 2ª revisão: QC causal sem Final, máscaras de falta nos níveis, mesmo orçamento de treino, LSTM com x_t
+EPOCAS, PACIENCIA = 80, 10  # CNN/LSTM na v3; v4: 300/20 como o MLP
 EARLY_CSV = ""  # sufixo do CSV do Early (ex.: _p30 = todas as meias-horas)
 SEEDS = (1, 2, 3)
 LAG_EARLY = 4  # horas; v2: 5 (meia-hora t-5..t-4:30 publicada ~4 h depois => disponível antes de t)
@@ -82,6 +89,23 @@ def qc_pluviometros(g):
     return g
 
 
+def qc_pluviometros_causal(g):
+    """v4: QC só com o passado e sem IMERG Final. Na hora t o valor do posto é descartado se
+    (a) nas 24 h até t o posto soma < 1 mm enquanto outro posto soma >= 10 mm, ou
+    (b) nos 30 dias até t o posto soma < 30% da média dos outros postos (quando esta >= 60 mm)."""
+    g = g.copy()
+    s24 = g.rolling(24, min_periods=12).sum()
+    s30 = g.rolling(720, min_periods=480).sum()
+    ruins = {}
+    for c in g.columns:
+        o24 = s24.drop(columns=c).max(axis=1)
+        o30 = s30.drop(columns=c).mean(axis=1)
+        ruins[c] = ((s24[c] < 1) & (o24 >= 10)) | ((o30 >= 60) & (s30[c] < 0.3 * o30))
+    for c in g.columns:
+        g.loc[ruins[c].values, c] = np.nan
+    return g
+
+
 def acumulados(s, prefixo, lag=0):
     """Acumulados móveis terminando em t-lag (lag simula latência)."""
     s = s.shift(lag) if lag else s
@@ -94,6 +118,9 @@ def montar_features(niv, config):
     rlog = (lambda d: np.log1p(d.clip(lower=0))) if V3 else (lambda d: d)  # v3: log1p nos acumulados de chuva
     for c in NIVEIS_CM:
         x = preencher(niv[c])
+        if V4:  # máscara de falta: o modelo sabe quando o posto parou (ex.: sensor saturado na cheia)
+            f[f"{c}_falta"] = niv[c].isna().astype(float)
+            f[f"{c}_falta24"] = niv[c].isna().astype(float).rolling(24, min_periods=1).mean()
         f[f"{c}_n"] = x
         for d in [1, 2, 4, 8]:
             f[f"{c}_d{d}"] = x - x.shift(d)
@@ -104,7 +131,7 @@ def montar_features(niv, config):
     F = pd.DataFrame(f, index=niv.index)
     partes = [F]
     if "A" in config and V3:
-        g = qc_pluviometros(carregar_chuva_gauge(niv.index)).shift(1)  # rótulo pode ir até H+45 min -> usa só até t-1
+        g = (qc_pluviometros_causal if V4 else qc_pluviometros)(carregar_chuva_gauge(niv.index)).shift(1)  # rótulo pode ir até H+45 min -> usa só até t-1
         falta = g.isna()
         gi = g.apply(lambda col: col.fillna(g.drop(columns=col.name).mean(axis=1)))  # preenche pela média dos outros postos
         partes.append(rlog(acumulados(gi.mean(axis=1), "pluvio_med")))
@@ -189,17 +216,18 @@ def treinar_lstm(Xtr, ytr, Xva, yva, seed, seq=24):
         def __init__(s, nin):
             super().__init__()
             s.l = nn.LSTM(nin, 32, batch_first=True)
-            s.o = nn.Sequential(nn.Linear(32, 16), nn.ReLU(), nn.Linear(16, 1))
+            s.o = nn.Sequential(nn.Linear(32 + (nin if V4 else 0), 16), nn.ReLU(), nn.Linear(16, 1))
         def forward(s, x):
             h, _ = s.l(x)
-            return s.o(h[:, -1]).squeeze(-1)
+            z = torch.cat([h[:, -1], x[:, -1]], 1) if V4 else h[:, -1]  # v4: acesso direto a x_t
+            return s.o(z).squeeze(-1)
 
     net = Net(Xtr.shape[2])
     opt = torch.optim.Adam(net.parameters(), 1e-3, weight_decay=1e-5)
     Xt, yt = torch.tensor(Xtr, dtype=torch.float32), torch.tensor(ytr, dtype=torch.float32)
     Xv, yv = torch.tensor(Xva, dtype=torch.float32), torch.tensor(yva, dtype=torch.float32)
     best, best_state, pac = 1e18, None, 0
-    for ep in range(80):
+    for ep in range(EPOCAS):
         net.train()
         perm = torch.randperm(len(Xt))
         for i in range(0, len(Xt), 256):
@@ -214,7 +242,7 @@ def treinar_lstm(Xtr, ytr, Xva, yva, seed, seq=24):
             best, best_state, pac = lv, {k: v.clone() for k, v in net.state_dict().items()}, 0
         else:
             pac += 1
-            if pac >= 10:
+            if pac >= PACIENCIA:
                 break
     net.load_state_dict(best_state); net.eval()
 
@@ -282,7 +310,7 @@ def treinar_cnn(Xtr, ytr, Xva, yva, seed, seq=24):
     Xt, yt = torch.tensor(Xtr, dtype=torch.float32), torch.tensor(ytr, dtype=torch.float32)
     Xv, yv = torch.tensor(Xva, dtype=torch.float32), torch.tensor(yva, dtype=torch.float32)
     best, best_state, pac = 1e18, None, 0
-    for ep in range(80):
+    for ep in range(EPOCAS):
         net.train()
         perm = torch.randperm(len(Xt))
         for i in range(0, len(Xt), 256):
@@ -297,7 +325,7 @@ def treinar_cnn(Xtr, ytr, Xva, yva, seed, seq=24):
             best, best_state, pac = lv, {k: v.clone() for k, v in net.state_dict().items()}, 0
         else:
             pac += 1
-            if pac >= 10:
+            if pac >= PACIENCIA:
                 break
     net.load_state_dict(best_state); net.eval()
 
@@ -336,7 +364,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
         te_mask = ok & (ano == teste)
         if V3:  # zona de exclusão: alvo do treino não pode cair no ano de teste, nem janelas de 48 h o atravessarem
             ini, fim_ = X.index[ano == teste].min(), X.index[ano == teste].max()
-            gap = (X.index >= ini - pd.Timedelta(hours=h + 1)) & (X.index <= fim_ + pd.Timedelta(hours=72))
+            gap = (X.index >= ini - pd.Timedelta(hours=h + 1)) & (X.index <= fim_ + pd.Timedelta(hours=96 if V4 else 72))
             tr_mask = tr_mask & ~gap
         mu, sd = X[tr_mask].mean(), X[tr_mask].std().replace(0, 1)
         Xn = ((X - mu) / sd).fillna(0).clip(-50 if V3 else -10, 50 if V3 else 10).values.astype(np.float32)
@@ -376,11 +404,11 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
     D = pd.concat(preds)
     m = metricas(D.obs.values, D.prev.values, D.atual.values, limiar)
     m.update({"alvo": alvo, "horizonte_h": h, "config": config, "metodo": metodo, "limiar_P95_cm": limiar,
-              "n_features": X.shape[1], "v3": V3, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
+              "n_features": X.shape[1], "v3": V3, "v4": V4, "epocas": EPOCAS, "paciencia": PACIENCIA, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
               "seeds": list(seeds), "commit": COMMIT})
     m["PERS_sementes"] = [float(pers(D.obs.values, D[c].values, D.atual.values)) for c in D if c.startswith("prev_s")]
     por_ano = {int(a): metricas(g.obs.values, g.prev.values, g.atual.values, limiar) for a, g in D.groupby("ano_teste")}
-    picos = eventos_pico(D.index, D.obs.values, D.prev.values, limiar)
+    picos = eventos_pico(D.index + (pd.Timedelta(hours=h) if V4 else pd.Timedelta(0)), D.obs.values, D.prev.values, limiar)
     return m, por_ano, picos, D
 
 
@@ -393,15 +421,21 @@ def main():
     ap.add_argument("--fim", default=None, help="corta a série (ex.: 2025-09-30, fim do IMERG Final V07)")
     ap.add_argument("--saida", default=None, help="pasta de resultados (padrão: resultados)")
     ap.add_argument("--v3", action="store_true", help="aplica as correções da revisão")
+    ap.add_argument("--v4", action="store_true", help="v3 + correções da 2ª revisão (implica --v3)")
     ap.add_argument("--early-csv", default="", help="sufixo do CSV do Early (ex.: _p30)")
     ap.add_argument("--sementes", type=int, default=3)
     ap.add_argument("--lag-early", type=int, default=5, help="atraso do IMERG Early em horas (v2: 5)")
     ap.add_argument("--min-cobertura", type=float, default=0.0, help="cobertura mínima de um pluviômetro (v2: 0.5)")
     a = ap.parse_args()
-    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, EARLY_CSV, SEEDS, COMMIT
-    V3, EARLY_CSV, SEEDS = a.v3, a.early_csv, tuple(range(1, a.sementes + 1))
+    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, V4, EARLY_CSV, SEEDS, COMMIT, EPOCAS, PACIENCIA
+    V4 = a.v4
+    V3, EARLY_CSV, SEEDS = a.v3 or V4, a.early_csv, tuple(range(1, a.sementes + 1))
+    if V4:
+        EPOCAS, PACIENCIA = 300, 20
     import subprocess
     COMMIT = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=RAIZ).stdout.strip()
+    if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "codigo_python/11_igarss2027"], cwd=RAIZ).returncode:
+        COMMIT += "-dirty"
     MIN_COB = a.min_cobertura
     LAG_EARLY = a.lag_early
     if a.saida:
