@@ -234,3 +234,11 @@ test('every alternative reports resident-weighted distribution for its own assig
   A(Math.abs(weighted-r.summary.meanWalkSeconds)<1e-8);
  }
 });
+test('supplementary network search cannot offer an eligible point beyond the walking deadline',()=>{
+ const d={roads:fc([feature('LineString',[[0,0],[.01,0]])]),buildings:fc([feature('Point',[0,0],{population:3})]),
+  eligible:fc([feature('Polygon',[[[.009,-.001],[.011,-.001],[.011,.001],[.009,.001],[.009,-.001]]])])};
+ const r=E.plan(d,{...balancedOptions,minutes:1});
+ A.equal(r.summary.served,0);A.equal(r.summary.unassigned,1);A.equal(r.destinations.length,0);
+ A.equal(r.summary.meanWalkSeconds,null);A.equal(r.summary.p90WalkSeconds,null);
+ A.equal(r.buildings[0].reason,'Sem destino alcançável no tempo escolhido');
+});

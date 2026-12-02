@@ -604,7 +604,7 @@
   }
   // t = custo (o tempo, mais caro dentro da mancha); s = tempo real a pé, em segundos.
   // Com fast, a árvore é a do menor tempo real (t continua sendo o custo desse caminho).
-  function shortest(adj, start, fast = false) {
+  function shortest(adj, start, fast = false, maxSeconds = Infinity) {
     const t = new Float32Array(adj.length).fill(Infinity),
       s = new Float64Array(adj.length).fill(Infinity),
       next = new Int32Array(adj.length).fill(-1),
@@ -616,7 +616,7 @@
       const [v, u] = h.pop();
       if (v !== (fast ? s : t)[u]) continue;
       for (const [n, w, sec] of adj[u])
-        if (fast ? s[u] + sec < s[n] : t[u] + w < t[n]) {
+        if (fast ? s[u] + sec <= maxSeconds && s[u] + sec < s[n] : t[u] + w < t[n]) {
           t[n] = t[u] + w;
           s[n] = s[u] + sec;
           next[n] = u;
@@ -1030,7 +1030,7 @@
         const b=buildings[i];if(b.node<0)continue;
         const eligible=(groups.get(component[b.node])||[]).filter(c=>!higherGround || verifiedGain(c,b));
         if(!eligible.length)continue;
-        const fromOrigin=shortest(adj,b.node,true);
+        const fromOrigin=shortest(adj,b.node,true,Math.max(0,limit-b.d/speed));
         let best=null,seconds=limit+1e-8;
         for(const c of eligible){const sec=fromOrigin.s[c.node]+b.d/speed;if(sec<=limit && sec<seconds){best=c;seconds=sec;}}
         if(!best || destinations.some(d=>d.node===best.node))continue;
