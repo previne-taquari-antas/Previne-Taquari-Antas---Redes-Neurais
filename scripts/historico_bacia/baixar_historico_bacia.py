@@ -70,7 +70,7 @@ ANA_BASES = (
     "https://www.ana.gov.br/telemetria1ws/ServiceANA.asmx",
 )
 OPEN_METEO_ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
-ERA5_VERSAO = 2  # v2: chuva = soma horaria (v1 veio vazia)
+ERA5_VERSAO = 3  # v3: chuva do modelo era5 (era5_land devolve chuva vazia no Open-Meteo)
 UA = {"User-Agent": "PREVINE-historico-bacia/1.0 (pesquisa IPH/UFRGS)",
       "Accept": "text/xml,application/xml,application/json,*/*;q=0.8"}
 
@@ -501,48 +501,68 @@ def rodar_era5land(inicio, fim, orc, manifesto):
     fim = min(fim, dt.date.today() - dt.timedelta(days=7))
     for sb in centroides_subbacias():
         chave_m = f"era5land/{sb['id']}"
-        reg = manifesto["series"].get(chave_m, {"anos_consultados": []})
-        if reg.get("versao") != ERA5_VERSAO:   # v1 baixou a chuva vazia -> refaz
-            reg["anos_consultados"] = []
-        feitos = set(reg.get("anos_consultados", []))
+        reg = manifesto["series"].get(chave_m, {})
+        # v1/v2 pediam a chuva ao modelo era5_land, que o Open-Meteo devolve vazia.
+        # v3: umidade do solo = ERA5-Land (0,1 grau); chuva = ERA5 (0,25 grau).
+        # A umidade ja baixada na v2 vale; a chuva recomeca.
+        if reg.get("versao") == 2:
+            reg["anos_umidade"] = reg.get("anos_consultados", [])
+        if reg.get("versao") not in (2, ERA5_VERSAO):
+            reg["anos_umidade"] = []
+        if reg.get("versao") != ERA5_VERSAO:
+            reg["anos_chuva"] = []
+        reg.pop("anos_consultados", None)
+        feitos = {"umidade": set(reg.get("anos_umidade", [])), "chuva": set(reg.get("anos_chuva", []))}
         caminho = SAIDA / "era5land" / f"{sb['id']}.csv.gz"
         linhas = ler_csv_gz(caminho, "data")
         mudou = False
+        pedidos = {
+            "umidade": {"hourly": "soil_moisture_0_to_7cm,soil_moisture_7_to_28cm,soil_moisture_28_to_100cm",
+                        "models": "era5_land", "colunas": ["umid_0_7", "umid_7_28", "umid_28_100"]},
+            "chuva": {"daily": "precipitation_sum", "models": "era5", "colunas": ["chuva_mm"]},
+        }
         for ano in range(inicio.year, fim.year + 1):
-            if str(ano) in feitos and ano < fim.year:
-                continue
             if orc.esgotado():
                 break
             a0 = max(inicio, dt.date(ano, 1, 1))
             a1 = min(fim, dt.date(ano, 12, 31))
-            params = urllib.parse.urlencode({
-                "latitude": sb["lat"], "longitude": sb["lon"],
-                "start_date": a0.isoformat(), "end_date": a1.isoformat(),
-                "hourly": "precipitation,soil_moisture_0_to_7cm,soil_moisture_7_to_28cm,soil_moisture_28_to_100cm",
-                "models": "era5_land", "timezone": "America/Sao_Paulo",
-            })
-            try:
-                novos = parse_open_meteo(http_get(f"{OPEN_METEO_ARCHIVE}?{params}", timeout=120))
-            except Exception as e:
-                print(f"[era5land] {sb['id']} {ano}: {e}")
-                time.sleep(10)
-                continue
-            for dia, v in novos.items():
-                linha = linhas.get(dia, {"data": dia})
-                for c in colunas[1:]:
-                    if v.get(c) is not None:
-                        linha[c] = v[c]
-                linhas[dia] = linha
-            if ano < fim.year:
-                feitos.add(str(ano))
-            mudou = True
-            print(f"[era5land] {sb['id']} {ano}: {len(novos)} dias")
-            time.sleep(1.5)  # respeita o limite gratuito do Open-Meteo
+            for tipo, ped in pedidos.items():
+                if str(ano) in feitos[tipo] and ano < fim.year:
+                    continue
+                params = {"latitude": sb["lat"], "longitude": sb["lon"], "start_date": a0.isoformat(),
+                          "end_date": a1.isoformat(), "models": ped["models"], "timezone": "America/Sao_Paulo"}
+                for k in ("hourly", "daily"):
+                    if k in ped:
+                        params[k] = ped[k]
+                try:
+                    novos = parse_open_meteo(http_get(f"{OPEN_METEO_ARCHIVE}?{urllib.parse.urlencode(params)}",
+                                                      timeout=120))
+                except Exception as e:
+                    print(f"[era5land] {sb['id']} {ano} {tipo}: {e}")
+                    time.sleep(10)
+                    continue
+                n_validos = sum(1 for v in novos.values() for c in ped["colunas"] if v.get(c) is not None)
+                for dia, v in novos.items():
+                    linha = linhas.get(dia, {"data": dia})
+                    for c in ped["colunas"]:
+                        if v.get(c) is not None:
+                            linha[c] = v[c]
+                    linhas[dia] = linha
+                # Ano so conta como feito se veio dado de verdade (licao da v1/v2:
+                # resposta 200 com tudo nulo nao pode passar como concluida).
+                if ano < fim.year and n_validos > 0:
+                    feitos[tipo].add(str(ano))
+                mudou = mudou or n_validos > 0
+                print(f"[era5land] {sb['id']} {ano} {tipo}: {n_validos} valores")
+                if n_validos == 0:
+                    print(f"  AVISO: {tipo} {ano} veio vazio ({ped['models']})")
+                time.sleep(1.5)  # respeita o limite gratuito do Open-Meteo
         if mudou:
             gravar_csv_gz(caminho, colunas, linhas)
         reg.update({"nome": sb["nome"], "lat": sb["lat"], "lon": sb["lon"], "area_km2": sb["area_km2"],
-                    "fonte": "ERA5-Land via Open-Meteo Archive (centroide da sub-bacia)",
-                    "anos_consultados": sorted(feitos), "ultima_tentativa": hoje_iso(),
+                    "fonte": "Open-Meteo Archive no centroide da sub-bacia: umidade ERA5-Land, chuva ERA5",
+                    "anos_umidade": sorted(feitos["umidade"]), "anos_chuva": sorted(feitos["chuva"]),
+                    "ultima_tentativa": hoje_iso(),
                     "versao": ERA5_VERSAO, **resumo_serie(linhas, "chuva_mm")})
         manifesto["series"][chave_m] = reg
         if orc.esgotado():

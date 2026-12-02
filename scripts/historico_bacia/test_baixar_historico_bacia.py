@@ -74,6 +74,42 @@ def test_open_meteo_chuva_horaria():
     assert "chuva_mm" not in d.get("2024-05-02", {})           # dia incompleto fica vazio
 
 
+def test_era5_v3_migracao_e_vazio():
+    """v2 -> v3: umidade ja baixada vale, chuva recomeca; resposta toda nula nao conta como feita."""
+    import urllib.parse as up
+    chamadas = []
+
+    def falso_get(url, timeout=0, tentativas=0):
+        q = dict(up.parse_qsl(url.split("?", 1)[1]))
+        chamadas.append((q["models"], q["start_date"][:4]))
+        dias = [d.strftime("%Y-%m-%d") for d in
+                (dt.date.fromisoformat(q["start_date"]) + dt.timedelta(days=i) for i in range(2))]
+        if q["models"] == "era5":
+            chuva = [None, None] if q["start_date"].startswith("2001") else [12.0, 0.0]
+            return json.dumps({"daily": {"time": dias, "precipitation_sum": chuva}}).encode()
+        horas = [f"{d}T{h:02d}:00" for d in dias for h in range(24)]
+        return json.dumps({"hourly": {"time": horas, "soil_moisture_0_to_7cm": [0.3] * 48}}).encode()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        saida_orig, get_orig, cent_orig, sleep_orig = R.SAIDA, R.http_get, R.centroides_subbacias, R.time.sleep
+        try:
+            R.SAIDA, R.http_get = Path(tmp), falso_get
+            R.centroides_subbacias = lambda: [{"id": "SB_X", "nome": "x", "area_km2": 1, "lat": -29, "lon": -51}]
+            R.time.sleep = lambda s: None
+            man = {"series": {"era5land/SB_X": {"versao": 2, "anos_consultados": ["2000", "2001"]}}}
+            R.rodar_era5land(dt.date(2000, 1, 1), dt.date(2002, 12, 31), R.Orcamento(5), man)
+            reg = man["series"]["era5land/SB_X"]
+            assert ("era5_land", "2000") not in chamadas and ("era5_land", "2002") in chamadas
+            assert ("era5", "2000") in chamadas and ("era5", "2001") in chamadas
+            assert reg["anos_chuva"] == ["2000"], reg["anos_chuva"]     # 2001 veio nulo -> refaz depois
+            assert reg["anos_umidade"] == ["2000", "2001"] and reg["versao"] == R.ERA5_VERSAO
+            linhas = R.ler_csv_gz(Path(tmp) / "era5land/SB_X.csv.gz", "data")
+            assert linhas["2000-01-01"]["chuva_mm"] == "12.0"
+            assert linhas.get("2001-01-01", {}).get("chuva_mm", "") == ""           # nulo nunca vira 0
+        finally:
+            R.SAIDA, R.http_get, R.centroides_subbacias, R.time.sleep = saida_orig, get_orig, cent_orig, sleep_orig
+
+
 def test_centroides():
     c = R.centroides_subbacias()
     assert len(c) == 32, len(c)
