@@ -7,21 +7,27 @@ Para cada estação x horizonte x rede, compara X_EC contra X, com X em N0, A, B
 (mesmas redes, mesmas sementes, mesmo teste; a única diferença é a chuva prevista do ECMWF).
 Também compara cada X_EC contra N0 e AB_op_EC contra AB_op.
 
-Período principal: horas com previsão ECMWF disponível (arquivo aberto começa em 12/07/2023).
-Sensibilidade: período completo (antes de 12/07/2023 o modelo _EC não tem a previsão e ec_falta = 1).
+Período principal: horas em que o modelo _EC de fato recebeu previsão ECMWF (ec_falta == 0, máscara hora a hora
+calculada com experimento.chuva_ecmwf, mesma latência e idade máxima). Sensibilidade: período completo.
+PERS_ref/PERS_cfg são recalculados no subconjunto (não comparáveis ao PERS dos JSONs).
 
 Testes iguais aos de estatistica_v4.py (DM HAC L = 168 h, sensibilidade 48/336 h, bootstrap em blocos de
-7 dias, teste do sinal entre sementes). Holm por estação x rede sobre os 16 testes X_EC x X
-(4 configurações x 4 horizontes); BH sobre os 96 testes do mesmo tipo.
+7 dias, teste do sinal entre sementes). Famílias por período:
+  ec_x_base (X_EC x X):  Holm por estação x rede (16 testes), BH sobre 96; significativo = Holm < 0,05
+  ec_x_n0   (X_EC x N0): Holm por estação x rede (12 testes), BH sobre 72; significativo = Holm < 0,05
+  pareada_ec (AB_op_EC x B_op_EC, AB_op_EC x A_EC): BH sobre 48; significativo = BH < 0,05
+robusto = significativo & BH < 0,05 & p_L336 < 0,05 & teste do sinal das sementes < 0,05 no sentido do dPERS.
+A grade precisa estar completa (assert).
 Saída: <pasta>/estatistica_ec.csv
 """
-import json, sys
+import json, sys, zlib
 from pathlib import Path
 import numpy as np, pandas as pd
 from scipy.stats import binomtest
 
 sys.path.insert(0, str(Path(__file__).parent))
 from estatistica_v4 import BASE, MONTANTE, comparar, holm, bh  # noqa: E402
+import experimento  # noqa: E402  (máscara ec_falta idêntica à usada no treino)
 
 BASES = ["N0", "A", "B_op", "AB_op"]
 
@@ -39,10 +45,10 @@ def pers(o, p, a):
 
 def main(nome):
     pasta = BASE / nome
-    rng = np.random.default_rng(42)
     niv = pd.read_csv(BASE / "dados/niveis_horarios_2023_2026.csv", index_col=0, parse_dates=True).asfreq("1h")
-    ec = pd.read_csv(BASE / "dados/ecmwf_tp_zonas.csv", parse_dates=["base"])
-    ini_ec = ec.base.min() - pd.Timedelta(hours=3) + pd.Timedelta(hours=9)  # BRT + latência usada no modelo
+    faltam = [f"{a}_h{h}_{c}_{m}" for a in ["MUCUM", "STATEREZA"] for h in [4, 8, 12, 16] for m in ["mlpc", "cnn", "lstm"]
+              for c in BASES + [b + "_EC" for b in BASES] if not (pasta / f"{a}_h{h}_{c}_{m}_pred.csv.gz").exists()]
+    assert not faltam, f"grade incompleta ({len(faltam)} faltando), ex.: {faltam[:3]}"
     lin = []
     for alvo in ["MUCUM", "STATEREZA"]:
         for h in [4, 8, 12, 16]:
@@ -57,9 +63,11 @@ def main(nome):
                     if D[c1][0] is None or D[c0][0] is None:
                         continue
                     idx = D[c0][0].index.intersection(D[c1][0].index)
-                    for periodo, m in [("com_ecmwf", idx >= ini_ec), ("completo", np.ones(len(idx), bool))]:
+                    tem_ec = (experimento.chuva_ecmwf(idx).ec_falta == 0).values
+                    for periodo, m in [("com_ecmwf", tem_ec), ("completo", np.ones(len(idx), bool))]:
                         D0, D1 = D[c0][0].loc[idx[m]], D[c1][0].loc[idx[m]]
                         mont_ok = niv[MONTANTE].reindex(D0.index).notna().all(axis=1).values
+                        rng = np.random.default_rng(zlib.crc32(f"{alvo}|{h}|{met}|{c1}|{c0}|{periodo}".encode()))
                         r = comparar(D1, D0, lim, mont_ok, rng)
                         lin.append({"estacao": alvo, "horizonte_h": h, "modelo": met, "comparacao": f"{c1} x {c0}",
                                     "periodo": periodo, "n_horas": int(m.sum()),
@@ -73,17 +81,22 @@ def main(nome):
     T["p_bh"] = np.nan
     for (per, tipo), g in T.groupby(["periodo", "tipo"]):
         T.loc[g.index, "p_bh"] = bh(g.p_L168.values)
-        for _, gi in g.groupby(["estacao", "modelo"]):
-            T.loc[gi.index, "p_holm"] = holm(gi.p_L168.values)
+        if tipo != "pareada_ec":
+            for _, gi in g.groupby(["estacao", "modelo"]):
+                T.loc[gi.index, "p_holm"] = holm(gi.p_L168.values)
     T["p_sinal_sementes"] = [binomtest(int(k), int(n), 0.5).pvalue if n else 1.0
                              for k, n in zip(T.sementes_com_ganho, T.n_sementes)]
-    T["significativo"] = (T.p_holm < 0.05) & (T.p_bh < 0.05)
-    T["robusto"] = T.significativo & (T.p_L336 < 0.05) & (T.p_sinal_sementes < 0.05)
+    T["significativo"] = np.where(T.tipo == "pareada_ec", T.p_bh < 0.05, T.p_holm < 0.05)
+    T.loc[T.tipo == "pareada_ec", "p_holm"] = np.nan
+    T["robusto"] = (T.significativo & (T.p_bh < 0.05) & (T.p_L336 < 0.05) & (T.p_sinal_sementes < 0.05)
+                    & ((T.sementes_com_ganho > T.n_sementes / 2) == (T.dPERS > 0)))
     T.round(5).to_csv(pasta / "estatistica_ec.csv", index=False)
     S = T[T.periodo == "com_ecmwf"]
     for c, g in S.groupby("comparacao"):
         s = g[g.significativo]
-        print(f"{c:20s} dPERS médio {g.dPERS.mean():+.3f}  sig+ {(s.dPERS > 0).sum():2d}  sig- {(s.dPERS < 0).sum():2d}  robustos {g.robusto.sum():2d}")
+        rb = g[g.robusto]
+        print(f"{c:20s} dPERS médio {g.dPERS.mean():+.3f}  sig+ {(s.dPERS > 0).sum():2d}  sig- {(s.dPERS < 0).sum():2d}"
+              f"  robustos+ {(rb.dPERS > 0).sum():2d}  robustos- {(rb.dPERS < 0).sum():2d}")
 
 
 if __name__ == "__main__":

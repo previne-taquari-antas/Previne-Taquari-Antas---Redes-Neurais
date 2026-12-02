@@ -162,7 +162,10 @@ def main(pasta):
     from scipy.stats import binomtest
     T["p_sinal_sementes"] = [binomtest(int(k), int(n), 0.5).pvalue if n else 1.0
                              for k, n in zip(T.sementes_com_ganho, T.n_sementes)]
-    T["robusto"] = T.significativo & (T.p_bh_global < 0.05) & (T.p_L336 < 0.05) & (T.p_sinal_sementes < 0.05)
+    T["robusto"] = (T.significativo & (T.p_bh_global < 0.05) & (T.p_L336 < 0.05) & (T.p_sinal_sementes < 0.05)
+                    & ((T.sementes_com_ganho > T.n_sementes / 2) == (T.dPERS > 0)))  # sementes no mesmo sentido do ensemble
+    # sensibilidade: critério original (todas as sementes no mesmo sentido), definido quando havia 5 sementes
+    T["robusto_todas_sementes"] = T.robusto & ((T.sementes_com_ganho == 0) | (T.sementes_com_ganho == T.n_sementes))
     T.round(5).to_csv(pasta / "estatistica.csv", index=False)
     print(T[vsn0 & T.significativo][["estacao", "horizonte_h", "modelo", "comparacao", "dPERS", "p_holm", "robusto"]].to_string())
 

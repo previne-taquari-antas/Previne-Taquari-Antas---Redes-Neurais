@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """IGARSS 2027 - Trabalho 1: chuva in situ (A) vs IMERG (B) vs integrada (A+B).
 
-Alvo: nível em Santa Tereza (STA.TEREZA) e Muçum (MUCUM) em t+4, t+8, t+12 h
+Alvo: nível em Santa Tereza (STA.TEREZA) e Muçum (MUCUM) em t+4, t+8, t+12, t+16 h
 (previsto como variação em relação ao nível atual).
 
 Configurações de entrada (mesmo estado hidrológico em todas, só muda a chuva):
@@ -22,11 +22,17 @@ v4 (--v4, resultados_v4): 2ª revisão — QC dos pluviômetros só com o passad
   do MLP (300 épocas, paciência 20); LSTM com acesso direto a x_t; exclusão de 96 h após o ano de teste;
   picos indexados no tempo de validade (t+h); commit marcado como -dirty se o código não estiver commitado.
   Obs.: o corte ±50 é nas entradas padronizadas (desvios-padrão), não no alvo.
-Métodos usados no artigo: mlpc (MLP 32/16), cnn, lstm; 5 sementes.
+v5 (--v5): rede telemétrica ANA (57 postos, IDW por zona), zonas BHO6, Early com as duas meias-horas e
+  só até t-5 h (--lag-early 6), validação em blocos de 30 dias ordenados pela cheia, Early corrigido
+  pelos pluviômetros no integrado, 10 sementes.
+v6 (--v6, resultados_v6): 3ª revisão — exclusão pós-teste de 720+96 h (o QC da rede e o fator k usam
+  janelas de 30 dias), folga de 96 h entre validação e treino, fator k com pluviômetro e Early nas mesmas
+  horas. Configurações *_EC: + chuva prevista do ECMWF IFS (só a rodada publicada em t, latência 9 h).
+Métodos usados no artigo: mlpc (MLP 32/16), cnn, lstm; 10 sementes (v5/v6).
   v2 (resultados_v2): mlpc = MLP 32/16 com validação cronológica; mlpp = MLP com camadas
   proporcionais às entradas (2n, n); lgbm = LightGBM (não usado: só redes neurais);
   cnn = CNN 1D temporal (24 h); IMERG Early até t-4 h (--lag-early 5); pluviômetros com >= 50% de dados.
-Validação: deixa-um-ano-fora (2023, 2024, 2025, 2026 jan-jul).
+Validação: deixa-um-ano-fora (2023, 2024, 2025 até 30/09; validação cruzada, não simulação cronológica).
 Métricas: NSE, PERS (índice de persistência), RMSE, e as mesmas na faixa de cheia
 (nível atual ou futuro acima do P95), além de erro de pico por evento.
 
@@ -48,6 +54,7 @@ COMMIT = ""
 MIN_COB = 0.0  # cobertura mínima de um pluviômetro no período para entrar (v2: 0.5)
 V3 = False      # correções da revisão (ver docstring)
 V4 = False      # 2ª revisão: QC causal sem Final, máscaras de falta nos níveis, mesmo orçamento de treino, LSTM com x_t
+V6 = False      # v5 + exclusão pós-teste de 720+96 h (janelas de 30 dias), folga de validação de 96 h, fator k alinhado
 V5 = False      # 3ª rodada: rede telemétrica ANA por zona, validação em blocos com cheias, Early corrigido no integrado
 EPOCAS, PACIENCIA = 80, 10  # CNN/LSTM na v3; v4: 300/20 como o MLP
 EARLY_CSV = ""  # sufixo do CSV do Early (ex.: _p30 = todas as meias-horas)
@@ -167,6 +174,7 @@ def chuva_ecmwf(idx):
     já publicada em t (base <= t - LAG_EC). O acumulado de 3 em 3 h é interpolado linearmente por hora.
     Antes de 12/07/2023 (início do arquivo aberto) as variáveis ficam vazias e ec_falta = 1."""
     T = pd.read_csv(DADOS / "ecmwf_tp_zonas.csv", parse_dates=["base"])
+    T = T[T["base"] >= "2023-07-12"]  # início do arquivo contínuo (GCS); rodadas avulsas de jan/2023 ficam fora
     T["base"] = T["base"] - pd.Timedelta(hours=3)  # UTC -> BRT (índice dos níveis está em UTC-3)
     zonas = [c for c in T.columns if c not in ("base", "passo_h")]
     passos = np.arange(0, 43)
@@ -234,7 +242,7 @@ def montar_features(niv, config):
     partes = [F]
     if "A" in config and V5:  # rede telemétrica ANA, mesma estrutura de variáveis do IMERG (zonas + bacia)
         Z, nok = chuva_zonas_ana(niv.index)
-        Z, nok = Z.shift(1), nok.shift(1)  # soma da hora H (amostras H..H+1) só existe em H+1 -> usa até t-1
+        Z, nok = Z.shift(1), nok.shift(1)  # rótulo H = chuva de (H-1, H] (hora-final); shift(1) -> só até t-1 h (1 h conservador)
         for z in Z.columns:
             a = rlog(acumulados(Z[z], f"pl_{z}"))
             partes.append(a if z == "BACIA" else a[[f"pl_{z}_a6", f"pl_{z}_a24", f"pl_{z}_a48"]])
@@ -266,7 +274,7 @@ def montar_features(niv, config):
     if V5 and "A" in config and "op" in config:
         # integrado: Early corrigido de forma causal pela razão rede/Early dos últimos 30 dias (ambos já disponíveis em t)
         e = pd.read_csv(DADOS / f"imerg_early_zonas{EARLY_CSV}.csv", index_col=0, parse_dates=True).reindex(niv.index)["BACIA"].shift(LAG_EARLY)
-        p = Z["BACIA"]
+        p = Z["BACIA"].shift(LAG_EARLY - 1) if V6 else Z["BACIA"]  # v6: mesma janela de horas do Early (até t-5 h)
         m = e.notna() & p.notna()
         k = (p.where(m).rolling(720, min_periods=360).sum() / e.where(m).rolling(720, min_periods=360).sum()).clip(1 / 3, 3)
         partes.append(rlog(acumulados(e * k.ffill().fillna(1), "imcorr_BACIA")))
@@ -483,7 +491,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
         te_mask = ok & (ano == teste)
         if V3:  # zona de exclusão: alvo do treino não pode cair no ano de teste, nem janelas de 48 h o atravessarem
             ini, fim_ = X.index[ano == teste].min(), X.index[ano == teste].max()
-            gap = (X.index >= ini - pd.Timedelta(hours=h + 1)) & (X.index <= fim_ + pd.Timedelta(hours=96 if V4 else 72))
+            gap = (X.index >= ini - pd.Timedelta(hours=h + 1)) & (X.index <= fim_ + pd.Timedelta(hours=(720 + 96) if V6 else 96 if V4 else 72))
             tr_mask = tr_mask & ~gap
         mu, sd = X[tr_mask].mean(), X[tr_mask].std().replace(0, 1)
         Xn = ((X - mu) / sd).fillna(0).clip(-50 if V3 else -10, 50 if V3 else 10).values.astype(np.float32)
@@ -500,7 +508,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
             bval = set(mx.index[3::7])
             ev = np.isin(b_, list(bval))
             tv = pd.Series(ev.astype(float), index=t_).reindex(X.index).fillna(0)
-            perto = tv.rolling(97, center=True, min_periods=1).max().reindex(t_).values > 0
+            perto = tv.rolling(193 if V6 else 97, center=True, min_periods=1).max().reindex(t_).values > 0
             iv, itr2 = itr[ev], itr[~ev & ~perto]
         else:
             # validação = 15% final (cronológico) do treino
@@ -535,7 +543,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
     D = pd.concat(preds)
     m = metricas(D.obs.values, D.prev.values, D.atual.values, limiar)
     m.update({"alvo": alvo, "horizonte_h": h, "config": config, "metodo": metodo, "limiar_P95_cm": limiar,
-              "n_features": X.shape[1], "v3": V3, "v4": V4, "v5": V5, "epocas": EPOCAS, "paciencia": PACIENCIA, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
+              "n_features": X.shape[1], "v3": V3, "v4": V4, "v5": V5, "v6": V6, "epocas": EPOCAS, "paciencia": PACIENCIA, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
               "seeds": list(seeds), "commit": COMMIT})
     m["PERS_sementes"] = [float(pers(D.obs.values, D[c].values, D.atual.values)) for c in D if c.startswith("prev_s")]
     por_ano = {int(a): metricas(g.obs.values, g.prev.values, g.atual.values, limiar) for a, g in D.groupby("ano_teste")}
@@ -553,14 +561,16 @@ def main():
     ap.add_argument("--saida", default=None, help="pasta de resultados (padrão: resultados)")
     ap.add_argument("--v3", action="store_true", help="aplica as correções da revisão")
     ap.add_argument("--v4", action="store_true", help="v3 + correções da 2ª revisão (implica --v3)")
+    ap.add_argument("--v6", action="store_true", help="v5 + correções da 3ª revisão (exclusão 816 h, folga 96 h, k alinhado)")
     ap.add_argument("--v5", action="store_true", help="v4 + rede ANA por zona, validação em blocos com cheias, Early corrigido no integrado")
     ap.add_argument("--early-csv", default="", help="sufixo do CSV do Early (ex.: _p30)")
     ap.add_argument("--sementes", type=int, default=3)
     ap.add_argument("--lag-early", type=int, default=5, help="atraso do IMERG Early em horas (v2: 5)")
     ap.add_argument("--min-cobertura", type=float, default=0.0, help="cobertura mínima de um pluviômetro (v2: 0.5)")
     a = ap.parse_args()
-    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, V4, V5, EARLY_CSV, SEEDS, COMMIT, EPOCAS, PACIENCIA
-    V5 = a.v5
+    global V6, OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, V4, V5, EARLY_CSV, SEEDS, COMMIT, EPOCAS, PACIENCIA
+    V6 = a.v6
+    V5 = a.v5 or V6
     V4 = a.v4 or V5
     V3, EARLY_CSV, SEEDS = a.v3 or V4, a.early_csv, tuple(range(1, a.sementes + 1))
     if V4:
