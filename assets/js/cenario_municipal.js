@@ -18,6 +18,9 @@
       revision: 0,
       result: null,
       terrain: null,
+      downloadAreas: {},
+      generatedFloodArea: null,
+      areaKey: "null",
     };
   const labels = {
       aoi: "Área de interesse",
@@ -52,6 +55,8 @@
     "enforceCapacity",
     "drainArea",
     "handLevel",
+    "destinationPriority",
+    "minElevation",
   ];
   const defaultOptions = Object.fromEntries(
     optionIds.map((id) => [
@@ -84,6 +89,23 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function invalidate() {
+    const key = JSON.stringify(state.layers.aoi || null);
+    if (state.areaKey !== key) {
+      state.areaKey = key;
+      if (state.rios && !boxCoversArea(state.rios.caixa)) state.rios = null;
+      for (const kind of ["roads", "buildings"]) {
+        if (state.downloadAreas[kind] && !boxCoversArea(state.downloadAreas[kind])) {
+          delete state.layers[kind];
+          delete state.sources[kind];
+          delete state.downloadAreas[kind];
+        }
+      }
+      if (state.generatedFloodArea && !boxCoversArea(state.generatedFloodArea)) {
+        delete state.layers.flood;
+        delete state.sources.flood;
+        state.generatedFloodArea = null;
+      }
+    }
     state.revision++;
     const tinha = !!state.result;
     state.result = null;
@@ -94,6 +116,11 @@
     $("results").textContent =
       "Configuração alterada. Calcule novamente para atualizar os resultados.";
     $("csv").disabled = $("routes").disabled = true;
+  }
+  function boxCoversArea(box) {
+    if (!state.layers.aoi?.features.length) return false;
+    const area = areaBox();
+    return box[0] <= area[0] && box[1] <= area[1] && box[2] >= area[2] && box[3] >= area[3];
   }
   function assertRevision(revision) {
     if (revision !== state.revision) {
@@ -373,6 +400,7 @@
       state.layers[kind].features.push(f);
     }
     state.sources[kind] = "Desenho municipal";
+    if (kind === "flood") state.generatedFloodArea = null;
     invalidate();
     render();
     status("Desenho registrado. Revise os parâmetros antes de calcular.");
@@ -451,6 +479,8 @@
           p.tipo ??= "ponto_de_encontro";
         }
       state.layers[kind] = data;
+      delete state.downloadAreas[kind];
+      if (kind === "flood") state.generatedFloodArea = null;
       state.sources[kind] = $("source").value.trim() || file.name;
       invalidate();
       render();
@@ -885,7 +915,11 @@
         Object.assign(r, O.recorta(r, caixaFinal));
       }
       if (caixaFinal) {
-        marcaArea(caixaFinal);
+        // O arredondamento do link não pode ampliar o recorte para fora da
+        // cobertura que acabou de ser baixada (nem invalidar essas bases).
+        marcaArea(caixaFinal.map((v,i) => (i < 2 ? Math.ceil(v*1e5) : Math.floor(v*1e5))/1e5));
+        caixaFinal = areaBox();
+        Object.assign(r, O.recorta(r, caixaFinal));
         const km2 = O.areaKm2(caixaFinal);
         $("areaOk").hidden = false;
         $("areaOk").textContent = I.tr(
@@ -917,9 +951,11 @@
       r.buildings = casas.fc;
       state.layers.roads = E.validate(r.roads, "roads");
       state.sources.roads = fonte;
+      state.downloadAreas.roads = caixaFinal || bbox;
       if (r.buildings.features.length) {
         state.layers.buildings = E.validate(r.buildings, "buildings");
         state.sources.buildings = fonte;
+        state.downloadAreas.buildings = caixaFinal || bbox;
       }
       const defeito = ruas.fora + casas.fora,
         aviso =
@@ -1027,7 +1063,7 @@
       invalidate();
       if (!validFields()) return;
       const rev = state.revision,
-        o = options();
+        o = { ...options(), terrain: terrainCovers(state.terrain) ? state.terrain : null };
       status("Construindo a rede, aplicando bloqueios e calculando destinos…");
       // cálculo longo não fica mudo: avisa que segue trabalhando e como encurtar
       const demora = setTimeout(
@@ -1050,6 +1086,8 @@
         );
         return;
       }
+      if (!r.summary.inAreaBuildings)
+        throw Error("Nenhuma edificação da base está dentro da área de interesse. Baixe as ruas e edificações desta área ou importe uma base compatível.");
       state.result = r;
       showResults(r);
       status(
@@ -1063,7 +1101,7 @@
     box.replaceChildren();
     const h = document.createElement("h2");
     h.textContent =
-      "Resultado · " +
+      (state.layers.flood?.metadata?.unresolvedCells ? "Resultado parcial · " : "Resultado · ") +
       ($("municipality").value || "Município não identificado");
     box.append(h);
     const n0 = (v) => Number(v).toLocaleString(LOC()),
@@ -1162,7 +1200,7 @@
         el(
           "p",
           "notice",
-          "Nenhuma edificação foi incluída na demanda deste cenário. Revise a área, a mancha e as lacunas de drenagem antes de concluir que não há pessoas expostas.",
+          `${s.inAreaBuildings} edificações da base estão dentro da área de interesse. Nenhuma edificação foi incluída na demanda deste cenário. Revise a área, a mancha e as lacunas de drenagem antes de concluir que não há pessoas expostas.`,
         ),
       );
     if (!r.destinations.length && s.required)
@@ -1204,8 +1242,17 @@
               : "As capacidades cadastradas foram respeitadas. ") +
           "A escolha dos pontos é aproximada; pode existir uma solução melhor.");
     if (note.textContent) box.append(note);
+    if (!s.terrainUsed || s.elevationUnverified || s.unverifiedOrigins)
+      box.append(el("p", "alerta", "Há destinos com altitude não verificada. Carregue um MDT que cubra a área antes de confirmar os pontos."));
+    else if (r.destinations.length)
+      box.append(el("p", "notice", s.destinationPriorityApplied === "higher"
+        ? "As sugestões priorizam terrenos mais altos com rota no tempo escolhido, fora da mancha. Cotas estimadas pelo modelo de elevação; confirme o local em campo."
+        : "A prioridade é atender mais pessoas. As cotas são apresentadas para conferência."));
+    if (s.downhill) box.append(el("p", "alerta", `${s.downhill} edificações têm destino com cota inferior à origem. Revise os pontos e as rotas antes de confirmar o plano.`));
     const unknown = state.layers.flood?.metadata?.unresolvedCells;
     if (unknown) box.append(el("p", "alerta", `${unknown} células sem ligação com a drenagem conhecida: não podem ser consideradas secas.`));
+    if (unknown && state.layers.flood.metadata.totalCells)
+      box.append(el("p", "alerta", `${Math.round(100*unknown/state.layers.flood.metadata.totalCells)}% do recorte do relevo está sem referência de drenagem. A demanda e os destinos deste cenário precisam de revisão com uma mancha validada ou um recorte maior.`));
     if (r.destinations.length)
       box.append(
         el(
@@ -1216,7 +1263,7 @@
       );
     const table = document.createElement("table");
     const head = document.createElement("tr");
-    for (const t of ["Nº", "Ponto de encontro", "Pessoas", "Capacidade"]) {
+    for (const t of ["Nº", "Ponto de encontro", "Pessoas", "Capacidade", "Cota estimada (m)"]) {
       const th = document.createElement("th");
       th.textContent = t;
       head.append(th);
@@ -1237,6 +1284,7 @@
           : d.occupancy === null
             ? `${d.used}/${d.capacity} · ocupação não informada`
             : `${d.used + d.occupancy}/${d.capacity}`,
+        d.elevation === null ? "Não verificada" : n0(Math.round(d.elevation * 10) / 10),
       ]) {
         const td = document.createElement("td");
         td.textContent = t;
@@ -1262,7 +1310,7 @@
               " · " +
               n0(d.used) +
               " pessoas · capacidade " +
-              (d.capacity ?? "não informada"),
+              (d.capacity ?? "não informada") + " · " + (d.elevation === null ? "Altitude não verificada" : "Cota estimada: " + d.elevation.toFixed(1) + " m"),
           ),
         )
         .addTo(resultLayer);
@@ -1292,6 +1340,8 @@
       "Sem capacidade disponível ou informada": "Confirme a capacidade e a ocupação ou cadastre outro destino com vagas.",
       "Sem acesso à rede após os bloqueios": "Revise os acessos e bloqueios ou preveja transporte específico.",
       "Sem destino alcançável no tempo escolhido": "Revise a conectividade e os destinos. Aumente o tempo somente se o trajeto estiver disponível.",
+      "Sem destino mais alto alcançável no tempo escolhido": "Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.",
+      "Cota da origem não verificada no relevo": "Importe um MDT que cubra as edificações e os destinos.",
     };
     for (const [reason, n] of Object.entries(reasons)) {
       const p = document.createElement("p");
@@ -1399,11 +1449,13 @@
           options: options(),
           layers: state.layers,
           sources: state.sources,
+          downloadAreas: state.downloadAreas,
+          generatedFloodArea: state.generatedFloodArea,
           terrainReference: state.terrain
             ? {
                 source: state.terrain.source,
                 bbox: state.terrain.bbox,
-                note: "Reimporte o GeoTIFF para gerar outro HAND.",
+                note: "Reimporte o GeoTIFF para verificar as cotas e gerar outro HAND.",
               }
             : null,
         },
@@ -1432,6 +1484,7 @@
             allowEmpty: !["roads", "buildings"].includes(k),
           });
         }
+        restoreDefaults();
         for (const id of optionIds)
           if (data.options[id] != null) {
             if ($(id).type === "checkbox") $(id).checked = !!data.options[id];
@@ -1439,13 +1492,20 @@
           }
         state.layers = layers;
         state.sources = data.sources || {};
+        state.areaKey = JSON.stringify(layers.aoi || null);
+        state.downloadAreas = {};
+        const validBox = b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3];
+        for (const kind of ["roads", "buildings"])
+          if (validBox(data.downloadAreas?.[kind])) state.downloadAreas[kind] = data.downloadAreas[kind];
+          else if (layers.aoi && state.sources[kind]?.startsWith("OpenStreetMap (ODbL)")) state.downloadAreas[kind] = areaBox();
+        state.generatedFloodArea = validBox(data.generatedFloodArea) ? data.generatedFloodArea : layers.flood?.metadata && layers.aoi ? areaBox() : null;
         state.terrain = null;
         updateTerrain();
         invalidate();
         render();
         fit();
         status(
-          "Predefinições reabertas. Recalcule o cenário; reimporte o terreno se precisar gerar outro HAND.",
+          "Predefinições reabertas. Recalcule o cenário; reimporte o terreno para verificar as cotas ou gerar outro HAND.",
         );
       } finally {
         e.target.value = "";
@@ -1461,6 +1521,8 @@
       return;
     state.layers = {};
     state.sources = {};
+    state.downloadAreas = {};
+    state.generatedFloodArea = null;
     state.terrain = null;
     restoreDefaults();
     invalidate();
@@ -1501,6 +1563,10 @@
             "passa_pela_mancha",
             "ocupacao_destino",
             "ocupacao_presumida_zero",
+            "cota_origem_m",
+            "cota_destino_m",
+            "desnivel_m",
+            "fonte_cotas",
           ],
         ];
       for (const b of r.buildings) {
@@ -1520,6 +1586,10 @@
           !!b.crossesFlood,
           d?.occupancy ?? "nao_informada",
           d ? d.occupancy === null : "",
+          b.elevation ?? "nao_verificada",
+          d?.elevation ?? "nao_verificada",
+          d?.elevation != null && b.elevation !== null ? (d.elevation-b.elevation).toFixed(1) : "",
+          r.terrainSource || "nao_informada",
         ]);
       }
       const csv =
@@ -1559,6 +1629,9 @@
               destino: r.destinations[b.destination].name,
               tempo_min: b.seconds / 60,
               passa_pela_mancha: !!b.crossesFlood,
+              cota_origem_m: b.elevation,
+              cota_destino_m: r.destinations[b.destination].elevation,
+              desnivel_m: b.elevation !== null && r.destinations[b.destination].elevation !== null ? r.destinations[b.destination].elevation-b.elevation : null,
             },
             geometry: { type: "LineString", coordinates },
           });
@@ -1566,7 +1639,7 @@
       download(
         JSON.stringify({
           type: "FeatureCollection",
-          metadata: { options: options(), sources: state.sources },
+          metadata: { options: options(), sources: state.sources, elevationSource: r.terrainSource },
           features,
         }),
         "rotas_municipais.geojson",
@@ -1588,6 +1661,8 @@
       );
       if (!response.ok) throw Error("Exemplo indisponível.");
       restoreDefaults();
+      state.downloadAreas = {};
+      state.generatedFloodArea = null;
       const d = await response.json(),
         idx = Object.fromEntries(d.casas_campos.map((k, i) => [k, i]));
       state.layers = {
@@ -2063,6 +2138,7 @@
         throw Error("O cenário não gerou área inundada. Revise os parâmetros.");
       $("drainArea").value = limite;
       state.layers.flood = layer;
+      state.generatedFloodArea = t.bbox.slice();
       state.sources.flood =
         t.source +
         (rios?.celulas ? " · rios do OpenStreetMap" : "") +

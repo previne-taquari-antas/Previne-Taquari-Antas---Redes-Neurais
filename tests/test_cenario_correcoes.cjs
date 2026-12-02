@@ -63,3 +63,42 @@ test('clearing canonical occupancy overrides a previous imported alias',()=>{
   A.equal(E.plan(d,options).destinations[0].occupancy,null);
   A.equal(E.plan(d,{...options,enforceCapacity:true}).summary.served,0);
 });
+const slopeTerrain={width:3,height:3,bbox:[0,-.001,.003,.001],values:[5,20,40,5,20,40,5,20,40],source:'Terrain sintético'};
+test('elevation sampling preserves zero/negative altitude and rejects gaps or outside coverage',()=>{
+  A.equal(E.elevationAt({...slopeTerrain,values:Array(9).fill(0)},[.001,0]),0);
+  A.equal(E.elevationAt({...slopeTerrain,values:Array(9).fill(-5)},[.001,0]),-5);
+  A.equal(E.elevationAt(slopeTerrain,[1,1]),null);
+  A.equal(E.elevationAt({...slopeTerrain,values:Array(9).fill(NaN)},[.001,0]),null);
+});
+test('higher-ground suggestions use the highest reachable road point, not the nearest point',()=>{
+  const d=data();const r=E.plan(d,{...options,mode:'automatico',destinationPriority:'higher',terrain:slopeTerrain});
+  A.equal(r.summary.served,3);A.equal(r.destinations.length,1);A.equal(r.destinations[0].elevation,40);
+  A.equal(r.buildings[0].elevation,5);A.equal(r.summary.destinationPriorityApplied,'higher');
+  A(!Object.hasOwn(r.options,'terrain'));
+});
+test('a higher point outside the walking deadline cannot replace a reachable destination',()=>{
+  const d=data();d.roads.features[0].geometry.coordinates=[[0,0],[.0008,0],[.003,0]];
+  const r=E.plan(d,{...options,mode:'automatico',minutes:2,destinationPriority:'higher',terrain:slopeTerrain});
+  A.equal(r.summary.served,3);A(r.destinations[0].elevation<40);
+  A(r.destinations[0].elevation>r.buildings[0].elevation);A(r.buildings[0].seconds<=120);
+});
+test('minimum elevation filters registered destinations and requires an elevation model',()=>{
+  A.throws(()=>E.plan(data(),{...options,minElevation:30}),/Carregue o relevo/);
+  A.equal(E.plan(data(),{...options,minElevation:30,terrain:slopeTerrain}).summary.served,3);
+  A.equal(E.plan(data(),{...options,minElevation:41,terrain:slopeTerrain}).summary.served,0);
+});
+test('missing elevation is explicit, not converted to a zero-metre measurement',()=>{
+  const r=E.plan(data(),{...options,destinationPriority:'higher'});
+  A.equal(r.destinations[0].elevation,null);A.equal(r.summary.terrainUsed,false);
+  A.equal(r.summary.elevationUnverified,1);A.equal(r.summary.destinationPriorityApplied,'coverage');
+});
+test('base outside the selected area is distinguishable from valid zero demand',()=>{
+  const d=data();d.aoi=fc([feature('Polygon',[[[1,1],[2,1],[2,2],[1,2],[1,1]]])]);
+  const r=E.plan(d,options);A.equal(r.summary.inAreaBuildings,0);A.equal(r.summary.inputBuildings,1);
+  delete d.aoi;A.equal(E.plan(d,options).summary.inAreaBuildings,1);
+});
+test('automatic higher-ground destinations cannot be level with or below the origin',()=>{
+  const r=E.plan(data(),{...options,mode:'automatico',destinationPriority:'higher',terrain:{...slopeTerrain,values:Array(9).fill(5)}});
+  A.equal(r.summary.served,0);
+  A.equal(r.buildings[0].reason,'Sem destino mais alto alcançável no tempo escolhido');
+});
