@@ -1,16 +1,16 @@
 {
   "schema_version": "hec_hms_spatial_forecast_mucum_input_v2_warmup",
-  "generated_at_utc": "2026-12-02T09:12:55.304628Z",
+  "generated_at_utc": "2026-12-02T09:14:26.012025Z",
   "model": "HEC-HMS 4.13 two-zone spatial pilot",
   "parameter_source": {
     "source_event": "E28_LIVE_EVENT_CAL",
-    "initial_loss_mm": 50.0,
-    "constant_loss_mm_h": 5.0,
-    "tc_h": 22.0,
-    "storage_h": 18.0,
+    "initial_loss_mm": 35.0,
+    "constant_loss_mm_h": 3.5,
+    "tc_h": 18.0,
+    "storage_h": 8.0,
     "recession_constant_daily": 0.9,
     "threshold_ratio_to_peak": 0.1,
-    "initial_flow_multiplier": 1.1,
+    "initial_flow_multiplier": 0.35,
     "live_event_calibration": true
   },
   "rain_source": "26/09->t0 all valid upstream gauges (ANA+INMET+CEMADEN; IDW^2 by HEC zone) + ECMWF IFS 0.25 degree full field forecast",
@@ -1873,7 +1873,7 @@
     "2026-12-07T06:00:00Z",
     "2026-12-07T07:00:00Z"
   ],
-  "forecast_start_utc": "2026-12-02T08:30:00Z",
+  "forecast_start_utc": "2026-12-02T08:45:00Z",
   "zones": {
     "86472000": {
       "name": "Linha José Júlio",
@@ -2141,8 +2141,8 @@
     "hours": 1613,
     "start_local": "2026-09-26T00:00",
     "end_at_current_hour_local": "2026-12-02T05:00",
-    "current_observation_local": "2026-12-02T05:30",
-    "current_hour_elapsed_fraction": 0.5,
+    "current_observation_local": "2026-12-02T05:45",
+    "current_hour_elapsed_fraction": 0.75,
     "missing_hours": {
       "86472000": 0,
       "02851072": 0
@@ -2319,7 +2319,7 @@
       "86472000": {
         "observed_partial_mm": 0.024,
         "ifs_full_hour_mm": 0.809,
-        "combined_hour_mm": 0.428,
+        "combined_hour_mm": 0.226,
         "source": "all_station_observed_partial_plus_remaining_ifs",
         "degraded": false,
         "current_station_count": 44,
@@ -2333,7 +2333,7 @@
       "02851072": {
         "observed_partial_mm": 0.015,
         "ifs_full_hour_mm": 4.38,
-        "combined_hour_mm": 2.205,
+        "combined_hour_mm": 1.11,
         "source": "all_station_observed_partial_plus_remaining_ifs",
         "degraded": false,
         "current_station_count": 44,
@@ -2359,18 +2359,18 @@
     "observed_at_utc": "2026-11-25T09:15:00Z",
     "source": "ANA/SGB first available observed stage after requested warm-up start (requested 2026-09-26T00:00:00, gap_h=1446.25)",
     "method": "observed Muçum Q at 26/09 event start as HEC-HMS Recession initial flow/area ratio, internally calibrated by multiplier",
-    "initial_flow_multiplier": 1.1,
+    "initial_flow_multiplier": 0.35,
     "initial_flow_area_ratio_raw_m3s_per_km2": 0.181176768,
-    "initial_flow_area_ratio_m3s_per_km2": 0.199294444
+    "initial_flow_area_ratio_m3s_per_km2": 0.063411869
   },
   "current_state": {
-    "stage_cm": 357.0,
-    "q_m3s": 551.9957604159787,
+    "stage_cm": 355.0,
+    "q_m3s": 545.9234032201505,
     "rating_segment": 2,
-    "observed_at_utc": "2026-12-02T08:30:00Z",
+    "observed_at_utc": "2026-12-02T08:45:00Z",
     "source": "ANA/SGB Hidrotelemetria via previsao_ao_vivo_mucum.json",
-    "trend_1h_cm": -6.0,
-    "trend_reference_utc": "2026-12-02T07:30:00Z",
+    "trend_1h_cm": -7.0,
+    "trend_reference_utc": "2026-12-02T07:45:00Z",
     "state_handling": "exact observed timestamp retained for validation; HEC state interpolated within the hourly step for comparison only; no stage bias correction and no internal HEC-HMS state assimilation is claimed"
   },
   "runtime": {
