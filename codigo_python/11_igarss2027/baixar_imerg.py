@@ -17,7 +17,7 @@ from shapely.geometry import shape, box
 RAIZ = Path(__file__).resolve().parents[2]
 SAIDA = RAIZ / "pesquisas/igarss2027/dados"
 CACHE = SAIDA / "imerg_cache"
-ZONAS = RAIZ / "assets/data/estudo_bacia_taquari_antas/mucum_twin_subbasin_zones.geojson"
+ZONAS = Path(os.environ.get("IGARSS_ZONAS", RAIZ / "assets/data/estudo_bacia_taquari_antas/mucum_twin_subbasin_zones.geojson"))
 
 # grade IMERG 0,1°: lon = -179.95 + 0,1 i ; lat = -89.95 + 0,1 j ; dims (time, lon, lat)
 I0, I1, J0, J1 = 1279, 1300, 605, 618

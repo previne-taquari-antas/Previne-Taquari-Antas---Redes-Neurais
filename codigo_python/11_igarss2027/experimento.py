@@ -48,6 +48,7 @@ COMMIT = ""
 MIN_COB = 0.0  # cobertura mínima de um pluviômetro no período para entrar (v2: 0.5)
 V3 = False      # correções da revisão (ver docstring)
 V4 = False      # 2ª revisão: QC causal sem Final, máscaras de falta nos níveis, mesmo orçamento de treino, LSTM com x_t
+V5 = False      # 3ª rodada: rede telemétrica ANA por zona, validação em blocos com cheias, Early corrigido no integrado
 EPOCAS, PACIENCIA = 80, 10  # CNN/LSTM na v3; v4: 300/20 como o MLP
 EARLY_CSV = ""  # sufixo do CSV do Early (ex.: _p30 = todas as meias-horas)
 SEEDS = (1, 2, 3)
@@ -106,6 +107,56 @@ def qc_pluviometros_causal(g):
     return g
 
 
+def qc_rede_ana(g, xy):
+    """v5: QC causal da rede telemétrica. Na hora t o valor de um posto é descartado se
+    (a) valor horário > 120 mm; (b) nas 24 h até t soma < 1 mm enquanto a mediana dos vizinhos (<= 30 km) soma >= 10 mm;
+    (c) nos 30 dias até t soma < 30% da mediana dos vizinhos (quando esta >= 60 mm); (d) 72 h seguidas com o mesmo valor > 0."""
+    g = g.where((g >= 0) & (g <= 120))
+    s24 = g.rolling(24, min_periods=12).sum()
+    s30 = g.rolling(720, min_periods=480).sum()
+    cods = list(g.columns)
+    for c in cods:
+        d = np.hypot((xy.loc[cods, "lon"] - xy.loc[c, "lon"]) * 97.4, (xy.loc[cods, "lat"] - xy.loc[c, "lat"]) * 110.6)
+        viz = [k for k in cods if k != c and d[k] <= 30]
+        if len(viz) == 0:
+            continue
+        o24, o30 = s24[viz].median(axis=1), s30[viz].median(axis=1)
+        trav = (g[c].diff().abs() < 1e-9) & (g[c] > 0)
+        trav = trav.rolling(72, min_periods=72).sum() >= 71
+        ruim = ((s24[c] < 1) & (o24 >= 10)) | ((o30 >= 60) & (s30[c] < 0.3 * o30)) | trav
+        g.loc[ruim.values, c] = np.nan
+    return g
+
+
+def chuva_zonas_ana(idx):
+    """v5: média areal horária por zona (mesmas 5 zonas do IMERG + bacia) por IDW (p=2) dos postos
+    telemétricos disponíveis em cada hora, numa grade de 0,05°. Retorna (zonas, nº de postos válidos)."""
+    from shapely.geometry import shape, Point
+    xy = pd.read_csv(DADOS / "ana_postos.csv", dtype={"codigo": str}).set_index("codigo")
+    g = pd.read_csv(DADOS / "ana_chuva_horaria.csv", index_col=0, parse_dates=True).reindex(idx)
+    g.columns = [str(c) for c in g.columns]
+    xy = xy.loc[[c for c in g.columns if c in xy.index]]
+    g = qc_rede_ana(g[list(xy.index)], xy)
+    zs = json.load(open(DADOS / "zonas_v5.geojson"))["features"]
+    nomes = [z["properties"]["subbasin_id"] for z in zs]
+    pts, zona = [], []
+    for k, z in enumerate(zs):
+        geo = shape(z["geometry"]); x0, y0, x1, y1 = geo.bounds
+        for lon in np.arange(x0, x1, 0.05) + 0.025:
+            for lat in np.arange(y0, y1, 0.05) + 0.025:
+                if geo.contains(Point(lon, lat)):
+                    pts.append((lon, lat)); zona.append(k)
+    pts, zona = np.array(pts), np.array(zona)
+    dx = (pts[:, None, 0] - xy.lon.values[None]) * 97.4
+    dy = (pts[:, None, 1] - xy.lat.values[None]) * 110.6
+    w0 = 1 / np.maximum(np.hypot(dx, dy), 1.0) ** 2              # pontos x postos
+    V = g.values; M = ~np.isnan(V); V0 = np.nan_to_num(V)
+    campo = (V0 @ w0.T) / np.where(M @ w0.T > 0, M @ w0.T, np.nan)  # horas x pontos
+    Z = pd.DataFrame({n: np.nanmean(campo[:, zona == k], axis=1) for k, n in enumerate(nomes)}, index=idx)
+    Z["BACIA"] = np.nanmean(campo, axis=1)
+    return Z, pd.Series(M.sum(axis=1), index=idx)
+
+
 def acumulados(s, prefixo, lag=0):
     """Acumulados móveis terminando em t-lag (lag simula latência)."""
     s = s.shift(lag) if lag else s
@@ -130,7 +181,14 @@ def montar_features(niv, config):
             f[f"{c}_d{d}"] = x - x.shift(d)
     F = pd.DataFrame(f, index=niv.index)
     partes = [F]
-    if "A" in config and V3:
+    if "A" in config and V5:  # rede telemétrica ANA, mesma estrutura de variáveis do IMERG (zonas + bacia)
+        Z, nok = chuva_zonas_ana(niv.index)
+        Z, nok = Z.shift(1), nok.shift(1)  # soma da hora H (amostras H..H+1) só existe em H+1 -> usa até t-1
+        for z in Z.columns:
+            a = rlog(acumulados(Z[z], f"pl_{z}"))
+            partes.append(a if z == "BACIA" else a[[f"pl_{z}_a6", f"pl_{z}_a24", f"pl_{z}_a48"]])
+        partes.append(pd.DataFrame({"pl_nok": nok, "pl_falta24": Z["BACIA"].isna().astype(float).rolling(24, min_periods=1).mean()}, index=niv.index))
+    elif "A" in config and V3:
         g = (qc_pluviometros_causal if V4 else qc_pluviometros)(carregar_chuva_gauge(niv.index)).shift(1)  # rótulo pode ir até H+45 min -> usa só até t-1
         falta = g.isna()
         gi = g.apply(lambda col: col.fillna(g.drop(columns=col.name).mean(axis=1)))  # preenche pela média dos outros postos
@@ -154,6 +212,14 @@ def montar_features(niv, config):
         for z in im.columns:
             a = rlog(acumulados(im[z], f"im_{z}", lag))
             partes.append(a if z == "BACIA" else a[[f"im_{z}_a6", f"im_{z}_a24", f"im_{z}_a48"]])
+    if V5 and "A" in config and "op" in config:
+        # integrado: Early corrigido de forma causal pela razão rede/Early dos últimos 30 dias (ambos já disponíveis em t)
+        e = pd.read_csv(DADOS / f"imerg_early_zonas{EARLY_CSV}.csv", index_col=0, parse_dates=True).reindex(niv.index)["BACIA"].shift(LAG_EARLY)
+        p = Z["BACIA"]
+        m = e.notna() & p.notna()
+        k = (p.where(m).rolling(720, min_periods=360).sum() / e.where(m).rolling(720, min_periods=360).sum()).clip(1 / 3, 3)
+        partes.append(rlog(acumulados(e * k.ffill().fillna(1), "imcorr_BACIA")))
+        partes.append(pd.DataFrame({"imcorr_k": np.log(k.ffill().fillna(1))}, index=niv.index))
     X = pd.concat(partes, axis=1)
     return X
 
@@ -372,9 +438,21 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
         pos = np.arange(len(X))
         itr = pos[tr_mask.values & (pos >= seq)]
         ite = pos[te_mask.values & (pos >= seq)]
-        # validação = 15% final (cronológico) do treino
-        corte = int(len(itr) * 0.85)
-        iv, itr2 = itr[corte:], itr[:corte]
+        if V5:
+            # validação em blocos de 30 dias do treino, escolhidos pela cheia de cada bloco (só dados de treino):
+            # ordena os blocos pelo nível máximo e manda 1 de cada 7 (posições 3, 10, 17...) para a validação, de modo
+            # que ela tenha cheias sem tirar as 3 maiores do treino; 48 h de folga entre treino e validação
+            t_ = X.index[itr]; b_ = ((t_ - t_[0]) // pd.Timedelta(days=30)).values
+            mx = pd.Series(atual.values[itr]).groupby(b_).max().sort_values(ascending=False)
+            bval = set(mx.index[3::7])
+            ev = np.isin(b_, list(bval))
+            tv = pd.Series(ev.astype(float), index=t_).reindex(X.index).fillna(0)
+            perto = tv.rolling(97, center=True, min_periods=1).max().reindex(t_).values > 0
+            iv, itr2 = itr[ev], itr[~ev & ~perto]
+        else:
+            # validação = 15% final (cronológico) do treino
+            corte = int(len(itr) * 0.85)
+            iv, itr2 = itr[corte:], itr[:corte]
         yn = (y.values / ysd).astype(np.float32)
         P = []
         for s in seeds:
@@ -404,7 +482,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
     D = pd.concat(preds)
     m = metricas(D.obs.values, D.prev.values, D.atual.values, limiar)
     m.update({"alvo": alvo, "horizonte_h": h, "config": config, "metodo": metodo, "limiar_P95_cm": limiar,
-              "n_features": X.shape[1], "v3": V3, "v4": V4, "epocas": EPOCAS, "paciencia": PACIENCIA, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
+              "n_features": X.shape[1], "v3": V3, "v4": V4, "v5": V5, "epocas": EPOCAS, "paciencia": PACIENCIA, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
               "seeds": list(seeds), "commit": COMMIT})
     m["PERS_sementes"] = [float(pers(D.obs.values, D[c].values, D.atual.values)) for c in D if c.startswith("prev_s")]
     por_ano = {int(a): metricas(g.obs.values, g.prev.values, g.atual.values, limiar) for a, g in D.groupby("ano_teste")}
@@ -422,13 +500,15 @@ def main():
     ap.add_argument("--saida", default=None, help="pasta de resultados (padrão: resultados)")
     ap.add_argument("--v3", action="store_true", help="aplica as correções da revisão")
     ap.add_argument("--v4", action="store_true", help="v3 + correções da 2ª revisão (implica --v3)")
+    ap.add_argument("--v5", action="store_true", help="v4 + rede ANA por zona, validação em blocos com cheias, Early corrigido no integrado")
     ap.add_argument("--early-csv", default="", help="sufixo do CSV do Early (ex.: _p30)")
     ap.add_argument("--sementes", type=int, default=3)
     ap.add_argument("--lag-early", type=int, default=5, help="atraso do IMERG Early em horas (v2: 5)")
     ap.add_argument("--min-cobertura", type=float, default=0.0, help="cobertura mínima de um pluviômetro (v2: 0.5)")
     a = ap.parse_args()
-    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, V4, EARLY_CSV, SEEDS, COMMIT, EPOCAS, PACIENCIA
-    V4 = a.v4
+    global OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, V4, V5, EARLY_CSV, SEEDS, COMMIT, EPOCAS, PACIENCIA
+    V5 = a.v5
+    V4 = a.v4 or V5
     V3, EARLY_CSV, SEEDS = a.v3 or V4, a.early_csv, tuple(range(1, a.sementes + 1))
     if V4:
         EPOCAS, PACIENCIA = 300, 20
