@@ -191,6 +191,29 @@
     render();
   }
 
+  // Robôs calibrados em sombra (previsao_sombra_<local>_recente.json, gravado de hora em hora pelo robô-sombra):
+  // entram no mesmo relatório de erros, cada um com seu nome. Sem o arquivo, nada muda.
+  async function loadShadow(){
+    if(!state.config) return;
+    for(const url of [state.config.shadowRawUrl,state.config.shadowFile].filter(Boolean)){
+      try{
+        const fetched=await fetchJson(url);
+        if(fetched&&Array.isArray(fetched.registros)){state.shadow=fetched;render();return;}
+      }catch(e){}
+    }
+  }
+
+  const SHADOW_ORDER={principal:0,componente:1,reserva:2};
+  function shadowErrorRows(shadow){
+    return (shadow&&shadow.registros||[]).filter(r=>[4,8,12].includes(Number(r.horizonte_h))).map(r=>({
+      id:`sombra|${r.modelo}|${r.hora_alvo}`,horizonte:`${r.horizonte_h}h_sombra`,horizonte_h:r.horizonte_h,
+      modelo:`sombra · ${r.nome_exibicao||r.modelo}`,hora_modelo:r.hora_modelo,hora_alvo:r.hora_alvo,
+      nivel_previsto_cm:r.nivel_previsto_cm,observado_cm:r.observado_cm,
+      status_auditoria:number(r.observado_cm)!==null?'conferido':'aguardando',auditado_em:shadow.gerado_em||'',
+      _source:'sombra',_order:SHADOW_ORDER[r.papel]??3
+    }));
+  }
+
   async function loadAuditCatalog(){
     if(!state.config||!state.config.auditCatalogUrl) return;
     try{
@@ -546,6 +569,7 @@
     const times=all.map(p=>p.time.getTime()).filter(Number.isFinite);
     let xMin=opts.windowHours&&anchor?anchor.time.getTime()-opts.windowHours*36e5:Math.min(...times);
     let xMax=Math.max(...times);
+    if(opts.fixedMucum&&anchor) xMax=Math.max(xMax,anchor.time.getTime()+12*36e5);
     if(xMax<=xMin) xMax=xMin+4*36e5;
     // Deixa respiro à direita para o último horizonte não ficar colado na borda
     // e para o rótulo poder se posicionar sem cobrir os demais.
@@ -577,7 +601,7 @@
     // Separa as medições das estimativas, sem balões de valores sobre as curvas.
     if(publicView){
       const split=anchor?X(anchor.time.getTime()):m.l;
-      if(items.length||nuvem.length){
+      if(items.length||nuvem.length||opts.fixedMucum){
         svg.appendChild(svgNode('rect',{x:split,y:m.t,width:W-m.r-split,height:H-m.t-m.b,fill:'#eff7f3'}));
         svg.appendChild(svgNode('text',{x:W-m.r,y:m.t-17,'text-anchor':'end','font-size':13,'font-weight':650,fill:'#42675a'},'Previsões'));
       }
@@ -602,7 +626,7 @@
       svg.appendChild(svgNode('text',{x,y:H-m.b+22,'text-anchor':'middle','font-size':publicView?13:11,fill:'var(--muted, #6c7a72)'},publicView?fmtClock(d):axisTimeLabel(d,spanHours,crossDay)));
       if(publicView&&crossDay) svg.appendChild(svgNode('text',{x,y:H-m.b+40,'text-anchor':'middle','font-size':12,fill:'var(--muted, #6c7a72)'},d.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit'})));
     });
-    if(!publicView&&!(compact&&nuvem.length)) svg.appendChild(svgNode('text',{x:16,y:(m.t+H-m.b)/2,transform:`rotate(-90 16 ${(m.t+H-m.b)/2})`,'text-anchor':'middle','font-size':11,fill:'var(--muted, #6c7a72)'},'Nível do rio (m)'));
+    if(!publicView&&!(compact&&(nuvem.length||opts.fixedMucum))) svg.appendChild(svgNode('text',{x:16,y:(m.t+H-m.b)/2,transform:`rotate(-90 16 ${(m.t+H-m.b)/2})`,'text-anchor':'middle','font-size':11,fill:'var(--muted, #6c7a72)'},'Nível do rio (m)'));
 
     if(showThreshold){
       const y=Y(cota);
@@ -634,12 +658,12 @@
       nuvem.forEach(c=>{
         if(c.pts.length>1){
           const d=c.pts.map((p,i)=>`${i?'L':'M'}${X(p.time.getTime()).toFixed(1)},${Y(p.cm).toFixed(1)}`).join(' ');
-          const path=svgNode('path',{d,fill:'none',stroke:cinza,'stroke-width':publicView?1:1.2,opacity:publicView?0.28:0.38,'stroke-linejoin':'round','stroke-linecap':'round'});
+          const path=svgNode('path',{d,fill:'none',stroke:cinza,'stroke-width':publicView?1:1.2,opacity:.24,'stroke-linejoin':'round','stroke-linecap':'round'});
           path.appendChild(svgNode('title',{},c.nome));
           g.appendChild(path);
         }
         c.pts.slice(1).forEach(p=>{
-          const dot=svgNode('circle',{cx:X(p.time.getTime()),cy:Y(p.cm),r:publicView?1.8:2.4,fill:cinza,opacity:publicView?0.35:0.5});
+          const dot=svgNode('circle',{cx:X(p.time.getTime()),cy:Y(p.cm),r:publicView?1.8:2.4,fill:cinza,opacity:.34});
           dot.appendChild(svgNode('title',{},`${c.nome}: ${fmtLevel(p.cm)} para ${fmtWhen(p.time)}`));
           g.appendChild(dot);
         });
@@ -718,7 +742,7 @@
               ?[[.50,-44],[.58,-72],[.42,44],[-.46,-44]]
               :[[.46,44],[.56,72],[-.42,44],[.38,-44]];
         // Na página pública, os valores ficam nos cartões abaixo do gráfico.
-        if(!publicView&&!(compact&&nuvem.length)) labels.push({x,y,color:style.color,text:`+${p.hours} h · ${fmtLevel(p.cm)}`,preferred});
+        if(!publicView&&!(compact&&(nuvem.length||opts.fixedMucum))) labels.push({x,y,color:style.color,text:`+${p.hours} h · ${fmtLevel(p.cm)}`,preferred});
 
       });
     }
@@ -734,42 +758,47 @@
     return span;
   }
 
-  function renderLegend(items,hasPrevious,nuvemN,chart){
+  function renderLegend(items,hasPrevious,nuvemN,chart,fixedMucum=false){
     const box=document.getElementById('overview-legend');
     if(!box) return;
     box.replaceChildren(legendEntry('Nível observado','observed'));
     if(document.body.classList.contains('public-forecast')){
       if(items.length) box.appendChild(legendEntry('Previsões por horizonte','central forecast'));
-      if(nuvemN) box.appendChild(legendEntry(`${nuvemN} modelos em teste`,'nuvem'));
+      if(nuvemN) box.appendChild(legendEntry(`${nuvemN} modelos em teste · sombra`,'nuvem'));
+      else if(fixedMucum) box.appendChild(legendEntry('Modelos em teste: sem rodada recente','nuvem'));
       if(chart&&chart.showThreshold) box.appendChild(legendEntry('Cota de inundação · '+fmtLevel(chart.cota),'threshold'));
       return;
     }
-    box.classList.toggle('com-nuvem',!!nuvemN);
-    if(nuvemN){
-      box.appendChild(legendEntry('Melhor modelo de cada horizonte','central'));
-      box.appendChild(legendEntry(`Outros ${nuvemN} modelos em teste`,'nuvem'));
-    }
+    box.classList.toggle('com-nuvem',!!nuvemN||fixedMucum);
+    if(nuvemN) box.appendChild(legendEntry(`${nuvemN} modelos em teste · sombra`,'nuvem'));
     if(hasPrevious) box.appendChild(legendEntry('O que a RNA previu antes','previous'));
-    items.forEach(point=>box.appendChild(legendEntry(`${nuvemN?'+'+point.hours+' h · '+fmtLevel(point.cm):'Previsão +'+point.hours+' h'}${point.stale?' · alvo já passou':''}`,`forecast horizon-${point.hours}`,'point')));
+    if(fixedMucum){
+      [2,4,8,12].forEach(h=>{
+        const point=items.find(p=>p.hours===h&&!p.stale);
+        box.appendChild(legendEntry(`+${h} h · ${point?fmtLevel(point.cm):'indisponível'}`,point?`forecast horizon-${h}`:'nuvem','point'));
+      });
+      if(!nuvemN) box.appendChild(legendEntry('Modelos em teste: sem rodada recente','nuvem'));
+    }else items.forEach(point=>box.appendChild(legendEntry(`${nuvemN?'+'+point.hours+' h · '+fmtLevel(point.cm):'Previsão +'+point.hours+' h'}${point.stale?' · alvo já passou':''}`,`forecast horizon-${point.hours}`,'point')));
     box.appendChild(legendEntry('Cota de inundação, quando próxima da escala','threshold'));
   }
 
-  function renderForecastCards(items,selectedHours){
+  function renderForecastCards(items,selectedHours,fixedMucum=false){
     const box=document.getElementById('overview-forecasts');
     if(!box) return;
     box.replaceChildren();
-    box.hidden=!items.length;
-    items.forEach(point=>{
+    box.hidden=!fixedMucum&&!items.length;
+    const rows=fixedMucum?[2,4,8,12].map(hours=>items.find(p=>p.hours===hours)||{hours,cm:null,unavailable:true}):items;
+    rows.forEach(point=>{
       const card=document.createElement('div');
       card.className='overview-forecast-card';
-      card.dataset.overviewHz=point.key;
-      card.dataset.selected=String(point.hours===selectedHours);
+      if(!point.unavailable) card.dataset.overviewHz=point.key;
+      card.dataset.selected=String(!point.unavailable&&point.hours===selectedHours);
       card.style.setProperty('--forecast-color',forecastStyle(point.hours).color);
       const label=legendEntry(`+${point.hours} h`,`horizon-${point.hours}`,'point');
       const value=document.createElement('strong'); value.textContent=fmtLevel(point.cm);
-      const when=document.createElement('small'); when.textContent=`${fmtClockDate(point.time)}${point.inTest?' · em teste':''}`;
+      const when=document.createElement('small'); when.textContent=point.unavailable?'Indisponível':`${fmtClockDate(point.time)}${point.inTest?' · em teste':''}`;
       card.append(label,value,when);
-      if(point.hours===selectedHours){
+      if(!point.unavailable&&point.hours===selectedHours){
         const selected=document.createElement('span');
         selected.className='sr-only'; selected.textContent='Previsão selecionada';
         card.appendChild(selected);
@@ -811,6 +840,7 @@
 
   function errorHorizonLabel(key,hours,model){
     const normalized=String(key||'').toLowerCase();
+    if(/_sombra$/.test(normalized)) return `${hours} h · robô calibrado (sombra)`;
     if(normalized==='2h_versao_b') return '2 h B';
     if(normalized==='4h'&&model===FOUR_HOUR_MODEL) return '4 h V11 cascata';
     if(normalized==='4h_versao_b') return '4 h comparativo';
@@ -827,7 +857,7 @@
     const rows=Array.isArray(historyOrRows)?historyOrRows:(historyOrRows&&Array.isArray(historyOrRows.registros)?historyOrRows.registros:[]);
     const unique=new Map();
     rows.forEach(row=>{
-      if(!row||typeof row!=='object'||(row._source!=='catalog'&&isLegacyCascade(row))) return;
+      if(!row||typeof row!=='object'||(row._source!=='catalog'&&row._source!=='sombra'&&isLegacyCascade(row))) return;
       const target=parseWhen(row.hora_alvo), predicted=number(row.nivel_previsto_cm);
       const hours=horizonHours(row.horizonte,row), model=String(row.modelo||'').trim();
       if(!target||predicted===null||hours===null||!model) return;
@@ -836,6 +866,7 @@
       const item={
         row,target,predicted,observed,hours,model,status,
         error:status==='conferido'&&observed!==null?predicted-observed:null,
+        order:row._order??(row._source==='sombra'?3:-1),
         groupKey:`${String(row.horizonte||hours)}|${model}`,
         horizonKey:String(row.horizonte||`${hours}h`)
       };
@@ -882,7 +913,7 @@
     rows.forEach(item=>{
       let group=groups.get(item.groupKey);
       if(!group){
-        group={key:item.groupKey,horizonKey:item.horizonKey,hours:item.hours,model:item.model,label:errorHorizonLabel(item.horizonKey,item.hours,item.model),rows:[]};
+        group={key:item.groupKey,horizonKey:item.horizonKey,hours:item.hours,model:item.model,order:item.order??-1,label:errorHorizonLabel(item.horizonKey,item.hours,item.model),rows:[]};
         groups.set(item.groupKey,group);
       }
       group.rows.push(item);
@@ -892,7 +923,7 @@
       const windowRows=group.rows.filter(item=>item.target.getTime()>=cutoff&&item.target.getTime()<=referenceTime.getTime()).sort((a,b)=>a.target-b.target);
       const points=windowRows.filter(item=>item.error!==null);
       return {...group,windowRows,points,pending:windowRows.filter(item=>item.error===null)};
-    }).sort((a,b)=>a.hours-b.hours||a.label.localeCompare(b.label,'pt-BR')||a.model.localeCompare(b.model,'pt-BR'));
+    }).sort((a,b)=>a.hours-b.hours||(a.order??-1)-(b.order??-1)||a.label.localeCompare(b.label,'pt-BR')||a.model.localeCompare(b.model,'pt-BR'));
   }
 
   function errorSummary(points){
@@ -1134,7 +1165,7 @@
       const on=Number(button.dataset.errorWindow)===hours;
       button.classList.toggle('on',on);button.setAttribute('aria-pressed',on?'true':'false');
     });
-    const liveRows=state.history?errorReportRows(state.history):[];
+    const liveRows=state.history?errorReportRows(state.history).concat(state.shadow?errorReportRows(shadowErrorRows(state.shadow)):[]):[];
     renderErrorPanel(liveRows,!state.history, state.historyError, {grid:'rna-error-grid',summary:'rna-error-summary',source:'rna-error-source'}, 'live');
     renderWindowComparison(liveRows,!state.history,state.historyError);
     const catalogRows=state.auditCatalog?errorReportRows(catalogErrorRows(state.auditCatalog)):[];
@@ -1348,11 +1379,12 @@
       const futuros=pts.slice(1).filter(p=>p.time.getTime()>agoraMs);
       return futuros.length?{nome:c.nome,pts:[pts[0],...futuros]}:null;
     }).filter(Boolean);
-    const janelaH=nuvem.length?12:24;
+    const fixedMucum=publicView&&(String(state.config.stationCode)==='86510000'||/mucum_previsao_inundacao/i.test(window.location.pathname));
+    const janelaH=(fixedMucum||nuvem.length)?12:24;
     const selectedHours=horizonHours(state.selectedLive&&state.selectedLive.horizonte,state.selectedLive)||(published[0]&&published[0].hours);
     const titulo=document.getElementById('overview-title');
-    if(titulo&&publicView) titulo.textContent=published.length||nuvem.length?'Nível do rio e previsões por horário':'O rio nas últimas 24 horas';
-    const chart=drawChart(pointsInWindow(allPoints,janelaH),published,state.config.cotaInundCm,{windowHours:janelaH,periodLabel:`últimas ${janelaH} horas`,previous:previous24,nuvem,selectedHours});
+    if(titulo&&publicView) titulo.textContent=published.length||nuvem.length?'Nível do rio e previsões por horário':`O rio nas últimas ${janelaH} horas`;
+    const chart=drawChart(pointsInWindow(allPoints,janelaH),published,state.config.cotaInundCm,{windowHours:janelaH,periodLabel:`últimas ${janelaH} horas`,previous:previous24,nuvem,selectedHours,fixedMucum});
     if(!publicView) drawChart(weekPoints,[],state.config.cotaInundCm,{
       svgId:'river-week-chart',
       emptyId:'overview-week-empty',
@@ -1362,8 +1394,8 @@
       emptyText:'Ainda não há histórico observável para os últimos sete dias.',
       previous:previousWeek
     });
-    renderLegend(published,previous24.length>0||previousWeek.length>0,nuvem.length,chart);
-    if(publicView) renderForecastCards(published,selectedHours);
+    renderLegend(published,previous24.length>0||previousWeek.length>0,nuvem.length,chart,fixedMucum);
+    if(publicView) renderForecastCards(published,selectedHours,fixedMucum);
     if(publicView){
       const badge=document.getElementById('overview-trend-badge');
       if(badge){badge.textContent=trend.label;badge.className='trend-badge '+(flood.alert?'alert':trend.className);}
@@ -1448,8 +1480,9 @@
     setMode('simple');
     loadHistory();
     loadAuditCatalog();
+    loadShadow();
     clearInterval(state.historyTimer);
-    state.historyTimer=setInterval(loadHistory,5*60*1000);
+    state.historyTimer=setInterval(()=>{loadHistory();loadShadow();},5*60*1000);
     loadResearchRisk();
     loadResearchReview();
     clearInterval(state.researchTimer);
