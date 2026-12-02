@@ -161,8 +161,18 @@ function rioAgoraValido(){
   const idade=(Date.now()-rioAgoraEm)/6e4;
   return typeof rioAgora==='number'&&Number.isFinite(rioAgora)&&typeof rioAgoraEm==='number'&&Number.isFinite(rioAgoraEm)&&idade>=-5&&idade<=60;
 }
+function rioAgoraNoIntervalo(){
+  return typeof rioAgora==='number'&&Number.isFinite(rioAgora)&&rioAgora>=BANKFULL_M&&rioAgora<=NVMAX;
+}
+function avisarRioSemCobertura(){
+  ['quickAgora','animAgora'].forEach(id=>{const b=document.getElementById(id);if(b){b.hidden=true;b.disabled=true;}});
+  const e=document.getElementById('rioAgora'),hora=new Date(rioAgoraEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
+  e.innerHTML='<b>Leitura real: '+f2(rioAgora)+' m</b> na régua (leitura das '+hora+'). <b>Sem cobertura HAND para este nível.</b> A faixa deste painel vai de '+f2(BANKFULL_M)+' a '+f2(NVMAX)+' m na régua, somente no rio principal. A leitura não foi aplicada à simulação nem reduzida ao limite; o cenário escolhido foi mantido.';
+  e.hidden=false;
+}
 function aplicarRioAgora(){
   if(!rioAgoraValido()){invalidarRioAgora();const e=document.getElementById('rioAgora');e.textContent='Leitura atual indisponível ou vencida; a simulação não é uma leitura real.';e.hidden=false;return;}
+  if(!rioAgoraNoIntervalo()){avisarRioSemCobertura();return;}
   nivelManual(rioAgora);
 }
 async function leRio(){const e=document.getElementById('rioAgora'),url='https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/previsao_ao_vivo.json';
@@ -174,8 +184,10 @@ async function leRio(){const e=document.getElementById('rioAgora'),url='https://
     invalidarRioAgora();if(idade<=60){rioAgora=cm/100;rioAgoraEm=t;}
     e.innerHTML='<b>Rio agora: '+f2(cm/100)+' m</b> na régua (leitura das '+hora+', há '+ha+(idade>60?'; atrasada':'')+').';
     e.hidden=false;
-    ['quickAgora','animAgora'].forEach(id=>{const b=document.getElementById(id);b.hidden=!rioAgoraValido();b.disabled=!rioAgoraValido();});
-    if(rioAgora!=null&&!usuarioMexeu&&window.L&&typeof sld!=='undefined'){nivelManual(rioAgora);usuarioMexeu=false;}
+    const aplicavel=rioAgoraValido()&&rioAgoraNoIntervalo();
+    if(rioAgoraValido()&&!rioAgoraNoIntervalo())avisarRioSemCobertura();
+    ['quickAgora','animAgora'].forEach(id=>{const b=document.getElementById(id);b.hidden=!aplicavel;b.disabled=!aplicavel;});
+    if(aplicavel&&!usuarioMexeu&&window.L&&typeof sld!=='undefined'){nivelManual(rioAgora);usuarioMexeu=false;}
   }catch(err){invalidarRioAgora();e.textContent='Leitura do rio agora indisponível. A simulação abaixo não é a leitura real.';e.hidden=false;}}
 if(!window.L){const e=document.getElementById('sheetState');e.hidden=false;
   e.textContent='O mapa não carregou (sem internet ou bloqueio). O exercício casa a casa também está bloqueado para uso atual. Em perigo, ligue 199 (Defesa Civil) ou 193.';
@@ -815,7 +827,7 @@ Promise.allSettled([
       if(!contornosOrdenados.length)throw Error('Prévia sem geometrias');
       contornosGeo=fc;
       ultimaFeatureDesenhada=undefined;
-      setStatusMancha('previa','SIMULAÇÃO VISUAL · CONTORNOS HISTÓRICOS EM REVISÃO · Casas sem classificação de risco.');
+      setStatusMancha('previa','SIMULAÇÃO VISUAL · CONTORNOS HISTÓRICOS EM REVISÃO · Casas sem classificação de distância ou risco.');
     }catch(e){
       console.warn('Prévia ilustrativa indisponível',e);
       contornosGeo=null;contornosOrdenados=[];

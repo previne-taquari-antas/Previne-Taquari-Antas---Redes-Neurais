@@ -106,8 +106,71 @@ console.log(JSON.stringify(rows));
                 self.assertTrue(rows[-1]["path"])
                 self.assertEqual(rows[-1]["bottleneck"], 5)
 
+    def test_real_now_buttons_and_initial_load_never_clamp_out_of_coverage_reading(self):
+        for page in PAGES:
+            with self.subTest(page=page):
+                source = (ROOT / page).read_text(encoding="utf-8")
+                telemetry = source[source.index("let rioAgora="):source.index("if(!window.L){")]
+                controls = "\n".join(function_code(source, name) for name in
+                                     ("nivelAtual", "mudarNivelRapido", "nivelManual"))
+                display = re.search(r"(?m)^const f1=.*;$", source)[0]
+                code = r"""
+const vm=require('node:vm'),base=Date.parse('2026-12-02T14:00:00-03:00');
+class Clock extends Date{static now(){return base;}}
+async function run(cm,modified){
+ const elements={},redraws=[];
+ const element=id=>elements[id]||(elements[id]={hidden:true,disabled:true,
+  innerHTML:'',textContent:'',addEventListener(event,callback){this[event]=callback;}});
+ const ctx={Date:Clock,BANKFULL_M:1.6,NVMAX:26.6,window:{L:{}},
+  document:{getElementById:element},sld:{value:'6'},quickSld:{value:'6'},pausarAnimacao(){},
+  solicitarRedraw(){redraws.push(Number(ctx.sld.value));},
+  fetch:async()=>({json:async()=>({telemetria_ultima_em:'2026-12-02T14:00:00-03:00',
+   telemetria_ultima_nivel_cm:cm})})};
+ vm.createContext(ctx);vm.runInContext(SOURCE,ctx);
+ vm.runInContext('usuarioMexeu='+modified,ctx);
+ const snapshot=()=>({selected:ctx.nivelAtual(),raw:vm.runInContext('rioAgora',ctx),
+  notice:element('rioAgora').innerHTML,redraws:redraws.slice(),
+  buttons:['quickAgora','animAgora'].map(id=>({hidden:element(id).hidden,disabled:element(id).disabled}))});
+ await ctx.leRio();const loaded=snapshot();
+ // Invoke both callbacks recorded by the real addEventListener binding, even
+ // if a stale event arrives after the buttons have been disabled.
+ element('quickAgora').click();element('animAgora').click();const clicked=snapshot();
+ let recovered=null;
+ if(cm>2660){cm=600;await ctx.leRio();element('quickAgora').click();recovered=snapshot();}
+ return {cm:loaded.raw*100,modified,loaded,clicked,recovered};
+}
+(async()=>{const rows=[];for(const cm of [2660,2661,3000])
+ for(const modified of [false,true])rows.push(await run(cm,modified));
+ console.log(JSON.stringify(rows));})().catch(e=>{console.error(e);process.exitCode=1;});
+""".replace("SOURCE", json.dumps(display + "\n" + telemetry + "\n" + controls))
+                rows = self.run_node(code)
+                for row in rows:
+                    covered = row["cm"] <= 2660
+                    for phase in ("loaded", "clicked"):
+                        state = row[phase]
+                        self.assertAlmostEqual(state["raw"], row["cm"] / 100)
+                        if covered:
+                            expected = 6 if phase == "loaded" and row["modified"] else 26.6
+                            self.assertEqual(state["selected"], expected)
+                            self.assertTrue(all(not b["hidden"] and not b["disabled"]
+                                                for b in state["buttons"]))
+                        else:
+                            self.assertEqual(state["selected"], 6, (row["cm"], phase))
+                            self.assertEqual(state["redraws"], [])
+                            self.assertTrue(all(b["hidden"] and b["disabled"]
+                                                for b in state["buttons"]))
+                            self.assertIn("Sem cobertura HAND", state["notice"])
+                            self.assertIn("não foi aplicada", state["notice"])
+                            self.assertIn(f'{state["raw"]:.2f}'.replace(".", ","), state["notice"])
+                    if not covered:
+                        self.assertEqual(row["recovered"]["selected"], 6)
+                        self.assertEqual(row["recovered"]["raw"], 6)
+                        self.assertTrue(all(not b["hidden"] and not b["disabled"]
+                                            for b in row["recovered"]["buttons"]))
+
     def test_now_action_expires_and_network_failure_invalidates_previous_reading(self):
-        names = ("horaLeitura", "invalidarRioAgora", "rioAgoraValido", "aplicarRioAgora", "leRio")
+        names = ("horaLeitura", "invalidarRioAgora", "rioAgoraValido", "rioAgoraNoIntervalo",
+                 "avisarRioSemCobertura", "aplicarRioAgora", "leRio")
         for page in PAGES:
             with self.subTest(page=page):
                 source = (ROOT / page).read_text(encoding="utf-8")
@@ -116,7 +179,7 @@ console.log(JSON.stringify(rows));
 const vm=require('node:vm'),base=Date.parse('2026-11-03T13:00:00-03:00');let now=base,mode='ok';
 class Clock extends Date{static now(){return now;}}
 const elements={},levels=[],element=id=>elements[id]||(elements[id]={hidden:true,disabled:true});
-const context={Date:Clock,rioAgora:null,rioAgoraEm:null,usuarioMexeu:true,window:{},
+const context={Date:Clock,BANKFULL_M:1.6,NVMAX:26.6,rioAgora:null,rioAgoraEm:null,usuarioMexeu:true,window:{},
  document:{getElementById:element},nivelManual:x=>levels.push(x),f2:x=>String(x),
  fetch:async()=>{if(mode==='error')throw Error('offline');return {json:async()=>({
   telemetria_ultima_em:'2026-11-03T13:00:00-03:00',telemetria_ultima_nivel_cm:mode==='boolean'?false:600})};}};

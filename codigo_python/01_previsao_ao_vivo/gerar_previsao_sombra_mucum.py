@@ -259,6 +259,31 @@ def _n(niveis, cod, t):
     return (niveis.get(cod) or {}).get(t)
 
 
+_MONTANTE_COMPLETO = {}
+
+
+def completar_montante(niveis, t):
+    """(01/12/2026) Na hora em que o robô roda, a ANA quase sempre ainda não entregou a hora t dos postos a montante
+    (só Muçum chega). Sem isso a cascata do v4t caía para ROB (só Muçum) e o xgboost/GRU recebiam buraco: ao vivo,
+    25-30/11, erro +4/+8/+12 h de 27/58/70 cm contra 13/35/50 cm com os dados completos. Reprodução offline: estender
+    a hora t de cada posto a montante pela tendência da última hora (2·N(t-1) − N(t-2)) recupera 13/39/53 cm; repetir
+    N(t-1) só 23/49/58. Só se usa quando falta exatamente a hora t e há t-1 e t-2; Muçum (alvo) nunca é preenchido.
+    Vale só para as misturas v4t; as RNAs MATLAB continuam recuando a hora-base."""
+    chave = (id(niveis), t)
+    if chave in _MONTANTE_COMPLETO:
+        return _MONTANTE_COMPLETO[chave]
+    um, dois = t - dt.timedelta(hours=1), t - dt.timedelta(hours=2)
+    out, preenchidos = dict(niveis), []
+    for cod, serie in niveis.items():
+        if cod == ALVO or not serie or t in serie or um not in serie or dois not in serie:
+            continue
+        out[cod] = dict(serie)
+        out[cod][t] = 2.0 * serie[um] - serie[dois]
+        preenchidos.append(cod)
+    _MONTANTE_COMPLETO[chave] = (out, preenchidos)
+    return out, preenchidos
+
+
 def _acum_posto(chuva, posto, fim, janela):
     vals = [(chuva.get(posto) or {}).get(fim - dt.timedelta(hours=h)) for h in range(janela)]
     return None if any(v is None for v in vals) else float(sum(vals))
@@ -685,11 +710,12 @@ def _base_mistura(m, niveis, chuva, horas_alvo):
     return None
 
 
-def prever_horizonte(nivel_cfg, niveis, chuva, horas_alvo, agora):
+def prever_horizonte(nivel_cfg, niveis_in, chuva, horas_alvo, agora):
     """Percorre a hierarquia do horizonte; devolve (escolhido, todos)."""
     resultados, escolhido = [], None
     H = int(nivel_cfg["horizonte_h"])
     for m in sorted(nivel_cfg["modelos"], key=lambda m: m["nivel_hierarquia"]):
+        niveis = niveis_in
         tipo = m.get("tipo_modelo")
         linear, mistura = tipo == "linear", tipo == "mistura"
         mat = None if (linear or mistura) else os.path.join(RAIZ, m["mat"])
@@ -711,6 +737,10 @@ def prever_horizonte(nivel_cfg, niveis, chuva, horas_alvo, agora):
                 item["status"] = erro
                 resultados.append(item)
                 continue
+            niveis_m, preench = completar_montante(niveis, horas_alvo[-1]) if horas_alvo else (niveis, [])
+            if preench:
+                item["montante_estendido_1h"] = preench
+            niveis = niveis_m
             base = _base_mistura(m, niveis, chuva, horas_alvo)
             if base is None:
                 lin = m["lineares"][-1]

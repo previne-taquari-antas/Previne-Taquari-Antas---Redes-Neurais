@@ -190,7 +190,7 @@ async function run(name){
    return {ok:true,status:200,headers:{get:()=>0},json:async()=>payload};
   }};
  vm.createContext(ctx);vm.runInContext(data.functions,ctx);await vm.runInContext(data.loader,ctx);
- return {state:ctx.estadoMancha,houseCalls:ctx.houseCalls||0,contours:ctx.contornosOrdenados.length,requests};
+ return {state:ctx.estadoMancha,message:ctx.msg,houseCalls:ctx.houseCalls||0,contours:ctx.contornosOrdenados.length,requests};
 }
 (async()=>{const out={};for(const name of ['valid','previewValid','previewMissing','previewRisk','previewWrongDatum',
  'wrongDatum','wrongCity','wrongSource','wrongScope','wrongSurface','pendingBackwater','mislabelledPreview'])out[name]=await run(name);
@@ -205,6 +205,8 @@ async function run(name){
                 self.assertEqual(cases["valid"]["houseCalls"], 1)
                 self.assertEqual(cases["previewValid"]["state"], "previa")
                 self.assertEqual(cases["previewValid"]["houseCalls"], 0)
+                self.assertIn("Casas sem classificação de distância ou risco", cases["previewValid"]["message"])
+                self.assertNotIn("Bolinhas mudam de cor", cases["previewValid"]["message"])
                 for name in ("previewValid", "previewMissing", "previewRisk", "previewWrongDatum"):
                     self.assertNotIn("data/contornos_mancha_web.json", cases[name]["requests"])
                 for name in ("previewMissing", "previewRisk", "previewWrongDatum"):

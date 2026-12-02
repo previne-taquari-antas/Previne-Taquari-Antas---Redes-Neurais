@@ -344,7 +344,17 @@
       }
       f.properties = f.properties || {};
     }
-    return { type: "FeatureCollection", features: fs };
+    const out = { type: "FeatureCollection", features: fs };
+    const coverageKeys = ["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"];
+    if (kind === "flood" && input.metadata && coverageKeys.some(key => Object.hasOwn(input.metadata, key))) {
+      const m = input.metadata;
+      if (!Number.isFinite(m.drainageThresholdM2) || m.drainageThresholdM2 <= 0 ||
+          !Number.isInteger(m.totalCells) || m.totalCells <= 0 ||
+          ![m.drainageCells, m.unresolvedCells].every(v => Number.isInteger(v) && v >= 0 && v <= m.totalCells))
+        throw Error("Metadados de cobertura de drenagem inválidos ou incompletos.");
+      out.metadata = Object.fromEntries(coverageKeys.map(key => [key, m[key]]));
+    }
+    return out;
   }
   function representative(g) {
     if (g.type === "Point") return g.coordinates;
@@ -665,17 +675,47 @@
           inside(p, it.g),
       );
   }
+  function elevationAt(terrain, p) {
+    if (!terrain) return null;
+    const { width, height, bbox, values } = terrain;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+      !bbox || bbox.length !== 4 || !bbox.every(Number.isFinite) ||
+      !(bbox[2] > bbox[0] && bbox[3] > bbox[1]) || !values || values.length !== width * height)
+      throw Error("Grade de elevação inválida.");
+    const [w,s,e,n] = bbox;
+    if (p[0] < w || p[0] > e || p[1] < s || p[1] > n) return null;
+    const x = Math.max(0, Math.min(width - 1, (p[0]-w)/(e-w)*width-.5)),
+      y = Math.max(0, Math.min(height - 1, (n-p[1])/(n-s)*height-.5)),
+      x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(width-1,x0+1), y1 = Math.min(height-1,y0+1),
+      samples = [values[y0*width+x0],values[y0*width+x1],values[y1*width+x0],values[y1*width+x1]];
+    if (!samples.every(v => typeof v === "number" && Number.isFinite(v))) return null;
+    return (samples[0]*(1-(x-x0))+samples[1]*(x-x0))*(1-(y-y0)) +
+      (samples[2]*(1-(x-x0))+samples[3]*(x-x0))*(y-y0);
+  }
   function plan(data, o) {
     for (const [kind, layer] of Object.entries(data))
       validate(layer, kind, {
         allowEmpty: !["roads", "buildings"].includes(kind),
       });
-    const flood = data.flood?.features || [],
+    // The raster currently reports an aggregate unknown count, without a
+    // spatial coverage mask. No destination or path can be certified outside
+    // that unknown footprint, so suspend the entire quantitative comparison.
+    if (data.flood?.metadata?.unresolvedCells > 0)
+      throw Error("Cobertura de drenagem incompleta: demanda, destinos e rotas indisponíveis neste cenário. Revise a drenagem ou importe uma mancha com cobertura conhecida.");
+    const terrain = o.terrain || null,
+      higherGround = o.destinationPriority === "higher" && !!terrain,
+      minimumGain = o.minElevationGain == null || o.minElevationGain === "" ? 1 : Number(o.minElevationGain),
+      minimum = o.minElevation == null || o.minElevation === "" ? null : Number(o.minElevation),
+      heightAt = p => elevationAt(terrain, p),
+      flood = data.flood?.features || [],
       blocks = data.blocks?.features || [],
       aoi = data.aoi?.features || [],
       elig = data.eligible?.features || [];
     if (!data.roads || !data.buildings)
       throw Error("Importe vias e edificações antes de calcular.");
+    if (minimum !== null && !Number.isFinite(minimum)) throw Error("Cota mínima inválida.");
+    if (!Number.isFinite(minimumGain) || minimumGain < 0) throw Error("Diferença mínima de cota inválida.");
+    if (minimum !== null && !terrain) throw Error("Carregue o relevo para verificar a cota mínima dos destinos.");
     if (!flood.length && !o.allBuildings)
       throw Error("Selecione uma mancha ou marque todas as edificações.");
     const speed = Number(o.speed),
@@ -774,6 +814,7 @@
         id: String(f.id ?? props.id ?? i + 1),
         p,
         people: Math.ceil(n),
+        elevation: heightAt(p),
         estimated: raw == null,
         required: inArea(p) && (o.allBuildings || near(p, flood, margin)),
         ...snap(p),
@@ -783,7 +824,8 @@
       inArea(p) &&
       !near(p, flood, Math.max(0.01, margin)) &&
       !near(p, blocks, 15) &&
-      (!elig.length || elig.some((f) => inside(p, f.geometry)));
+      (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
+      (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
     const destinations = [],
       rejected = [];
     for (const f of o.mode === "automatico"
@@ -792,17 +834,17 @@
       const p = representative(f.geometry),
         props = f.properties || {},
         s = snap(p),
-        raw = props.capacidade ?? props.capacity,
+        raw = Object.hasOwn(props, "capacidade") ? props.capacidade : props.capacity,
         cap = raw == null || raw === "" ? null : Number(raw),
-        occ = Number(props.ocupacao ?? props.occupancy ?? 0),
+        rawOcc = Object.hasOwn(props, "ocupacao") ? props.ocupacao : props.occupancy,
+        occ = rawOcc == null || rawOcc === "" ? null : Number(rawOcc),
         name = String(
           props.nome || props.name || "Destino " + (destinations.length + 1),
         );
       if (
         (cap !== null && (!Number.isInteger(cap) || cap < 0)) ||
-        !Number.isInteger(occ) ||
-        occ < 0 ||
-        (cap !== null && occ > cap)
+        (occ !== null && (!Number.isInteger(occ) || occ < 0)) ||
+        (cap !== null && occ !== null && occ > cap)
       )
         throw Error("Capacidade/ocupação inválida: " + name);
       if (!safe(p) || s.node < 0) {
@@ -817,20 +859,34 @@
         p,
         ...s,
         name,
+        elevation: heightAt(p),
         kind: props.tipo || "ponto_de_encontro",
         capacity: cap,
-        remaining: cap === null ? Infinity : cap - occ,
+        remaining: cap === null ? Infinity : cap - (occ ?? 0),
         occupancy: occ,
         origin: "usuario",
       });
     }
     if (o.mode !== "manual") {
       const nodes = g.nodes
-        .map((p, node) => ({ p, node }))
-        .filter((x) => adj[x.node].length && safe(x.p));
-      const stride = Math.max(1, Math.ceil(nodes.length / 200));
-      for (let i = 0; i < nodes.length; i += stride) {
-        const c = nodes[i];
+        .map((p, node) => ({ p, node, elevation: heightAt(p) }))
+        .filter((x) => adj[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null));
+      let candidates;
+      if (higherGround) {
+        // Soma altos locais a uma amostra de cobertura: um alto inacessível
+        // não deve apagar as alternativas mais baixas de uma rede vizinha.
+        const bins = new Map(), [w,s,e,n] = terrain.bbox;
+        for (const node of nodes) {
+          const key = Math.min(9,Math.floor((node.p[0]-w)/(e-w)*10)) + "/" + Math.min(9,Math.floor((node.p[1]-s)/(n-s)*10));
+          if (!bins.has(key) || node.elevation > bins.get(key).elevation) bins.set(key,node);
+        }
+        const stride = Math.max(1, Math.ceil(nodes.length / 100));
+        candidates = [...new Map([...nodes.filter((_,i) => i % stride === 0), ...bins.values()].map(c => [c.node,c])).values()];
+      } else {
+        const stride = Math.max(1, Math.ceil(nodes.length / 200));
+        candidates = nodes.filter((_,i) => i % stride === 0);
+      }
+      for (const [i,c] of candidates.entries()) {
         if (destinations.some((d) => d.node === c.node)) continue;
         destinations.push({
           ...c,
@@ -873,10 +929,14 @@
     function feasible(d, b) {
       const w = way(d, b);
       return w &&
-        (!o.enforceCapacity || d.capacity !== null) &&
+        (!higherGround || d.origin === "usuario" || verifiedGain(d,b)) &&
+        (!o.enforceCapacity || (d.capacity !== null && d.occupancy !== null)) &&
         b.people <= d.remaining
         ? w
         : null;
+    }
+    function verifiedGain(d,b) {
+      return b.elevation !== null && d.elevation !== null && d.elevation > b.elevation && d.elevation-b.elevation >= minimumGain;
     }
     function put(d, i, w) {
       const b = buildings[i];
@@ -913,7 +973,9 @@
             (n, i) => n + (feasible(d, buildings[i]) ? buildings[i].people : 0),
             0,
           );
-          if (s > score) {
+          if (s > 0 && (!best || (higherGround
+            ? d.elevation > best.elevation || (d.elevation === best.elevation && s > score)
+            : s > score))) {
             best = d;
             score = s;
           }
@@ -946,7 +1008,9 @@
           bw = feasible(cur, b) || { cost: Infinity };
         for (const d of open) {
           const w = d === cur ? null : feasible(d, b);
-          if (w && w.cost < bw.cost) {
+          if (w && (higherGround && d.elevation !== null && best.elevation !== null
+            ? d.elevation > best.elevation || (d.elevation === best.elevation && w.cost < bw.cost)
+            : w.cost < bw.cost)) {
             best = d;
             bw = w;
           }
@@ -1004,10 +1068,15 @@
       }
     for (const i of pending) {
       const b = buildings[i];
+      const reachable = destinations.filter(d => way(d,b));
       b.reason =
         b.node < 0
           ? "Sem acesso à rede após os bloqueios"
-          : destinations.some((d) => way(d, b))
+          : higherGround && b.elevation === null
+            ? "Cota da origem não verificada no relevo"
+          : higherGround && reachable.length && reachable.every(d => d.origin !== "usuario" && !verifiedGain(d,b))
+            ? "Sem destino com a diferença de cota exigida no tempo escolhido"
+          : reachable.length
             ? "Sem capacidade disponível ou informada"
             : "Sem destino alcançável no tempo escolhido";
     }
@@ -1021,6 +1090,14 @@
       destinations: selected,
       rejected,
       summary: {
+        inputBuildings: buildings.length,
+        inAreaBuildings: buildings.filter(b => inArea(b.p)).length,
+        terrainUsed: !!terrain,
+        destinationPriorityApplied: higherGround ? "higher" : "coverage",
+        minElevationGain: higherGround ? minimumGain : null,
+        elevationUnverified: selected.filter(d => d.elevation === null).length,
+        unverifiedOrigins: required.filter(b => b.elevation === null).length,
+        downhill: assigned.filter(b => b.elevation !== null && selected[b.destination].elevation !== null && selected[b.destination].elevation < b.elevation).length,
         required: required.length,
         assigned: assigned.length,
         unassigned: pending.size,
@@ -1028,9 +1105,10 @@
         people: required.reduce((s, b) => s + b.people, 0),
         served: assigned.reduce((s, b) => s + b.people, 0),
         estimated: required.filter((b) => b.estimated).length,
-        capacityVerified: !!o.enforceCapacity,
+        capacityVerified: selected.every((d) => d.capacity !== null && d.occupancy !== null),
       },
-      options: o,
+      options: Object.fromEntries(Object.entries(o).filter(([key]) => key !== "terrain")),
+      terrainSource: terrain?.source || null,
     };
   }
   function route(result, i) {
@@ -1057,6 +1135,7 @@
     graph,
     plan,
     route,
+    elevationAt,
     near,
   };
   if (typeof module !== "undefined") module.exports = api;

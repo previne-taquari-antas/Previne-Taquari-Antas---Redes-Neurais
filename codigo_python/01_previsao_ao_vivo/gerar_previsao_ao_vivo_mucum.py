@@ -176,10 +176,12 @@ def carregar_modelos():
     candidatos possuem MAT, Excel e séries ponto a ponto reconciliados. Os
     fallbacks antigos não entram silenciosamente no novo feed.
     """
-    d = json.load(open(INPUTS_JSON, encoding="utf-8"))
+    with open(INPUTS_JSON, encoding="utf-8") as handle:
+        d = json.load(handle)
     modelos = [_cfg(d["modelo_campeao_2h"], 2)]
     if os.path.exists(MODELOS_AO_VIVO_JSON):
-        op = json.load(open(MODELOS_AO_VIVO_JSON, encoding="utf-8"))
+        with open(MODELOS_AO_VIVO_JSON, encoding="utf-8") as handle:
+            op = json.load(handle)
         for raw in op.get("modelos", []):
             m = dict(raw)
             m.setdefault("criterio_selecao", op.get("criterio_selecao"))
@@ -295,7 +297,13 @@ def _obter_xml_ana(cod, dias, timeout_s, tentativas_rede, parser, prefixo):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "previne-robo/1.0"})
             with ANA_HTTP_SEMA:
-                xml = urllib.request.urlopen(req, timeout=timeout_s).read()
+                response = urllib.request.urlopen(req, timeout=timeout_s)
+                try:
+                    xml = response.read()
+                finally:
+                    close = getattr(response, "close", None)
+                    if close is not None:
+                        close()
             serie, nbytes, _ = parser(xml)
             detalhe = " sem-data" if sem_data else ""
             print(f"[{prefixo} {cod}] tent={attempt + 1}{detalhe} bytes={nbytes} linhas_validas={len(serie)}")
@@ -1139,7 +1147,8 @@ def escrever(top, horizontes, max_stale_h=6):
     )
     if not _tem_previsao(top) and not reprovacao_explicita and os.path.exists(SAIDA):
         try:
-            ant = json.load(open(SAIDA, encoding="utf-8"))
+            with open(SAIDA, encoding="utf-8") as handle:
+                ant = json.load(handle)
             hm = _hora_previsao_mais_recente(ant)
             ant_horizontes = ant.get("horizontes")
             # A resiliência preserva um pacote somente depois que ele já tem
