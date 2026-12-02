@@ -804,6 +804,7 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Os tempos consideram o número de moradores de cada edificação. Não incluem preparação ou embarque.", "Times account for the number of residents in each building. They exclude preparation and boarding.", "Los tiempos consideran el número de residentes de cada edificio. No incluyen preparación ni embarque."],
     ["min de caminhada em média por pessoa atendida", "min average walk per person served", "min de caminata media por persona atendida"],
     ["Objetivo: atender mais pessoas, usar poucos locais e reduzir o tempo médio por pessoa. A altitude funciona como filtro. Pessoas sem atendimento não entram nessa média.", "Objective: serve more people, use few locations and reduce mean time per person. Elevation is an eligibility filter. Unserved people are excluded from this average.", "Objetivo: atender a más personas, usar pocos lugares y reducir el tiempo medio por persona. La altitud es un filtro. Las personas sin atención no entran en esta media."],
     ["Comparar quantidade de locais e tempo médio", "Compare location count and mean time", "Comparar cantidad de lugares y tiempo medio"],
@@ -1053,6 +1054,10 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    ["90% das pessoas atendidas chegam em até " + N + " min\\. Maior caminhada: " + N + " min\\.", "90% of people served arrive within $1 min. Longest walk: $2 min.", "El 90% de las personas atendidas llega en hasta $1 min. Caminata más larga: $2 min."],
+    [N + " pessoas atendidas · 90% em até " + N + " min · maior caminhada " + N + " min", "$1 people served · 90% within $2 min · longest walk $3 min", "$1 personas atendidas · 90% en hasta $2 min · caminata más larga $3 min"],
+    ["Reduz " + N + " min por pessoa em relação à opção com menos locais\\.", "Saves $1 min per person compared with the option with fewest locations.", "Reduce $1 min por persona respecto a la opción con menos lugares."],
+    ["Média: " + N + " min · Maior: " + N + " min", "Mean: $1 min · Longest: $2 min", "Media: $1 min · Mayor: $2 min"],
     [N + " locais · " + N + " min em média", "$1 locations · $2 min on average", "$1 lugares · $2 min de media"],
     ["Diferença mínima de cota usada: " + N + " m\\.", "Minimum elevation gain used: $1 m.", "Diferencia mínima de cota usada: $1 m."],
     ["Resultado parcial · (.+)", "Partial result · $1", "Resultado parcial · $1"],
