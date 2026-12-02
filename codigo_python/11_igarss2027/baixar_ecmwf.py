@@ -2,7 +2,7 @@
 para as zonas do Taquari-Antas (zonas_v5.geojson + bacia inteira).
 
 Fonte: dados abertos do ECMWF no Google Cloud (bucket ecmwf-open-data, desde 12/07/2023) e, como reserva,
-no AWS S3 (bucket ecmwf-forecasts, desde 18/01/2023). Rodadas 00/12 UTC (stream oper) e 06/18 UTC (stream scda), passos 3..36 h de 3 em 3 h.
+no AWS S3 (bucket ecmwf-forecasts, desde 18/01/2023). Rodadas 00/12 UTC (stream oper) e 06/18 UTC (stream scda), passos 3..42 h de 3 em 3 h.
 Só o campo tp é baixado, por requisição de faixa de bytes (~0,3 MB por passo).
 
 Saída: dados/ecmwf_tp_zonas.csv com colunas base (início da rodada, UTC), passo_h e uma coluna por zona
@@ -11,7 +11,7 @@ Cache por rodada em dados/ecmwf_cache/ (fora do git).
 
 Uso: python3 baixar_ecmwf.py [--ini 2023-07-12] [--fim 2025-10-01] [--threads 8]
 """
-import argparse, json, time
+import argparse, json, os, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -24,7 +24,7 @@ DADOS = RAIZ / "pesquisas/igarss2027/dados"
 CACHE = DADOS / "ecmwf_cache"
 G = "https://storage.googleapis.com/ecmwf-open-data"
 S3 = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com"  # mesmo arquivo, desde 18/01/2023 (reserva)
-PASSOS = list(range(3, 37, 3))
+PASSOS = list(range(3, 43, 3))  # até 42 h: cobre rodada com até 21 h de idade + 18 h à frente
 S = requests.Session()
 
 
@@ -62,8 +62,9 @@ def get(url, **kw):
 def prefixos(base):
     d, h = base.strftime("%Y%m%d"), base.strftime("%H")
     st = "oper" if h in ("00", "12") else "scda"
-    for raiz in (G, S3):
-        for res in ("ifs/0p25", "0p25", "ifs/0p4-beta", "0p4-beta"):
+    for raiz in {"gcs": (G,), "s3": (S3,)}.get(os.environ.get("ECMWF_FONTE", ""), (G, S3)):
+        ordem = ("ifs/0p25", "0p25", "ifs/0p4-beta", "0p4-beta") if base >= pd.Timestamp("2024-02-01") else ("0p4-beta", "ifs/0p4-beta")
+        for res in ordem:
             yield f"{raiz}/{d}/{h}z/{res}/{st}/{base:%Y%m%d%H}0000-{{p}}h-{st}-fc"
 
 
@@ -87,19 +88,23 @@ def decodificar(msg):
 
 
 def rodada(base):
+    """Baixa (ou completa) os passos de uma rodada. Rodada sem nenhum passo em nenhuma fonte -> .vazio."""
     arq = CACHE / f"{base:%Y%m%d%H}.csv"
-    if arq.exists():
+    velho = pd.read_csv(arq, parse_dates=["base"]) if arq.exists() else pd.DataFrame(columns=["passo_h"])
+    faltam = [p for p in PASSOS if p not in set(velho.passo_h)]
+    if not faltam:
         return arq
     for pref in prefixos(base):
-        r = get(pref.format(p=PASSOS[0]) + ".index")
+        r = get(pref.format(p=faltam[0]) + ".index")
         if r is not None:
             break
     else:
-        pd.DataFrame().to_csv(arq.with_suffix(".vazio"))
+        if velho.empty:
+            pd.DataFrame().to_csv(arq.with_suffix(".vazio"))
         return None
     linhas = []
-    for p in PASSOS:
-        ri = get(pref.format(p=p) + ".index")
+    for p in faltam:
+        ri = r if p == faltam[0] else get(pref.format(p=p) + ".index")
         if ri is None:
             continue
         idx = [json.loads(l) for l in ri.text.splitlines() if l.strip().startswith("{")]
@@ -111,10 +116,12 @@ def rodada(base):
         if rg is None:
             continue
         linhas.append({"base": base, "passo_h": p, **decodificar(rg.content)})
-    if not linhas:
+    if not linhas and velho.empty:
         pd.DataFrame().to_csv(arq.with_suffix(".vazio"))
         return None
-    pd.DataFrame(linhas).to_csv(arq, index=False)
+    T = pd.concat([velho, pd.DataFrame(linhas)]) if not velho.empty else pd.DataFrame(linhas)
+    T.sort_values("passo_h").to_csv(arq, index=False)
+    arq.with_suffix(".vazio").unlink(missing_ok=True)
     return arq
 
 
@@ -123,10 +130,12 @@ def main():
     ap.add_argument("--ini", default="2023-01-18")
     ap.add_argument("--fim", default="2025-10-01")
     ap.add_argument("--threads", type=int, default=8)
+    ap.add_argument("--refazer-vazios", action="store_true", help="tenta de novo rodadas marcadas como vazias")
     a = ap.parse_args()
     CACHE.mkdir(exist_ok=True)
     bases = pd.date_range(a.ini, a.fim, freq="6h")
-    bases = [b for b in bases if not (CACHE / f"{b:%Y%m%d%H}.csv").exists() and not (CACHE / f"{b:%Y%m%d%H}.vazio").exists()]
+    if not a.refazer_vazios:
+        bases = [b for b in bases if not (CACHE / f"{b:%Y%m%d%H}.vazio").exists()]
     print(f"{len(bases)} rodadas a baixar", flush=True)
     feitos = 0
     with ThreadPoolExecutor(a.threads) as ex:

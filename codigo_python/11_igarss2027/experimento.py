@@ -158,7 +158,7 @@ def chuva_zonas_ana(idx):
 
 
 LAG_EC = 9          # h: uma rodada do ECMWF (base b) só é usada a partir de b + 9 h (publicação dos dados abertos ~7-8 h)
-IDADE_MAX_EC = 18   # h: se a rodada mais recente faltar, usa a anterior, desde que tenha no máximo 18 h em t
+IDADE_MAX_EC = 21   # h: rodada mais recente já publicada tem 9-15 h; se faltar (06/18 UTC), a anterior chega a 21 h
 JANELAS_EC = [3, 6, 12, 18]
 
 
@@ -169,16 +169,18 @@ def chuva_ecmwf(idx):
     T = pd.read_csv(DADOS / "ecmwf_tp_zonas.csv", parse_dates=["base"])
     T["base"] = T["base"] - pd.Timedelta(hours=3)  # UTC -> BRT (índice dos níveis está em UTC-3)
     zonas = [c for c in T.columns if c not in ("base", "passo_h")]
-    passos = np.arange(0, 37)
-    cum = {}
+    passos = np.arange(0, 43)
+    cum, ult = {}, {}
     for b, g in T.groupby("base"):
-        g = g.set_index("passo_h")[zonas].reindex(range(0, 37, 3))
+        g = g.set_index("passo_h")[zonas].reindex(range(0, 43, 3))
         g.loc[0] = 0.0
-        if g.isna().any().any():
-            g = g.interpolate(limit_area="inside")
-        if g.isna().any().any():
+        g = g.interpolate(limit_area="inside")
+        validos = g.dropna().index
+        if len(validos) < 2:
             continue
+        g = g.loc[:validos.max()]
         cum[b] = np.stack([np.interp(passos, g.index.values, np.maximum.accumulate(g[z].values)) for z in zonas], 1)
+        ult[b] = int(validos.max())  # último passo com dado (interp não extrapola além dele)
     bases = np.array(sorted(cum), dtype="datetime64[ns]")
     kmax = max(JANELAS_EC)
     out = np.full((len(idx), len(zonas), len(JANELAS_EC)), np.nan)
@@ -188,11 +190,11 @@ def chuva_ecmwf(idx):
     for i, p in enumerate(pos):
         if p < 0:
             continue
-        b = bases[p]
-        a = int((tv[i] - b) / np.timedelta64(1, "h"))
-        if a > IDADE_MAX_EC or a + kmax > 36:
+        b = pd.Timestamp(bases[p])
+        a = int((tv[i] - bases[p]) / np.timedelta64(1, "h"))
+        if a > IDADE_MAX_EC or a + kmax > ult[b]:
             continue
-        C = cum[pd.Timestamp(b)]
+        C = cum[b]
         for j, k in enumerate(JANELAS_EC):
             out[i, :, j] = C[a + k] - C[a]
         idade[i] = a
