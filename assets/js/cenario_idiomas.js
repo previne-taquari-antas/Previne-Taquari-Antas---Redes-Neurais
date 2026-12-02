@@ -727,9 +727,9 @@
       "¿Cuánto se puede confiar en la mancha?",
     ],
     [
-      "Testada na cheia de maio de 2024 em 9 cidades do vale do Taquari, contra a área atingida do Mapa Único do RS: com o rio subindo de 16 a 24 m, a mancha pegou de 77% a 95% das casas atingidas\\.",
-      "Tested on the May 2024 flood in 9 towns of the Taquari valley (Brazil), against the state's mapped affected area: with the river rising 16 to 24 m, the flood area caught 77% to 95% of the affected houses.",
-      "Probada en la crecida de mayo de 2024 en 9 ciudades del valle del Taquari (Brasil), contra el área afectada mapeada por el estado: con el río subiendo de 16 a 24 m, la mancha detectó del 77% al 95% de las casas afectadas.",
+      "Testada na cheia de maio de 2024 em 9 cidades do vale do Taquari, contra a área atingida do Mapa Único do RS: com o rio subindo de 16 a 24 m, a mancha pegou de 80% a 95% das casas atingidas\\.",
+      "Tested on the May 2024 flood in 9 towns of the Taquari valley (Brazil), against the state's mapped affected area: with the river rising 16 to 24 m, the flood area caught 80% to 95% of the affected houses.",
+      "Probada en la crecida de mayo de 2024 en 9 ciudades del valle del Taquari (Brasil), contra el área afectada mapeada por el estado: con el río subiendo de 16 a 24 m, la mancha detectó del 80% al 95% de las casas afectadas.",
     ],
     [
       "Das casas que ela marca, de 64% a 82% foram mesmo atingidas.",
@@ -875,9 +875,9 @@
       "En HAND, la altura es relativa al terreno del canal de drenaje. No equivale directamente a la lectura limnimétrica ni al ascenso sobre el agua normal. Para usar una crecida conocida, calibre esta relación con datos locales.",
     ],
     [
-      "A mancha HAND é experimental. A direção de drenagem foi revisada; os resultados desta versão precisam ser comparados com cheias observadas e dados do município.",
-      "The HAND flood area is experimental. Drainage direction has been revised; results from this version need comparison with observed floods and municipal data.",
-      "La mancha HAND es experimental. Se revisó la dirección del drenaje; los resultados de esta versión requieren comparación con crecidas observadas y datos del municipio.",
+      "A mancha HAND é experimental.",
+      "The HAND flood area is experimental.",
+      "La mancha HAND es experimental.",
     ],
     [
       "Há pontos sem ocupação informada: foi presumida ocupação zero.",

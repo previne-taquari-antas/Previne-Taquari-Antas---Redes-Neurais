@@ -38,15 +38,15 @@ Cheia de maio de 2024, vale do Taquari, contra o Mapa Único do RS, **nas condi�
 |---|---|---|
 | Muçum | 3.593 / 5.507 | +24 m · 88% · 82% · 85 |
 | Santa Tereza | 772 / 1.436 | +20 m · 95% · 75% · 84 |
-| Cruzeiro do Sul | 5.913 / 13.246 | +16 m · 83% · 75% · 79 |
-| Roca Sales | 3.268 / 6.103 | +16 m · 82% · 75% · 78 |
-| Estrela | 5.604 / 15.273 | +16 m · 83% · 73% · 78 |
-| Colinas | 1.446 / 2.942 | +24 m · 77% · 76% · 77 |
-| Encantado | 3.976 / 9.443 | +20 m · 89% · 64% · 75 |
-| Arroio do Meio | 5.305 / 10.786 | +20 m · 88% · 65% · 75 |
-| Lajeado | 3.926 / 12.459 | +16 m · 79% · 71% · 75 |
+| Colinas | 1.446 / 2.942 | +24 m · 80% · 77% · 78 |
+| Cruzeiro do Sul | 5.913 / 13.246 | +16 m · 85% · 73% · 78 |
+| Estrela | 5.604 / 15.273 | +16 m · 84% · 73% · 78 |
+| Roca Sales | 3.268 / 6.103 | +16 m · 81% · 74% · 78 |
+| Arroio do Meio | 5.305 / 10.786 | +20 m · 89% · 64% · 75 |
+| Encantado | 3.976 / 9.443 | +16 m · 83% · 66% · 74 |
+| Lajeado | 3.926 / 12.459 | +16 m · 80% · 68% · 74 |
 
-Média da nota: 78. Na subida que melhor reproduziu 2024 em cada cidade (16 a 24 m), a mancha pegou de 77% a 95%
+Média da nota: 78. Na subida que melhor reproduziu 2024 em cada cidade (16 a 24 m), a mancha pegou de 80% a 95%
 das casas atingidas, e das casas que ela marcou, de 64% a 82% foram mesmo atingidas. Detalhe por nível em
 `resultado_partes.txt`.
 
@@ -63,12 +63,15 @@ Há dois caminhos para refazer, com o mesmo código de cálculo:
 
 ### Terreno plano
 
-No condicionamento do relevo (Priority-Flood), a água em terreno plano seguia a ordem interna da fila de
-prioridade, que depende da grade inteira e das bordas. Desde dezembro de 2026, as células planas ou enchidas vão
-para uma fila simples, e as células de um mesmo nível saem juntas (Barnes et al. 2014): no plano, a água vai para
-a saída mais próxima. Em Muçum, entre a área base e a mesma área deslocada 300 m para leste, as células que
-mudavam de molhada para seca caíram de 490 para 9 (de 1,47% para 0,03%). Com as mesmas entradas, a nota média
-ficou igual (78,4 antes e depois).
+Até novembro de 2026, a direção da água saía da ordem do condicionamento do relevo (Priority-Flood): em terreno
+plano, ela seguia a ordem interna da fila de prioridade, que depende da grade inteira e das bordas. Em Muçum, entre
+a área base e a mesma área deslocada 300 m para leste, 490 células (1,47% da área) mudavam de molhada para seca.
+
+Desde dezembro de 2026, o relevo condicionado só enche as depressões; a direção da água é a de maior declive (D8)
+nesse relevo, e as planícies são resolvidas por busca em largura até uma saída mais baixa ou um rio mapeado na
+mesma cota. No mesmo teste de Muçum, nenhuma célula muda (0 de cerca de 33 mil). Com as mesmas entradas, a nota
+média ficou praticamente igual: 78,4 antes, 78,2 depois (tabela acima). Uma variante intermediária (fila simples
+dentro do condicionamento) deixava 9 células mudando, com a mesma nota, e foi substituída por esta.
 
 ### Grade do relevo
 
