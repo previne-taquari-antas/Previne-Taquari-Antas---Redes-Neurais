@@ -351,5 +351,22 @@ class SombraMucumTests(unittest.TestCase):
         self.assertEqual(escolhido["faixa_incerteza"]["min_cm"], 472)
 
 
+class TestMontanteAtrasado(unittest.TestCase):
+    def test_estende_hora_t_so_a_montante(self):
+        t = dt.datetime(2026, 11, 28, 18)
+        h = lambda k: t - dt.timedelta(hours=k)
+        niveis = {S.ALVO: {h(2): 300.0, h(1): 310.0},                 # alvo nunca é preenchido
+                  "86472000": {h(2): 100.0, h(1): 130.0},             # falta t: estende a tendência
+                  "86099000": {h(1): 50.0},                           # sem t-2: não mexe
+                  "86100600": {h(2): 10.0, h(1): 12.0, t: 99.0}}      # já tem t: não mexe
+        out, preench = S.completar_montante(niveis, t)
+        self.assertEqual(preench, ["86472000"])
+        self.assertEqual(out["86472000"][t], 160.0)
+        self.assertNotIn(t, out[S.ALVO])
+        self.assertNotIn(t, out["86099000"])
+        self.assertEqual(out["86100600"][t], 99.0)
+        self.assertNotIn(t, niveis["86472000"])                        # original intocado
+
+
 if __name__ == "__main__":
     unittest.main()

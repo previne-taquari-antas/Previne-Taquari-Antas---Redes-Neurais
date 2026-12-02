@@ -804,26 +804,15 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
-    [
-      "Sem destino mais alto alcançável no tempo escolhido",
-      "No higher destination reachable within the chosen time",
-      "Sin destino más alto alcanzable en el tiempo elegido",
-    ],
-    [
-      "Cota da origem não verificada no relevo",
-      "Origin elevation not verified in the terrain",
-      "Cota de origen no verificada en el relieve",
-    ],
-    [
-      "Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.",
-      "Enlarge the area, register a validated destination or plan transport to higher ground.",
-      "Amplíe el área, registre un destino validado o prevea transporte a terreno más alto.",
-    ],
-    [
-      "Importe um MDT que cubra as edificações e os destinos.",
-      "Import a DTM covering the buildings and destinations.",
-      "Importe un MDT que cubra los edificios y los destinos.",
-    ],
+    ["Demanda não determinada", "Demand not determined", "Demanda no determinada"],
+    ["Demanda não determinada: revise a cobertura da drenagem ou importe uma mancha validada.", "Demand not determined: review drainage coverage or import a validated flood area.", "Demanda no determinada: revise la cobertura del drenaje o importe una mancha validada."],
+    ["A mancha parcial não permite concluir que não há pessoas expostas. Revise a drenagem, amplie o recorte ou importe uma mancha validada antes de quantificar a demanda.", "The partial flood area does not establish that nobody is exposed. Review drainage, enlarge the crop or import a validated flood area before quantifying demand.", "La mancha parcial no permite concluir que no hay personas expuestas. Revise el drenaje, amplíe el recorte o importe una mancha validada antes de cuantificar la demanda."],
+    ["Não é uma margem de segurança validada contra inundação.", "This is not a validated flood safety margin.", "No es un margen de seguridad validado contra inundaciones."],
+    ["Revise a diferença mínima e a qualidade do MDT, amplie a área ou preveja transporte para terreno mais alto.", "Review the minimum elevation gain and DTM quality, enlarge the area or plan transport to higher ground.", "Revise la diferencia mínima y la calidad del MDT, amplíe el área o prevea transporte a terreno más alto."],
+    ["Sem destino mais alto alcançável no tempo escolhido", "No higher destination reachable within the chosen time", "Sin destino más alto alcanzable en el tiempo elegido"],
+    ["Cota da origem não verificada no relevo", "Origin elevation not verified in the terrain", "Cota de origen no verificada en el relieve"],
+    ["Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.", "Enlarge the area, register a validated destination or plan transport to higher ground.", "Amplíe el área, registre un destino validado o prevea transporte a terreno más alto."],
+    ["Importe um MDT que cubra as edificações e os destinos.", "Import a DTM covering the buildings and destinations.", "Importe un MDT que cubra los edificios y los destinos."],
     ["Cota estimada (m)", "Estimated elevation (m)", "Cota estimada (m)"],
     ["Não verificada", "Not verified", "No verificada"],
     [
@@ -1057,122 +1046,32 @@
       "Sin destino alcanzable en el tiempo elegido",
     ],
   ];
-  FRASES.unshift(
-    ...EXATAS.map(([pt, en, es]) => [
-      new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"),
-      en,
-      es,
-    ]),
-  );
-  FRASES.unshift(
-    ...[
-      [
-        "Resultado parcial · (.+)",
-        "Partial result · $1",
-        "Resultado parcial · $1",
-      ],
-      [
-        "Cota estimada: (-?[\\d.,]+) m",
-        "Estimated elevation: $1 m",
-        "Cota estimada: $1 m",
-      ],
-      [
-        N + " edificações da base estão dentro da área de interesse\\.",
-        "$1 buildings from the dataset are within the area of interest.",
-        "$1 edificaciones de la base están dentro del área de interés.",
-      ],
-      [
-        N + "% do recorte do relevo está sem referência de drenagem\\.",
-        "$1% of the terrain crop has no drainage reference.",
-        "$1% del recorte del relieve no tiene referencia de drenaje.",
-      ],
-      [
-        "A demanda e os destinos deste cenário precisam de revisão com uma mancha validada ou um recorte maior\\.",
-        "Demand and destinations in this scenario need review using a validated flood area or a larger terrain crop.",
-        "La demanda y los destinos de este escenario requieren revisión con una mancha validada o un recorte mayor.",
-      ],
-      [
-        N + " edificaç(?:ão|ões): Sem capacidade disponível ou informada\\.",
-        "$1 building(s): no available or confirmed capacity/occupancy.",
-        "$1 edificación(es): sin capacidad/ocupación disponible o confirmada.",
-      ],
-      [
-        N + " edificaç(?:ão|ões): Sem acesso à rede após os bloqueios\\.",
-        "$1 building(s): no street access after blockages.",
-        "$1 edificación(es): sin acceso a la red tras los bloqueos.",
-      ],
-      [
-        N + " edificaç(?:ão|ões): Sem destino alcançável no tempo escolhido\\.",
-        "$1 building(s): no destination reachable within the chosen time.",
-        "$1 edificación(es): sin destino alcanzable en el tiempo elegido.",
-      ],
-      [
-        N + " edificaç(?:ão|ões) sem atendimento \\(em vermelho no mapa\\)\\.",
-        "$1 building(s) without service (red on the map).",
-        "$1 edificación(es) sin atención (en rojo en el mapa).",
-      ],
-      [
-        "(.+) · arquivo " +
-          N +
-          " MB · " +
-          N +
-          " × " +
-          N +
-          " pontos sobre a área \\(com folga em volta\\)\\.",
-        "$1 · file $2 MB · $3 × $4 points over the area (with a surrounding margin).",
-        "$1 · archivo $2 MB · $3 × $4 puntos sobre el área (con margen alrededor).",
-      ],
-      [
-        "(.+) · " +
-          N +
-          " × " +
-          N +
-          " pontos sobre a área \\(com folga em volta\\)\\.",
-        "$1 · $2 × $3 points over the area (with a surrounding margin).",
-        "$1 · $2 × $3 puntos sobre el área (con margen alrededor).",
-      ],
-      [
-        "O limiar de drenagem foi ajustado de " +
-          N +
-          " para " +
-          N +
-          " km²; o campo mostra o valor usado\\.",
-        "The drainage threshold was adjusted from $1 to $2 km²; the field shows the value used.",
-        "El umbral de drenaje se ajustó de $1 a $2 km²; el campo muestra el valor usado.",
-      ],
-      [
-        N +
-          " células sem ligação com a drenagem conhecida: não podem ser consideradas secas\\.",
-        "$1 cells have no link to known drainage: they cannot be considered dry.",
-        "$1 celdas sin vínculo con drenaje conocido: no pueden considerarse secas.",
-      ],
-      [
-        N + "/" + N + " · ocupação não informada",
-        "$1/$2 · occupancy not stated",
-        "$1/$2 · ocupación no informada",
-      ],
-      [
-        "inundação simulada \\(HAND " + N + " m\\)",
-        "simulated flooding (HAND $1 m)",
-        "inundación simulada (HAND $1 m)",
-      ],
-      ["Ponto " + N + "(.*)", "Point $1$2", "Punto $1$2"],
-      ["Edificação (.+)", "Building $1", "Edificación $1"],
-      [
-        N + " pessoas \\(estimadas\\)",
-        "$1 people (estimated)",
-        "$1 personas (estimadas)",
-      ],
-      [N + " pessoas", "$1 people", "$1 personas"],
-      [
-        "capacidade não informada",
-        "capacity not stated",
-        "capacidad no informada",
-      ],
-      ["capacidade (.+)", "capacity $1", "capacidad $1"],
-      ["não informada", "not stated", "no informada"],
-    ].map(([pt, en, es]) => [new RegExp("^" + pt + "$"), en, es]),
-  );
+  FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
+  FRASES.unshift(...[
+    ["Diferença mínima de cota usada: " + N + " m\\.", "Minimum elevation gain used: $1 m.", "Diferencia mínima de cota usada: $1 m."],
+    ["Resultado parcial · (.+)", "Partial result · $1", "Resultado parcial · $1"],
+    ["Cota estimada: (-?[\\d.,]+) m", "Estimated elevation: $1 m", "Cota estimada: $1 m"],
+    [N + " edificações da base estão dentro da área de interesse\\.", "$1 buildings from the dataset are within the area of interest.", "$1 edificaciones de la base están dentro del área de interés."],
+    [N + "% do recorte do relevo está sem referência de drenagem\\.", "$1% of the terrain crop has no drainage reference.", "$1% del recorte del relieve no tiene referencia de drenaje."],
+    ["A demanda e os destinos deste cenário precisam de revisão com uma mancha validada ou um recorte maior\\.", "Demand and destinations in this scenario need review using a validated flood area or a larger terrain crop.", "La demanda y los destinos de este escenario requieren revisión con una mancha validada o un recorte mayor."],
+    [N + " edificaç(?:ão|ões): Sem capacidade disponível ou informada\\.", "$1 building(s): no available or confirmed capacity/occupancy.", "$1 edificación(es): sin capacidad/ocupación disponible o confirmada."],
+    [N + " edificaç(?:ão|ões): Sem acesso à rede após os bloqueios\\.", "$1 building(s): no street access after blockages.", "$1 edificación(es): sin acceso a la red tras los bloqueos."],
+    [N + " edificaç(?:ão|ões): Sem destino alcançável no tempo escolhido\\.", "$1 building(s): no destination reachable within the chosen time.", "$1 edificación(es): sin destino alcanzable en el tiempo elegido."],
+    [N + " edificaç(?:ão|ões) sem atendimento \\(em vermelho no mapa\\)\\.", "$1 building(s) without service (red on the map).", "$1 edificación(es) sin atención (en rojo en el mapa)."],
+    ["(.+) · arquivo " + N + " MB · " + N + " × " + N + " pontos sobre a área \\(com folga em volta\\)\\.", "$1 · file $2 MB · $3 × $4 points over the area (with a surrounding margin).", "$1 · archivo $2 MB · $3 × $4 puntos sobre el área (con margen alrededor)."],
+    ["(.+) · " + N + " × " + N + " pontos sobre a área \\(com folga em volta\\)\\.", "$1 · $2 × $3 points over the area (with a surrounding margin).", "$1 · $2 × $3 puntos sobre el área (con margen alrededor)."],
+    ["O limiar de drenagem foi ajustado de " + N + " para " + N + " km²; o campo mostra o valor usado\\.", "The drainage threshold was adjusted from $1 to $2 km²; the field shows the value used.", "El umbral de drenaje se ajustó de $1 a $2 km²; el campo muestra el valor usado."],
+    [N + " células sem ligação com a drenagem conhecida: não podem ser consideradas secas\\.", "$1 cells have no link to known drainage: they cannot be considered dry.", "$1 celdas sin vínculo con drenaje conocido: no pueden considerarse secas."],
+    [N + "/" + N + " · ocupação não informada", "$1/$2 · occupancy not stated", "$1/$2 · ocupación no informada"],
+    ["inundação simulada \\(HAND " + N + " m\\)", "simulated flooding (HAND $1 m)", "inundación simulada (HAND $1 m)"],
+    ["Ponto " + N + "(.*)", "Point $1$2", "Punto $1$2"],
+    ["Edificação (.+)", "Building $1", "Edificación $1"],
+    [N + " pessoas \\(estimadas\\)", "$1 people (estimated)", "$1 personas (estimadas)"],
+    [N + " pessoas", "$1 people", "$1 personas"],
+    ["capacidade não informada", "capacity not stated", "capacidad no informada"],
+    ["capacidade (.+)", "capacity $1", "capacidad $1"],
+    ["não informada", "not stated", "no informada"],
+  ].map(([pt, en, es]) => [new RegExp("^" + pt + "$"), en, es]));
 
   // abre em português; muda pelo endereço (?lang=en) ou pela escolha da pessoa, que fica guardada
   function idioma() {
