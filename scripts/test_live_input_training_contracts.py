@@ -130,13 +130,15 @@ class TrainingContracts(unittest.TestCase):
         self.assertEqual(mucum.resumo_auditoria([old,new], '4h')['mae_24h_cm'], 7)
         self.assertIsNone(stz.resumo_auditoria([dict(old,horizonte='2h',modelo=stz.COMBO)], '2h', stz.COMBO)['mae_24h_cm'])
 
-    def test_formula_migration_does_not_silently_unlock_blocked_model(self):
+    def test_formula_migration_is_visible_with_explicit_revalidation_warning(self):
         model = next(c['modelo'] for c in self.models if c['horizonte']=='4h')
         out = {'modelo':model, 'status':'ok', 'nivel_previsto_cm':123, 'passos':[], 'disponivel':True}
         mucum.aplicar_guardrail_qualidade_horizontes({'4h':out}, [])
-        self.assertFalse(out['disponivel'])
-        self.assertEqual(out['bloqueio_publicacao'], 'revalidacao_formula_corrigida')
-        self.assertEqual(out['previsao_reprovada_qualidade_cm'], 123)
+        self.assertTrue(out['disponivel'])
+        self.assertEqual(out['qualidade_ao_vivo']['status'], 'REVALIDANDO_FORMULA')
+        self.assertIn('atencao', out['status'])
+        self.assertNotIn('bloqueio_publicacao', out)
+        self.assertEqual(out['nivel_previsto_cm'], 123)
 
 
 
