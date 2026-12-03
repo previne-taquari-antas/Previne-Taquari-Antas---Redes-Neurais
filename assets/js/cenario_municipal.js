@@ -343,6 +343,7 @@
       wrap.append(del);
       box.append(wrap);
     }
+    I.aplica([box], LANG);
   }
   function fit() {
     const features =
@@ -840,7 +841,12 @@
       let acabou = false;
       const cancelaOficial = new AbortController();
       const viaConsulta = overpass(O.consulta(bbox, caixaRios)),
-        viaOficial = espera(15000).then(() => {
+        // o oficial entra aos 15 s, ou antes, se todos os servidores de consulta já falharam
+        viaOficial = Promise.race([
+          espera(15000),
+          // só a falha (null) adianta o oficial; com dados, quem resolve é a consulta
+          viaConsulta.then((v) => (v ? new Promise(() => {}) : null)),
+        ]).then(() => {
           if (acabou) return null;
           status(
             "Os servidores de consulta estão lentos. Baixando também do servidor oficial do OpenStreetMap…",
@@ -2090,8 +2096,9 @@
       osm = g;
     else {
       status("Buscando os rios mapeados da área…");
-      // os rios são um pedido leve: se nenhum servidor responder em 20 s, a mancha segue só com o relevo
-      osm = await overpass(O.consultaRios(t.bbox), 20, 20);
+      // sem os rios, a mancha sai só do relevo e piora bastante: espera até 45 s (com o servidor
+      // lento, uma área de 9 km levou de 20 a 26 s; com 20 s de prazo, os rios nunca chegavam)
+      osm = await overpass(O.consultaRios(t.bbox), 45, 45);
       // reserva: o servidor oficial, se a caixa do relevo couber em poucos ladrilhos
       if (!osm && O.ladrilhos(t.bbox).length <= 16) {
         status("Buscando os rios no servidor oficial do OpenStreetMap…");
@@ -2276,7 +2283,7 @@
   const traduziveis = () => [
     document.querySelector("header"),
     document.querySelector(".guia"),
-    document.querySelector("#avancado > summary"),
+    $("avancado"),
     document.querySelector(".map-note"),
     $("viewAreaMap"),
     $("results"),
@@ -2287,6 +2294,11 @@
       localStorage.setItem("previne-idioma", lang);
     } catch (e) {}
     I.aplica(traduziveis(), lang);
+    // o mapa não entra na tradução do texto (o Leaflet escreve nele); só a descrição para leitor de tela
+    const m = $("map");
+    if (!m.dataset.ptLabel)
+      m.dataset.ptLabel = m.getAttribute("aria-label") || "";
+    m.setAttribute("aria-label", I.tr(m.dataset.ptLabel, lang));
     updateTerrain();
     document.querySelectorAll("[data-popup-pt]").forEach((node) => {
       node.textContent = node.dataset.popupPt.split(" · ").map((part) => I.tr(part, lang)).join(" · ");

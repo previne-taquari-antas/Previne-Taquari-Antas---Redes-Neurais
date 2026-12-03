@@ -308,3 +308,118 @@ test("HAND uses contributing area, higher level increases extent; nodata rejecte
   z[0] = NaN;
   assert.throws(() => T.hand(z, w, h, 100, 300, 1, [0, 0, 1, 1]), /nodata/);
 });
+
+test("HAND: plano entre dois rios escoa para o rio mais perto, igual em todas as linhas", () => {
+  // terraço plano (5 m) entre rio a oeste (0 m) e rio a leste (3 m), paredes de 10 m em cima e embaixo
+  const w = 41,
+    h = 11,
+    z = [],
+    rios = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const parede = y === 0 || y === h - 1;
+      z.push(x === 0 ? 0 : x === w - 1 ? 3 : parede ? 10 : 5);
+      rios.push(x === 0 || x === w - 1 ? 1 : 0);
+    }
+  // nível 3 m: o lado que escoa para o rio leste (2 m acima dele) inunda, o do rio oeste (5 m) não
+  const r = T.hand(z, w, h, 100, 1e12, 3, [0, 0, w, h], rios);
+  const molhada = new Set();
+  for (const f of r.features) {
+    const c = f.geometry.coordinates[0];
+    for (let x = c[0][0]; x < c[1][0]; x++)
+      molhada.add(Math.round(x) + "," + Math.round(h - c[2][1]));
+  }
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++)
+      assert.equal(molhada.has(x + "," + y), x >= 21, `célula ${x},${y}`);
+});
+
+test("near com índice responde igual a near em qualquer latitude e margem", () => {
+  // gerador fixo (resultado repetível)
+  let semente = 7;
+  const sorteio = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
+  for (const lat of [0, -29.2, 51, 70]) {
+    const fs = [];
+    for (let k = 0; k < 60; k++) {
+      const x = -51 + sorteio() * 0.02,
+        y = lat + sorteio() * 0.02,
+        w = 0.0001 + sorteio() * 0.001,
+        h = 0.0001 + sorteio() * 0.001;
+      fs.push(
+        k % 7 === 0
+          ? f("Point", [x, y])
+          : f("Polygon", [
+              [
+                [x, y],
+                [x + w, y],
+                [x + w, y + h],
+                [x, y + h],
+                [x, y],
+              ],
+            ]),
+      );
+    }
+    for (const margem of [0.01, 15, 100, 300]) {
+      const perto = E.nearIndex(fs, margem);
+      for (let k = 0; k < 400; k++) {
+        const p = [
+          -51 - 0.003 + sorteio() * 0.026,
+          lat - 0.003 + sorteio() * 0.026,
+        ];
+        assert.equal(
+          perto(p),
+          E.near(p, fs, margem),
+          `lat ${lat} margem ${margem} ponto ${p}`,
+        );
+      }
+    }
+  }
+});
+
+test("hit com índice responde igual a hit (polígonos, linhas e pontos de bloqueio)", () => {
+  let semente = 11;
+  const sorteio = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
+  for (const lat of [0, -29.2, 51, 70]) {
+    const fs = [];
+    for (let k = 0; k < 60; k++) {
+      const x = -51 + sorteio() * 0.02,
+        y = lat + sorteio() * 0.02,
+        w = 0.0001 + sorteio() * 0.001,
+        h = 0.0001 + sorteio() * 0.001;
+      fs.push(
+        k % 5 === 0
+          ? f("Point", [x, y])
+          : k % 5 === 1
+            ? f("LineString", [
+                [x, y],
+                [x + w, y + h],
+              ])
+            : f("Polygon", [
+                [
+                  [x, y],
+                  [x + w, y],
+                  [x + w, y + h],
+                  [x, y + h],
+                  [x, y],
+                ],
+              ]),
+      );
+    }
+    const cruza = E.hitIndex(fs);
+    let sim = 0;
+    for (let k = 0; k < 600; k++) {
+      const a = [
+          -51 - 0.002 + sorteio() * 0.024,
+          lat - 0.002 + sorteio() * 0.024,
+        ],
+        // trechos curtos (rua comum) e alguns longos, que passam por várias células do índice
+        L = k % 10 === 0 ? 0.01 : 0.0008,
+        b = [a[0] + (sorteio() - 0.5) * L, a[1] + (sorteio() - 0.5) * L],
+        esperado = E.hit(a, b, fs);
+      if (esperado) sim++;
+      assert.equal(cruza(a, b), esperado, `lat ${lat} trecho ${a} ${b}`);
+    }
+    assert(sim > 30 && sim < 570, `casos dos dois lados (${sim})`);
+  }
+  assert.equal(E.hitIndex([])([0, 0], [1, 1]), false);
+});

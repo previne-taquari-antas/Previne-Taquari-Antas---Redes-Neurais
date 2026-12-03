@@ -84,6 +84,113 @@
         ),
     );
   }
+  // Caixa [oeste, sul, leste, norte] de uma geometria.
+  function caixa(g) {
+    const b = [Infinity, Infinity, -Infinity, -Infinity],
+      add = ([x, y]) => {
+        b[0] = Math.min(b[0], x);
+        b[1] = Math.min(b[1], y);
+        b[2] = Math.max(b[2], x);
+        b[3] = Math.max(b[3], y);
+      };
+    if (g.type === "Point") add(g.coordinates);
+    else for (const l of lines(g)) l.forEach(add);
+    return b;
+  }
+  // Graus que cobrem com folga uma distância em metros perto da latitude lat (para os índices abaixo).
+  const grausLat = (m) => (m / 110540) * 1.1 + 1e-9,
+    grausLon = (m, lat) =>
+      (m /
+        (111320 *
+          Math.max(0.01, Math.cos(Math.min(89, Math.abs(lat)) * rad)))) *
+        1.1 +
+      1e-9;
+  // near() com índice: só testa as feições cuja caixa, aumentada pela margem, contém o ponto. O resultado
+  // é o mesmo de near(p, features, margin); muda só o tempo (antes, cada ponto percorria a camada inteira).
+  function nearIndex(features, margin) {
+    const size = 0.002,
+      cells = new Map(),
+      key = (i, j) => i + "," + j;
+    for (const f of features) {
+      const b = caixa(f.geometry);
+      if (!(b[0] <= b[2])) continue;
+      const lat = Math.max(Math.abs(b[1]), Math.abs(b[3])) + grausLat(margin),
+        dx = grausLon(margin, lat),
+        dy = grausLat(margin),
+        e = [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy];
+      for (let i = Math.floor(e[0] / size); i <= Math.floor(e[2] / size); i++)
+        for (
+          let j = Math.floor(e[1] / size);
+          j <= Math.floor(e[3] / size);
+          j++
+        ) {
+          const k = key(i, j);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push({ f, e });
+        }
+    }
+    return (p) => {
+      const c = (
+        cells.get(key(Math.floor(p[0] / size), Math.floor(p[1] / size))) || []
+      ).filter(
+        ({ e }) => p[0] >= e[0] && p[0] <= e[2] && p[1] >= e[1] && p[1] <= e[3],
+      );
+      return (
+        c.length > 0 &&
+        near(
+          p,
+          c.map((x) => x.f),
+          margin,
+        )
+      );
+    };
+  }
+  // hit() com índice: só testa as feições cuja caixa (aumentada pelo raio dos pontos, ou por poucos
+  // centímetros nas linhas e polígonos) cruza a caixa do trecho. Mesmo resultado de hit(a, b, features).
+  function hitIndex(features, pointRadius = 15) {
+    const size = 0.002,
+      cells = new Map(),
+      key = (i, j) => i + "," + j,
+      itens = [];
+    for (const f of features) {
+      const b = caixa(f.geometry);
+      if (!(b[0] <= b[2])) continue;
+      const m = f.geometry.type === "Point" ? pointRadius : 0.05,
+        lat = Math.max(Math.abs(b[1]), Math.abs(b[3])) + grausLat(m),
+        dx = grausLon(m, lat),
+        dy = grausLat(m),
+        it = { f, e: [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy] };
+      itens.push(it);
+      for (
+        let i = Math.floor(it.e[0] / size);
+        i <= Math.floor(it.e[2] / size);
+        i++
+      )
+        for (
+          let j = Math.floor(it.e[1] / size);
+          j <= Math.floor(it.e[3] / size);
+          j++
+        ) {
+          const k = key(i, j);
+          if (!cells.has(k)) cells.set(k, []);
+          cells.get(k).push(it);
+        }
+    }
+    if (!itens.length) return () => false;
+    return (a, b) => {
+      const w = Math.min(a[0], b[0]),
+        e = Math.max(a[0], b[0]),
+        s = Math.min(a[1], b[1]),
+        n = Math.max(a[1], b[1]),
+        vistos = new Set();
+      for (let i = Math.floor(w / size); i <= Math.floor(e / size); i++)
+        for (let j = Math.floor(s / size); j <= Math.floor(n / size); j++)
+          for (const it of cells.get(key(i, j)) || [])
+            if (it.e[0] <= e && it.e[2] >= w && it.e[1] <= n && it.e[3] >= s)
+              vistos.add(it.f);
+      return vistos.size > 0 && hit(a, b, [...vistos], pointRadius);
+    };
+  }
   function hit(a, b, features, pointRadius = 15) {
     return features.some((f) => {
       const g = f.geometry;
@@ -345,10 +452,27 @@
       f.properties = f.properties || {};
     }
     const out = { type: "FeatureCollection", features: fs };
-    if (kind === "flood" && input.metadata &&
-      ["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"].every(
-        (key) => Number.isFinite(input.metadata[key]) && input.metadata[key] >= 0))
-      out.metadata = Object.fromEntries(["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"].map((key) => [key, input.metadata[key]]));
+    if (
+      kind === "flood" &&
+      input.metadata &&
+      [
+        "drainageThresholdM2",
+        "drainageCells",
+        "unresolvedCells",
+        "totalCells",
+      ].every(
+        (key) =>
+          Number.isFinite(input.metadata[key]) && input.metadata[key] >= 0,
+      )
+    )
+      out.metadata = Object.fromEntries(
+        [
+          "drainageThresholdM2",
+          "drainageCells",
+          "unresolvedCells",
+          "totalCells",
+        ].map((key) => [key, input.metadata[key]]),
+      );
     return out;
   }
   function representative(g) {
@@ -673,19 +797,45 @@
   function elevationAt(terrain, p) {
     if (!terrain) return null;
     const { width, height, bbox, values } = terrain;
-    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
-      !bbox || bbox.length !== 4 || !bbox.every(Number.isFinite) ||
-      !(bbox[2] > bbox[0] && bbox[3] > bbox[1]) || !values || values.length !== width * height)
+    if (
+      !Number.isInteger(width) ||
+      !Number.isInteger(height) ||
+      width < 1 ||
+      height < 1 ||
+      !bbox ||
+      bbox.length !== 4 ||
+      !bbox.every(Number.isFinite) ||
+      !(bbox[2] > bbox[0] && bbox[3] > bbox[1]) ||
+      !values ||
+      values.length !== width * height
+    )
       throw Error("Grade de elevação inválida.");
-    const [w,s,e,n] = bbox;
+    const [w, s, e, n] = bbox;
     if (p[0] < w || p[0] > e || p[1] < s || p[1] > n) return null;
-    const x = Math.max(0, Math.min(width - 1, (p[0]-w)/(e-w)*width-.5)),
-      y = Math.max(0, Math.min(height - 1, (n-p[1])/(n-s)*height-.5)),
-      x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(width-1,x0+1), y1 = Math.min(height-1,y0+1),
-      samples = [values[y0*width+x0],values[y0*width+x1],values[y1*width+x0],values[y1*width+x1]];
-    if (!samples.every(v => typeof v === "number" && Number.isFinite(v))) return null;
-    return (samples[0]*(1-(x-x0))+samples[1]*(x-x0))*(1-(y-y0)) +
-      (samples[2]*(1-(x-x0))+samples[3]*(x-x0))*(y-y0);
+    const x = Math.max(
+        0,
+        Math.min(width - 1, ((p[0] - w) / (e - w)) * width - 0.5),
+      ),
+      y = Math.max(
+        0,
+        Math.min(height - 1, ((n - p[1]) / (n - s)) * height - 0.5),
+      ),
+      x0 = Math.floor(x),
+      y0 = Math.floor(y),
+      x1 = Math.min(width - 1, x0 + 1),
+      y1 = Math.min(height - 1, y0 + 1),
+      samples = [
+        values[y0 * width + x0],
+        values[y0 * width + x1],
+        values[y1 * width + x0],
+        values[y1 * width + x1],
+      ];
+    if (!samples.every((v) => typeof v === "number" && Number.isFinite(v)))
+      return null;
+    return (
+      (samples[0] * (1 - (x - x0)) + samples[1] * (x - x0)) * (1 - (y - y0)) +
+      (samples[2] * (1 - (x - x0)) + samples[3] * (x - x0)) * (y - y0)
+    );
   }
   function walkStats(rows) {
     const ordered=rows.filter(b=>Number.isFinite(b.seconds) && b.people>0).slice().sort((a,b)=>a.seconds-b.seconds);
@@ -760,6 +910,8 @@
       adj = g.nodes.map(() => []),
       available = [];
     let removed = 0;
+    const cruzaBloqueio = hitIndex(blocks),
+      cruzaMancha = o.excludeFlood ? hitIndex(flood) : () => false;
     // Andar dentro da mancha custa mais na escolha do caminho: a rota sai dela pelo caminho
     // mais curto e não volta a entrar. O tempo mostrado continua sendo o real.
     const pen = Number(o.floodPenalty ?? 10),
@@ -780,8 +932,8 @@
         q = g.nodes[b];
       if (
         !withinArea(p, q) ||
-        hit(p, q, blocks) ||
-        (o.excludeFlood && hit(p, q, flood))
+        cruzaBloqueio(p, q) ||
+        (o.excludeFlood && cruzaMancha(p, q))
       ) {
         removed++;
         continue;
@@ -792,23 +944,45 @@
       adj[b].push([a, cost, sec]);
       available.push([a, b]);
     }
+    // índice dos nós da rede: cada casa só compara com os nós a até snapMax dela (o mesmo resultado
+    // de antes, quando comparava com todos os nós da rede)
+    const snapMax = Number(o.snapMax || 150),
+      latMax = g.nodes.reduce((m, q) => Math.max(m, Math.abs(q[1])), 0),
+      cx = grausLon(snapMax, latMax + grausLat(snapMax)),
+      cy = grausLat(snapMax),
+      celulas = new Map();
+    g.nodes.forEach((q, node) => {
+      if (!adj[node].length) return;
+      const k = Math.floor(q[0] / cx) + "," + Math.floor(q[1] / cy);
+      if (!celulas.has(k)) celulas.set(k, []);
+      celulas.get(k).push(node);
+    });
     function snap(p) {
       let best = { node: -1, d: Infinity };
-      g.nodes.forEach((q, node) => {
-        if (!adj[node].length) return;
+      const i0 = Math.floor(p[0] / cx),
+        j0 = Math.floor(p[1] / cy),
+        perto = [];
+      for (let i = i0 - 1; i <= i0 + 1; i++)
+        for (let j = j0 - 1; j <= j0 + 1; j++)
+          perto.push(...(celulas.get(i + "," + j) || []));
+      // mesma ordem de antes (índice do nó): no empate de distância vale o primeiro
+      perto.sort((a, b) => a - b);
+      for (const node of perto) {
+        const q = g.nodes[node];
         const d = distance(p, q);
         if (
           d < best.d &&
           withinArea(p, q) &&
-          !hit(p, q, blocks) &&
-          (!o.excludeFlood || !hit(p, q, flood))
+          !cruzaBloqueio(p, q) &&
+          (!o.excludeFlood || !cruzaMancha(p, q))
         )
           best = { node, d };
-      });
-      return best.d <= Number(o.snapMax || 150)
-        ? best
-        : { node: -1, d: Infinity };
+      }
+      return best.d <= snapMax ? best : { node: -1, d: Infinity };
     }
+    const pertoDaMancha = nearIndex(flood, margin),
+      pertoDaMancha2 = nearIndex(flood, Math.max(0.01, margin)),
+      pertoDeBloqueio = nearIndex(blocks, 15);
     const buildings = data.buildings.features.map((f, i) => {
       const p = representative(f.geometry),
         props = f.properties || {},
@@ -822,14 +996,14 @@
         people: Math.ceil(n),
         elevation: heightAt(p),
         estimated: raw == null,
-        required: inArea(p) && (o.allBuildings || near(p, flood, margin)),
+        required: inArea(p) && (o.allBuildings || pertoDaMancha(p)),
         ...snap(p),
       };
     });
     const safe = (p) =>
       inArea(p) &&
-      !near(p, flood, Math.max(0.01, margin)) &&
-      !near(p, blocks, 15) &&
+      !pertoDaMancha2(p) &&
+      !pertoDeBloqueio(p) &&
       (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
       (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
     const destinations = [],
@@ -840,9 +1014,13 @@
       const p = representative(f.geometry),
         props = f.properties || {},
         s = snap(p),
-        raw = Object.hasOwn(props, "capacidade") ? props.capacidade : props.capacity,
+        raw = Object.hasOwn(props, "capacidade")
+          ? props.capacidade
+          : props.capacity,
         cap = raw == null || raw === "" ? null : Number(raw),
-        rawOcc = Object.hasOwn(props, "ocupacao") ? props.ocupacao : props.occupancy,
+        rawOcc = Object.hasOwn(props, "ocupacao")
+          ? props.ocupacao
+          : props.occupancy,
         occ = rawOcc == null || rawOcc === "" ? null : Number(rawOcc),
         name = String(
           props.nome || props.name || "Destino " + (destinations.length + 1),
@@ -883,18 +1061,29 @@
       if (higherGround) {
         // Soma altos locais a uma amostra de cobertura: um alto inacessível
         // não deve apagar as alternativas mais baixas de uma rede vizinha.
-        const bins = new Map(), [w,s,e,n] = terrain.bbox;
+        const bins = new Map(),
+          [w, s, e, n] = terrain.bbox;
         for (const node of nodes) {
-          const key = Math.min(9,Math.floor((node.p[0]-w)/(e-w)*10)) + "/" + Math.min(9,Math.floor((node.p[1]-s)/(n-s)*10));
-          if (!bins.has(key) || node.elevation > bins.get(key).elevation) bins.set(key,node);
+          const key =
+            Math.min(9, Math.floor(((node.p[0] - w) / (e - w)) * 10)) +
+            "/" +
+            Math.min(9, Math.floor(((node.p[1] - s) / (n - s)) * 10));
+          if (!bins.has(key) || node.elevation > bins.get(key).elevation)
+            bins.set(key, node);
         }
         const stride = Math.max(1, Math.ceil(nodes.length / 100));
-        candidates = [...new Map([...nodes.filter((_,i) => i % stride === 0), ...bins.values()].map(c => [c.node,c])).values()];
+        candidates = [
+          ...new Map(
+            [...nodes.filter((_, i) => i % stride === 0), ...bins.values()].map(
+              (c) => [c.node, c],
+            ),
+          ).values(),
+        ];
       } else {
         const stride = Math.max(1, Math.ceil(nodes.length / 200));
-        candidates = nodes.filter((_,i) => i % stride === 0);
+        candidates = nodes.filter((_, i) => i % stride === 0);
       }
-      for (const [i,c] of candidates.entries()) {
+      for (const [i, c] of candidates.entries()) {
         if (destinations.some((d) => d.node === c.node)) continue;
         destinations.push({
           ...c,
@@ -1275,7 +1464,7 @@
       }
     for (const i of pending) {
       const b = buildings[i];
-      const reachable = destinations.filter(d => way(d,b));
+      const reachable = destinations.filter((d) => way(d, b));
       b.reason =
         b.node < 0
           ? "Sem acesso à rede após os bloqueios"
@@ -1306,7 +1495,7 @@
         p90WalkSeconds: walking.p90Seconds,
         maxWalkSeconds: walking.maxSeconds,
         inputBuildings: buildings.length,
-        inAreaBuildings: buildings.filter(b => inArea(b.p)).length,
+        inAreaBuildings: buildings.filter((b) => inArea(b.p)).length,
         terrainUsed: !!terrain,
         destinationPriorityApplied: higherGround ? "higher" : "coverage",
         minElevationGain: higherGround ? minimumGain : null,
@@ -1320,9 +1509,13 @@
         people: required.reduce((s, b) => s + b.people, 0),
         served: assigned.reduce((s, b) => s + b.people, 0),
         estimated: required.filter((b) => b.estimated).length,
-        capacityVerified: selected.every((d) => d.capacity !== null && d.occupancy !== null),
+        capacityVerified: selected.every(
+          (d) => d.capacity !== null && d.occupancy !== null,
+        ),
       },
-      options: Object.fromEntries(Object.entries(o).filter(([key]) => key !== "terrain")),
+      options: Object.fromEntries(
+        Object.entries(o).filter(([key]) => key !== "terrain"),
+      ),
       terrainSource: terrain?.source || null,
     };
   }
@@ -1352,6 +1545,8 @@
     route,
     elevationAt,
     near,
+    nearIndex,
+    hitIndex,
   };
   if (typeof module !== "undefined") module.exports = api;
   else root.CenarioEngine = api;

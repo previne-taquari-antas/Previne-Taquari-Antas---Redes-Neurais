@@ -56,6 +56,12 @@ const server = http.createServer((req, res) => {
     }
   });
   await page.route("https://tile.openstreetmap.org/**", (r) => r.abort());
+  // o teste gera a mancha de um terreno sintético: sem os rios do OpenStreetMap, um servidor de
+  // consulta lento seguraria a mancha até o prazo dos rios (45 s), além do tempo de espera do teste
+  await page.route(
+    /overpass|maps\.mail\.ru|api\.openstreetmap\.org\/api\/0\.6\/map/,
+    (r) => r.abort(),
+  );
   await page.goto(origin + "/cenario_municipal.html");
   // as etapas detalhadas ficam em "Opções avançadas", fechadas para quem chega pela primeira vez
   await page.evaluate(() =>

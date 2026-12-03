@@ -22,8 +22,9 @@
     `(${s.toFixed(6)},${w.toFixed(6)},${n.toFixed(6)},${e.toFixed(6)})`;
   // só linhas e margens de rio: a relação de um rio grande traria o rio inteiro, de fora da área.
   // geom(caixa) corta a geometria na caixa, pelo mesmo motivo.
+  // rios: só etiquetas e geometria (a lista de nós não é usada; a resposta fica cerca de 20% menor)
   const RIOS = (bb) =>
-    `(way["waterway"~"^(river|stream|canal)$"]${bb};way["natural"="water"]["water"~"^(river|canal)$"]${bb};way["waterway"="riverbank"]${bb};);out body geom${bb};`;
+    `(way["waterway"~"^(river|stream|canal)$"]${bb};way["natural"="water"]["water"~"^(river|canal)$"]${bb};way["waterway"="riverbank"]${bb};);out tags geom${bb};`;
   // ruas e edificações da caixa; com caixaRios, os rios vêm no mesmo pedido (menos idas ao servidor)
   function consulta(caixa, caixaRios) {
     const bb = caixaTxt(caixa);
