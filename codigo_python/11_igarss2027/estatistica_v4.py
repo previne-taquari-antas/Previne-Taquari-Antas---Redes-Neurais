@@ -80,7 +80,8 @@ def bh(ps):
 
 
 def carregar(pasta, alvo, hh, cfg, met):
-    src = BASE / os.environ.get("IGARSS_REF", "resultados_v4") if cfg in ("N0", "A") else pasta
+    ref = os.environ.get("IGARSS_REF")
+    src = (BASE / ref if ref else pasta) if cfg in ("N0", "A") else pasta
     f = src / f"{alvo}_{hh}_{cfg}_{met}_pred.csv.gz"
     if not f.exists():
         return None, None
@@ -122,6 +123,11 @@ def comparar(D1, D0, lim, mont_ok, rng):
 
 def main(pasta):
     pasta = BASE / pasta
+    ref = BASE / os.environ.get("IGARSS_REF", pasta.name)
+    faltam = [f"{a}_h{h}_{c}_{m}" for a in ["MUCUM", "STATEREZA"] for h in [4, 8, 12, 16] for m in ["mlpc", "cnn", "lstm"]
+              for c in ["N0"] + CFGS
+              if not ((ref if c in ("N0", "A") else pasta) / f"{a}_h{h}_{c}_{m}_pred.csv.gz").exists()]
+    assert not faltam, f"grade incompleta ({len(faltam)} faltando), ex.: {faltam[:3]}"
     rng = np.random.default_rng(42)
     niv = pd.read_csv(BASE / "dados/niveis_horarios_2023_2026.csv", index_col=0, parse_dates=True).asfreq("1h")
     lin = []
@@ -166,7 +172,7 @@ def main(pasta):
                     & ((T.sementes_com_ganho > T.n_sementes / 2) == (T.dPERS > 0)))  # sementes no mesmo sentido do ensemble
     # sensibilidade: critério original (todas as sementes no mesmo sentido), definido quando havia 5 sementes
     T["robusto_todas_sementes"] = T.robusto & ((T.sementes_com_ganho == 0) | (T.sementes_com_ganho == T.n_sementes))
-    T.round(5).to_csv(pasta / "estatistica.csv", index=False)
+    T.to_csv(pasta / "estatistica.csv", index=False, float_format="%.6g")
     print(T[vsn0 & T.significativo][["estacao", "horizonte_h", "modelo", "comparacao", "dPERS", "p_holm", "robusto"]].to_string())
 
 

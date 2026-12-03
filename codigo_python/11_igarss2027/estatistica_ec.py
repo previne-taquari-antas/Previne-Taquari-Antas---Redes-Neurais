@@ -5,7 +5,7 @@ Uso: python estatistica_ec.py resultados_v5
 
 Para cada estação x horizonte x rede, compara X_EC contra X, com X em N0, A, B_op e AB_op
 (mesmas redes, mesmas sementes, mesmo teste; a única diferença é a chuva prevista do ECMWF).
-Também compara cada X_EC contra N0 e AB_op_EC contra AB_op.
+Também compara cada X_EC contra N0 e as pareadas AB_op_EC x B_op_EC e AB_op_EC x A_EC.
 
 Período principal: horas em que o modelo _EC de fato recebeu previsão ECMWF (ec_falta == 0, máscara hora a hora
 calculada com experimento.chuva_ecmwf, mesma latência e idade máxima). Sensibilidade: período completo.
@@ -90,7 +90,8 @@ def main(nome):
     T.loc[T.tipo == "pareada_ec", "p_holm"] = np.nan
     T["robusto"] = (T.significativo & (T.p_bh < 0.05) & (T.p_L336 < 0.05) & (T.p_sinal_sementes < 0.05)
                     & ((T.sementes_com_ganho > T.n_sementes / 2) == (T.dPERS > 0)))
-    T.round(5).to_csv(pasta / "estatistica_ec.csv", index=False)
+    T["robusto_todas_sementes"] = T.robusto & ((T.sementes_com_ganho == 0) | (T.sementes_com_ganho == T.n_sementes))
+    T.to_csv(pasta / "estatistica_ec.csv", index=False, float_format="%.6g")
     S = T[T.periodo == "com_ecmwf"]
     for c, g in S.groupby("comparacao"):
         s = g[g.significativo]
