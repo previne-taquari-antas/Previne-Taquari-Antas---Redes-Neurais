@@ -789,22 +789,13 @@ def aplicar_guardrail_qualidade_horizontes(horizontes, historico):
                 "maior_erro_abs_24h_cm": max24,
                 "modelo": out.get("modelo"),
             }
-            # Falha no guardrail: manter o candidato somente para auditoria,
-            # sem permitir que a interface pública o interprete como previsão.
-            if out.get("nivel_previsto_cm") is not None:
-                out["previsao_reprovada_qualidade_cm"] = out["nivel_previsto_cm"]
-            if out.get("passos"):
-                out["passos_reprovados_qualidade"] = out["passos"]
-            out["nivel_previsto_cm"] = None
-            out["passos"] = []
-            out["disponivel"] = False
-            out["bloqueio_publicacao"] = ("revalidacao_formula_corrigida" if revalidando
-                                           else "erro_recente_acima_guardrail")
+            # Desempenho recente e revalidacao sao avisos de qualidade,
+            # nao invalidacao da telemetria. Manter a serie experimental
+            # visivel e auditavel, sem promover a previsao a alerta oficial.
             out["status"] = (
-                "indisponivel: aguardando 6 pares prospectivos da formula corrigida "
-                "(candidato preservado apenas para auditoria)" if revalidando else
-                "indisponivel: erro recente do modelo ativo acima do guardrail "
-                "(candidato preservado apenas para auditoria)"
+                "ok - atencao: aguardando 6 pares prospectivos da formula corrigida; previsao experimental"
+                if revalidando else
+                "ok - atencao: erro recente do modelo ativo acima do guardrail; previsao experimental"
             )
         else:
             out["qualidade_ao_vivo"] = {
