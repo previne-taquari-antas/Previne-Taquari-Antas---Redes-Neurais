@@ -81,6 +81,7 @@ on:
       - "assets/data/servicos/**"
       - "assets/data/vulnerabilidade/**"
       - "assets/data/porto_alegre/**"
+      - "docs/pesquisa_transbordamento_bacia.md"
       - ".github/workflows/deploy-pages.yml"
   schedule:
     # Republica o HTML/assets a cada 2 h. O JSON do robô não vai no
@@ -182,6 +183,7 @@ jobs:
             assets/data/vulnerabilidade/metadados/README_ESTILOS_QGIS.md
             assets/data/vulnerabilidade/metadados/ESPECIFICACAO_FICHA_TRIAGEM_CENARIOS.md
             assets/data/vulnerabilidade/brutos/FONTES.md
+            docs/pesquisa_transbordamento_bacia.md
           sparse-checkout-cone-mode: false
 
       - name: Validate frontend syntax, DOM and recovery contracts
@@ -236,7 +238,7 @@ jobs:
               previsao_ao_vivo.json|previsao_ao_vivo_mucum.json)
                 continue
                 ;;
-              assets/data/vulnerabilidade/referencias/README_AGREGADOS_TAQUARI.md|assets/data/vulnerabilidade/referencias/README_OBITOS.md|assets/data/vulnerabilidade/referencias/README.md|assets/data/servicos/FONTES.md|assets/data/vulnerabilidade/metadados/README_PRODUTO.md|assets/data/vulnerabilidade/metadados/ESTILOS_QGIS_ARCGIS.md|assets/data/vulnerabilidade/metadados/README_ESTILOS_QGIS.md|assets/data/vulnerabilidade/metadados/ESPECIFICACAO_FICHA_TRIAGEM_CENARIOS.md|assets/data/vulnerabilidade/brutos/FONTES.md)
+              assets/data/vulnerabilidade/referencias/README_AGREGADOS_TAQUARI.md|assets/data/vulnerabilidade/referencias/README_OBITOS.md|assets/data/vulnerabilidade/referencias/README.md|assets/data/servicos/FONTES.md|assets/data/vulnerabilidade/metadados/README_PRODUTO.md|assets/data/vulnerabilidade/metadados/ESTILOS_QGIS_ARCGIS.md|assets/data/vulnerabilidade/metadados/README_ESTILOS_QGIS.md|assets/data/vulnerabilidade/metadados/ESPECIFICACAO_FICHA_TRIAGEM_CENARIOS.md|assets/data/vulnerabilidade/brutos/FONTES.md|docs/pesquisa_transbordamento_bacia.md)
                 mkdir -p "_site/$(dirname "$file")"
                 cp -p -- "$file" "_site/$file"
                 ;;

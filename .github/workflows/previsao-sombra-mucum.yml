@@ -56,10 +56,12 @@ jobs:
           import json, datetime as dt
           agora = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).replace(tzinfo=None)
           try:
-              sombra = json.load(open("previsao_sombra_mucum.json"))
+              with open("previsao_sombra_mucum.json", encoding="utf-8") as handle:
+                  sombra = json.load(handle)
               g = dt.datetime.fromisoformat(sombra["gerado_em"])
               base = dt.datetime.fromisoformat(sombra["ultima_hora_alvo"])
-              live = json.load(open("previsao_ao_vivo_mucum.json"))
+              with open("previsao_ao_vivo_mucum.json", encoding="utf-8") as handle:
+                  live = json.load(handle)
               obs = dt.datetime.fromisoformat(live["telemetria_ultima_em"]).replace(minute=0, second=0, microsecond=0)
               idade = (agora - g).total_seconds() / 60
               rodar = idade >= 70 or (idade >= 35 and obs > base)

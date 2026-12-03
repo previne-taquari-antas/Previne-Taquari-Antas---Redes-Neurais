@@ -9,7 +9,7 @@
   if (!root) return;
 
   const $ = (id) => document.getElementById(id);
-  const state = { station: 'basin', horizon: 72, feeds: {}, research: null, rainSummary: null, rainSpatial: { grid: null, components: null, loading: false, error: null }, rainMapMode: 'forecast', rainMapHours: 72, basinGeometry: null, networkStatus: null, networkFilter: 'all', networkSource: 'all', networkUpg: 'all', networkVariable: 'all', networkModel: 'all', networkMode: 'health', selectedNetworkStationId: null, lastLoadedAt: null, loading: false };
+  const state = { station: 'basin', horizon: 72, feeds: {}, research: null, rainSummary: null, rainSpatial: { grid: null, components: null, loading: false, error: null }, rainMapMode: 'forecast', rainMapHours: 72, basinGeometry: null, networkStatus: null, networkFilter: 'all', networkSource: 'all', networkUpg: 'all', networkVariable: 'all', networkModel: 'all', networkMode: 'health', selectedNetworkStationId: null, lastAttemptAt: null, lastLoadedAt: null, stationRefreshCount: 0, loading: false };
   const researchUrl = 'assets/data/research_basin_screening_latest.json';
   const basinStatusUrl = 'assets/data/basin_station_status_latest.json';
   const rainSummaryUrl = 'assets/data/hec_hms_g040_full_basin/g040_adaptive_scenario_latest.json';
@@ -1670,7 +1670,14 @@
 
   function renderStatus() {
     const keys = state.station === 'basin' ? ['santa', 'mucum'] : [state.station];
-    const loaded = state.lastLoadedAt ? ` · consulta ${when(state.lastLoadedAt)}` : '';
+    let loaded = '';
+    if (state.lastAttemptAt && state.stationRefreshCount === 0) {
+      loaded = ` · última consulta falhou às ${when(state.lastAttemptAt)}; mantendo a última leitura válida`;
+    } else if (state.lastAttemptAt && state.stationRefreshCount < 2) {
+      loaded = ` · atualização parcial às ${when(state.lastAttemptAt)}`;
+    } else if (state.lastLoadedAt) {
+      loaded = ` · consulta ${when(state.lastLoadedAt)}`;
+    }
     $('control-status').textContent = `${keys.map((key) => { const s = stationSnapshot(key, state.horizon); return `${stations[key].label}: feed ${ageLabel(s.forecastAge)} · observação ${ageLabel(s.observedAge)}`; }).join(' · ')} · horário em BRT${loaded}`;
   }
   function render() {
@@ -1740,9 +1747,11 @@
     if (state.loading) return;
     state.loading = true;
     const pairs = Object.entries(stations);
+    let stationRefreshCount = 0;
     try {
       await Promise.all(pairs.map(async ([key, cfg]) => {
         const [pattern, weather, live] = await Promise.all([loadJson(cfg.pattern), loadJson(cfg.weather), loadLive(cfg.live)]);
+        if (pattern || weather || live) stationRefreshCount += 1;
         const previous=state.feeds[key]||{};
         state.feeds[key] = {pattern:pattern||previous.pattern, weather:weather||previous.weather, live:live||previous.live};
       }));
@@ -1762,9 +1771,17 @@
         const initial = networkStatus.stations.find((row) => String(row.code) === '86472600') || networkStatus.stations[0];
         state.selectedNetworkStationId = initial ? initial.id : null;
       }
-      state.lastLoadedAt = new Date().toISOString();
+      state.lastAttemptAt = new Date().toISOString();
+      state.stationRefreshCount = stationRefreshCount;
+      if (stationRefreshCount > 0) state.lastLoadedAt = state.lastAttemptAt;
       const available = pairs.filter(([key]) => stationFeed(key).pattern || stationFeed(key).weather || stationFeed(key).live).length;
-      $('control-status').textContent = available ? `Feeds carregados às ${when(state.lastLoadedAt)} · atualização automática a cada 5 min` : 'Feeds indisponíveis no momento · tente atualizar a página';
+      $('control-status').textContent = available
+        ? stationRefreshCount === 0
+          ? `Última consulta falhou às ${when(state.lastAttemptAt)} · mantendo a última leitura válida · atualização automática a cada 5 min`
+          : stationRefreshCount < pairs.length
+            ? `Atualização parcial às ${when(state.lastAttemptAt)} · atualização automática a cada 5 min`
+            : `Feeds atualizados às ${when(state.lastLoadedAt)} · atualização automática a cada 5 min`
+        : 'Feeds indisponíveis no momento · tente atualizar a página';
       render();
       void loadRainSpatial();
     } finally {

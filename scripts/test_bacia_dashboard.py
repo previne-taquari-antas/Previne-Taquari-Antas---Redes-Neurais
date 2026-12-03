@@ -88,6 +88,22 @@ class BasinDashboardTests(unittest.TestCase):
         self.assertIn("escala comum", script)
         self.assertIn("refresh-feeds", script)
 
+    def test_refresh_failure_keeps_cache_but_exposes_failed_attempt(self) -> None:
+        script = (ROOT / "assets/js/bacia_dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("lastAttemptAt", script)
+        self.assertIn("stationRefreshCount", script)
+        self.assertIn("última consulta falhou", script)
+        self.assertIn("mantendo a última leitura válida", script)
+        self.assertIn("Atualização parcial", script)
+
+    def test_public_method_link_is_in_pages_artifact(self) -> None:
+        self.assertIn('href="docs/pesquisa_transbordamento_bacia.md"', self.text)
+        deploy = (ROOT / ".github/workflows/deploy-pages.yml").read_text(encoding="utf-8")
+        self.assertIn('"docs/pesquisa_transbordamento_bacia.md"', deploy)
+        self.assertIn("docs/pesquisa_transbordamento_bacia.md)", deploy)
+        self.assertIn("previsao_ao_vivo.json|previsao_ao_vivo_mucum.json)", deploy)
+        self.assertIn("continue", deploy)
+
     def test_headwater_context_is_wired_on_station_pages(self) -> None:
         for name in ("pesquisa_status.html", "pesquisa_status_mucum.html"):
             text = (ROOT / name).read_text(encoding="utf-8")
