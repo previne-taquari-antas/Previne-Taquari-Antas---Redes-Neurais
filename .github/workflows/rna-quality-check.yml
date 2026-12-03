@@ -1,0 +1,26 @@
+name: Validação das RNAs (sem publicação)
+on:
+  pull_request:
+    paths:
+      - 'previne/robo/**'
+      - 'codigo_python/01_previsao_ao_vivo/**'
+      - 'scripts/test_previsao_ao_vivo*.py'
+      - 'scripts/test_live_input_training_contracts.py'
+      - '.github/workflows/rna-quality-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: pip install numpy==2.4.6 scipy==1.17.1 h5py==3.16.0 openpyxl==3.1.5
+      - name: Compilar e verificar contratos
+        run: |
+          python -B -m py_compile previne/robo/gerar_previsao_ao_vivo.py codigo_python/01_previsao_ao_vivo/gerar_previsao_ao_vivo_mucum.py
+          python -B -m unittest scripts.test_live_input_training_contracts scripts.test_previsao_ao_vivo_mucum_schema scripts.test_previsao_ao_vivo_schema scripts.test_stz_8h_excel_mother_contract scripts.test_stz_4h_prev_emissao scripts.test_mucum_niveis_cache
