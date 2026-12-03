@@ -34,6 +34,11 @@ jobs:
             /scripts/validate_site_frontend.py
             /scripts/optimize_static_site.py
             /scripts/test_static_site_optimization.py
+            /scripts/test_contornos_por_nivel.py
+            /scripts/test_validate_stz_site_artifact.py
+            /scripts/validate_stz_site_artifact.py
+            /scripts/santa_tereza_hand_field_contract.py
+            /codigo_python/02_mdt_hand_mancha/dividir_contornos_por_nivel.py
             /scripts/test_site_accessibility.py
             /scripts/apply_institutional_logos.py
       - uses: actions/setup-node@v4
@@ -45,6 +50,8 @@ jobs:
         run: |
           python -m unittest scripts.test_site_feeds scripts.test_binary_research_decision
           python scripts/test_static_site_optimization.py
+          python scripts/test_contornos_por_nivel.py
+          python scripts/test_validate_stz_site_artifact.py
           python scripts/test_site_accessibility.py
           for test in scripts/test_*.js; do node "$test"; done
 

@@ -246,6 +246,11 @@ test("HAND larger water level contains every cell wet at smaller level", () => {
     }
 });
 test("HAND rejects nodata and missing drainage", () => {
+  for (const missing of [null, undefined, false, "0", NaN, Infinity]) {
+    const values = Array(25).fill(1);
+    values[12] = missing;
+    A.throws(() => T.hand(values, 5, 5, 100, 300, 2, [0, 0, 1, 1]), /nodata/);
+  }
   A.throws(
     () => T.hand(Array(25).fill(NaN), 5, 5, 100, 300, 2, [0, 0, 1, 1]),
     /nodata/,

@@ -2,11 +2,13 @@
 """Pontos de encontro, primeira versão (codigo_python/09_rota_fuga/pontos_encontro.py e
 pontos_encontro.html): trecho de via fora da mancha do mapa único com 100 m de afastamento.
 
-Sem o arquivo do MUP RS no checkout, a conta roda numa mancha de teste (a cheia de set/2023 do
-painel de Santa Tereza): o que se testa é o critério, não o resultado publicado.
+As regras geométricas rodam com rede e mancha sintéticas no caminho permitido de Muçum.
+STZ é acervo somente leitura: guarda real antes de I/O, sem reativar o produtor bloqueado.
+Não comprova inundação, percurso seco, abrigo ou validação de campo.
 
   python tests/test_pontos_encontro.py -v
 """
+import hashlib
 import json
 import os
 import shutil
@@ -15,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "codigo_python" / "09_rota_fuga"))
@@ -29,14 +32,20 @@ import locais_altos  # noqa: E402
 PAGINA = (RAIZ / "pontos_encontro.html").read_text(encoding="utf-8")
 
 
-def mancha_de_teste(destino):
-    """A mancha HAND de set/2023 do painel de Santa Tereza, só para exercitar o critério."""
-    d = locais_altos.payload(RAIZ / "santa_tereza_painel_casas.html")
-    pol = [Polygon([(lo, la) for la, lo in p[0]], [[(lo, la) for la, lo in h] for h in p[1:]]).buffer(0)
-           for p in d["altos"]["mancha_cheia"]["poligonos"]]
+def digest(data):
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+def mancha_de_teste(destino, plano):
+    """Quadrado sintético de 20 m, sem qualquer mancha de produção STZ."""
+    x, y = plano.xy(0, 0)
+    from shapely.geometry import box
+    polygon = plano.para_lonlat(box(x - 10, y - 10, x + 10, y + 10))
     with open(destino, "w", encoding="utf-8") as f:
         json.dump({"type": "FeatureCollection", "features": [
-            {"type": "Feature", "properties": {}, "geometry": mapping(unary_union(pol))}]}, f)
+            {"type": "Feature", "properties": {"fixture": "synthetic_not_observed"},
+             "geometry": mapping(polygon)}]}, f)
 
 
 @unittest.skipIf(pe is None, "sem shapely")
@@ -44,16 +53,27 @@ class CriterioTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         cls.arq = os.path.join(cls.tmp.name, "mancha.geojson")
-        mancha_de_teste(cls.arq)
-        cls.d = pe.documento("santa_tereza", cls.arq)
-        cls.doc = locais_altos.payload(pe.CIDADES["santa_tereza"]["painel"])
+        cls.doc = {"meta": {"municipio": "Muçum", "casas_campos":
+                           ["lat", "lon", "no", "proj_lat", "proj_lon", "pessoas"]},
+                   "nos": [[0, 0], [0, .005], [0, .01]],
+                   "edges": [[0, 1, None, None, None], [1, 2, None, None, None]],
+                   "casas": [[0, 0, 0, 0, 0, 1] for _ in range(8)] + [[0, .01, 2, 0, .01, 1]]}
+        cls.painel = Path(cls.tmp.name) / "mucum_fixture.html"
+        cls.painel.write_text('<script>const D=' + json.dumps(cls.doc) + ';</script>', encoding="utf-8")
         cls.plano = pe.Plano(cls.doc["nos"])
+        mancha_de_teste(cls.arq, cls.plano)
         cls.mancha = pe.le_mancha(cls.arq, cls.plano)
+        cls.d = cls.documento_sintetico()
 
     @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
+    def documento_sintetico(cls, offset_m=100.0):
+        cfg = dict(pe.CIDADES["mucum"], painel=str(cls.painel))
+        with mock.patch.dict(pe.CIDADES, {"mucum": cfg}):
+            return pe.documento("mucum", cls.arq, offset_m=offset_m,
+                                fonte="Fixture geométrico sintético, não observado nem operacional",
+                                criterios="v1")
 
     def test_pontos_ficam_fora_da_faixa_e_numa_via_fora_dela(self):
         self.assertTrue(self.d["pontos"])
@@ -95,15 +115,20 @@ class CriterioTest(unittest.TestCase):
             self.assertEqual(alvo.get(j), k)
 
     def test_afastamento_maior_afasta_os_pontos(self):
-        d2 = pe.documento("santa_tereza", self.arq, offset_m=200.0)
+        d2 = self.documento_sintetico(offset_m=200.0)
         self.assertEqual(d2["offset_m"], 200.0)
         for p in d2["pontos"]:
             self.assertGreater(self.mancha.distance(Point(self.plano.xy(p["lat"], p["lon"]))), 200.0)
 
     def test_deterministico(self):
-        self.assertEqual(json.dumps(self.d, sort_keys=True), json.dumps(pe.documento("santa_tereza", self.arq), sort_keys=True))
+        self.assertEqual(json.dumps(self.d, sort_keys=True), json.dumps(self.documento_sintetico(), sort_keys=True))
 
-    def test_publicado_bate_com_a_conta(self):
+    def test_v1_continua_reproduzivel(self):
+        self.assertEqual(self.d["criterios"], "v1")
+        self.assertTrue(self.d["pontos"])
+        self.assertNotIn("via", self.d["pontos"][0])
+
+    def test_mucum_publicado_bate_com_a_conta_e_acervo_stz_nao_e_regenerado(self):
         for cidade, versao in [(c, v) for c in pe.CIDADES for v in pe.VERSOES]:
             pub, mancha = Path(pe.saida_padrao(cidade, versao)), Path(pe.mancha_padrao(cidade, versao))
             if not pub.exists():
@@ -112,6 +137,16 @@ class CriterioTest(unittest.TestCase):
             d = json.loads(pub.read_text(encoding="utf-8"))
             self.assertEqual(d["versao"], versao)
             self.assertEqual(d["mancha_sha256"], pe._sha256(mancha))
+            if cidade == "santa_tereza":
+                # Acervo fe4d626b, conferido por igualdade com main na integração.
+                # Não é validação física nem autorização para regenerar STZ.
+                esperado = {"hand": "3ce608d8248bf93643ee6ccd53732fbc53745e718fdce73030115334449a1daf",
+                            "mup": "9dcd071ae370bdb12757d42eb3f8329770e23cb102c1b34a297af75a600a0f27"}
+                self.assertEqual(digest(d), esperado[versao])
+                with mock.patch("builtins.open", side_effect=AssertionError("I/O indevido")):
+                    with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                        pe.documento(cidade, str(mancha), d["offset_m"], d["fonte_mancha"], versao)
+                continue
             somada = pe.mancha_somada(cidade, versao)
             if somada:  # o mapa único soma a maior cheia do modelo (set/2023 em Santa Tereza)
                 self.assertEqual(d["mancha_somada"]["sha256"], pe._sha256(somada))
@@ -126,6 +161,17 @@ class CriterioTest(unittest.TestCase):
                 if k in ("mancha", "faixa"):
                     a, b = shape(d[k]), shape(novo[k])
                     self.assertLess(a.symmetric_difference(b).area, 1e-3 * b.area, (cidade, k))
+                elif k.endswith("_arquivo"):
+                    # Mesmo caminho relativo; só o separador de os.path.relpath
+                    # difere entre o Windows local e o runner Linux.
+                    self.assertEqual(d[k].replace("\\", "/"), novo[k].replace("\\", "/"), (cidade, k))
+                elif k in ("osm_encontro", "mancha_somada"):
+                    # Only normalize the relative filename; preserve every
+                    # digest and other provenance value in this comparison.
+                    a, b = dict(d[k]), dict(novo[k])
+                    a["arquivo"] = a["arquivo"].replace("\\", "/")
+                    b["arquivo"] = b["arquivo"].replace("\\", "/")
+                    self.assertEqual(a, b, (cidade, k))
                 else:
                     self.assertEqual(json.dumps(d[k], sort_keys=True), json.dumps(novo[k], sort_keys=True), (cidade, k))
 
@@ -157,13 +203,6 @@ class CriteriosV2Test(unittest.TestCase):
             s = d["resumo"]["filtro"]
             self.assertGreaterEqual(s.get("com_terreno_alto", s["candidatos_v1"]), s["com_carro"])
             self.assertGreaterEqual(s["com_carro"], s["longe_de_deslizamento"])
-
-    def test_v1_continua_reproduzivel(self):
-        d1 = pe.documento("santa_tereza", pe.mancha_padrao("santa_tereza", "mup"), criterios="v1")
-        self.assertEqual(d1["criterios"], "v1")
-        self.assertNotIn("via", d1["pontos"][0])
-        self.assertEqual(len(d1["pontos"]), 6)  # a primeira versão publicada (#291)
-
 
 @unittest.skipIf(pe is None, "sem shapely")
 class PlanoTest(unittest.TestCase):
@@ -228,7 +267,13 @@ class PlanoTest(unittest.TestCase):
     def test_nenhum_ponto_vira_ilha(self):
         """Do ponto, as ruas fora da mancha levam para fora da cidade (saída seca)."""
         for (cidade, versao), d in self.pub.items():
-            doc = locais_altos.payload(pe.CIDADES[cidade]["painel"])
+            if cidade == "santa_tereza":
+                # Read-only consistency check of the quarantined archive.
+                # Do not bypass the production loader's before-I/O guard.
+                source = Path(pe.CIDADES[cidade]["painel"]).read_text(encoding="utf-8")
+                doc = json.JSONDecoder().raw_decode(source.split("const D=", 1)[1].lstrip())[0]
+            else:
+                doc = locais_altos.payload(pe.CIDADES[cidade]["painel"])
             plano = pe.Plano(doc["nos"])
             xy = [plano.xy(la, lo) for la, lo in doc["nos"]]
             somada = pe.mancha_somada(cidade, versao)
@@ -302,10 +347,10 @@ class PlanoParidadeTest(unittest.TestCase):
             self.assertEqual(r["prox"], d["prox"])
 
 
-class VersaoHandTest(unittest.TestCase):
-    """Versão provisória com o modelo HAND do projeto, na maior cheia registrada de cada cidade."""
+class AcervoVersaoHandTest(unittest.TestCase):
+    """Consistência do acervo histórico preservado; não valida a mancha em campo."""
 
-    def test_mancha_hand_no_nivel_da_maior_cheia(self):
+    def test_acervo_hand_nivel_e_referencia_declarados(self):
         esperado = {"santa_tereza": ("set/2023", 23.65, 22.1), "mucum": ("mai/2024", 25.51, 20.6)}
         for cidade, (cheia, regua, contorno) in esperado.items():
             caminho = RAIZ / "assets" / "data" / "rota_fuga" / f"hand_maior_cheia_{cidade}.geojson"
@@ -345,6 +390,21 @@ class PaginaTest(unittest.TestCase):
         self.assertIn("relatorio_por_casa", PAGINA)
         self.assertIn("s=D.plano?D.plano.casas[casa.i][0]:-1", PAGINA)  # toque na casa usa o mesmo nó do relatório
         self.assertIn("ds<=T*600", PAGINA)  # o relatório compara o tempo exato, não o arredondado
+
+
+@unittest.skipIf(pe is None, "sem shapely")
+class QuarentenaStzTest(unittest.TestCase):
+    def test_produtores_stz_bloqueiam_antes_io_para_ambas_versoes(self):
+        with mock.patch("builtins.open", side_effect=AssertionError("I/O indevido")):
+            for versao in pe.VERSOES:
+                for modo in ("algoritmo", "plano", "plano+algoritmo"):
+                    with self.subTest(versao=versao, modo=modo), self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                        pe.documento("santa_tereza", versao=versao, modo=modo)
+            with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                pe.calcula({}, None, None, "santa_tereza")
+            with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                pe.terreno_alto("santa_tereza", "hand", 3)
+            self.assertIsNone(pe.terreno_alto("mucum", "hand", 3))
 
 
 if __name__ == "__main__":

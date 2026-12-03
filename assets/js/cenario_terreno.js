@@ -57,7 +57,9 @@
       return top;
     }
     for (let i = 0; i < n; i++)
-      if (!Number.isFinite(z[i]))
+      // Check the original sample: typed-array conversion turns null/false
+      // into zero and numeric strings into elevations, hiding missing data.
+      if (!Number.isFinite(values[i]))
         throw Error(
           "Recorte com lacunas/nodata. Selecione uma área coberta pelo raster.",
         );

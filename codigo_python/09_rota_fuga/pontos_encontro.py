@@ -56,6 +56,7 @@ from shapely.strtree import STRtree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from caminhada import VEL_IDOSO, haversine, tempo_trecho  # noqa: E402
 import locais_altos  # noqa: E402
+from stz_street_legacy_guard import require_supported_street_pipeline  # noqa: E402
 import plano_pontos  # noqa: E402
 
 RAIZ = locais_altos.RAIZ
@@ -318,6 +319,8 @@ def terreno_alto(cidade, versao, n_nos):
     mesmo cálculo da página de set/2023 (locais_altos.py). Só Santa Tereza na mancha do modelo, que é a mesma."""
     if cidade != "santa_tereza" or versao != "hand":
         return None
+    # A count of nodes cannot establish network identity or HAND/MDT coverage.
+    require_supported_street_pipeline(cidade)
     with open(os.path.join(DADOS, "santa_tereza_rotas_altas_set2023.json"), encoding="utf-8") as f:
         ra = json.load(f)
     if len(ra["no_alto"]) != n_nos:
@@ -329,6 +332,7 @@ def terreno_alto(cidade, versao, n_nos):
 def calcula(doc, mancha, plano, cidade, offset_m=OFFSET_M, criterios="v3", tempo_max_min=TEMPO_SUGERIDO_MIN,
             modo="algoritmo", altos=None):
     """Pontos de encontro da cidade com a `mancha` (shapely, metros no `plano`). Determinístico."""
+    require_supported_street_pipeline(cidade)
     cfg = CIDADES[cidade]
     nos, F = doc["nos"], {k: i for i, k in enumerate(doc["meta"]["casas_campos"])}
     xy = [plano.xy(la, lo) for la, lo in nos]
@@ -566,6 +570,9 @@ def geojson_contorno(g, plano):
 def documento(cidade, caminho_mancha=None, offset_m=OFFSET_M, fonte=None, versao="mup", criterios="v3",
               tempo_max_min=TEMPO_SUGERIDO_MIN, modo="algoritmo"):
     """JSON da página dos pontos de encontro (pontos_encontro.html?cidade=...&mancha=<versao>)."""
+    require_supported_street_pipeline(cidade)
+    # The current MUP preset can include HAND; its name or planner mode does
+    # not establish independence from the quarantined STZ street pipeline.
     cfg, v = CIDADES[cidade], VERSOES[versao]
     somada = mancha_somada(cidade, versao) if caminho_mancha is None else None
     caminho_mancha = caminho_mancha or mancha_padrao(cidade, versao)
@@ -659,6 +666,7 @@ def main():
     ap.add_argument("--modo", choices=plano_pontos.MODOS, default="algoritmo", help="v3: quem define os pontos")
     ap.add_argument("--gravar", action="store_true", help="grava assets/data/rota_fuga/<cidade>_pontos_encontro_<versao>.json")
     a = ap.parse_args()
+    require_supported_street_pipeline(a.cidade)
     d = documento(a.cidade, a.mancha, a.offset, a.fonte, a.versao, a.criterios, a.tempo_max, a.modo)
     print(resumo(d))
     if a.gravar:

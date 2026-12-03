@@ -34,6 +34,7 @@ from shapely.strtree import STRtree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gerar_rota_fuga_ruas as rf_mod  # noqa: E402
 from rede_casas import no_prox  # noqa: E402
+from stz_street_legacy_guard import require_supported_street_pipeline  # noqa: E402
 import nivel_ao_vivo  # noqa: E402
 import locais_altos  # noqa: E402
 
@@ -104,6 +105,7 @@ def capacidades_plano(cfg):
 
 @lru_cache(maxsize=2)
 def _contornos(cidade):
+    require_supported_street_pipeline(cidade)
     return json.load(open(rf_mod.CIDADES[cidade]["contornos"], encoding="utf-8"))
 
 
@@ -121,9 +123,18 @@ def aviso_estudo(cidade):
 
 def contorno_hand(cidade, nivel_hand):
     """União dos contornos HAND no primeiro nível >= nivel_hand (passo 0,1 m) e o nível usado."""
+    require_supported_street_pipeline(cidade)
+    if isinstance(nivel_hand, bool) or not isinstance(nivel_hand, (int, float)) or not math.isfinite(nivel_hand) or nivel_hand < 0:
+        raise ValueError("nível HAND ausente, inválido ou fora da cobertura")
     d = _contornos(cidade)
-    niveis = sorted({f["properties"]["nivel_m"] for f in d["features"]})
-    nv = min((v for v in niveis if v >= nivel_hand - 1e-6), default=niveis[-1])
+    valores = [f["properties"]["nivel_m"] for f in d["features"]]
+    if any(isinstance(v, bool) or not isinstance(v, (int, float))
+           or not math.isfinite(v) or v < 0 for v in valores):
+        raise ValueError("contornos com níveis HAND inválidos")
+    niveis = sorted(set(valores))
+    if not niveis or nivel_hand > niveis[-1] + 1e-10:
+        raise ValueError("nível HAND acima da cobertura dos contornos; sem extrapolação")
+    nv = next(v for v in niveis if v >= nivel_hand - 1e-10)
     return unary_union([shape(f["geometry"]) for f in d["features"] if abs(f["properties"]["nivel_m"] - nv) < 1e-6]), nv
 
 
@@ -148,29 +159,31 @@ def celulas_altas(cells, mancha_folga, lidar, z_min, classe, passo_m=20.0):
             k = classe(la, lo)
             if k is not None:
                 return k == "alto"
-            z = lidar(la, lo)
-            return z is not None and z >= z_min
+            # Absolute terrain alone cannot replace missing flood/coverage evidence.
+            return False
         out.append(bool(pts) and all(alto(la, lo) for la, lo in pts))
     return out
 
 
 def mancha_cheia(cidade, nivel_hand, nos):
     """Contorno HAND da cheia (anéis [lat, lon], com ilhas secas) no entorno das ruas do painel."""
+    require_supported_street_pipeline(cidade)
     u, nv = contorno_hand(cidade, nivel_hand)
     S, W, N, E = locais_altos.recorte(nos)
-    u = u.intersection(box(W, S, E, N)).simplify(0.00003).buffer(0)
+    u = u.intersection(box(W, S, E, N))
     def anel(r):
-        return [[round(y, 6), round(x, 6)] for x, y in r.coords]
-    # ilhas secas menores que ~100 m² somem no mapa
-    polys = [p for p in getattr(u, "geoms", [u]) if p.geom_type == "Polygon" and p.area > 1e-8]
+        return [[y, x] for x, y in r.coords]
+    # This geometry feeds terrain calculations: retain every polygon and hole.
+    polys = [p for p in getattr(u, "geoms", [u]) if p.geom_type == "Polygon" and not p.is_empty]
     return {"nivel_hand_m": nv,
-            "poligonos": [[anel(p.exterior)] + [anel(i) for i in p.interiors if Polygon(i).area > 1e-8] for p in polys]}
+            "poligonos": [[anel(p.exterior)] + [anel(i) for i in p.interiors] for p in polys]}
 
 
 def cota_acesso(cidade, doc, passo_m=2.0):
     """Nível HAND em que o acesso de cada casa até a rua inunda: o menor contorno que cobre um ponto do
     caminho da casa ao pé da perpendicular e dali ao nó de partida (a rota por nível só começa no nó).
-    None = não inunda até o topo dos contornos, ou casa sem rua."""
+    None = sem limiar no intervalo ou acesso não avaliado."""
+    require_supported_street_pipeline(cidade)
     from caminhada import haversine
     F = {k: i for i, k in enumerate(doc["meta"]["casas_campos"])}
     pts, dono = [], []
@@ -198,6 +211,7 @@ def cota_acesso(cidade, doc, passo_m=2.0):
 
 def completa(doc, cidade, taxa_cm_h=TAXA_PADRAO_CM_H):
     """Campos do painel que não dependem das rotas: cheias, taxa padrão, capacidade do plano e locais altos."""
+    require_supported_street_pipeline(cidade)
     cfg = CFG[cidade]
     doc["meta"]["cheias_ref"] = cfg["cheias_ref"]
     doc["meta"]["taxa_cm_h"] = taxa_cm_h
@@ -223,6 +237,9 @@ def completa(doc, cidade, taxa_cm_h=TAXA_PADRAO_CM_H):
 
 
 def escreve(doc, saida):
+    require_supported_street_pipeline(doc.get("meta", {}).get("municipio"))
+    if os.path.basename(os.fspath(saida)) == "santa_tereza_painel_casas.html":
+        require_supported_street_pipeline("santa_tereza")
     # "<" escapado: um nome do OSM com "</script>" fecharia o script e rodaria o resto como HTML
     dados = json.dumps(doc, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     dados = dados.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
@@ -235,18 +252,22 @@ def escreve(doc, saida):
 
 def payload_publicado(saida):
     """Dados embutidos num painel já publicado (const D=... no template)."""
+    if os.path.basename(os.fspath(saida)) == "santa_tereza_painel_casas.html":
+        require_supported_street_pipeline("santa_tereza")
     s = open(saida, encoding="utf-8").read()
     return json.JSONDecoder().raw_decode(s, s.index("const D=") + len("const D="))[0]
 
 
 def republica(cidade):
     """Reaplica o template atual ao painel publicado, sem os JSON de rota (que não ficam no git)."""
+    require_supported_street_pipeline(cidade)
     saida = CFG[cidade]["html"]
     escreve(completa(payload_publicado(saida), cidade), saida)
     print(f"{cidade}: template atual reaplicado -> {saida} ({os.path.getsize(saida) / 1e6:.1f} MB)")
 
 
 def gera(cidade, rf_nome=None, html=None, modos=MODOS, titulo="Evacuação", taxa_cm_h=TAXA_PADRAO_CM_H):
+    require_supported_street_pipeline(cidade)
     cfg = CFG[cidade]
     rf = json.load(open(os.path.join(RAIZ, "assets", "data", "rota_fuga", rf_nome or cfg["rf"]), encoding="utf-8"))
     if "niveis" not in rf:

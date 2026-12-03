@@ -4,10 +4,12 @@
 
   python tests/test_comparar_vias.py -v
 """
+import hashlib
 import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "codigo_python" / "09_rota_fuga"))
@@ -55,7 +57,7 @@ class CompararViasTest(unittest.TestCase):
         self.assertIs(perto(pub, pub), True)
         self.assertIsNot(perto({"so_na_sema": [[625, -29.0, -51.72, 107]]}, pub), True)
 
-    def test_publicado_bate_com_a_conta(self):
+    def test_mucum_publicado_bate_com_conta_e_stz_permanece_acervo(self):
         pub = Path(cv.SAIDA)
         if not pub.exists():
             self.skipTest("sem comparacao_vias_sema_osm.json")
@@ -63,16 +65,30 @@ class CompararViasTest(unittest.TestCase):
         self.assertEqual((d["tolerancia_m"], d["trecho_min_m"], d["deslocado_m"]), (cv.TOLERANCIA_M, cv.TRECHO_MIN_M, cv.DESLOCADO_M))
         for cidade, r in d["cidades"].items():
             self.assertTrue(Path(cv.vias_sema(cidade)).exists(), cidade)
+            if cidade == "santa_tereza":
+                # Identidade do resultado histórico 9d177cf2, sem executar a cadeia STZ.
+                digest = hashlib.sha256(json.dumps(r, ensure_ascii=False, sort_keys=True,
+                                                   separators=(",", ":")).encode()).hexdigest()
+                self.assertEqual(digest, "720dbabdd876b24bad165dc7ca2ca8f996e35fa1d5ac4c8c09cddd63d8cd1fa2")
+                with mock.patch("builtins.open", side_effect=AssertionError("I/O indevido")):
+                    with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                        cv.compara(cidade)
+                continue
             self.assertIs(perto(json.loads(json.dumps(cv.compara(cidade))), r), True, cidade)
 
-    def test_sema_nao_tem_as_ruas_da_cidade(self):
-        """O achado do README: a SEMA não tem as ruas urbanas, então cobre bem menos casas que o OSM."""
+    def test_acervo_comparacao_de_cobertura_sema_osm(self):
+        """Relações numéricas do acervo, não validação de rota, moradia ou segurança."""
         pub = Path(cv.SAIDA)
         if not pub.exists():
             self.skipTest("sem comparacao_vias_sema_osm.json")
         for cidade, r in json.loads(pub.read_text(encoding="utf-8"))["cidades"].items():
             self.assertLess(r["casas_com_via_sema"], 0.6 * r["casas_com_via_osm"], cidade)
             self.assertGreater(r["sema_com_osm_pct"], 90, cidade)
+
+    def test_comparacao_stz_rejeita_antes_da_primeira_leitura(self):
+        with mock.patch("builtins.open", side_effect=AssertionError("I/O indevido")):
+            with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                cv.compara("santa_tereza")
 
 
 if __name__ == "__main__":

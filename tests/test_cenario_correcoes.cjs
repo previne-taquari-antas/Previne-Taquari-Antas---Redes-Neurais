@@ -44,6 +44,25 @@ const data=()=>({roads:fc([feature('LineString',[[0,0],[.003,0]])]),
   buildings:fc([feature('Point',[0,0],{population:3})]),
   destinations:fc([feature('Point',[.003,0],{capacity:3})])});
 const options={allBuildings:true,minutes:20,speed:.9,margin:0,mode:'manual',peoplePerBuilding:3};
+
+test('incomplete drainage cannot classify demand or assign destinations in any planning mode',()=>{
+  for(const allBuildings of [false,true]) for(const mode of ['manual','automatico','misto']) {
+    const d=data();
+    d.flood=fc([feature('Polygon',[[[.01,.01],[.02,.01],[.02,.02],[.01,.02],[.01,.01]]])]);
+    d.flood.metadata={drainageThresholdM2:100000,drainageCells:10,unresolvedCells:20,totalCells:100};
+    for(const flood of [d.flood,E.validate(d.flood,'flood'),JSON.parse(JSON.stringify(d.flood))]) {
+      A.throws(()=>E.plan({...d,flood},{...options,allBuildings,mode,margin:100}), /Cobertura de drenagem incompleta/);
+    }
+  }
+});
+
+test('invalid drainage coverage metadata cannot be discarded during import',()=>{
+  for(const metadata of [{unresolvedCells:3},
+    {drainageThresholdM2:1,drainageCells:2,unresolvedCells:null,totalCells:9},
+    {drainageThresholdM2:1,drainageCells:2,unresolvedCells:10,totalCells:9}]) {
+    A.throws(()=>E.validate({...fc([]),metadata},'flood',{allowEmpty:true}), /cobertura de drenagem/);
+  }
+});
 test('unknown occupancy remains distinguishable from confirmed zero',()=>{
   const d=data();let r=E.plan(d,options);
   A.equal(r.summary.served,3);A.equal(r.destinations[0].occupancy,null);A.equal(r.summary.capacityVerified,false);

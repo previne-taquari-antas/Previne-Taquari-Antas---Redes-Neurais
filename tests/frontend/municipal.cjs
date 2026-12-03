@@ -63,25 +63,19 @@ const server = http.createServer((req, res) => {
       .querySelectorAll("#avancado, #avancado details.etapa")
       .forEach((d) => (d.open = true)),
   );
-  await page.getByRole("button", { name: "Santa Tereza (RS)" }).click();
-  await page.waitForFunction(() =>
-    document.getElementById("status").textContent.includes("Exemplo carregado"),
-  );
-  await page.getByRole("button", { name: "Calcular cenário e rotas" }).click();
-  await page.waitForFunction(
-    () => !document.getElementById("calculate").disabled,
-    { timeout: 120000 },
-  );
-  console.log(
-    "example",
-    await page.locator("#status").innerText(),
-    await page.locator("#results").innerText(),
-  );
+  const legacyRequests = [];
+  page.on("request", (request) => {
+    if (request.url().includes("santa_tereza_pontos_encontro_hand.json"))
+      legacyRequests.push(request.url());
+  });
+  await page.locator("#example").click();
   assert.match(
     await page.locator("#status").innerText(),
-    /Cenário calculado/,
-    "reference example must calculate successfully",
+    /Exemplo de Santa Tereza bloqueado/,
+    "legacy STZ example must remain blocked before fetch",
   );
+  assert.deepEqual(legacyRequests, []);
+  assert.match(await page.locator("#exampleNotice").innerText(), /1,60 m = HAND 0/);
   const f = (type, coordinates, properties = {}) => ({
       type: "Feature",
       geometry: { type, coordinates },
@@ -146,6 +140,14 @@ const server = http.createServer((req, res) => {
   const saved = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));
   assert.equal(saved.options.municipality, "Município teste");
   assert.equal(saved.layers.destinations.features[0].properties.capacidade, 3);
+  // A blocked example must also leave an independently imported scene intact.
+  await page.locator("#example").click();
+  assert.deepEqual(legacyRequests, []);
+  const keptPromise = page.waitForEvent("download");
+  await page.locator("#save").click();
+  const kept = JSON.parse(fs.readFileSync(await (await keptPromise).path(), "utf8"));
+  assert.deepEqual(kept.layers, saved.layers);
+  assert.deepEqual(kept.options, saved.options);
   await page.locator("#minutes").fill("1");
   await page.locator("#minutes").blur();
   assert(await page.locator("#csv").isDisabled());
@@ -204,7 +206,7 @@ const server = http.createServer((req, res) => {
   assert.equal(image.getGeoKeys().GeographicTypeGeoKey, 4326);
   assert.deepEqual(errors, []);
   console.log(
-    "UI: example, custom municipality, capacity, save, invalidation, mobile passed",
+    "UI: legacy example blocked, custom municipality, capacity, save, invalidation, mobile passed",
   );
   await browser.close();
   server.close();

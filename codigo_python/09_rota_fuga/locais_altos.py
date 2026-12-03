@@ -79,6 +79,7 @@ from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from caminhada import VEL_IDOSO, haversine, tempo_trecho  # noqa: E402
+from stz_street_legacy_guard import require_supported_street_pipeline  # noqa: E402
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 INF = math.inf
@@ -138,6 +139,8 @@ def _json(caminho):
 
 
 def payload(html_path):
+    if os.path.basename(os.fspath(html_path)) == "santa_tereza_painel_casas.html":
+        require_supported_street_pipeline("santa_tereza")
     with open(html_path, encoding="utf-8") as f:
         s = f.read()
     return json.JSONDecoder().raw_decode(s, s.index("const D=") + len("const D="))[0]
@@ -157,8 +160,10 @@ class Lidar:
 
     def __call__(self, lat, lon):
         m = self.m
-        x = int((lon - m["W"]) / (m["E"] - m["W"]) * m["cols"])
-        y = int((m["N"] - lat) / (m["N"] - m["S"]) * m["rows"])
+        if not _finite(lat) or not _finite(lon):
+            return None
+        x = math.floor((lon - m["W"]) / (m["E"] - m["W"]) * m["cols"])
+        y = math.floor((m["N"] - lat) / (m["N"] - m["S"]) * m["rows"])
         if 0 <= x < m["cols"] and 0 <= y < m["rows"] and self.ok[y, x]:
             return round(float(self.z[y, x]), 1)
         return None
@@ -168,8 +173,14 @@ def _dist(a, b):
     return haversine(a[1], a[0], b[1], b[0])
 
 
+def _finite(v):
+    return (not isinstance(v, (bool, np.bool_))
+            and isinstance(v, (int, float, np.integer, np.floating)) and math.isfinite(v))
+
+
 def _cota(v):
-    return INF if v is None else float(v)
+    """Limiar HAND conhecido no intervalo; desconhecido nunca significa seco infinito."""
+    return float(v) if _finite(v) and 0 <= v <= 25 else None
 
 
 def criterios(cfg):
@@ -192,6 +203,9 @@ class Terreno:
     CLASSES = ("dentro", "alto", "sem_folga", "abaixo_da_agua", "sem_dado")
     # verde claro: marca o terreno alto sem esconder a rota verde por cima
     CORES = {"alto": (27, 127, 59, 60), "sem_folga": (246, 196, 69, 150), "abaixo_da_agua": (198, 40, 40, 160)}
+    # Alpha zero é desconhecido. Alpha 1 identifica o interior quase transparente;
+    # não se pode reconstruir essa distinção dos PNGs legados totalmente transparentes.
+    PIXEL_DENTRO = (0, 0, 0, 1)
 
     def __init__(self, lidar, mancha, caixa, folga, agua_min):
         m = lidar.m
@@ -294,10 +308,10 @@ class Terreno:
         x, y = self._px(lat, lon)
         x, y = int(math.floor(x)), int(math.floor(y))
         h, w = self.z.shape
-        if not (1 <= y < h - 1 and 1 <= x < w - 1) or np.isnan(self.agua[y, x]):
+        if not (1 <= y < h - 1 and 1 <= x < w - 1) or not np.isfinite(self.agua[y, x]):
             return None, None
         jan, ok = self.z[y - 1:y + 2, x - 1:x + 2], self.ok[y - 1:y + 2, x - 1:x + 2]
-        if not ok.any():
+        if not ok.all() or not np.isfinite(jan).all():
             return None, None
         zmin = float(jan[ok].min())
         return round(zmin - float(self.agua[y, x]), 1), round(zmin, 1)
@@ -324,6 +338,7 @@ class Terreno:
 
     def png(self):
         rgba = np.zeros(self.cl.shape + (4,), np.uint8)
+        rgba[self.cl == self.CLASSES.index("dentro")] = self.PIXEL_DENTRO
         for k, cor in self.CORES.items():
             rgba[self.cl == self.CLASSES.index(k)] = cor
         buf = io.BytesIO()
@@ -337,7 +352,10 @@ def amostrador(terreno_doc):
     (S, W), (N, E) = terreno_doc["limites"]
 
     def classe(lat, lon):
-        x, y = int((lon - W) / (E - W) * cl.shape[1]), int((N - lat) / (N - S) * cl.shape[0])
+        if not _finite(lat) or not _finite(lon):
+            return None
+        x = math.floor((lon - W) / (E - W) * cl.shape[1])
+        y = math.floor((N - lat) / (N - S) * cl.shape[0])
         return Terreno.CLASSES[cl[y, x]] if 0 <= x < cl.shape[1] and 0 <= y < cl.shape[0] else None
     return classe
 
@@ -345,7 +363,8 @@ def amostrador(terreno_doc):
 def classes_do_png(uri):
     """Classes de Terreno lidas de volta do PNG publicado (para conferir o painel)."""
     rgba = np.asarray(Image.open(io.BytesIO(base64.b64decode(uri.split(",", 1)[1]))).convert("RGBA"))
-    cl = np.zeros(rgba.shape[:2], np.uint8)
+    cl = np.full(rgba.shape[:2], Terreno.CLASSES.index("sem_dado"), np.uint8)
+    cl[(rgba == np.array(Terreno.PIXEL_DENTRO, np.uint8)).all(axis=-1)] = Terreno.CLASSES.index("dentro")
     for k, cor in Terreno.CORES.items():
         cl[(rgba == np.array(cor, np.uint8)).all(axis=-1)] = Terreno.CLASSES.index(k)
     return cl
@@ -356,9 +375,14 @@ def grafo(doc, z):
     nos = doc["nos"]
     adj = [[] for _ in nos]
     for a, b, _ag, pe, cz in doc["edges"]:
+        c = _cota(cz)
+        if c is None:
+            continue
+        cotas = doc.get("cota_no")
+        if cotas is not None and (_cota(cotas[a]) is None or _cota(cotas[b]) is None):
+            continue
         d = _dist(nos[a], nos[b])
         dh = z[b] - z[a] if z[a] is not None and z[b] is not None else 0.0
-        c = _cota(cz)
         adj[a].append((b, tempo_trecho(d, dh), d, c))
         adj[b].append((a, tempo_trecho(d, -dh), d, c))
     return adj
@@ -369,8 +393,10 @@ def gargalo(adj, cota_no, alvos):
     B = [-INF] * len(adj)
     pq = []
     for k in alvos:
-        B[k] = INF
-        pq.append((-INF, k))
+        c = _cota(cota_no[k])
+        if c is not None:
+            B[k] = c
+            pq.append((-c, k))
     heapq.heapify(pq)
     while pq:
         nb, u = heapq.heappop(pq)
@@ -378,7 +404,10 @@ def gargalo(adj, cota_no, alvos):
         if nb < B[u]:
             continue
         for v, _t, _d, c in adj[u]:
-            w = min(nb, c, cota_no[v])
+            edge, node = _cota(c), _cota(cota_no[v])
+            if edge is None or node is None:
+                continue
+            w = min(nb, edge, node)
             if w > B[v]:
                 B[v] = w
                 heapq.heappush(pq, (-w, v))
@@ -387,6 +416,10 @@ def gargalo(adj, cota_no, alvos):
 
 def caminhos(adj, cota_no, origem, t0, d0, limiar, alvos):
     """Dijkstra só por trechos e nós que inundam em `limiar` ou acima; tempo até cada alvo."""
+    limiar, inicial = _cota(limiar), _cota(cota_no[origem])
+    if (limiar is None or inicial is None or inicial < limiar
+            or not _finite(t0) or not _finite(d0) or t0 < 0 or d0 < 0):
+        return {}, {}, {}
     tempo, dist, ant = {origem: t0}, {origem: d0}, {origem: -1}
     pq = [(t0, origem)]
     achados = {}
@@ -397,7 +430,9 @@ def caminhos(adj, cota_no, origem, t0, d0, limiar, alvos):
         if u in alvos:
             achados[u] = t
         for v, tv, dv, c in adj[u]:
-            if c < limiar or cota_no[v] < limiar:
+            edge, node = _cota(c), _cota(cota_no[v])
+            if (edge is None or node is None or edge < limiar or node < limiar
+                    or not _finite(tv) or not _finite(dv) or tv < 0 or dv < 0):
                 continue
             nt = t + tv
             if nt < tempo.get(v, INF):
@@ -584,18 +619,26 @@ def rampa_max(rota, nos, z, trecho_m=RAMPA_TRECHO_M):
 def _nivel_ilha(v):
     """HAND em que a ligação seca com as saídas é cortada; None = nunca (até o topo do modelo);
     -1 = sem rua mapeada até uma saída (outra margem ou trecho solto da rede)."""
-    return None if v == INF else -1.0 if v == -INF else round(v, 1)
+    return -1.0 if v == -INF else round(v, 1) if _finite(v) else None
 
 
 def _corte(adj, cota_no, rota):
-    return min([INF] + [c for u, v in zip(rota, rota[1:]) for w, _t, _d, c in adj[u] if w == v]
-               + [cota_no[k] for k in rota])
+    if not rota:
+        return None
+    cotas = [_cota(cota_no[k]) for k in rota]
+    for u, v in zip(rota, rota[1:]):
+        edges = [_cota(c) for w, _t, _d, c in adj[u] if w == v]
+        if not edges:
+            return None
+        cotas.extend(edges)
+    return None if any(c is None for c in cotas) else min(cotas)
 
 
 def calcula(doc, mancha, cidade="santa_tereza"):
     """Locais altos do painel `doc` (payload de gerar_painel.py) fora da `mancha` da cheia
     ({"nivel_hand_m", "poligonos": [[anel externo, buracos...]] em [lat, lon]}, recortada em
     `recorte`). Determinístico."""
+    require_supported_street_pipeline(cidade)
     cfg = CIDADES[cidade]
     crit = criterios(cfg)
     lidar = Lidar(cfg["lidar"])
@@ -611,6 +654,8 @@ def calcula(doc, mancha, cidade="santa_tereza"):
     def no_terreno(la, lo, cota):
         """Classe do pixel; ponto que o HAND inunda na cheia fica "dentro" (na borda, o pixel de 10 m erra);
         com o MDT alto mas o HAND a menos da folga sobre a cheia, "sem_folga" (os dois discordam em ±1–2 m)."""
+        if cota is None:
+            return "sem_dado", None, None
         t = terreno.ponto(la, lo) or ("sem_dado", None, None)
         if cota <= hand_cheia:
             return ("dentro",) + t[1:]
@@ -649,7 +694,7 @@ def calcula(doc, mancha, cidade="santa_tereza"):
             _dist((la, lo), (c[F["proj_lat"]], c[F["proj_lon"]])) + _dist((c[F["proj_lat"]], c[F["proj_lon"]]), nos[n])
         if tc[0] == "alto":
             item.update(estado="no_alto", no=n, d0=d0 or 0.0)
-        elif d0 is None:
+        elif d0 is None or cc is None or ca is None or tc[0] == "sem_dado":
             item["estado"] = "sem_via"
         else:
             limiar = min(cc, ca, B[n])
@@ -718,14 +763,16 @@ def calcula(doc, mancha, cidade="santa_tereza"):
             alc = [min((t, s) for s, t in (it["achados"] or it["perto"]).items())]
         t, s = min(alc)
         rota = _rota(it["ant"], s)
-        corte = min(_corte(adj, cota_no, rota), it["acesso"])
+        corte = _corte(adj, cota_no, rota)
+        corte = min(corte, it["acesso"]) if corte is not None and it["acesso"] is not None else None
         # local que vira ilha antes da cheia de referência: o mais perto entre os que não viram, se houver
         # um a uma caminhada razoável; com o traçado e o corte próprios
         alt = None if s in ligados else min(((tt, ss) for ss, tt in it["achados"].items() if ss in ligados
                                              and tt <= min(t + ALT_EXTRA_MAX_S, ALT_TOTAL_MAX_S)), default=None)
         rota_alt = _rota(it["ant"], alt[1]) if alt else None
-        corte_alt = min(_corte(adj, cota_no, rota_alt), it["acesso"]) if alt else INF
-        r1 = lambda v: None if v == INF else round(v, 1)  # noqa: E731
+        corte_alt = _corte(adj, cota_no, rota_alt) if alt else None
+        corte_alt = min(corte_alt, it["acesso"]) if corte_alt is not None and it["acesso"] is not None else None
+        r1 = lambda v: round(v, 1) if _finite(v) else None  # noqa: E731
         saida_casas.append([ESTADOS.index("rota"), idx.get(s, -1), round(t), round(it["dist"][s], 1), r1(corte), rota] + tr +
                            [_nivel_ilha(ilha[s]), idx[alt[1]] if alt else None, round(alt[0]) if alt else None,
                             rota_alt, r1(corte_alt) if alt else None, rampa_max(rota, nos, z), None])
@@ -734,7 +781,7 @@ def calcula(doc, mancha, cidade="santa_tereza"):
     margem_nos = []
     alvos = set(escolhidos)
     for k in range(len(nos)):
-        if no_alto[k]:
+        if no_alto[k] or cota_no[k] is None:
             margem_nos.append(None)
             continue
         achados, _dd, ant = caminhos(adj, cota_no, k, 0.0, 0.0, min(cota_no[k], B[k]), alvos)
@@ -743,7 +790,7 @@ def calcula(doc, mancha, cidade="santa_tereza"):
             continue
         t, s = min((tt, ss) for ss, tt in achados.items())
         c = _corte(adj, cota_no, _rota(ant, s))
-        margem_nos.append([round(t), None if c == INF else round(c, 1)])
+        margem_nos.append([round(t), round(c, 1) if c is not None else None])
 
     for j, loc in enumerate(locais):
         ts = sorted(c[2] for c in saida_casas if c[1] == j)
@@ -776,6 +823,7 @@ def pagina_rotas_altas(doc, cidade="santa_tereza"):
     """Dados de santa_tereza_rotas_altas_set2023.html (rotas no pico até qualquer trecho alto) e da rota de
     fuga da simulação da cheia (santa_tereza_painel_evacuacao.html), com o mesmo critério e os mesmos dados
     do painel: nós altos, mancha da cheia, terreno, pontos altos e a altitude dos nós (caminhada com subida)."""
+    require_supported_street_pipeline(cidade)
     alt = doc["altos"]
     lidar = Lidar(CIDADES[cidade]["lidar"])
     F = {k: i for i, k in enumerate(doc["meta"]["casas_campos"])}
@@ -823,7 +871,7 @@ def resumo(alt, doc):
               f"nós altos: {sum(alt['no_alto'])}/{len(alt['no_alto'])} · casas no alto: {est.count('no_alto')}, "
               f"com rota: {len(rot)}, sem via: {est.count('sem_via')}"]
     if ts:
-        antes = sum(1 for c, cc in rot if c[4] is not None and c[4] < cc)
+        antes = sum(1 for c, cc in rot if c[4] is not None and cc is not None and c[4] < cc)
         linhas.append(f"tempo até o local (idoso): mediana {ts[len(ts) // 2]:.1f} min, p90 {ts[int(0.9 * (len(ts) - 1))]:.1f}, "
                       f"máx {ts[-1]:.1f} · rota cortada antes de a água chegar na casa: {antes}")
         nm = alt["meta"]["nivel_mancha_m"]
@@ -839,9 +887,13 @@ def resumo(alt, doc):
     return "\n".join(linhas)
 
 
-if __name__ == "__main__":
-    cid = sys.argv[1] if len(sys.argv) > 1 else "santa_tereza"
+def main(cid="santa_tereza"):
+    require_supported_street_pipeline(cid)
     d = payload(CIDADES[cid]["painel"])
     if not (d.get("altos") or {}).get("mancha_cheia"):
         raise SystemExit("o painel publicado não tem a mancha da cheia: rode gerar_painel.py --republicar")
     print(resumo(calcula(d, d["altos"]["mancha_cheia"], cid), d))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "santa_tereza")

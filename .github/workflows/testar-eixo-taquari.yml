@@ -6,12 +6,50 @@ on:
       - "codigo_python/02_mdt_hand_mancha/eixo_principal_taquari.py"
       - "codigo_python/02_mdt_hand_mancha/gerar_hand_lidar_santa_tereza.py"
       - "tests/test_eixo_principal_taquari.py"
+      - "scripts/test_hand_lidar_field_writer.py"
+      - "scripts/santa_tereza_hand_field_contract.py"
+      - "scripts/test_stz_evacuation_unknown.py"
+      - "scripts/test_stz_panel_route_contract.py"
+      - "scripts/test_stz_new_terrain_consumers.py"
+      - "santa_tereza_rotas_altas_set2023.html"
+      - "pontos_encontro.html"
+      - "cenario_municipal.html"
+      - "assets/js/cenario_municipal.js"
+      - "scripts/test_stz_v002_copy.py"
+      - "scripts/test_stz_terrain_aux_contract.py"
+      - "codigo_python/09_rota_fuga/locais_altos.py"
+      - "codigo_python/09_rota_fuga/mancha_hand.py"
+      - "codigo_python/09_rota_fuga/pontos_encontro.py"
+      - "codigo_python/09_rota_fuga/gerar_painel.py"
+      - "scripts/test_santa_tereza_field_web.py"
+      - "santa_tereza_painel_evacuacao.html"
+      - "pesquisas/santa-tereza-painel-evacuacao.html"
+      - "pesquisas/estudo-caso-resposta-santa-tereza.html"
       - ".github/workflows/testar-eixo-taquari.yml"
   pull_request:
     paths:
       - "codigo_python/02_mdt_hand_mancha/eixo_principal_taquari.py"
       - "codigo_python/02_mdt_hand_mancha/gerar_hand_lidar_santa_tereza.py"
       - "tests/test_eixo_principal_taquari.py"
+      - "scripts/test_hand_lidar_field_writer.py"
+      - "scripts/santa_tereza_hand_field_contract.py"
+      - "scripts/test_stz_evacuation_unknown.py"
+      - "scripts/test_stz_panel_route_contract.py"
+      - "scripts/test_stz_new_terrain_consumers.py"
+      - "santa_tereza_rotas_altas_set2023.html"
+      - "pontos_encontro.html"
+      - "cenario_municipal.html"
+      - "assets/js/cenario_municipal.js"
+      - "scripts/test_stz_v002_copy.py"
+      - "scripts/test_stz_terrain_aux_contract.py"
+      - "codigo_python/09_rota_fuga/locais_altos.py"
+      - "codigo_python/09_rota_fuga/mancha_hand.py"
+      - "codigo_python/09_rota_fuga/pontos_encontro.py"
+      - "codigo_python/09_rota_fuga/gerar_painel.py"
+      - "scripts/test_santa_tereza_field_web.py"
+      - "santa_tereza_painel_evacuacao.html"
+      - "pesquisas/santa-tereza-painel-evacuacao.html"
+      - "pesquisas/estudo-caso-resposta-santa-tereza.html"
       - ".github/workflows/testar-eixo-taquari.yml"
   workflow_dispatch:
 
@@ -37,3 +75,75 @@ jobs:
         run: python -m py_compile codigo_python/02_mdt_hand_mancha/eixo_principal_taquari.py codigo_python/02_mdt_hand_mancha/gerar_hand_lidar_santa_tereza.py
       - name: Afluente nao pode virar eixo principal
         run: python tests/test_eixo_principal_taquari.py -v
+
+  field-writer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            codigo_python/02_mdt_hand_mancha/eixo_principal_taquari.py
+            codigo_python/02_mdt_hand_mancha/gerar_hand_lidar_santa_tereza.py
+            scripts/santa_tereza_hand_field_contract.py
+            scripts/test_hand_lidar_field_writer.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Dependencias da grade sintetica
+        run: python -m pip install numpy pillow scipy rasterio shapely pyproj
+      - name: Produtor real e contrato de campo, sem rasters de producao
+        run: python -B scripts/test_hand_lidar_field_writer.py -v
+
+  panel-unknown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            santa_tereza_painel_evacuacao.html
+            pesquisas/santa-tereza-painel-evacuacao.html
+            scripts/test_santa_tereza_field_web.py
+            scripts/test_stz_evacuation_unknown.py
+            scripts/test_stz_panel_route_contract.py
+            scripts/test_stz_new_terrain_consumers.py
+            santa_tereza_rotas_altas_set2023.html
+            pontos_encontro.html
+            pesquisas/estudo-caso-resposta-santa-tereza.html
+            scripts/test_stz_v002_copy.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Indisponibilidade e mensagem exportada nao viram seguranca ou alerta
+        run: |
+          python -B scripts/test_stz_evacuation_unknown.py -v
+          python -B scripts/test_stz_panel_route_contract.py -v
+          python -B scripts/test_stz_v002_copy.py -v
+
+  terrain-auxiliary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            codigo_python/09_rota_fuga
+            scripts/test_stz_terrain_aux_contract.py
+            scripts/test_stz_new_terrain_consumers.py
+            santa_tereza_rotas_altas_set2023.html
+            pontos_encontro.html
+            cenario_municipal.html
+            assets/js/cenario_municipal.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Dependencias dos calculos sinteticos
+        run: python -m pip install numpy pillow shapely networkx rasterio
+      - name: Desconhecido, limite HAND e quarentena dos novos consumidores
+        run: |
+          python -B scripts/test_stz_terrain_aux_contract.py -v
+          python -B -m unittest scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_historical_route_scripts_preserved_and_inert scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_actual_meeting_page_blocks_only_stz_hand_before_fetch_or_route scripts.test_stz_new_terrain_consumers.NewTerrainConsumerTests.test_municipal_example_blocks_before_fetch_and_preserves_imported_state -v

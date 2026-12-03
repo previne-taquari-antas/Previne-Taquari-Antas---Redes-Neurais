@@ -1124,7 +1124,7 @@
         return d;
       };
     const drainage = state.layers.flood?.metadata;
-    if (!s.required && drainage?.unresolvedCells) {
+    if (drainage?.unresolvedCells) {
       box.append(el("h3", "alerta", "Demanda não determinada"));
       box.append(el("p", "", `${s.inAreaBuildings} edificações da base estão dentro da área de interesse.`));
       box.append(el("p", "alerta", `${Math.round(100*drainage.unresolvedCells/drainage.totalCells)}% do recorte do relevo está sem referência de drenagem.`));
@@ -1717,83 +1717,14 @@
       status(e.message, true);
     }
   };
-  $("example").onclick = () =>
-    busy($("example"), async () => {
-      if (
-        Object.keys(state.layers).length &&
-        !confirm("Substituir o cenário atual pelo exemplo?")
-      )
-        return;
-      const response = await fetch(
-        "assets/data/rota_fuga/santa_tereza_pontos_encontro_hand.json",
-      );
-      if (!response.ok) throw Error("Exemplo indisponível.");
-      restoreDefaults();
-      state.downloadAreas = {};
-      state.generatedFloodArea = null;
-      const d = await response.json(),
-        idx = Object.fromEntries(d.casas_campos.map((k, i) => [k, i]));
-      state.layers = {
-        roads: fc(
-          d.arestas.map(([a, b]) => ({
-            type: "Feature",
-            properties: { highway: "sem_classificacao" },
-            geometry: {
-              type: "LineString",
-              coordinates: [d.nos[a], d.nos[b]].map((p) => [p[1], p[0]]),
-            },
-          })),
-        ),
-        buildings: fc(
-          d.casas.map((b, i) => ({
-            type: "Feature",
-            id: i + 1,
-            properties: {},
-            geometry: { type: "Point", coordinates: [b[idx.lon], b[idx.lat]] },
-          })),
-        ),
-        flood: fc([
-          {
-            type: "Feature",
-            properties: {},
-            geometry:
-              d.mancha.type === "Feature" ? d.mancha.geometry : d.mancha,
-          },
-        ]),
-        destinations: fc(
-          d.plano.oficiais.map((p) => ({
-            type: "Feature",
-            properties: {
-              nome: p.nome,
-              tipo: "ponto_de_encontro",
-              capacidade: null,
-            },
-            geometry: { type: "Point", coordinates: [p.lon, p.lat] },
-          })),
-        ),
-      };
-      state.sources = {
-        roads: "OpenStreetMap · exemplo do projeto",
-        buildings:
-          "Base do estudo de Santa Tereza; revisar cadastro e população",
-        flood: d.fonte_mancha,
-        destinations: "Plano de Contingência · verificar cadastro vigente",
-      };
-      $("municipality").value = "Santa Tereza · exemplo provisório";
-      $("floodType").value = "modelada";
-      $("floodEvent").value =
-        "set/2023 · HAND do projeto; contornos em revisão no Arroio Marrecão";
-      $("margin").value = 100;
-      $("mode").value = "misto";
-      state.terrain = null;
-      updateTerrain();
-      invalidate();
-      render();
-      fit();
-      status(
-        "Exemplo carregado: Santa Tereza, com uma mancha de inundação simulada (não é a cheia observada). Agora toque em Calcular.",
-      );
-    });
+  // The bundled STZ example uses the quarantined legacy street/terrain product.
+  // Block before fetching or changing a user's independently imported scenario.
+  $("example").onclick = () => {
+    status(
+      "Exemplo de Santa Tereza bloqueado: ruas e terreno ainda não foram adaptados ao HAND de campo do rio principal (régua 1,60 m = HAND 0). Ausência de mancha não significa segurança. Consulte o painel de pesquisa revisado.",
+      true,
+    );
+  };
   function areaBox() {
     if (!state.layers.aoi?.features.length)
       throw Error(

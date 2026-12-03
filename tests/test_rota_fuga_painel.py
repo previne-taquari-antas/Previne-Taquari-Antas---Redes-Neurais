@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Testes do painel casa a casa: cheias registradas, capacidade e abrigos.
+"""Contratos de software, Muçum e acervo STZ inerte; não validação hidráulica.
 
 Sem shapely/rasterio: lê o template do código-fonte e os dados embutidos nos
 painéis publicados. Cobrem a revisão de out/2026:
-  - painel publicado igual ao template atual (Muçum tinha ficado para trás);
+  - Muçum publicado igual ao template atual; STZ preservado como acervo inerte;
   - cheias de referência batendo com os picos das séries das réguas;
   - subida padrão de 90 cm/h (40 cm/h dava margem 2 a 5 vezes maior);
   - capacidade planejada de Muçum vinda do Plano de Contingência;
   - pontos de Muçum em abrigos.geojson (sem eles o gerador abortava);
   - locais altos de Santa Tereza (out/2026): o que ficou fora da mancha de
     set/2023, a maior cheia registrada, pelo menos 2 m acima da água no MDT; o
-    painel publicado é o recálculo de locais_altos.py;
+    relações numéricas preservadas no acervo, sem recalcular o produtor bloqueado;
   - terceira revisão (out/2026): acesso da casa no corte, margem pelo erro perigoso
     do HAND do painel, saídas pela Estrada do Vinho, pontos longe de deslizamento,
     "agora" só com o caminho ainda seco, JSON embutido sem "</".
 """
+import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -25,6 +27,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from html.parser import HTMLParser
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parents[1]
 GERADOR = RAIZ / "codigo_python" / "09_rota_fuga" / "gerar_painel.py"
@@ -52,11 +56,47 @@ HTML = {c: p.read_text(encoding="utf-8") for c, p in PAINEIS.items()}
 DADOS = {c: json.loads(payload_bruto(h)) for c, h in HTML.items()}
 
 
+def digest(data):
+    return hashlib.sha256(json.dumps(data, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode()).hexdigest()
+
+
+class ScriptsDoAcervo(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.scripts, self.atual = [], None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self.atual = [dict(attrs), ""]
+
+    def handle_data(self, data):
+        if self.atual is not None:
+            self.atual[1] += data
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self.atual is not None:
+            self.scripts.append(self.atual)
+            self.atual = None
+
+
 class PainelPublicadoTest(unittest.TestCase):
-    def test_painel_e_o_template_atual(self):
-        for c, html in HTML.items():
-            with self.subTest(cidade=c):
-                self.assertEqual(TEMPLATE.replace("__DADOS__", payload_bruto(html)), html)
+    def test_mucum_painel_e_o_template_atual(self):
+        html = HTML["mucum"]
+        self.assertEqual(TEMPLATE.replace("__DADOS__", payload_bruto(html)), html)
+
+    def test_acervo_stz_tem_dados_preservados_mas_scripts_inertes(self):
+        html = HTML["santa_tereza"]
+        parser = ScriptsDoAcervo()
+        parser.feed(html)
+        dados = [(a, s) for a, s in parser.scripts if "const D=" in s]
+        self.assertEqual(len(dados), 1)
+        self.assertEqual(dados[0][0].get("type"), "application/x-stz-legacy-blocked")
+        self.assertFalse(any(a.get("src") and a.get("type", "") != "application/x-stz-legacy-blocked"
+                             for a, s in parser.scripts if "leaflet" in a.get("src", "")))
+        self.assertIn('data-stz-street-contract="blocked_unvalidated"', html)
+        self.assertEqual(digest(DADOS["santa_tereza"]),
+                         "149ef4f362107f2e37c2299b4e25bbd4c19f43b6df6f5a499a1309f0bb025c2f")
 
     def test_subida_padrao_90(self):
         for c, d in DADOS.items():
@@ -74,7 +114,7 @@ class PainelPublicadoTest(unittest.TestCase):
                     with self.subTest(cidade=c, cheia=x["rotulo"]):
                         self.assertAlmostEqual(x["regua_m"], picos[data], places=2)
 
-    def test_cheia_mais_alta_alaga_o_ginasio(self):
+    def test_acervo_stz_limiar_declarado_do_ginasio_e_cenario_maximo(self):
         d = DADOS["santa_tereza"]
         zr, pior = d["meta"]["bankfull_m"], max(x["regua_m"] for x in d["meta"]["cheias_ref"])
         gin = d["abrigos"][0]
@@ -92,8 +132,8 @@ class PainelPublicadoTest(unittest.TestCase):
         self.assertTrue(all(a["capacidade_plano"] is None for a in DADOS["santa_tereza"]["abrigos"]))
 
 
-class LocaisAltosTest(unittest.TestCase):
-    """Santa Tereza: locais altos sugeridos e cheias de referência."""
+class AcervoLocaisAltosTest(unittest.TestCase):
+    """Consistência interna do snapshot preservado, não prova de terreno/caminho seguro."""
 
     @classmethod
     def setUpClass(cls):
@@ -102,20 +142,13 @@ class LocaisAltosTest(unittest.TestCase):
         cls.crit = cls.alt["meta"]["criterios"]
         cls.A = {k: i for i, k in enumerate(cls.alt["meta"]["casas_campos"])}
 
-    def test_publicado_e_o_recalculo(self):
-        novo = locais_altos.calcula(json.loads(payload_bruto(HTML["santa_tereza"])),
-                                    self.alt["mancha_cheia"], "santa_tereza")
-        for k, v in novo.items():
-            with self.subTest(campo=k):
-                if k == "terreno":  # PNG: compara as classes, não os bytes (variam com a versão do Pillow)
-                    self.assertTrue((locais_altos.classes_do_png(v["png"]) ==
-                                     locais_altos.classes_do_png(self.alt[k]["png"])).all())
-                    v = {kk: vv for kk, vv in v.items() if kk != "png"}
-                    self.assertEqual(json.loads(json.dumps(v)), {kk: vv for kk, vv in self.alt[k].items() if kk != "png"})
-                else:
-                    self.assertEqual(json.loads(json.dumps(v)), self.alt[k])
+    def test_recalculo_stz_bloqueado_antes_io(self):
+        with mock.patch("builtins.open", side_effect=AssertionError("I/O indevido")), \
+                mock.patch.object(locais_altos, "Lidar", side_effect=AssertionError("MDT indevido")):
+            with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                locais_altos.calcula({}, {}, "santa_tereza")
 
-    def test_criterios_da_validacao_de_campo(self):
+    def test_acervo_criterios_e_metricas_declarados(self):
         ch = self.alt["meta"]["cheia"]
         self.assertAlmostEqual(ch["regua_m"] - ch["zero_regua_m"], ch["hand_m"], places=2)
         # a folga cobre o erro do terreno de 10 m: o limite H003 (a água chegou lá) fica 1,23 m acima
@@ -126,13 +159,13 @@ class LocaisAltosTest(unittest.TestCase):
         self.assertAlmostEqual(self.crit["celula_hand_min_m"], ch["hand_m"] + self.crit["acima_agua_min_m"], places=2)
         self.assertAlmostEqual(self.crit["celula_altitude_min_m"], ch["agua_max_rtk_m"] + self.crit["acima_agua_min_m"], places=2)
 
-    def test_borda_da_mancha_no_mdt_bate_com_a_agua_medida(self):
+    def test_acervo_intervalo_borda_e_referencia_declarada(self):
         # nível da água tirado do MDT na borda da mancha, nas ruas: na faixa medida com RTK (74,1–76,5 m),
         # com a tolerância do LiDAR de 10 m (NMAD 0,71 m)
         nmad = self.alt["meta"]["terreno_erro"]["lidar10_menos_rtk_nmad_m"]
         self.assertTrue(74.1 - nmad <= self.alt["terreno"]["agua_borda_m"]["mediana"] <= self.alt["meta"]["cheia"]["agua_max_rtk_m"] + nmad)
 
-    def test_locais_ficam_fora_da_mancha_e_acima_da_agua(self):
+    def test_acervo_posicoes_e_folga_declaradas(self):
         self.assertTrue(2 <= len(self.alt["locais"]) <= locais_altos.LOCAIS_MAX)
         classe = locais_altos.amostrador(self.alt["terreno"])
         ch = self.alt["meta"]["cheia"]
@@ -172,7 +205,7 @@ class LocaisAltosTest(unittest.TestCase):
         aresta = {}
         for a, b, _ag, _pe, cz in self.d["edges"]:
             for k in ((a, b), (b, a)):
-                aresta[k] = max(aresta.get(k, -1), 1e9 if cz is None else cz)
+                aresta.setdefault(k, []).append(cz)
         n_rota = 0
         for ci, c in enumerate(self.alt["casas"]):
             if self.alt["meta"]["estados"][c[A["estado"]]] != "rota":
@@ -194,10 +227,23 @@ class LocaisAltosTest(unittest.TestCase):
                 # o acesso da casa até a rua também corta o caminho (antes ficava de fora: 41 casas
                 # recebiam "quando sair" até 2 m alto)
                 ac = self.d["acesso_cota"][ci]
-                cortes = [aresta[(u, v)] for u, v in zip(r, r[1:])] + [1e9 if cota[k] is None else cota[k] for k in r] + \
-                         [1e9 if ac is None else ac]
-                esperado = min(cortes)
-                self.assertEqual(c[A["corte_m"]], None if esperado >= 1e9 else round(esperado, 1))
+                cortes = [cz for u, v in zip(r, r[1:]) for cz in aresta[(u, v)]] + [cota[k] for k in r] + [ac]
+                # O acervo registrava null ambiguamente. Não converter isso em
+                # secura ilimitada nem exigir que o algoritmo novo repita o erro.
+                if all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                       and math.isfinite(v) and 0 <= v <= 25 for v in cortes):
+                    self.assertEqual(c[A["corte_m"]], round(min(cortes), 1))
+                else:
+                    adj = [[] for _ in cota]
+                    for (u, v), cotas in aresta.items():
+                        adj[u].extend((v, 1., 1., cz) for cz in cotas)
+                    if any(locais_altos._cota(v) is None for v in cortes[:-1]):
+                        self.assertIsNone(locais_altos._corte(adj, cota, r))
+                    else:
+                        # Acesso desconhecido não altera a cota conhecida da
+                        # rua; impede concluir a admissibilidade da rota inteira.
+                        self.assertEqual(locais_altos._corte(adj, cota, r), min(cortes[:-1]))
+                        self.assertIsNone(locais_altos._cota(ac))
         self.assertGreater(n_rota, 100)
 
     def test_outra_margem_tem_caminho(self):
@@ -260,16 +306,21 @@ class LocaisAltosTest(unittest.TestCase):
         # inflada pelo contorno do PIL punha a mediana acima dela)
         self.assertLess(self.alt["terreno"]["agua_borda_m"]["mediana"], ch["agua_max_rtk_m"])
 
-    def test_acesso_bate_com_os_contornos(self):
-        contornos = RAIZ / "assets" / "data" / "santa_tereza_inundacao" / "contornos_mancha.json"
+    def test_acesso_stz_bloqueado_e_funcao_real_em_contornos_sinteticos_permitidos(self):
         try:
             import gerar_painel
         except ImportError:
             self.skipTest("sem shapely (CI enxuto)")
-        if not contornos.exists():
-            self.skipTest("sem contornos_mancha.json no checkout")
-        self.assertEqual(gerar_painel.cota_acesso("santa_tereza", json.loads(payload_bruto(HTML["santa_tereza"]))),
-                         self.d["acesso_cota"])
+        with mock.patch("builtins.open", side_effect=AssertionError("I/O indevido")):
+            with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                gerar_painel.cota_acesso("santa_tereza", {})
+        from shapely.geometry import box, mapping
+        doc = {"meta": {"casas_campos": ["lat", "lon", "no", "proj_lat", "proj_lon"]},
+               "casas": [[0, 0, 0, 0, .001]], "nos": [[0, .002]]}
+        for level in (0., .1):
+            fc = {"features": [{"properties": {"nivel_m": level}, "geometry": mapping(box(-1, -1, 1, 1))}]}
+            with self.subTest(level=level), mock.patch.object(gerar_painel, "_contornos", return_value=fc):
+                self.assertEqual(gerar_painel.cota_acesso("mucum", doc), [level])
 
     def test_referencias_dizem_se_alagaram(self):
         classes = set(self.alt["meta"]["classes_terreno"])
@@ -281,10 +332,22 @@ class LocaisAltosTest(unittest.TestCase):
         self.assertTrue(self.d["meta"]["aviso_estudo"])
         self.assertIsNone(DADOS["mucum"]["meta"].get("aviso_estudo"))
 
-    def test_pagina_paralela_usa_os_dados_do_painel(self):
+    def test_acervo_pagina_paralela_preservado_e_regeneracao_bloqueada(self):
         pag = ler(RAIZ / "assets" / "data" / "rota_fuga" / "santa_tereza_rotas_altas_set2023.json")
-        self.assertEqual(pag, json.loads(json.dumps(locais_altos.pagina_rotas_altas(self.d))))
+        self.assertEqual(digest(pag), "400cd6f09454a8b544c3dde7e03e4a27f09660fb0f0717b56d0549ff299b8593")
+        self.assertEqual(pag["nos"], self.d["nos"])
+        self.assertEqual(pag["cota_alaga_nos"], self.d["cota_no"])
+        self.assertEqual(pag["no_alto"], self.alt["no_alto"])
+        self.assertEqual(pag["mancha_cheia"], self.alt["mancha_cheia"])
+        with mock.patch("builtins.open", side_effect=AssertionError("I/O indevido")):
+            with self.assertRaisesRegex(RuntimeError, "bloqueada"):
+                locais_altos.pagina_rotas_altas({})
         html = (RAIZ / "santa_tereza_rotas_altas_set2023.html").read_text(encoding="utf-8")
+        parser = ScriptsDoAcervo()
+        parser.feed(html)
+        self.assertTrue(parser.scripts)
+        self.assertTrue(all(a.get("type") == "application/x-stz-legacy-blocked" for a, s in parser.scripts))
+        self.assertIn('data-stz-street-contract="blocked_unvalidated"', html)
         self.assertIn(pag["schema_version"], html)
         self.assertNotIn("HAND acima de 24,05", html)  # critério antigo, que deixava de fora os pontos mais altos
 
@@ -296,7 +359,7 @@ class LocaisAltosTest(unittest.TestCase):
         self.assertEqual(max(hist, key=lambda c: c["regua_m"])["rotulo"], "set/2023")
         self.assertEqual(self.alt["meta"]["cheia"]["regua_m"], cheias["set/2023"]["regua_m"])
 
-    def test_ginasio_fica_dentro_da_agua_de_2023(self):
+    def test_acervo_ginasio_no_intervalo_modelado_de_2023(self):
         gin = self.d["abrigos"][0]
         self.assertLessEqual(gin["cota_alaga_m"], self.alt["meta"]["cheia"]["hand_m"])
 
@@ -369,13 +432,23 @@ class SimulacaoEvacuacaoTest(unittest.TestCase):
         self.assertIn("<title>Simulação da cheia", self.html)
         self.assertIn("setModo('rotas'); aj();", self.html)  # "Casas" sem classificação não abre primeiro
 
-    def test_ginasio_avisa_que_alaga_no_mesmo_nivel_do_casa_a_casa(self):
+    def test_acervo_limiar_ginasio_preservado_mas_popup_atual_nao_afirma_agua(self):
         m = re.search(r"ABRIGO_ALAGA_HAND=\{santa_tereza_ginasio_esportes:([0-9.]+)\}", self.html)
         self.assertIsNotNone(m)
         gin = {a["id"]: a for a in DADOS["santa_tereza"]["abrigos"]}["santa_tereza_ginasio_esportes"]
         self.assertAlmostEqual(float(m.group(1)), gin["cota_alaga_m"], places=1)
         self.assertIn("não confirmado pela Defesa Civil", self.html)
-        self.assertIn("já está embaixo d\\'água: não vá para lá", self.html)
+        if not shutil.which("node"):
+            self.skipTest("sem node para executar callback real")
+        match = re.search(r"^function popupAbrigo\(a\)\{[\s\S]*?^\}", self.html, re.M)
+        self.assertIsNotNone(match)
+        code = match.group(0) + "\nconsole.log(popupAbrigo(" + json.dumps(gin) + "));"
+        result = subprocess.run(["node", "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Comparação espacial indisponível", result.stdout)
+        self.assertIn("não confirma água observada", result.stdout)
+        self.assertIn("Não é alerta oficial", result.stdout)
+        self.assertNotIn("não vá para lá", result.stdout)
 
     def test_toque_longe_da_rua_nao_vira_rota(self):
         self.assertIn("if(bd>LONGE_DA_RUA_M)", self.html)
@@ -399,8 +472,8 @@ class SimulacaoEvacuacaoTest(unittest.TestCase):
         self.assertIn("if(bd>LONGE_DA_RUA_M)", pq)
         self.assertIn("const ARQ_ALTOS='../assets/data/rota_fuga/santa_tereza_rotas_altas_set2023.json'", pq)
 
-    def test_rota_de_fuga_vai_ao_terreno_alto(self):
-        # a rota do toque leva ao ponto alto (▲) pelo MDT, com os dados do casa a casa, não ao Ginásio
+    def test_acervo_rotas_altas_e_definicoes_preservadas_sem_ativacao(self):
+        # Definições e dados preservados; a guarda quantitativa é testada separadamente.
         h = self.html
         self.assertIn("const ARQ_ALTOS='assets/data/rota_fuga/santa_tereza_rotas_altas_set2023.json'", h)
         self.assertIn("r=rotaDe(s)", h)
@@ -413,51 +486,73 @@ class SimulacaoEvacuacaoTest(unittest.TestCase):
         self.assertEqual(dados["margem_corte_m"], DADOS["santa_tereza"]["altos"]["meta"]["margem_corte_m"])
         self.assertTrue(all(isinstance(l["no"], int) and dados["no_alto"][l["no"]] for l in dados["locais"]))
 
-    def test_rota_de_fuga_igual_ao_casa_a_casa_em_node(self):
+    def test_rotas_puras_em_fixture_finito_e_unknown_sem_ativar_acervo(self):
         if not shutil.which("node"):
             self.skipTest("sem node")
         h = self.html
         puras = h[h.index("// <rotas-puras>"):h.index("// </rotas-puras>")]
-        arq_json = RAIZ / "assets" / "data" / "rota_fuga" / "santa_tereza_rotas_altas_set2023.json"
+        # Nenhum JSON legado é promovido como entrada quantitativa atual.
+        fixture = {"nos": [[0, 0], [0, .0001], [0, .0002], [0, .0004]],
+                   "cota_alaga_nos": [20., 12., 25., 25.], "z_nos": [10., 10., 10., 10.],
+                   "arestas": [[0, 1, 18.], [1, 2, 16.], [1, 3, 16.]],
+                   "no_alto": [0, 0, 1, 1], "nivel_mancha_m": 22.1, "margem_corte_m": 1.5,
+                   "locais": [{"no": 2, "ilha_m": 10.}, {"no": 3, "ilha_m": 24.}]}
+        doc = {"nos": fixture["nos"], "cota_no": fixture["cota_alaga_nos"],
+               "edges": [[a, b, None, None, c] for a, b, c in fixture["arestas"]]}
+        adj = locais_altos.grafo(doc, fixture["z_nos"])
+        targets = {2, 3}
+        bottleneck = locais_altos.gargalo(adj, doc["cota_no"], targets)
+        expected = []
+        for i, cota in enumerate(doc["cota_no"]):
+            if i in targets:
+                expected.append(None)
+                continue
+            limit = min(cota, bottleneck[i])
+            found, _, _ = locais_altos.caminhos(adj, doc["cota_no"], i, 0., 0., limit, targets)
+            seconds, target = min((seconds, target) for target, seconds in found.items())
+            expected.append([round(seconds), limit, target - 2])
         teste = "let RA=null;const vel=0.9,BANKFULL_M=1.6;let taxaCmH=90;\n" + puras + r"""
 const assert=require('assert');
-preparaRA(JSON.parse(require('fs').readFileSync(process.argv[2],'utf8')));
+const fixture=FIXTURE;
+preparaRA(fixture);
 const out=RA.nos.map((_,i)=>{const r=rotaDe(i);return r?[Math.round(r.t),r.lim===Infinity?null:Math.round(r.lim*10)/10,RA.local[r.alvo]]:null;});
-// ponto que vira ilha: a alternativa que não vira é mais longe, mas no máximo 15 min a mais
-let k=RA.nos.findIndex((_,i)=>{const r=rotaDe(i);return r&&RA.local[r.alvo]>=0&&!RA.ligado[r.alvo]&&alternativa(i,r);});
-assert.ok(k>=0);const r=rotaDe(k),a=alternativa(k,r);
+// Ilha e alternativa com valores finitos conhecidos, não null interpretado como seco.
+const r=rotaDe(0),a=alternativa(0,r);
+assert.ok(a);
 assert.ok(RA.ligado[a.alvo]&&a.t>=r.t&&a.t<=r.t+900);
-// saia antes: corte menos o erro do modelo e o que o rio sobe na caminhada (90 cm/h)
+// Aritmética da hipótese, não ordem de saída física.
 assert.strictEqual(regSair({lim:16,t:3600}),Math.floor((16-1.5-0.9+1.6)*10)/10);
-// caminho cortado antes de o próprio ponto inundar: no nível do corte não há mais rota; 1,5 m antes já é tarde
-const i=RA.nos.findIndex((_,j)=>{const q=rotaDe(j);return q&&q.lim>5&&q.lim<cotaV(j);}),q=rotaDe(i);
-assert.ok(i>=0);
-assert.strictEqual(classeFuga(i,q.lim,0.015),'rota_comprometida');
-assert.strictEqual(classeFuga(i,q.lim-0.1,0.015),'critica');
-assert.strictEqual(classeFuga(i,0,1e-6),'confortavel');
+assert.strictEqual(classeFuga(0,r.lim,0.015),'rota_comprometida');
+assert.strictEqual(classeFuga(0,r.lim-0.1,0.015),'critica');
+assert.strictEqual(classeFuga(0,0,1e-6),'confortavel');
 assert.strictEqual(classeFuga(RA.alto.indexOf(1),0,0.015),'alto');
+for(const unknown of [null,NaN,Infinity,true,26]){
+  const d=JSON.parse(JSON.stringify(fixture));d.cota_alaga_nos[0]=unknown;
+  rotasDe.clear();preparaRA(d);
+  assert.strictEqual(rotaDe(0),null);
+  assert.strictEqual(classeFuga(0,1,0.015),'sem_dado');
+  assert.strictEqual(secoNo(0,1),false);
+}
+const d=JSON.parse(JSON.stringify(fixture));d.arestas[0][2]=null;
+rotasDe.clear();preparaRA(d);assert.strictEqual(rotaDe(0),null);
+assert.notStrictEqual(classeFuga(0,1,0.015),'confortavel');
 console.log(JSON.stringify(out));
-"""
-        with tempfile.TemporaryDirectory() as d:
-            arq = os.path.join(d, "rotas.js")
-            with open(arq, "w", encoding="utf-8") as f:
-                f.write(teste)
-            r = subprocess.run(["node", arq, str(arq_json)], capture_output=True, text=True)
+""".replace("FIXTURE", json.dumps(fixture))
+        r = subprocess.run(["node", "-e", teste], capture_output=True, text=True, encoding="utf-8", timeout=20)
         self.assertEqual(r.returncode, 0, r.stderr)
         js = json.loads(r.stdout)
-        # margem_nos do casa a casa: [segundos, nível do corte] até o ponto alto mais perto pelo caminho que
-        # fica seco por mais tempo; sem ponto alto ao alcance, a simulação ainda leva ao terreno alto mais perto
-        terreno = 0
-        for k, (a, b) in enumerate(zip(js, DADOS["santa_tereza"]["altos"]["margem_nos"])):
-            if b is None and a is not None and a[2] < 0:
-                terreno += 1
-                continue
-            if a is None or b is None:
-                self.assertEqual(a, b, k)
-                continue
-            self.assertLessEqual(abs(a[0] - b[0]), 1, k)
-            self.assertEqual(a[1], b[1], k)
-        self.assertLess(terreno, len(js) // 10)
+        self.assertEqual(js, expected)
+
+    def test_rota_quantitativa_atual_continua_suspensa_nas_duas_paginas(self):
+        if not shutil.which("node"):
+            self.skipTest("sem node")
+        for page in ("santa_tereza_painel_evacuacao.html", "pesquisas/santa-tereza-painel-evacuacao.html"):
+            text = (RAIZ / page).read_text(encoding="utf-8")
+            match = re.search(r"^function rotasQuantitativasDisponiveis\(\)\{[\s\S]*?^\}", text, re.M)
+            self.assertIsNotNone(match)
+            code = match.group(0) + "\nrequire('assert').strictEqual(rotasQuantitativasDisponiveis(),false);"
+            result = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_mai2024_nao_e_recorde(self):
         for nome in ("santa_tereza_inundacao.html", "santa_tereza_previsao_inundacao.html",

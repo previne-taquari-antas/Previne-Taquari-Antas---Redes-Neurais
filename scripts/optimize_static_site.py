@@ -15,6 +15,11 @@ def optimize(site):
     site=Path(site).resolve(); generated=site/'assets/generated'; generated.mkdir(parents=True,exist_ok=True)
     stats={'pages':0,'html_before_bytes':0,'html_after_bytes':0,'assets':0,'asset_bytes':0}
     for path in sorted(site.rglob('*.html')):
+        # Same archive boundary as brand_page: these are evidence/drafts,
+        # not Pages consumers. Do not decode, extract or rewrite their bytes.
+        relative=path.relative_to(site)
+        if 'raw' in relative.parts or 'rascunhos' in relative.parts:
+            continue
         original=path.read_text(encoding='utf-8'); text=original
         def extract(match):
             attrs,code=match.groups()

@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rotas para terreno alto | Santa Tereza | Setembro de 2023 — PREVINE</title>
+<title>Rotas históricas para terreno alto · em revisão — PREVINE</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'">
 <style>
 *{box-sizing:border-box}html,body,#map{height:100%;margin:0}body{font:14px/1.45 system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#18332a}
-#map{position:fixed;inset:0}.leaflet-container{background:#e6e9e2}
+#map{position:relative;display:none}.leaflet-container{background:#e6e9e2}
 .hud{position:absolute;z-index:800;top:12px;left:12px;width:350px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;border-radius:14px;background:rgba(255,255,255,.98);box-shadow:0 4px 20px #0003;padding:15px}
 h1{font-size:18px;line-height:1.23;margin:0 35px 5px 0}p{margin:5px 0 9px}.small{font-size:12px;color:#51665a}.header{color:#0d6549;font-weight:700;letter-spacing:.025em;font-size:11px}.metric{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:7px 0;border-bottom:1px solid #e5ede8}.metric strong{font-variant-numeric:tabular-nums}
 button{cursor:pointer;border-radius:8px;border:1px solid #b9cfc2;background:#f2f8f5;padding:7px 10px;color:#155b42;font-weight:650}
@@ -15,7 +15,15 @@ button{cursor:pointer;border-radius:8px;border:1px solid #b9cfc2;background:#f2f
 #load{font-size:12px;color:#48655a;margin-top:9px}
 a{color:#08724d}#waterToggle{font-size:12px} .hint{padding:6px 0;font-size:12px;border-top:1px solid #e4e9e5;margin-top:10px}
 @media(max-width:700px){.hud{top:auto;bottom:9px;left:9px;right:9px;width:auto;max-width:none;max-height:47dvh;padding:12px}.hud h1{font-size:16px}.leaflet-top.leaflet-left{top:8px}#hud.collapse{max-height:70px;overflow:hidden}}
-</style></head><body>
+body{height:auto;background:#f3f7f4}.hud{display:none}.stz-route-blocked{max-width:840px;margin:24px auto;padding:24px;background:white;border:1px solid #bed8c8;border-radius:12px;overflow-wrap:anywhere}
+</style></head><body data-stz-street-contract="blocked_unvalidated">
+<main class="stz-route-blocked" aria-labelledby="stz-route-title">
+  <h1 id="stz-route-title">Rotas históricas para terreno alto · análise indisponível</h1>
+  <p>O produto de ruas e destinos aguarda compatibilização com o HAND de campo e com os estados de cobertura do terreno.</p>
+  <p><b>Régua 1,60 m = HAND 0, somente no rio principal de Santa Tereza.</b> Cotas ausentes, saturadas ou fora da cobertura não permitem afirmar que uma rua está seca ou que um destino é acessível.</p>
+  <p>Os dados e o código do estudo foram preservados. O traçado anterior não comprova água observada em 2023, rota segura, abrigo disponível ou horário de saída. Não é alerta oficial.</p>
+  <p><a href="santa_tereza_painel_evacuacao.html">Ver a prévia visual e suas limitações</a> · <a href="index.html">Início</a></p>
+</main>
 <div id="map" role="application" aria-label="Mapa de edificações, trechos classificados e rotas modeladas de Santa Tereza"></div>
 <section id="hud" class="hud" aria-live="polite">
   <button id="toggle" type="button" aria-label="Recolher ou expandir painel">−</button>
@@ -44,9 +52,9 @@ a{color:#08724d}#waterToggle{font-size:12px} .hint{padding:6px 0;font-size:12px;
     <p class="small"><a href="santa_tereza_painel_casas.html#rotas">Evacuação casa a casa</a> · <a href="santa_tereza_painel_evacuacao.html">Simulação da cheia</a> · Em emergência: Defesa Civil 199 e Bombeiros 193.</p>
   </div>
 </section>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>window.L||document.write('<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
-<script>
+<script type="application/x-stz-legacy-blocked" src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="application/x-stz-legacy-blocked">window.L||document.write('<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
+<script type="application/x-stz-legacy-blocked" data-stz-street-contract="preserved_inert">
 'use strict';
 let H=22.05, NM=22.1;
 const ui=document.getElementById('hud'), box=document.getElementById('resultado'), aviso=document.getElementById('load');

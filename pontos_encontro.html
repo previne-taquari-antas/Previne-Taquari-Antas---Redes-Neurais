@@ -78,7 +78,7 @@ a{color:#08724d}.emerg a{font-weight:700}
     </section>
     <div id="resultado" aria-live="polite">Carregando…</div>
     <h2 class="sub" id="pontosTit">Os pontos de encontro</h2>
-    <p class="small">Toque num ponto para vê-lo no mapa. Toque numa casa no mapa para ver o caminho dela.</p>
+    <p class="small" id="pontosHint">Toque num ponto para vê-lo no mapa. Toque numa casa no mapa para ver o caminho dela.</p>
     <ol id="lista"></ol>
     <div class="baixar" id="baixar" hidden>
       <button id="csvCasas" type="button">Baixar planilha por casa</button>
@@ -117,6 +117,8 @@ const qs=new URLSearchParams(location.search),pedido=qs.get('cidade'),CID=CIDADE
 // Santa Tereza usa a mancha do site (modelo do projeto, cheia de set/2023), melhor que o mapa único ali
 const MANCHAS={santa_tereza:['hand'],mucum:['mup','hand']},OPC=MANCHAS[CID];
 const VER=OPC.includes(qs.get('mancha'))?qs.get('mancha'):OPC[0];
+// Effective source selection governs the quarantine, including redirected legacy MUP links.
+const STZ_HAND_BLOCKED=CID==='santa_tereza'&&VER==='hand';
 if(qs.get('mancha')&&qs.get('mancha')!==VER)try{const u=new URL(location.href);u.searchParams.set('mancha',VER);history.replaceState(null,'',u);}catch(e){}
 const LONGE_DA_RUA_M=150,VEL=0.9;
 const hud=document.getElementById('hud'),box=document.getElementById('resultado');
@@ -127,7 +129,7 @@ const fmtMin=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.
 document.getElementById('cid').textContent=C.nome;document.title='Pontos de encontro · '+C.nome+' — PREVINE';
 document.getElementById('cidades').innerHTML=Object.entries(CIDADES).map(([k,v])=>k===CID?'<a aria-current="page">'+v.nome+'</a>':'<a href="?cidade='+k+'&mancha='+(MANCHAS[k].includes(VER)?VER:MANCHAS[k][0])+'">'+v.nome+'</a>').join('');
 document.getElementById('versoes').innerHTML=OPC.length<2?'':'Área que inunda: '+Object.entries(VERSOES).filter(([k])=>OPC.includes(k)).map(([k,v])=>k===VER?'<a aria-current="page">'+v+'</a>':'<a href="?cidade='+CID+'&mancha='+k+'">'+v+'</a>').join(' · ');
-document.getElementById('links').innerHTML='<a href="'+C.casas+'">Evacuação casa a casa</a>'+(CID==='santa_tereza'?' · <a href="santa_tereza_painel_evacuacao.html">Simulação da cheia</a>':'')+' · <a href="index.html">Início</a>';
+document.getElementById('links').innerHTML='<a href="'+C.casas+'">'+(CID==='santa_tereza'?'Exercício casa a casa · bloqueado':'Evacuação casa a casa')+'</a>'+(CID==='santa_tereza'?' · <a href="santa_tereza_painel_evacuacao.html">Simulação da cheia</a>':'')+' · <a href="index.html">Início</a>';
 document.getElementById('toggle').onclick=function(){const c=hud.classList.toggle('collapse');this.textContent=c?'+':'−';this.setAttribute('aria-expanded',String(!c));};
 function metros(a,b){const r=Math.PI/180,x=Math.sin((b[0]-a[0])*r/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin((b[1]-a[1])*r/2)**2;return 2*6371000*Math.asin(Math.sqrt(x));}
 // ponto dentro do polígono (GeoJSON em lon,lat): a faixa decide se o toque está fora da área insegura
@@ -158,7 +160,7 @@ function lista(){const el=document.getElementById('lista');
 // caminho pela árvore certa: a casa do plano+algoritmo que vai ao ponto oficial segue a árvore dele
 function caminho(n,prox){prox=prox||D.prox;const pts=[D.nos[n]];let j=n,g=0,d=0;while(prox[j]>=0&&g++<6000){const k=prox[j];d+=metros(D.nos[j],D.nos[k]);j=k;pts.push(D.nos[j]);}return {pts,d};}
 function limpa(){[cam,orig,snap].forEach(l=>{if(l&&map)map.removeLayer(l);});cam=orig=snap=null;}
-function mostra(lat,lon,casa){limpa();box.className='';ultimo=[lat,lon,casa];
+function mostra(lat,lon,casa){if(STZ_HAND_BLOCKED)return;limpa();box.className='';ultimo=[lat,lon,casa];
   let s=-1,bd=Infinity;
   if(casa){s=D.plano?D.plano.casas[casa.i][0]:-1;bd=s>=0?metros([lat,lon],D.nos[s]):Infinity;}  // o mesmo nó do relatório
   else D.nos.forEach((p,i)=>{const d=metros([lat,lon],p);if(d<bd){bd=d;s=i;}});
@@ -318,7 +320,15 @@ function desenha(){
   marcas=L.layerGroup().addTo(map);marcaPontos();
   if(b.isValid())map.fitBounds(b.pad(.04));
   map.on('click',e=>mostra(e.latlng.lat,e.latlng.lng,null));}
-fetch('assets/data/rota_fuga/'+CID+'_pontos_encontro_'+VER+'.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{D=d;
+if(STZ_HAND_BLOCKED){
+  document.body.dataset.stzStreetContract='blocked_unvalidated';
+  box.className='warn';box.textContent='Pontos e rotas derivados do HAND de Santa Tereza indisponíveis: o produto aguarda compatibilização com o contrato de campo (régua 1,60 m = HAND 0 no rio principal). Ausência de mancha não significa segurança. Não é alerta oficial.';
+  document.getElementById('aviso').textContent='Análise de pesquisa suspensa: nenhum destino, trajeto seco ou horário de saída está validado neste produto.';
+  document.getElementById('manchaTitulo').textContent='modelo HAND em revisão';
+  document.getElementById('manchaEvento').textContent='estudo histórico sem classificação disponível';
+  ['metricas','lista','fonte','pontosTit','pontosHint'].forEach(id=>{document.getElementById(id).hidden=true;});
+  document.querySelector('.leg').hidden=true;
+}else fetch('assets/data/rota_fuga/'+CID+'_pontos_encontro_'+VER+'.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{D=d;
   document.getElementById('manchaTitulo').textContent=D.mancha_titulo;document.getElementById('manchaEvento').textContent=D.evento;
   document.getElementById('legMancha').textContent='área que inunda ('+D.evento_curto+')';
   document.getElementById('aviso').textContent=D.aviso;

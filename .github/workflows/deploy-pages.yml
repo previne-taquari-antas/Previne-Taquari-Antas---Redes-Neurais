@@ -25,6 +25,7 @@ on:
       - "ai_lab_brasil.html"
       - "vulnerabilidade.html"
       - "santa_tereza_inundacao.html"
+      - "santa_tereza_painel_casas.html"
       - "santa_tereza_previsao_inundacao.html"
       - "santa_tereza_previsao_inundacao_usuario.html"
       - "santa_tereza_painel_evacuacao.html"
@@ -55,9 +56,14 @@ on:
       - "scripts/validate_osm_tiles.py"
       - "codigo_python/02_mdt_hand_mancha/dividir_contornos_por_nivel.py"
       - "scripts/test_contornos_por_nivel.py"
+      - "scripts/test_validate_stz_site_artifact.py"
+      - "scripts/validate_stz_site_artifact.py"
       - "scripts/apply_institutional_logos.py"
       - "scripts/validar_panorama_site.py"
       - "scripts/validate_santa_tereza_lidar_contract.py"
+      - "scripts/santa_tereza_hand_field_contract.py"
+      - "scripts/test_stz_pages_route_build.py"
+      - "codigo_python/09_rota_fuga/gerar_rota_fuga_santa_tereza.py"
       - "codigo_python/02_mdt_hand_mancha/refinar_mdt_santa_tereza.py"
       - "scripts/build_unified_event_spatial_dashboard.py"
       - "scripts/test_unified_event_spatial_dashboard.py"
@@ -98,6 +104,9 @@ on:
       # Pages sincronizado com o estado que acabou de ser validado.
       - "QA automatizada da pesquisa"
       - "Sincroniza contrato espacial LiDAR da pesquisa"
+      # Os produtos de rota pertencem ao robô. Não os congelar num PR de
+      # código; a conclusão bem-sucedida acorda o Pages sem pausar o ao vivo.
+      - "Rota de fuga - Santa Tereza"
       - "PREVINE AI Lab - treinamento automatico"
       - "G040 adaptive eventwise selector"
       - "G040 Stage-2 readiness"
@@ -158,17 +167,26 @@ jobs:
             scripts/test_static_site_optimization.py
             scripts/test_site_accessibility.py
             scripts/test_contornos_por_nivel.py
+            scripts/validate_stz_site_artifact.py
+            scripts/test_validate_stz_site_artifact.py
             scripts/test_*.js
             scripts/validate_osm_tiles.py
             scripts/apply_institutional_logos.py
             scripts/validar_panorama_site.py
             scripts/validate_santa_tereza_lidar_contract.py
+            scripts/santa_tereza_hand_field_contract.py
+            scripts/test_stz_pages_route_build.py
             codigo_python/02_mdt_hand_mancha/gerar_mosaico_mdt.py
             codigo_python/02_mdt_hand_mancha/gerar_mancha_mosaico.py
             codigo_python/02_mdt_hand_mancha/gerar_contornos_vetoriais.py
             codigo_python/02_mdt_hand_mancha/dividir_contornos_por_nivel.py
             codigo_python/02_mdt_hand_mancha/refinar_mdt_santa_tereza.py
             codigo_python/09_rota_fuga/gerar_rota_fuga_santa_tereza.py
+            codigo_python/09_rota_fuga/gerar_rota_fuga_ruas.py
+            codigo_python/09_rota_fuga/gerar_cota_alaga.py
+            codigo_python/09_rota_fuga/gerar_painel.py
+            codigo_python/09_rota_fuga/rede_casas.py
+            codigo_python/09_rota_fuga/stz_street_legacy_guard.py
             .github/workflows/deploy-pages.yml
             .github/workflows/refresh-spatial-30m.yml
             !Gemfile
@@ -184,12 +202,30 @@ jobs:
             assets/data/vulnerabilidade/brutos/FONTES.md
           sparse-checkout-cone-mode: false
 
+      - name: Configurar Python para o painel de pesquisa
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias do painel de pesquisa
+        run: python -m pip install numpy pillow
+
+      - name: Configurar Node para frontend e guarda do artefato
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Regenerar e conferir painel de pesquisa com o feed deste checkout
+        run: |
+          python -B codigo_python/09_rota_fuga/gerar_rota_fuga_santa_tereza.py --cenario ao_vivo
+          python -B scripts/test_stz_pages_route_build.py --validate-product
       - name: Validate frontend syntax, DOM and recovery contracts
         run: |
           python scripts/validate_site_frontend.py
           python scripts/test_static_site_optimization.py
           python scripts/test_site_accessibility.py
           python scripts/test_contornos_por_nivel.py
+          python scripts/test_validate_stz_site_artifact.py
           node scripts/test_contornos_por_nivel.js
           node scripts/test_live_feed.js
           node scripts/test_ai_lab.js
@@ -270,6 +306,9 @@ jobs:
       - name: Optimize cacheable static assets
         run: python scripts/optimize_static_site.py --site-dir _site
 
+      - name: Reconciliar fonte, niveis e consumidores STZ no artefato final
+        run: python -B scripts/validate_stz_site_artifact.py --source-dir . --site-dir _site
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
@@ -278,4 +317,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
