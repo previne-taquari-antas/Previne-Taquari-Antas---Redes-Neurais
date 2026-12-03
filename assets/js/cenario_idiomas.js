@@ -25,9 +25,9 @@
     ],
     ["Calcule em 3 passos", "Calculate in 3 steps", "Calcule en 3 pasos"],
     [
-      "Para qualquer cidade do mundo. A página baixa o mapa das ruas e das casas, o relevo e os rios, e mostra quantas pessoas chegam a pé a um lugar seguro no tempo escolhido.",
-      "For any city in the world. The page downloads the map of streets and houses, the terrain and the rivers, and shows how many people reach a safe place on foot within the chosen time.",
-      "Para cualquier ciudad del mundo. La página descarga el mapa de calles y casas, el relieve y los ríos, y muestra cuántas personas llegan a pie a un lugar seguro en el tiempo elegido.",
+      "Para qualquer cidade do mundo. A página baixa o mapa das ruas e das casas, o relevo e os rios, e mostra quantas pessoas chegam a pé a um ponto de encontro sugerido no tempo escolhido.",
+      "For any city in the world. The page downloads streets, houses, terrain and rivers, and shows how many people reach a suggested meeting point on foot within the chosen time.",
+      "Para cualquier ciudad del mundo. La página descarga calles, viviendas, relieve y ríos, y muestra cuántas personas llegan a pie a un punto de encuentro sugerido en el tiempo elegido.",
     ],
     ["Onde fica\\?", "Where is it?", "¿Dónde queda?"],
     ["Procurar", "Search", "Buscar"],
@@ -460,6 +460,15 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Mostrar cotas do terreno no mapa", "Show terrain elevations on the map", "Mostrar cotas del terreno en el mapa"],
+    ["Cotas do terreno (m)", "Terrain elevation (m)", "Cotas del terreno (m)"],
+    ["Claro: menor cota; escuro: maior cota. Cotas estimadas pelo modelo.", "Light: lower elevation; dark: higher elevation. Model-estimated elevations.", "Claro: menor cota; oscuro: mayor cota. Cotas estimadas por el modelo."],
+    ["Fora da demanda deste cenário", "Outside this scenario's demand", "Fuera de la demanda de este escenario"],
+    ["Terreno sugerido; não é abrigo cadastrado", "Suggested terrain; not a registered shelter", "Terreno sugerido; no es un refugio registrado"],
+    ["Destino cadastrado", "Registered destination", "Destino registrado"],
+    ["Trecho sem ligação com a rede principal", "Street segment disconnected from the main network", "Tramo sin conexión con la red principal"],
+    ["Locais automáticos são sugestões de terreno para vistoria, não abrigos cadastrados. Confira o espaço disponível e a cota das moradias atendidas.", "Automatic locations are terrain suggestions for inspection, not registered shelters. Check available space and the elevations of the homes served.", "Los lugares automáticos son sugerencias de terreno para inspección, no refugios registrados. Compruebe el espacio disponible y las cotas de las viviendas atendidas."],
+    ["Há sugestões em trechos sem ligação com a maior rede de ruas do recorte. Esses pontos aparecem em marrom. Confira os acessos antes de adotá-los.", "Some suggestions are on segments disconnected from the crop's largest street network. These points appear in brown. Check access before adopting them.", "Hay sugerencias en tramos sin conexión con la mayor red de calles del recorte. Estos puntos aparecen en marrón. Compruebe los accesos antes de adoptarlos."],
     ["Os tempos consideram o número de moradores de cada edificação. Não incluem preparação ou embarque.", "Times account for the number of residents in each building. They exclude preparation and boarding.", "Los tiempos consideran el número de residentes de cada edificio. No incluyen preparación ni embarque."],
     ["min de caminhada em média por pessoa atendida", "min average walk per person served", "min de caminata media por persona atendida"],
     ["Objetivo: atender mais pessoas, usar poucos locais e reduzir o tempo médio por pessoa. A altitude funciona como filtro. Pessoas sem atendimento não entram nessa média.", "Objective: serve more people, use few locations and reduce mean time per person. Elevation is an eligibility filter. Unserved people are excluded from this average.", "Objetivo: atender a más personas, usar pocos lugares y reducir el tiempo medio por persona. La altitud es un filtro. Las personas sin atención no entran en esta media."],
@@ -526,6 +535,11 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    ["Desnível mínimo: (-?[\\d.,]+) m", "Minimum elevation gain: $1 m", "Desnivel mínimo: $1 m"],
+    ["Cotas das moradias: (-?[\\d.,]+) a (-?[\\d.,]+) m", "Home elevations: $1 to $2 m", "Cotas de las viviendas: $1 a $2 m"],
+    ["Cota da moradia: (-?[\\d.,]+) m", "Home elevation: $1 m", "Cota de la vivienda: $1 m"],
+    ["Cota do destino: (-?[\\d.,]+) m", "Destination elevation: $1 m", "Cota del destino: $1 m"],
+    ["Desnível: (-?[\\d.,]+) m", "Elevation gain: $1 m", "Desnivel: $1 m"],
     ["90% das pessoas atendidas chegam em até " + N + " min\\. Maior caminhada: " + N + " min\\.", "90% of people served arrive within $1 min. Longest walk: $2 min.", "El 90% de las personas atendidas llega en hasta $1 min. Caminata más larga: $2 min."],
     [N + " pessoas atendidas · 90% em até " + N + " min · maior caminhada " + N + " min", "$1 people served · 90% within $2 min · longest walk $3 min", "$1 personas atendidas · 90% en hasta $2 min · caminata más larga $3 min"],
     ["Reduz " + N + " min por pessoa em relação à opção com menos locais\\.", "Saves $1 min per person compared with the option with fewest locations.", "Reduce $1 min por persona respecto a la opción con menos lugares."],

@@ -381,6 +381,9 @@
       if (options.roadTypes?.length && !options.roadTypes.includes(type))
         continue;
       if (p.foot === "no" || p.access === "no") continue;
+      // Uma ciclovia só integra a rede a pé com permissão explícita no dado.
+      // Não se presume que toda ciclovia permita circulação de pedestres.
+      if (type === "cycleway" && !["yes","designated","permissive"].includes(p.foot)) continue;
       const geometryLines = lines(f.geometry),
         rawIds = p.node_ids ?? p.osm_node_ids;
       const nodeLists =
@@ -792,6 +795,13 @@
       adj[b].push([a, cost, sec]);
       available.push([a, b]);
     }
+    const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
+    for(let node=0;node<adj.length;node++)if(component[node]<0){
+      const id=componentSizes.length,stack=[node];component[node]=id;let count=0;
+      while(stack.length){const u=stack.pop();count++;for(const [v] of adj[u])if(component[v]<0){component[v]=id;stack.push(v);}}
+      componentSizes.push(count);
+    }
+    const mainComponent=componentSizes.reduce((best,size,i)=>size>(componentSizes[best]||0)?i:best,0);
     function snap(p) {
       let best = { node: -1, d: Infinity };
       g.nodes.forEach((q, node) => {
@@ -1015,13 +1025,6 @@
     // a quantidade de locais. Mantém o limite de 300 candidatos do motor.
     if (balanced && o.mode !== "manual" && !o.enforceCapacity &&
       destinations.every(d=>d.capacity===null) && pending.size) {
-      const component=new Int32Array(adj.length).fill(-1);
-      let group=0;
-      for(let node=0;node<adj.length;node++)if(component[node]<0){
-        const stack=[node];component[node]=group;
-        while(stack.length){const u=stack.pop();for(const [v] of adj[u])if(component[v]<0){component[v]=group;stack.push(v);}}
-        group++;
-      }
       const groups=new Map();
       for(const c of automaticNodes){const k=component[c.node];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
       const missing=[...pending].sort((i,j)=>buildings[i].p[0]-buildings[j].p[0] || buildings[i].p[1]-buildings[j].p[1] || String(buildings[i].id).localeCompare(String(buildings[j].id)));
@@ -1290,7 +1293,13 @@
     const required = buildings.filter((b) => b.required),
       assigned = required.filter((b) => b.destination != null),
       walking = walkStats(assigned);
-    for(const d of selected)d.walking=walkStats(d.assigned.map(i=>buildings[i]));
+    for(const d of selected){
+      const origins=d.assigned.map(i=>buildings[i]),heights=origins.map(b=>b.elevation).filter(v=>v!==null);
+      d.walking=walkStats(origins);
+      d.originElevation={min:heights.length?Math.min(...heights):null,max:heights.length?Math.max(...heights):null,
+        minGain:heights.length && d.elevation!==null?d.elevation-Math.max(...heights):null};
+      d.network={component:component[d.node],nodes:componentSizes[component[d.node]],connectedToMain:component[d.node]===mainComponent};
+    }
     return {
       graph: g,
       available,
@@ -1313,6 +1322,7 @@
         elevationUnverified: selected.filter(d => d.elevation === null).length,
         unverifiedOrigins: required.filter(b => b.elevation === null).length,
         downhill: assigned.filter(b => b.elevation !== null && selected[b.destination].elevation !== null && selected[b.destination].elevation < b.elevation).length,
+        isolatedSuggestions: selected.filter(d=>d.origin==="algoritmo" && !d.network.connectedToMain).length,
         required: required.length,
         assigned: assigned.length,
         unassigned: pending.size,

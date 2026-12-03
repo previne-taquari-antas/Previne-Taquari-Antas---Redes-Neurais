@@ -297,6 +297,9 @@
         box-shadow: none;
         vertical-align: -4px;
       }
+      .dest-ic.isolated { background: #9b5c08; }
+      .terrain-legend { background: #fff; padding: 6px 8px; border: 1px solid #9db6ab; border-radius: 5px; font-size: 11px; color: #164a38; }
+      .terrain-ramp { height: 8px; margin: 4px 0; background: linear-gradient(to right, rgb(250,243,189), rgb(82,42,110)); }
       #results tr[data-i] {
         cursor: pointer;
       }
@@ -521,7 +524,7 @@
           <p class="muted">
             Para qualquer cidade do mundo. A página baixa o mapa das ruas e das
             casas, o relevo e os rios, e mostra quantas pessoas chegam a pé a um
-            lugar seguro no tempo escolhido.
+            ponto de encontro sugerido no tempo escolhido.
           </p>
           <fieldset id="terrainStart">
             <legend>Terreno (modelo de elevação, MDT)</legend>
@@ -535,6 +538,7 @@
               Buscar o relevo da área (automático)
             </button>
             <button id="downloadTerrain">Salvar o relevo em arquivo</button>
+            <label><input id="showTerrain" type="checkbox" checked disabled /> Mostrar cotas do terreno no mapa</label>
             <p id="terrainInfo" class="muted" role="status" aria-live="polite">
               Nenhum terreno carregado.
             </p>
@@ -724,10 +728,12 @@
               <label
                 >Classes highway separadas por vírgula<input
                   id="roadTypes"
-                  value="residential,unclassified,tertiary,secondary,primary,living_street,service,pedestrian,footway,path,steps,track,sem_classificacao"
+                  value="residential,unclassified,tertiary,secondary,primary,living_street,service,pedestrian,footway,path,steps,track,cycleway,sem_classificacao"
               /></label>
               <p class="muted">
-                Usa acesso a pé; exclui foot=no e access=no. Pontes e túneis em
+                Usa acesso a pé; exclui foot=no e access=no. Ciclovias só entram
+                com foot=yes, designated ou permissive. Retirar cycleway desta
+                lista exclui também essas ligações. Pontes e túneis em
                 níveis distintos não são conectados nos cruzamentos. A rede é
                 refeita ao calcular. Para ligar níveis diferentes em acessos de
                 pontes, forneça identificadores de nó compartilhados na base

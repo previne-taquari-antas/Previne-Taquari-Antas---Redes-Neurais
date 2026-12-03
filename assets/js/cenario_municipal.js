@@ -112,6 +112,7 @@
     state.revision++;
     const tinha = !!state.result;
     state.result = null;
+    buildingActions.clear();
     if (routeLayer) routeLayer.clearLayers();
     if (resultLayer) resultLayer.clearLayers();
     // sem resultado anterior, a área do resultado fica escondida até haver um
@@ -146,7 +147,10 @@
     resultLayer,
     displayLayers = [],
     drawer = null,
-    drawTarget = "blocks";
+    drawTarget = "blocks",
+    terrainOverlay = null,
+    terrainLegend = null;
+  const buildingActions = new Map();
   if (!window.L) {
     status(
       "Não foi possível carregar o mapa. Verifique a conexão e recarregue.",
@@ -155,6 +159,7 @@
     return;
   }
   map = L.map("map", { worldCopyJump: true }).setView([10, -20], 2);
+  map.createPane("terrainPane").style.zIndex=300;
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution:
@@ -231,13 +236,15 @@
                 color: colors[kind],
               }),
         onEachFeature: (f, l) => {
-          l.bindPopup(
-            popupText(
+          const layerPopup=()=>popupText(
               labels[kind] +
                 ": " +
-                (f.properties?.nome || f.properties?.name || f.id || ""),
-            ),
-          );
+                (f.properties?.nome || f.properties?.name || f.id || "") +
+                (kind==="buildings" && state.terrain ? " · Cota estimada: "+(E.elevationAt(state.terrain,E.representative(f.geometry))?.toFixed(1) ?? "—")+" m" : "") +
+                (kind==="buildings" && state.result?.buildings[layer.features.indexOf(f)]?.required===false ? " · Fora da demanda deste cenário" : "")
+            );
+          l.bindPopup(layerPopup);
+          if(kind==="buildings")l.on("click",()=>buildingActions.get(f)?.());
           if (
             !["roads", "buildings"].includes(kind) &&
             layer.features.length < 2000 &&
@@ -1111,6 +1118,7 @@
       ($("municipality").value || "Município não identificado");
     box.append(h);
     const n0 = (v) => Number(v).toLocaleString(LOC()),
+      elevationText = (v) => Number.isFinite(v)?v.toLocaleString(LOC(),{maximumFractionDigits:1}):"—",
       walkMinutes = (seconds) => Number.isFinite(seconds) ? (seconds/60).toLocaleString(LOC(),{maximumFractionDigits:1}) : "—",
       el = (tag, cls, text) => {
         const e = document.createElement(tag);
@@ -1290,6 +1298,10 @@
               : "As capacidades cadastradas foram respeitadas. ") +
           "A escolha dos pontos é aproximada; pode existir uma solução melhor.");
     if (note.textContent) box.append(note);
+    if(r.destinations.some(d=>d.origin==="algoritmo"))
+      box.append(el("p","notice","Locais automáticos são sugestões de terreno para vistoria, não abrigos cadastrados. Confira o espaço disponível e a cota das moradias atendidas."));
+    if(s.isolatedSuggestions)
+      box.append(el("p","alerta","Há sugestões em trechos sem ligação com a maior rede de ruas do recorte. Esses pontos aparecem em marrom. Confira os acessos antes de adotá-los."));
     if (!s.terrainUsed || s.elevationUnverified || s.unverifiedOrigins)
       box.append(el("p", "alerta", "Há destinos com altitude não verificada. Carregue um MDT que cubra a área antes de confirmar os pontos."));
     else if (r.destinations.length)
@@ -1323,7 +1335,7 @@
       tr.dataset.i = i;
       tr.tabIndex = 0;
       const tdn = document.createElement("td");
-      tdn.append(el("span", "dest-ic sm", String(i + 1)));
+      tdn.append(el("span", "dest-ic sm"+(d.origin==="algoritmo"&&!d.network.connectedToMain?" isolated":""), String(i + 1)));
       tr.append(tdn);
       for (const [column,t] of [
         nomeCurto(d.name),
@@ -1339,6 +1351,8 @@
         td.textContent = t;
         if(column===0 && d.walking?.people)
           td.append(el("div","muted walk-times",`Média: ${walkMinutes(d.walking.meanSeconds)} min · Maior: ${walkMinutes(d.walking.maxSeconds)} min`));
+        if(column===0 && d.originElevation.minGain!==null)
+          td.append(el("div","muted terrain-evidence",`Desnível mínimo: ${elevationText(d.originElevation.minGain)} m`));
         tr.append(td);
       }
       table.append(tr);
@@ -1347,7 +1361,7 @@
         alt: "Ponto de encontro " + (i + 1),
         zIndexOffset: 500,
         icon: L.divIcon({
-          className: "dest-ic",
+          className: "dest-ic"+(d.origin==="algoritmo"&&!d.network.connectedToMain?" isolated":""),
           html: String(i + 1),
           iconSize: [26, 26],
         }),
@@ -1361,7 +1375,10 @@
               " · " +
               n0(d.used) +
               " pessoas · capacidade " +
-              (d.capacity ?? "não informada") + " · " + (d.elevation === null ? "Altitude não verificada" : "Cota estimada: " + d.elevation.toFixed(1) + " m"),
+              (d.capacity ?? "não informada") + " · " + (d.elevation === null ? "Altitude não verificada" : "Cota estimada: " + d.elevation.toFixed(1) + " m") +
+              " · "+(d.origin==="algoritmo"?"Terreno sugerido; não é abrigo cadastrado":"Destino cadastrado") +
+              (d.originElevation.min!==null?` · Cotas das moradias: ${elevationText(d.originElevation.min)} a ${elevationText(d.originElevation.max)} m · Desnível mínimo: ${elevationText(d.originElevation.minGain)} m`:"") +
+              (!d.network.connectedToMain?" · Trecho sem ligação com a rede principal":""),
           ),
         )
         .addTo(resultLayer);
@@ -1402,6 +1419,7 @@
         n0(n) + (n === 1 ? " edificação: " : " edificações: ") + reason + ". " + (actions[reason] || "");
       box.append(p);
     }
+    buildingActions.clear();
     r.buildings.forEach((b, i) => {
       if (!b.required) return;
       // casas menores e um pouco transparentes, para a mancha azul aparecer por baixo delas
@@ -1418,7 +1436,7 @@
           b.crossesFlood && b.destination != null ? "#ffd60a" : undefined,
         fillOpacity: 0.6,
       }).addTo(resultLayer);
-      l.on("click", () => {
+      const showBuilding = () => {
         routeLayer.clearLayers();
         const pts = E.route(r, i);
         if (pts.length)
@@ -1443,11 +1461,14 @@
                   nomeCurto(r.destinations[b.destination].name) +
                   ") · " +
                   (b.seconds / 60).toFixed(1) +
-                  " min" +
+              " min" +
+                  (b.elevation!==null && r.destinations[b.destination].elevation!==null?` · Cota da moradia: ${elevationText(b.elevation)} m · Cota do destino: ${elevationText(r.destinations[b.destination].elevation)} m · Desnível: ${elevationText(r.destinations[b.destination].elevation-b.elevation)} m`:"") +
                   (b.crossesFlood ? " · a rota passa pela mancha" : "")),
           ),
         ).openPopup();
-      });
+      };
+      l.on("click",showBuilding);
+      buildingActions.set(state.layers.buildings.features[i],showBuilding);
     });
     $("csv").disabled = $("routes").disabled = false;
     // o que fazer com o resultado, sem abrir as opções avançadas
@@ -1627,6 +1648,11 @@
             "maior_tempo_min",
             "media_destino_min",
             "maior_tempo_destino_min",
+            "menor_cota_moradias_destino_m",
+            "maior_cota_moradias_destino_m",
+            "menor_desnivel_destino_m",
+            "destino_ligado_rede_principal",
+            "origem_destino",
           ],
         ];
       for (const b of r.buildings) {
@@ -1658,6 +1684,11 @@
           r.summary.maxWalkSeconds == null ? "" : (r.summary.maxWalkSeconds/60).toFixed(2),
           d?.walking?.meanSeconds == null ? "" : (d.walking.meanSeconds/60).toFixed(2),
           d?.walking?.maxSeconds == null ? "" : (d.walking.maxSeconds/60).toFixed(2),
+          d?.originElevation.min ?? "",
+          d?.originElevation.max ?? "",
+          d?.originElevation.minGain ?? "",
+          d?.network.connectedToMain ?? "",
+          d?.origin ?? "",
         ]);
       }
       const csv =
@@ -1815,7 +1846,41 @@
         ? "Terreno fora da área atual. Busque outro relevo ou importe um GeoTIFF que cubra a área."
         : `${state.terrain.source}${state.terrain.fileBytes ? " · arquivo " + (state.terrain.fileBytes / 1048576).toLocaleString(LOC(), { maximumFractionDigits: 1 }) + " MB" : ""} · ${state.terrain.width} × ${state.terrain.height} pontos sobre a área (com folga em volta).`
       : "Nenhum terreno carregado.", LANG);
+    renderTerrain();
   }
+  function renderTerrain() {
+    if(terrainOverlay){terrainOverlay.remove();terrainOverlay=null;}
+    if(terrainLegend){terrainLegend.remove();terrainLegend=null;}
+    const t=state.terrain,enabled=!!t && terrainCovers(t);
+    $("showTerrain").disabled=!enabled;
+    if(!enabled || !$("showTerrain").checked)return;
+    let low=Infinity,high=-Infinity;
+    for(const v of t.values)if(Number.isFinite(v)){low=Math.min(low,v);high=Math.max(high,v);}
+    if(!Number.isFinite(low))return;
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.min(512,t.width);canvas.height=Math.min(512,t.height);
+    const context=canvas.getContext("2d"),pixels=context.createImageData(canvas.width,canvas.height);
+    for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
+      const v=t.values[Math.min(t.height-1,Math.floor((y+.5)*t.height/canvas.height))*t.width+Math.min(t.width-1,Math.floor((x+.5)*t.width/canvas.width))];
+      if(!Number.isFinite(v))continue;
+      const f=high>low?(v-low)/(high-low):0,i=(y*canvas.width+x)*4;
+      pixels.data[i]=Math.round(250-168*f);pixels.data[i+1]=Math.round(243-201*f);pixels.data[i+2]=Math.round(189-79*f);pixels.data[i+3]=255;
+    }
+    context.putImageData(pixels,0,0);
+    const [w,s,e,n]=t.bbox;
+    terrainOverlay=L.imageOverlay(canvas.toDataURL(),[[s,w],[n,e]],{pane:"terrainPane",opacity:.35,interactive:false,className:"terrain-overlay"}).addTo(map);
+    terrainLegend=L.control({position:"topleft"});
+    terrainLegend.onAdd=()=>{
+      const box=L.DomUtil.create("div","terrain-legend");
+      const title=document.createElement("div"),bar=document.createElement("div"),range=document.createElement("div");
+      title.textContent=I.tr("Cotas do terreno (m)",LANG);bar.className="terrain-ramp";
+      range.textContent=Math.round(low).toLocaleString(LOC())+" — "+Math.round(high).toLocaleString(LOC());
+      box.append(title,bar,range);box.title=I.tr("Claro: menor cota; escuro: maior cota. Cotas estimadas pelo modelo.",LANG);
+      L.DomEvent.disableClickPropagation(box);return box;
+    };
+    terrainLegend.addTo(map);
+  }
+  $("showTerrain").onchange=renderTerrain;
   function terrainCovers(t) {
     if (!t) return false;
     if (!state.layers.aoi?.features.length) return true;

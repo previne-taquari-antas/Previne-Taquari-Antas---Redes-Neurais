@@ -196,6 +196,13 @@ test('reported Porto Alegre scenario: fewer points and lower mean with preserved
  A.deepEqual(repeat.summary,r.summary);
  A.deepEqual(repeat.destinations.map(d=>d.p),r.destinations.map(d=>d.p));
  A.deepEqual(repeat.alternatives,r.alternatives);
+ const connected=E.plan(structuredClone(fixture.data),{...fixture.options,terrain:fixture.terrain,pointObjective:'balanced',roadTypes:fixture.options.roadTypes+',cycleway'});
+ const oldBeco=r.destinations.find(d=>E.distance(d.p,[-51.2283637,-30.0826707])<1);
+ A(oldBeco,'reported isolated Beco 1 must be present in the old street filter');
+ A(!connected.destinations.some(d=>E.distance(d.p,oldBeco.p)<1));
+ A(connected.summary.served>=r.summary.served);
+ const byId=new Map(connected.buildings.map(b=>[b.id,b]));
+ for(const i of oldBeco.assigned){const b=byId.get(r.buildings[i].id);A(b.destination!=null);A(connected.destinations[b.destination].elevation>oldBeco.elevation);A(b.seconds<=1200);}
 });
 test('weighted 90th percentile distinguishes nine residents from one distant household',()=>{
  const d=medianData();d.destinations=fc([feature('Point',[0,0],{name:'Fixed'})]);
@@ -241,4 +248,21 @@ test('supplementary network search cannot offer an eligible point beyond the wal
  A.equal(r.summary.served,0);A.equal(r.summary.unassigned,1);A.equal(r.destinations.length,0);
  A.equal(r.summary.meanWalkSeconds,null);A.equal(r.summary.p90WalkSeconds,null);
  A.equal(r.buildings[0].reason,'Sem destino alcançável no tempo escolhido');
+});
+test('pedestrian-permitted cycleways connect the walking network while prohibitions and street choices remain effective',()=>{
+ const d={roads:fc([feature('LineString',[[0,0],[.001,0]],{highway:'residential'}),feature('LineString',[[.001,0],[.004,0]],{highway:'cycleway',foot:'designated'})]),
+  buildings:fc([feature('Point',[0,0],{population:3})]),destinations:fc([feature('Point',[.004,0],{name:'Destination'})])};
+ const o={...balancedOptions,mode:'manual',roadTypes:'residential,cycleway'};
+ for(const foot of ['yes','designated','permissive']){d.roads.features[1].properties.foot=foot;A.equal(E.plan(d,o).summary.served,3);}
+ for(const foot of ['no',undefined]){d.roads.features[1].properties.foot=foot;A.equal(E.plan(d,o).summary.served,0);}
+ d.roads.features[1].properties.foot='designated';
+ A.equal(E.plan(d,{...o,roadTypes:'residential'}).summary.served,0);
+ d.roads.features[1].properties.access='no';A.equal(E.plan(d,o).summary.served,0);
+});
+test('origin elevations and disconnected suggestions are explicit for inspection',()=>{
+ const d={roads:fc([feature('LineString',[[0,0],[.001,0],[.002,0]]),feature('LineString',[[.01,0],[.011,0]])]),
+  buildings:fc([feature('Point',[0,0],{population:3}),feature('Point',[.01,0],{population:2})])};
+ const terrain={width:2,height:2,bbox:[-.001,-.001,.012,.001],values:[10,20,10,20]},r=E.plan(d,{...balancedOptions,terrain,destinationPriority:'coverage'});
+ A(r.summary.isolatedSuggestions>0);
+ for(const target of r.destinations){const h=target.assigned.map(i=>r.buildings[i].elevation);A.equal(target.originElevation.min,Math.min(...h));A.equal(target.originElevation.max,Math.max(...h));A.equal(target.originElevation.minGain,target.elevation-Math.max(...h));A(target.network.nodes>=2);}
 });
