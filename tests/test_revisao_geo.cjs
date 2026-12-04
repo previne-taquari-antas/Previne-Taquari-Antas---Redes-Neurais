@@ -62,7 +62,8 @@ test('F07: a saved 373x288 raster is imported without resampling', async () => {
 });
 function largeImage() {
   const calls=[];
-  const image={getGeoKeys:()=>({GeographicTypeGeoKey:4326}),getFileDirectory:()=>({RowsPerStrip:1,BitsPerSample:[32]}),
+  const image={getGeoKeys:()=>({GeographicTypeGeoKey:4326}),getFileDirectory:()=>({RowsPerStrip:1,BitsPerSample:[32],
+    ModelPixelScale:[.001,.001,0],ModelTiepoint:[0,0,0,0,100,0]}),
     getBoundingBox:()=>[0,0,100,100],getWidth:()=>100000,getHeight:()=>100000,getGDALNoData:()=>null,
     readRasters:async (options)=>{
       calls.push(options);const [x0,y0,x1,y1]=options.window;
@@ -87,7 +88,8 @@ test('F07: an oversized selected window fails explicitly without resizing/readin
 test('F07: a tiny window cannot force decoding an unbounded whole-image strip', async () => {
   let read=false;
   const image={getGeoKeys:()=>({GeographicTypeGeoKey:4326}),
-    getFileDirectory:()=>({RowsPerStrip:100000,BitsPerSample:[32]}),
+    getFileDirectory:()=>({RowsPerStrip:100000,BitsPerSample:[32],
+      ModelPixelScale:[.001,.001,0],ModelTiepoint:[0,0,0,0,100,0]}),
     getBoundingBox:()=>[0,0,100,100],getWidth:()=>100000,getHeight:()=>100000,getGDALNoData:()=>null,
     readRasters:async()=>{read=true;return [];}};
   const tiff={getImage:async()=>image};
@@ -142,4 +144,72 @@ test('F16 RC2: a moderate 98m to 100m gain survives centre roundoff next to NoDa
   A.equal(E.elevationAt(t,origin),98);
   A.equal(E.elevationAt(t,destination),100);
   A.equal(E.elevationAt(t,destination)-E.elevationAt(t,origin),2);
+});
+
+function orientedFixture({flipX=false,flipY=false,point=false,offsetTie=false,nodata=false,matrix=false}={}) {
+  const width=9,height=7,dx=.001,dy=.0005,bbox=[18.9,69.6,18.9+width*dx,69.6+height*dy],
+    canonical=Array.from({length:width*height},(_,i)=>100+(i%width)+10*Math.floor(i/width));
+  if(nodata)canonical[3*width+4]=NaN;
+  const values=Array.from({length:width*height},(_,i)=>canonical[
+      (flipY?height-1-Math.floor(i/width):Math.floor(i/width))*width+(flipX?width-1-i%width:i%width)]),
+    sx=flipX?-dx:dx,sy=flipY?dy:-dy,
+    origin=[(flipX?bbox[2]:bbox[0])+(point?sx/2:0),(flipY?bbox[1]:bbox[3])+(point?sy/2:0)],
+    buffer=T.writeGeoTIFF({width,height,bbox,values}),view=new DataView(buffer);
+  for(let i=0;i<view.getUint16(8,true);i++){
+    const at=10+i*12,tag=view.getUint16(at,true),off=view.getUint32(at+8,true);
+    if(tag===33550){view.setFloat64(off,sx,true);view.setFloat64(off+8,-sy,true);}
+    if(tag===33922){const ix=offsetTie?3:0,iy=offsetTie?2:0;
+      view.setFloat64(off,ix,true);view.setFloat64(off+8,iy,true);
+      view.setFloat64(off+24,origin[0]+ix*sx,true);view.setFloat64(off+32,origin[1]+iy*sy,true);}
+    if(tag===34735 && point)view.setUint16(off+22,2,true);
+  }
+  if(matrix){
+    const off=(buffer.byteLength+7)&~7,larger=new ArrayBuffer(off+128),v=new DataView(larger);
+    new Uint8Array(larger).set(new Uint8Array(buffer));
+    for(let i=0;i<v.getUint16(8,true);i++){const at=10+i*12;if(v.getUint16(at,true)===33550){
+      v.setUint16(at,34264,true);v.setUint32(at+4,16,true);v.setUint32(at+8,off,true);}}
+    [sx,0,0,origin[0],0,sy,0,origin[1],0,0,1,0,0,0,0,1].forEach((z,i)=>v.setFloat64(off+8*i,z,true));
+    return {buffer:larger,width,height,bbox,canonical,dx,dy};
+  }
+  return {buffer,width,height,bbox,canonical,dx,dy};
+}
+test('HG01: signed GeoTIFF axes preserve native values and cell centres for Area and Point',async()=>{
+  const {fromArrayBuffer}=await geotiff;
+  for(const flipX of [false,true])for(const flipY of [false,true])for(const point of [false,true]){
+    const f=orientedFixture({flipX,flipY,point}),t=await readTerrain(await fromArrayBuffer(f.buffer),null);
+    A.deepEqual(Array.from(t.values),f.canonical);f.bbox.forEach((v,i)=>closeTo(t.bbox[i],v));
+    for(let y=0;y<f.height;y++)for(let x=0;x<f.width;x++){
+      const p=[f.bbox[0]+(x+.5)*f.dx,f.bbox[3]-(y+.5)*f.dy];
+      closeTo(E.elevationAt(t,p),f.canonical[y*f.width+x]);
+    }
+  }
+});
+test('HG01: asymmetric crops and interpolation halos are invariant to signed native axes',async()=>{
+  const {fromArrayBuffer}=await geotiff;
+  for(const flipX of [false,true])for(const flipY of [false,true])for(const point of [false,true]){
+    const f=orientedFixture({flipX,flipY,point}),file=await fromArrayBuffer(f.buffer),full=await readTerrain(file,null),
+      box=[f.bbox[0]+1.8*f.dx,f.bbox[1]+1.8*f.dy,f.bbox[0]+4.3*f.dx,f.bbox[1]+3.2*f.dy],
+      crop=await readTerrain(file,box);
+    A(crop.width<f.width && crop.height<f.height);
+    for(let i=0;i<=10;i++)for(let j=0;j<=10;j++){
+      const p=[box[0]+(box[2]-box[0])*i/10,box[1]+(box[3]-box[1])*j/10];
+      closeTo(E.elevationAt(crop,p),E.elevationAt(full,p));
+    }
+  }
+});
+test('HG01: axis-aligned transformations and nonzero raster tiepoints retain their true origin',async()=>{
+  const {fromArrayBuffer}=await geotiff;
+  for(const flipX of [false,true])for(const flipY of [false,true])for(const point of [false,true])
+    for(const extra of [{offsetTie:true},{matrix:true}]){
+      const f=orientedFixture({flipX,flipY,point,...extra}),t=await readTerrain(await fromArrayBuffer(f.buffer),null);
+      f.bbox.forEach((v,i)=>closeTo(t.bbox[i],v));A.deepEqual(Array.from(t.values),f.canonical);
+    }
+});
+test('HG01: normalized NoData and exported GeoTIFF retain correct cells after both axis reversals',async()=>{
+  const {fromArrayBuffer}=await geotiff,f=orientedFixture({flipX:true,flipY:true,point:true,nodata:true}),
+    t=await readTerrain(await fromArrayBuffer(f.buffer),null),again=await readTerrain(await fromArrayBuffer(T.writeGeoTIFF(t)),null);
+  A(Number.isNaN(t.values[3*f.width+4]));A(Number.isNaN(again.values[3*f.width+4]));
+  const p=[f.bbox[0]+3.5*f.dx,f.bbox[3]-3.5*f.dy];
+  A.equal(E.elevationAt(t,p),133);A.equal(E.elevationAt(again,p),133);
+  A.equal(E.elevationAt(t,[p[0]+.01*f.dx,p[1]]),null);
 });

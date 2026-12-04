@@ -170,3 +170,41 @@ test('RC2 coincident paths on different floors keep network warnings stable unde
  d.roads.features.reverse();const b=E.plan(d,{...options,mode:'automatico',pointObjective:'balanced'});
  A.deepEqual(b.summary,a.summary);A.deepEqual(b.destinations.map(x=>x.network),a.destinations.map(x=>x.network));
 });
+
+test('N01 closed OSM node applies to its source topology, not an independent bridge or tunnel above it',()=>{
+ for(const structure of ['bridge','tunnel'])for(const layer of [0,1]){
+  const roads=[road([xy(-100),xy(0),xy(100)],{[structure]:'yes',layer,osm_node_ids:['a','b','c']}),
+   road([xy(0,-100),xy(0),xy(0,100)],{osm_node_ids:['d','e','f'],osm_node_tags:[{},{barrier:'gate',foot:'no'},{}]})];
+  const d=data(roads,xy(-100),xy(100));
+  Object.assign(d.buildings.features[0].properties,{[structure]:'yes',layer});
+  Object.assign(d.destinations.features[0].properties,{[structure]:'yes',layer});
+  const r=E.plan(d,options);A.equal(r.summary.served,1);A(Math.abs(r.buildings[0].seconds-200)<1e-6);
+  d.buildings.features[0]=f('Point',xy(0,-100));d.destinations.features[0]=f('Point',xy(0,100));
+  A.equal(E.plan(d,options).summary.served,0,'gate still closes its own source road');
+ }
+});
+test('N01 municipal obstructions stay spatial even when a source-node barrier is scoped by level',()=>{
+ const d=data([road([xy(-100),xy(0),xy(100)],{bridge:'yes',layer:1,osm_node_ids:['a','b','c']})],xy(-100),xy(100),{blocks:fc([rect(-1,-20,1,20)])});
+ Object.assign(d.buildings.features[0].properties,{bridge:'yes',layer:1});
+ Object.assign(d.destinations.features[0].properties,{bridge:'yes',layer:1});
+ A.equal(E.plan(d,options).summary.served,0);
+});
+test('N03 a completely pruned closest lane does not hide a clear ten metre access to a usable street',()=>{
+ const live=road([xy(-100,10),xy(100,10)],{osm_node_ids:['a','b']}),
+  dead=road([xy(-10,-1),xy(10,-1)],{osm_node_ids:['c','d']}),
+  blocks=fc([rect(-5.1,-1.5,-4.9,-.5),rect(4.9,-1.5,5.1,-.5)]),
+  d=data([live,dead],xy(0),xy(100,10),{blocks}),o={...options,snapMax:20},r=E.plan(d,o);
+ A.equal(r.summary.served,1);A(Math.abs(r.buildings[0].seconds-110)<1e-6);
+ A.equal(E.hit(xy(0),xy(0,10),blocks.features),false);
+ A(r.graph.nodes.length<20,'fallback adds one selected projection, not every nearby edge');
+ d.roads.features.reverse();A.equal(E.plan(d,o).summary.served,1);
+ d.blocks.features.push(rect(-1000,4,1000,6));
+ A.equal(E.plan(d,o).summary.served,0,'a blocked alternative connector cannot be used');
+});
+test('N03 fallback preserves known five metre subpaths and does not attach upper floors to ground roads',()=>{
+ const d=data([road([xy(0),xy(200)]),road([xy(0,10),xy(200,10)])],xy(105),xy(110));
+ const classes=Array(200).fill(1);classes[100]=0;
+ d.flood={...fc([]),coverage:{version:1,width:200,height:1,bbox:[0,m(-20),m(200),m(20)],classes}};
+ const r=E.plan(d,{...options,minutes:10/60});A.equal(r.summary.served,1);A(Math.abs(r.buildings[0].seconds-5)<1e-6);
+ d.buildings.features[0].properties.level=1;A.equal(E.plan(d,options).summary.served,0);
+});

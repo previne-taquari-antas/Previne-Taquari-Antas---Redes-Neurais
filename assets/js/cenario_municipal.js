@@ -82,6 +82,18 @@
   }
   const importOperations = new Map();
   let terrainReadOperation = 0;
+  let placeSearchOperation = 0;
+  let placeSelectionOperation = 0;
+  function cancelPlaceSearch() {
+    placeSearchOperation++;
+    placeSelectionOperation++;
+    $("placeSearch").disabled = false;
+    $("placeResults").replaceChildren();
+  }
+  function currentPlaceSearch(context) {
+    return context.operation === placeSearchOperation &&
+      context.revision === state.revision && context.query === $("placeQuery").value.trim();
+  }
   function clearPendingTerrain() {
     terrainReadOperation++;
     state.pendingTerrainFile = null;
@@ -216,6 +228,7 @@
       }
     }
     state.revision++;
+    cancelPlaceSearch();
     const tinha = !!state.result;
     state.result = null;
     state.snapshot = null;
@@ -755,14 +768,14 @@
       ],
       { maxZoom: 16 },
     );
-  function usaLimite(l) {
+  function usaLimite(l, query) {
     try {
       state.layers.aoi = E.validate(
         { type: "Feature", properties: { nome: l.nome }, geometry: l.limite },
         "aoi",
       );
       state.sources.aoi = "OpenStreetMap (Nominatim): " + l.nome;
-      sugereNome(l);
+      sugereNome(l, query);
       invalidate();
       render();
       fit();
@@ -780,11 +793,11 @@
   }
   // o nome do lugar procurado identifica o cenário, enquanto a pessoa não escrever outro
   let nomeAuto = "";
-  function sugereNome(l) {
+  function sugereNome(l, query) {
     const campo = $("municipality");
     if (campo.value.trim() && campo.value !== nomeAuto) return;
     // o nome que a pessoa digitou (o do serviço de busca pode vir em outra escrita, como 熊本県)
-    const digitado = $("placeQuery").value.split(",")[0].trim();
+    const digitado = query.split(",")[0].trim();
     nomeAuto = campo.value = (digitado || l.nome.split(",")[0].trim()).slice(
       0,
       140,
@@ -794,14 +807,15 @@
   // cidade, numa escala em que a parte visível cabe no limite; aí basta tocar em "Usar esta parte".
   // município grande: troca o centro geométrico pela sede marcada no OSM (poucos segundos; se a
   // API não responder, fica o ponto do Nominatim)
-  async function acertaSede(l) {
+  async function acertaSede(l, context) {
     if (l.sedeVista || !l.relacao || !l.centro) return;
     l.sedeVista = true;
     if (O.areaKm2(l.caixa) <= O.AREA_MAX_KM2) return;
     try {
       const ref = O.sedeDaRelacao(await pega(O.urlRelacao(l.relacao), {}, 6));
+      if (!currentPlaceSearch(context)) return;
       const p = ref && O.pontoDoNo(await pega(O.urlNo(ref), {}, 6), l.caixa);
-      if (p) l.centro = p;
+      if (currentPlaceSearch(context) && p) l.centro = p;
     } catch (e) {
       // sem a sede, vale o ponto central do Nominatim
     }
@@ -811,7 +825,8 @@
       map.setView([l.centro[1], l.centro[0]], 15);
     else vaiPara(l.caixa);
   }
-  function mostraLugares(lista) {
+  function mostraLugares(lista, context) {
+    if (!currentPlaceSearch(context)) return;
     const ul = $("placeResults");
     ul.replaceChildren();
     for (const l of lista) {
@@ -821,22 +836,30 @@
       nome.textContent = l.nome;
       ir.textContent = "Ver no mapa";
       ir.onclick = async () => {
-        sugereNome(l);
-        await acertaSede(l);
+        if (!currentPlaceSearch(context)) return;
+        const selection = ++placeSelectionOperation;
+        sugereNome(l, context.query);
+        await acertaSede(l, context);
+        if (!currentPlaceSearch(context) || selection !== placeSelectionOperation) return;
         irAoLugar(l);
       };
       li.append(nome, ir);
       if (l.limite) {
         const usar = document.createElement("button");
         usar.textContent = "Usar o limite como área";
-        usar.onclick = () => usaLimite(l);
+        usar.onclick = () => {
+          if (currentPlaceSearch(context)) {
+            placeSelectionOperation++;
+            usaLimite(l, context.query);
+          }
+        };
         li.append(usar);
       }
       ul.append(li);
     }
     I.aplica([ul], LANG);
     if (lista.length) {
-      sugereNome(lista[0]);
+      sugereNome(lista[0], context.query);
       irAoLugar(lista[0]);
     }
   }
@@ -944,9 +967,11 @@
   const mostra = (el) =>
     el && el.scrollIntoView({ behavior: "smooth", block: "start" });
   $("viewAreaMap").onclick = () => $("viewArea").click();
-  $("placeSearch").onclick = () =>
-    busy($("placeSearch"), async () => {
-      const q = $("placeQuery").value.trim();
+  $("placeSearch").onclick = async () => {
+    const context = { operation: ++placeSearchOperation, revision: state.revision,
+      query: $("placeQuery").value.trim() }, q = context.query;
+    $("placeSearch").disabled = true;
+    try {
       if (q.length < 3) throw Error("Escreva o nome do lugar.");
       status("Procurando “" + q + "”…");
       let lista;
@@ -954,17 +979,22 @@
         try {
           lista = O.lugares(await pega(O.urlLugar(q), {}, 30));
         } catch (primeira) {
+          if (!currentPlaceSearch(context)) return;
           // o serviço de busca limita pedidos seguidos: uma segunda tentativa costuma passar
           await espera(2500);
+          if (!currentPlaceSearch(context)) return;
           lista = O.lugares(await pega(O.urlLugar(q), {}, 30));
         }
       } catch (err) {
+        if (!currentPlaceSearch(context)) return;
         throw Error(
           "A busca de lugares não respondeu. Tente de novo em instantes ou aproxime o mapa e desenhe a área.",
         );
       }
-      if (lista.length) await acertaSede(lista[0]);
-      mostraLugares(lista);
+      if (!currentPlaceSearch(context)) return;
+      if (lista.length) await acertaSede(lista[0], context);
+      if (!currentPlaceSearch(context)) return;
+      mostraLugares(lista, context);
       passoFeito(1, lista.length > 0);
       if (lista.length && celular()) mostra($("map"));
       status(
@@ -973,7 +1003,16 @@
           : "Nenhum lugar encontrado com esse nome. Tente incluir o estado ou o país.",
         !lista.length,
       );
-    });
+    } catch (err) {
+      if (currentPlaceSearch(context)) {
+        status(err.message, true);
+        $("status").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    } finally {
+      if (context.operation === placeSearchOperation) $("placeSearch").disabled = false;
+    }
+  };
+  $("placeQuery").addEventListener("input", cancelPlaceSearch);
   $("placeQuery").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -1787,6 +1826,7 @@
         if (!e.target.files[0]) return;
         // Cancel older asynchronous work without clearing the active scenario.
         // Nothing from the candidate file is committed until validation ends.
+        cancelPlaceSearch();
         const revision = ++state.revision;
         const data = await fileJSON(e.target.files[0], true);
         assertRevision(revision);
@@ -1835,6 +1875,8 @@
     clearPendingTerrain();
     forgetHand();
     restoreDefaults();
+    $("placeQuery").value = "";
+    nomeAuto = "";
     invalidate();
     render();
     updateTerrain();
@@ -2170,19 +2212,28 @@
       throw Error(
         "Use um GeoTIFF geográfico EPSG:4326. Reprojete o raster antes de importar.",
       );
-    const matrix = im.getFileDirectory().ModelTransformation;
-    if (matrix && (matrix[1] !== 0 || matrix[4] !== 0 || matrix[0] <= 0 || matrix[5] >= 0 ||
+    const directory = im.getFileDirectory(), matrix = directory.ModelTransformation;
+    if (matrix && (matrix[1] !== 0 || matrix[4] !== 0 || !Number.isFinite(matrix[0]) || !matrix[0] ||
+      !Number.isFinite(matrix[5]) || !matrix[5] ||
       matrix[12] !== 0 || matrix[13] !== 0 || matrix[15] !== 1))
       throw Error("GeoTIFF com rotação ou inclinação de grade não suportado. Reprojete para EPSG:4326 com norte para cima antes de importar.");
-    const rawBox = im.getBoundingBox(),
-      iw = im.getWidth(), ih = im.getHeight(),
-      dx = (rawBox[2] - rawBox[0]) / iw,
-      dy = (rawBox[3] - rawBox[1]) / ih,
+    const iw = im.getWidth(), ih = im.getHeight(), scale = directory.ModelPixelScale,
+      tie = directory.ModelTiepoint,
+      stepX = matrix ? matrix[0] : scale?.[0],
+      stepY = matrix ? matrix[5] : scale && -scale[1],
+      originX = matrix ? matrix[3] : tie && tie[3] - tie[0] * stepX,
+      originY = matrix ? matrix[7] : tie && tie[4] - tie[1] * stepY;
+    if (![stepX, stepY, originX, originY].every(Number.isFinite) || !stepX || !stepY)
+      throw Error("Georreferenciamento do GeoTIFF inválido: confira escala, origem e orientação dos eixos.");
+    const rawBox = [Math.min(originX, originX + iw * stepX), Math.min(originY, originY + ih * stepY),
+        Math.max(originX, originX + iw * stepX), Math.max(originY, originY + ih * stepY)],
+      dx = Math.abs(stepX), dy = Math.abs(stepY), flipX = stepX < 0, flipY = stepY > 0,
       point = keys.GTRasterTypeGeoKey === 2,
-      // GeoTIFF.js reports the tiepoint as the origin for PixelIsPoint too.
+      // A Point tiepoint locates a sample, not a cell edge. The correction uses
+      // signed steps, including reversed axes (GeoTIFF 1.1 requirement 10.5).
       // Internal rasters always use cell-edge bounds and centre samples.
       ib = point
-        ? [rawBox[0] - dx/2, rawBox[1] + dy/2, rawBox[2] - dx/2, rawBox[3] + dy/2]
+        ? [rawBox[0] - stepX/2, rawBox[1] - stepY/2, rawBox[2] - stepX/2, rawBox[3] - stepY/2]
         : rawBox,
       b = bbox || ib,
       inter = [
@@ -2212,8 +2263,7 @@
         sourceRasterType: point ? "PixelIsPoint" : "PixelIsArea", resampling: "none" };
       throw Error("O recorte excede 4 milhões de células na resolução original. Selecione uma área de interesse menor, ou prepare um GeoTIFF com resolução explicitamente adequada ao estudo. As cotas não foram reduzidas automaticamente.");
     }
-    const directory = im.getFileDirectory(),
-      blockPixels = directory.TileWidth && directory.TileLength
+    const blockPixels = directory.TileWidth && directory.TileLength
         ? directory.TileWidth * directory.TileLength
         : iw * Math.min(ih, directory.RowsPerStrip || ih),
       bits = Array.from(directory.BitsPerSample || [64]),
@@ -2229,21 +2279,31 @@
       ib[0] + (window[2] / iw) * (ib[2] - ib[0]),
       ib[3] - (window[1] / ih) * (ib[3] - ib[1]),
     ];
-    // The image reader only fetches strips/tiles intersecting this window.
+    // The window above is in canonical west-to-east/north-to-south order.
+    // Convert it to native indices before reading; only then normalize the
+    // returned rows/columns. This preserves both native values and the halo.
+    const nativeWindow = [flipX ? iw - window[2] : window[0], flipY ? ih - window[3] : window[1],
+      flipX ? iw - window[0] : window[2], flipY ? ih - window[1] : window[3]];
     const rasters = await im.readRasters({
-      window,
+      window: nativeWindow,
       samples: [0],
+    });
+    const values = Array.from({ length: width * height }, (_, i) => {
+      const x = i % width, y = Math.floor(i / width),
+        v = rasters[0][(flipY ? height - 1 - y : y) * width + (flipX ? width - 1 - x : x)];
+      return v === nodata ? NaN : v;
     });
     return {
       originalWidth: iw,
       originalHeight: ih,
-      values: Array.from(rasters[0], (v) => (v === nodata ? NaN : v)),
+      values,
       width,
       height,
       bbox: actual,
       rasterCRS: "EPSG:4326",
       rasterType: "PixelIsArea",
       sourceRasterType: point ? "PixelIsPoint" : "PixelIsArea",
+      sourceAxisDirections: { x: flipX ? "west" : "east", y: flipY ? "north" : "south" },
       resampling: "none",
     };
   }

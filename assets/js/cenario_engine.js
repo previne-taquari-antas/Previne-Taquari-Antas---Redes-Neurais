@@ -489,6 +489,73 @@
     return ts.some((t,i)=>floodCoverageWetAt(layer,lerp(p,q,t)) ||
       i && floodCoverageWetAt(layer,lerp(p,q,(ts[i-1]+t)/2)));
   }
+  function floodCoverageNearIndex(layer) {
+    const c = layer?.coverage, rows = [], rowIds = [];
+    if (!c) return { hasWet: false, near: () => false };
+    // Sweep along the longer dimension: even a 1 x 4M grid has one row index,
+    // not millions of JS objects. Wet runs use <= about 16 MB of typed storage
+    // at the 4M-cell limit; no polygon is allocated per wet cell.
+    const transposed = c.height > c.width,
+      runSize = transposed ? c.height : c.width, rowSize = transposed ? c.width : c.height,
+      wetAt = (x,y) => c.classes[transposed ? x*c.width+y : y*c.width+x] === 2;
+    for (let y = 0; y < rowSize; y++) {
+      let count = 0, previous = false;
+      for (let x = 0; x < runSize; x++) { const wet = wetAt(x,y); if (wet && !previous) count++; previous = wet; }
+      if (!count) continue;
+      const runs = new Uint32Array(count*2); let offset = 0;
+      for (let x = 0; x < runSize;) {
+        if (!wetAt(x,y)) { x++; continue; }
+        const start = x++;
+        while (x < runSize && wetAt(x,y)) x++;
+        runs[offset++] = start; runs[offset++] = x;
+      }
+      rowIds.push(y); rows.push(runs);
+    }
+    const [w,s,e,n] = c.bbox, dx = (e-w)/c.width, dy = (n-s)/c.height;
+    function lowerBound(a, target) {
+      let lo = 0, hi = a.length;
+      while (lo < hi) { const mid = (lo+hi) >>> 1; if (a[mid] < target) lo = mid+1; else hi = mid; }
+      return lo;
+    }
+    return { hasWet: !!rows.length, near(p, margin) {
+      if (!rows.length) return false;
+      if (floodCoverageWetAt(layer,p)) return true;
+      // Polygon membership uses the same 1 cm boundary tolerance, including
+      // a requested margin of zero. Raster and polygon representations agree.
+      margin = Math.max(.01,margin);
+      const angular = margin/R,
+        latRadius = margin/110000,
+        lonRadius = angular >= Math.PI/2-Math.abs(p[1]*rad) ? 180 :
+          Math.asin(Math.min(1,Math.sin(angular)/Math.abs(Math.cos(p[1]*rad))))/rad+1e-9,
+        ylo = (n-p[1]-latRadius)/dy, yhi = (n-p[1]+latRadius)/dy,
+        longitudeBoxes = lonRadius >= 180 ? [[-180,180]] : [[p[0]-lonRadius,p[0]+lonRadius]];
+      // A distance disk can cross the antimeridian although the raster bbox
+      // itself is non-wrapping. Query both longitude intervals in that case.
+      if (lonRadius < 180 && p[0]-lonRadius < -180) longitudeBoxes.push([p[0]-lonRadius+360,180]);
+      if (lonRadius < 180 && p[0]+lonRadius > 180) longitudeBoxes.push([-180,p[0]+lonRadius-360]);
+      for (const [westLimit,eastLimit] of longitudeBoxes) {
+      const xlo = (westLimit-w)/dx, xhi = (eastLimit-w)/dx,
+        rowlo = Math.max(0,Math.floor(transposed ? xlo : ylo)),
+        rowhi = Math.min(rowSize-1,Math.floor(transposed ? xhi : yhi)),
+        runlo = transposed ? ylo : xlo, runhi = transposed ? yhi : xhi;
+      for (let i = lowerBound(rowIds,rowlo); i < rowIds.length && rowIds[i] <= rowhi; i++) {
+        const runs = rows[i];
+        let lo = 0, hi = runs.length/2;
+        while (lo < hi) { const mid = (lo+hi) >>> 1; if (runs[mid*2+1] < runlo) lo = mid+1; else hi = mid; }
+        for (let j = lo*2; j < runs.length && runs[j] <= runhi; j += 2) {
+          const west = w+(transposed ? rowIds[i] : runs[j])*dx,
+            east = transposed ? west+dx : w+runs[j+1]*dx,
+            north = n-(transposed ? runs[j] : rowIds[i])*dy,
+            south = transposed ? n-runs[j+1]*dy : north-dy,
+            a = [west,south], b = [east,south], d = [west,north], z = [east,north];
+          if (project(p,a,b).d < margin || project(p,b,z).d < margin ||
+              project(p,z,d).d < margin || project(p,d,a).d < margin) return true;
+        }
+      }
+      }
+      return false;
+    } };
+  }
   function representative(g) {
     if (g.type === "Point") return g.coordinates;
     const r = polygons(g)[0][0];
@@ -578,7 +645,8 @@
               throw Error("Mesmo identificador OSM com coordenadas diferentes.");
             sourceCoordinates.set(String(id), position);
             if (nodeBarrier(tags?.[i] || {}, options))
-              barriers.push({ type: "Feature", properties: tags[i], geometry: { type: "Point", coordinates: position } });
+              barriers.push({ type: "Feature", properties: tags[i], geometry: { type: "Point", coordinates: position },
+                sourceId: String(id), grade, bridge: !!bridge, tunnel: !!tunnel });
             if (!sourceJunctions.has(key)) sourceJunctions.set(key, new Map());
             const byId = sourceJunctions.get(key),
               nodeId = String(id);
@@ -601,6 +669,8 @@
             source: segments.length,
             sourceA: completeIds ? String(nodeIds[i - 1]) : null,
             sourceB: completeIds ? String(nodeIds[i]) : null,
+            barrierA: nodeBarrier(tags?.[i-1] || {}, options),
+            barrierB: nodeBarrier(tags?.[i] || {}, options),
             level:
               grade +
               "|" +
@@ -713,11 +783,12 @@
       if (!ids.has(k)) {
         ids.set(k, nodes.length);
         nodes.push(p);
-        nodeMeta.push({ ground: false, grades: [], sourceId, terminal: false });
+        nodeMeta.push({ ground: false, grades: [], sourceId, terminal: false, blocked: false });
       }
       const id = ids.get(k);
       nodeMeta[id].ground ||= s.ground;
       nodeMeta[id].terminal ||= endpoint;
+      nodeMeta[id].blocked ||= t < 1e-10 && s.barrierA || t > 1-1e-10 && s.barrierB;
       if (!nodeMeta[id].grades.includes(s.grade)) nodeMeta[id].grades.push(s.grade);
       return id;
     };
@@ -969,7 +1040,10 @@
     // mais curto e não volta a entrar. O tempo mostrado continua sendo o real.
     const pen = Number(o.floodPenalty ?? 10),
       wetCost = Number.isFinite(pen) && pen > 1 ? pen : 1,
-      wet = flood.length ? pointIndex(flood) : null;
+      wet = flood.length ? pointIndex(flood) : null,
+      wetCoverage = floodCoverageNearIndex(floodLayer),
+      hasWet = !!wet || wetCoverage.hasWet,
+      nearFlood = (p, distance) => near(p,flood,distance) || wetCoverage.near(p,distance);
     const wetPoint = p => !!wet?.(p) || floodCoverageWetAt(floodLayer,p);
     function wetShare(p, q, d) {
       if (!wet && !floodLayer?.coverage) return 0;
@@ -983,12 +1057,14 @@
     for (const [edgeIndex] of g.edges.entries()) activeEdges.push(edgeIndex);
     // All projections are inserted before routing/candidate sampling. A virtual node belongs
     // to its source edge; coincident projections on separate levels never join components.
-    const snapResults = new Map(), projections = new Map(), activeSet = new Set(activeEdges),
+    const snapResults = new Map(), projections = new Map(),
       requestKey = (p, props = {}) => JSON.stringify([p, props.layer ?? null, props.level ?? null,
         props.bridge ?? null, props.tunnel ?? null]),
       snapMax = o.snapMax == null ? 150 : Number(o.snapMax), snapGrid = new Map(), snapCell = 0.002;
     if (!Number.isFinite(snapMax) || snapMax < 0) throw Error("Distância máxima de acesso inválida.");
-    for (const edge of activeEdges) {
+    function indexSnapEdges(edges) {
+      snapGrid.clear();
+      for (const edge of edges) {
       const [a, b] = g.edges[edge], p = g.nodes[a], q = g.nodes[b];
       for (let x = Math.floor(Math.min(p[0], q[0]) / snapCell); x <= Math.floor(Math.max(p[0], q[0]) / snapCell); x++)
         for (let y = Math.floor(Math.min(p[1], q[1]) / snapCell); y <= Math.floor(Math.max(p[1], q[1]) / snapCell); y++) {
@@ -996,9 +1072,14 @@
           if (!snapGrid.has(key)) snapGrid.set(key, []);
           snapGrid.get(key).push(edge);
         }
+      }
     }
-    function accessAllowed(p, q) {
-      return withinArea(p, q) && !hit(p, q, blocks) && !hit(p, q, g.barriers, 0.05) &&
+    indexSnapEdges(activeEdges);
+    function accessAllowed(p, q, props) {
+      const grade = String(Number(props.layer ?? 0))+"|"+String(props.level ?? 0),
+        bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no",
+        barriers = g.barriers.filter(b => b.grade === grade && b.bridge === bridge && b.tunnel === tunnel);
+      return withinArea(p, q) && !hit(p, q, blocks) && !hit(p, q, barriers, 0.05) &&
         !hazardUnknown(p, q) && (!o.excludeFlood ||
           !(hit(p,q,flood) || floodSegmentWet(floodLayer,p,q)));
     }
@@ -1013,7 +1094,7 @@
           for (const edge of snapGrid.get(x + "," + y) || []) candidates.add(edge);
       const consider = (edge, t, q, meta) => {
         const d = distance(p, q);
-        if (d > snapMax + 1e-6 || (best && d >= best.d - 1e-8) || !accessAllowed(p, q)) return;
+        if (d > snapMax + 1e-6 || (best && d >= best.d - 1e-8) || !accessAllowed(p, q, props)) return;
         best = { edge, t, q, d, node: -1,
           accessCost: d / speed * (1 + (wetCost - 1) * wetShare(p, q, d)) };
       };
@@ -1065,24 +1146,46 @@
       .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
       .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
     for (const request of snapRequests) prepareSnap(request.p, request.props);
-    const splitEdges = [], splitMeta = [], splitActive = [];
-    for (const [index, [a, b]] of g.edges.entries()) {
-      const cuts = [{ t: 0, node: a }, ...[...(projections.get(index)?.values() || [])].sort((x, y) => x.t - y.t), { t: 1, node: b }];
-      for (let i = 1; i < cuts.length; i++) {
-        const u = cuts[i - 1].node, v = cuts[i].node;
-        splitEdges.push([u, v, distance(g.nodes[u], g.nodes[v])]);
-        splitMeta.push(g.edgeMeta[index]); splitActive.push(activeSet.has(index));
+    let usableEdgeIds = [];
+    function installProjections() {
+      const splitEdges = [], splitMeta = [];
+      for (const [index, [a, b]] of g.edges.entries()) {
+        const cuts = [{ t: 0, node: a }, ...[...(projections.get(index)?.values() || [])].sort((x, y) => x.t - y.t), { t: 1, node: b }];
+        for (let i = 1; i < cuts.length; i++) {
+          const u = cuts[i - 1].node, v = cuts[i].node;
+          splitEdges.push([u, v, distance(g.nodes[u], g.nodes[v])]);
+          splitMeta.push(g.edgeMeta[index]);
+        }
       }
+      g.edges = splitEdges; g.edgeMeta = splitMeta;
+      adj.splice(0, adj.length, ...g.nodes.map(() => [])); available.length = 0;
+      removed = 0; unknownRemovedEdges = 0; usableEdgeIds = [];
+      for (const [index, [a, b, d]] of g.edges.entries()) {
+        const p = g.nodes[a], q = g.nodes[b], unknown = hazardUnknown(p,q);
+        if (unknown) unknownRemovedEdges++;
+        if (!withinArea(p,q) || hit(p,q,blocks) || g.nodeMeta[a].blocked || g.nodeMeta[b].blocked || unknown ||
+          o.excludeFlood && (hit(p,q,flood) || floodSegmentWet(floodLayer,p,q))) { removed++; continue; }
+        const sec = d / speed, cost = sec * (1 + (wetCost - 1) * wetShare(p, q, d));
+        adj[a].push([b, cost, sec]); adj[b].push([a, cost, sec]); available.push([a, b]);
+        usableEdgeIds.push(index);
+      }
+      projections.clear();
     }
-    g.edges = splitEdges; g.edgeMeta = splitMeta;
-    adj.splice(0, adj.length, ...g.nodes.map(() => [])); available.length = 0;
-    for (const [index, [a, b, d]] of g.edges.entries()) if (splitActive[index]) {
-      const p = g.nodes[a], q = g.nodes[b], unknown = hazardUnknown(p,q);
-      if (unknown) unknownRemovedEdges++;
-      if (!withinArea(p,q) || hit(p,q,blocks) || hit(p,q,g.barriers,0.05) || unknown ||
-        o.excludeFlood && (hit(p,q,flood) || floodSegmentWet(floodLayer,p,q))) { removed++; continue; }
-      const sec = d / speed, cost = sec * (1 + (wetCost - 1) * wetShare(p, q, d));
-      adj[a].push([b, cost, sec]); adj[b].push([a, cost, sec]); available.push([a, b]);
+    installProjections();
+    // Initial projections must precede pruning to retain short proven subpaths.
+    // Retry only isolated snaps, and only against the remaining usable edges;
+    // this adds at most one further projection per request, not every candidate.
+    const disconnectedRequests = snapRequests.filter(request => {
+      const s = snapResults.get(request.key);
+      return !s || s.node < 0 || !adj[s.node]?.length;
+    });
+    if (disconnectedRequests.length && usableEdgeIds.length) {
+      indexSnapEdges(usableEdgeIds);
+      for (const request of disconnectedRequests) {
+        snapResults.delete(request.key);
+        prepareSnap(request.p,request.props);
+      }
+      if (projections.size) installProjections();
     }
     const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
     for(let node=0;node<adj.length;node++)if(component[node]<0){
@@ -1110,17 +1213,17 @@
         estimated: raw == null,
         floodClass: hazardClass(p),
         demandStatus: !inArea(p) ? "outside_area" : !o.allBuildings && hazardClass(p) === "unknown"
-          ? "indeterminate" : o.allBuildings || hazardClass(p) === "wet" || near(p, flood, margin)
+          ? "indeterminate" : o.allBuildings || hazardClass(p) === "wet" || nearFlood(p, margin)
             ? "required" : "outside_scope",
         required: inArea(p) && (o.allBuildings || hazardClass(p) !== "unknown" &&
-          (hazardClass(p) === "wet" || near(p, flood, margin))),
+          (hazardClass(p) === "wet" || nearFlood(p, margin))),
         ...snap(p, props),
       };
     });
     const safe = (p) =>
       inArea(p) &&
       hazardClass(p) === "dry" &&
-      !near(p, flood, Math.max(0.01, margin)) &&
+      !nearFlood(p, Math.max(0.01, margin)) &&
       !near(p, blocks, 15) &&
       (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
       (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
@@ -1311,7 +1414,7 @@
     greedy();
     // Primeiro os pontos são escolhidos pelos caminhos secos; quem ficou sem destino tenta o
     // caminho mais rápido, mesmo passando pela mancha.
-    if (wet && pending.size) {
+    if (hasWet && pending.size) {
       for (const d of destinations) {
         const q = shortest(adj, d.node, true);
         d.quick = { s: q.s, t: q.t };
@@ -1337,7 +1440,7 @@
         for(const c of eligible){const sec=fromOrigin.s[c.node]+b.d/speed;if(sec<=limit && sec<seconds){best=c;seconds=sec;}}
         if(!best)continue;
         const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(adj,best.node)};
-        if(wet){const q=shortest(adj,best.node,true);d.quick={s:q.s,t:q.t};}
+        if(hasWet){const q=shortest(adj,best.node,true);d.quick={s:q.s,t:q.t};}
         destinations.push(d);assign(d);
       }
     }
