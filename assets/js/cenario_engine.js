@@ -346,13 +346,26 @@
     }
     const out = { type: "FeatureCollection", features: fs };
     const coverageKeys = ["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"];
-    if (kind === "flood" && input.metadata && coverageKeys.some(key => Object.hasOwn(input.metadata, key))) {
+    if (kind === "flood") {
+      const m = input.metadata;
+      if (m?.status === "blocked_unvalidated" || m?.preview_only === true || m?.usable_for_building_risk === false)
+        throw Error("Camada de prévia ou bloqueada: não pode ser usada para demanda, destinos ou rotas.");
+      const experimentalHand = fs.some(f => typeof f.properties?.modelo === "string" &&
+        f.properties.modelo.trim().toLowerCase() === "hand experimental");
+      if (experimentalHand && (!m || !coverageKeys.every(key => Object.hasOwn(m, key))))
+        throw Error("HAND experimental sem contrato de cobertura: gere novamente a mancha antes de calcular demanda, destinos ou rotas.");
+    }
+    if (kind === "flood" && input.metadata && [...coverageKeys, "requiresRegeneration"].some(key => Object.hasOwn(input.metadata, key))) {
       const m = input.metadata;
       if (!Number.isFinite(m.drainageThresholdM2) || m.drainageThresholdM2 <= 0 ||
           !Number.isInteger(m.totalCells) || m.totalCells <= 0 ||
           ![m.drainageCells, m.unresolvedCells].every(v => Number.isInteger(v) && v >= 0 && v <= m.totalCells))
         throw Error("Metadados de cobertura de drenagem inválidos ou incompletos.");
       out.metadata = Object.fromEntries(coverageKeys.map(key => [key, m[key]]));
+      if (Object.hasOwn(m, "requiresRegeneration")) {
+        if (typeof m.requiresRegeneration !== "boolean") throw Error("Estado de atualização da mancha inválido.");
+        out.metadata.requiresRegeneration = m.requiresRegeneration;
+      }
     }
     return out;
   }
@@ -700,6 +713,8 @@
     // The raster currently reports an aggregate unknown count, without a
     // spatial coverage mask. No destination or path can be certified outside
     // that unknown footprint, so suspend the entire quantitative comparison.
+    if (data.flood?.metadata?.requiresRegeneration)
+      throw Error("Mancha HAND desatualizada: gere novamente com o terreno e os parâmetros atuais antes de calcular demanda, destinos ou rotas.");
     if (data.flood?.metadata?.unresolvedCells > 0)
       throw Error("Cobertura de drenagem incompleta: demanda, destinos e rotas indisponíveis neste cenário. Revise a drenagem ou importe uma mancha com cobertura conhecida.");
     const terrain = o.terrain || null,

@@ -20,6 +20,7 @@
       terrain: null,
       downloadAreas: {},
       generatedFloodArea: null,
+      generatedFloodInputs: null,
       areaKey: "null",
     };
   const labels = {
@@ -90,6 +91,18 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function invalidate() {
+    const generated = state.generatedFloodInputs;
+    let staleFlood = false;
+    if (generated && generated.layer === state.layers.flood &&
+        (generated.terrain !== state.terrain || generated.rivers !== state.rios ||
+         generated.level !== Number($("handLevel").value) ||
+         generated.drainArea !== Number($("drainArea").value))) {
+      // Retain the snapshot, including manual edits, for saving/reopening.
+      // Its old geometry must not represent different terrain or parameters.
+      generated.layer.metadata.requiresRegeneration = true;
+      staleFlood = true;
+    }
+    if (generated && generated.layer !== state.layers.flood) state.generatedFloodInputs = null;
     const key = JSON.stringify(state.layers.aoi || null);
     if (state.areaKey !== key) {
       state.areaKey = key;
@@ -117,6 +130,19 @@
     $("results").textContent =
       "Configuração alterada. Calcule novamente para atualizar os resultados.";
     $("csv").disabled = $("routes").disabled = true;
+    if (staleFlood) {
+      status("Mancha HAND desatualizada: gere novamente com o terreno e os parâmetros atuais antes de calcular demanda, destinos ou rotas.", true);
+      render();
+    }
+  }
+  function rememberGeneratedFlood() {
+    state.generatedFloodInputs = null;
+    const layer = state.layers.flood, metadata = layer?.metadata;
+    if (!metadata || !Number.isFinite(metadata.drainageThresholdM2)) return;
+    const levels = new Set(layer.features.map(f => f.properties?.nivel_m));
+    if (levels.size !== 1 || !Number.isFinite([...levels][0])) return;
+    state.generatedFloodInputs = { layer, terrain: state.terrain, rivers: state.rios,
+      level: [...levels][0], drainArea: metadata.drainageThresholdM2 / 1e6 };
   }
   function boxCoversArea(box) {
     if (!state.layers.aoi?.features.length) return false;
@@ -186,6 +212,14 @@
     displayLayers.forEach((l) => map.removeLayer(l));
     displayLayers = [];
     $("layers").replaceChildren();
+    const floodLegend = $("legInund");
+    if (state.layers.flood?.metadata?.requiresRegeneration) {
+      floodLegend.textContent = I.tr("Mancha HAND desatualizada · gere novamente", LANG);
+      floodLegend.dataset.staleFlood = "true";
+    } else if (floodLegend.dataset.staleFlood) {
+      floodLegend.textContent = I.tr("inundação simulada", LANG);
+      delete floodLegend.dataset.staleFlood;
+    }
     for (const [kind, layer] of Object.entries(state.layers)) {
       const li = document.createElement("li");
       li.append(
@@ -208,6 +242,12 @@
       };
       li.append(b);
       $("layers").append(li);
+      if (kind === "flood" && layer.metadata?.requiresRegeneration) {
+        const notice = document.createElement("strong");
+        notice.textContent = I.tr("Mancha HAND desatualizada · gere novamente", LANG);
+        li.append(notice);
+        continue;
+      }
       const geo = L.geoJSON(layer, {
         style: () => ({
           color: colors[kind],
@@ -481,6 +521,7 @@
       state.layers[kind] = data;
       delete state.downloadAreas[kind];
       if (kind === "flood") state.generatedFloodArea = null;
+      if (kind === "flood") rememberGeneratedFlood();
       state.sources[kind] = $("source").value.trim() || file.name;
       invalidate();
       render();
@@ -1512,6 +1553,7 @@
           else if (layers.aoi && state.sources[kind]?.startsWith("OpenStreetMap (ODbL)")) state.downloadAreas[kind] = areaBox();
         state.generatedFloodArea = validBox(data.generatedFloodArea) ? data.generatedFloodArea : layers.flood?.metadata && layers.aoi ? areaBox() : null;
         state.terrain = null;
+        rememberGeneratedFlood();
         updateTerrain();
         invalidate();
         render();
@@ -1535,6 +1577,7 @@
     state.sources = {};
     state.downloadAreas = {};
     state.generatedFloodArea = null;
+    state.generatedFloodInputs = null;
     state.terrain = null;
     restoreDefaults();
     invalidate();
@@ -1706,11 +1749,19 @@
       throw Error(
         "Use um GeoTIFF geográfico EPSG:4326. Reprojete o raster antes de importar.",
       );
-    const matrix = im.getFileDirectory().ModelTransformation;
+    const directory = im.getFileDirectory(), matrix = directory.ModelTransformation,
+      pixelScale = directory.ModelPixelScale;
+    if (pixelScale && (!Number.isFinite(pixelScale[0]) || !Number.isFinite(pixelScale[1]) ||
+        pixelScale[0] <= 0 || pixelScale[1] <= 0))
+      throw Error("GeoTIFF com orientação de grade não suportada. Reprojete com leste para a direita e norte para cima antes de importar.");
     if (matrix && (matrix[1] !== 0 || matrix[4] !== 0 || matrix[0] <= 0 || matrix[5] >= 0 ||
       matrix[12] !== 0 || matrix[13] !== 0 || matrix[15] !== 1))
       throw Error("GeoTIFF com rotação ou inclinação de grade não suportado. Reprojete para EPSG:4326 com norte para cima antes de importar.");
-    const ib = im.getBoundingBox(),
+    const ib = im.getBoundingBox();
+    if (!ib || ib.length !== 4 || !ib.every(Number.isFinite) ||
+        !(ib[0] < ib[2] && ib[1] < ib[3]) || ib[0] < -180 || ib[2] > 180 || ib[1] < -90 || ib[3] > 90)
+      throw Error("Limites geográficos EPSG:4326 do terreno inválidos.");
+    const
       b = bbox || ib,
       inter = [
         Math.max(b[0], ib[0]),
@@ -2099,6 +2150,7 @@
         );
       $("floodEvent").value =
         "HAND experimental; não calibrado com régua ou evento histórico";
+      rememberGeneratedFlood();
       invalidate();
       render();
       status(
@@ -2121,6 +2173,7 @@
   }
   $("autoLevel").addEventListener("input", () => {
     $("handLevel").value = $("autoLevel").value;
+    invalidate();
   });
   $("handLevel").addEventListener("input", () => {
     $("autoLevel").value = $("handLevel").value;

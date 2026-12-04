@@ -24,12 +24,13 @@ PAGES = ("santa_tereza_previsao_inundacao.html", "santa_tereza_inundacao.html",
 
 
 def function_code(text: str, name: str) -> str:
-    first_line = re.search(r"^function " + name + r"\([^\n]*", text, re.M)
+    prefix = r"^(?:async )?function "
+    first_line = re.search(prefix + name + r"\([^\n]*", text, re.M)
     if first_line and first_line.group(0).rstrip().endswith("}"):
         return first_line.group(0)
-    endings = {"loadContornos": r"[\s\S]*?contornos=null;\}\);}", "loadHand": r"[\s\S]*?^\}\);\}"}
+    endings = {"loadContornos": r"[\s\S]*?(?=^function loadElevation\()", "loadHand": r"[\s\S]*?^\}\);\}"}
     ending = endings.get(name, r"[^\n]*?\{[\s\S]*?^\}")
-    match = re.search(r"^function " + name + r"\(" + ending, text, re.M)
+    match = re.search(prefix + name + r"\(" + ending, text, re.M)
     if not match:
         raise AssertionError(f"real function not found: {name}")
     return match.group(0)
@@ -65,6 +66,108 @@ class FieldWebTests(unittest.TestCase):
         result = subprocess.run([node, "-e", code], capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
+
+    def contour_retry_harness(self, page):
+        text = (ROOT / page).read_text(encoding="utf-8")
+        button = re.search(r'<button\b[^>]*\bid="contornos-retry"[^>]*>(.*?)</button>', text, re.S)
+        self.assertIsNotNone(button, "o mapa precisa oferecer a ação Recarregar mancha")
+        self.assertEqual(button[1].strip(), "Recarregar mancha")
+        self.assertNotRegex(button[0].split(">", 1)[0], r"\bhidden\b|display\s*:\s*none")
+        self.assertIn('id="contornos-recovery"', text)
+        self.assertIn('id="contornos-status" role="status"', text)
+        self.assertIn("initContornosRecovery();", function_code(text, "init"))
+        functions = "\n".join(function_code(text, name) for name in (
+            "mostrarEstadoContornos", "initContornosRecovery", "loadContornos"))
+        state = re.search(r"(?m)^let contornosLoadPromise=null;$", text)
+        self.assertIsNotNone(state)
+        return r"""
+const vm=require('node:vm'),assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
+const sourceId='santa_tereza_lidar_campo_rio_principal_zero160_v1';
+const metadata={cidade:'santa_tereza',hand_zero_cm:160,rio:'somente rio principal',nivel_base_hand_m:0,
+ hand_source:{source_id:sourceId,scope:'somente rio principal',hand_zero_cm:160,max_hand_m:25,
+ hash_encoding:'json_utf8_sorted_keys_compact',contours_sha256:'a'.repeat(64)}};
+const field={source_id:sourceId,cidade:'santa_tereza',hand_zero_cm:160,rio:'somente rio principal',
+ superficie_inundacao:'CLIP_MOSAICO_LIDAR_RS.tif (LiDAR bruto)',superficie_roteamento:'FILL_CLIP_MOSAICO_LIDAR_RS.tif'};
+const index={schema_version:'previne_contornos_por_nivel_v2',hash_encoding:'sha256_bytes_utf8',
+ fonte:'contornos_extravasamento.json',fonte_sha256:'b'.repeat(64),metadata,field_metadata:field,
+ niveis:Array.from({length:250},(_,i)=>({arquivo:'n'+String((i+1)*10).padStart(4,'0')+'.json',
+ properties:{nivel_m:(i+1)/10,area_ha:i+1},sha256:'c'.repeat(64)}))};
+const elements={},requests=[],draws=[];
+const element=id=>elements[id]||(elements[id]={hidden:id==='contornos-recovery',disabled:false,textContent:'',attributes:{},
+ setAttribute(k,v){this.attributes[k]=v;},addEventListener(event,callback){this[event]=callback;}});
+const ctx={URL,TextEncoder,AbortController,crypto:webcrypto,setTimeout,clearTimeout,
+ CONTORNOS_URL:'https://fixture.invalid/assets/data/santa_tereza_inundacao/contornos_extravasamento.json',
+ HAND:{source_id:sourceId},contornos:null,liveMode:true,
+ document:{baseURI:'https://fixture.invalid/',getElementById:element},console:{info(){},warn(){},error(){}},
+ renderLiveStep(){draws.push('live');},renderFrame(){draws.push('frame');}};
+let mode='offline',release;
+ctx.fetch=async url=>{
+ requests.push(String(url));
+ if(mode==='offline')throw TypeError('synthetic network failure');
+ const body=mode==='bad_json'?'{broken':JSON.stringify(mode==='bad_schema'
+  ?{...index,metadata:{...metadata,hand_zero_cm:400}}:index);
+ return {ok:true,status:200,text:mode==='delayed'?()=>new Promise(r=>{release=()=>r(body);}):async()=>body};
+};
+vm.createContext(ctx);vm.runInContext(RUNTIME,ctx);vm.runInContext(LOADER,ctx);
+vm.runInContext(STATE+'\n'+FUNCTIONS,ctx);ctx.initContornosRecovery();
+const snapshot=()=>({requests:requests.length,visible:!element('contornos-recovery').hidden&&!element('contornos-retry').hidden,
+ disabled:element('contornos-retry').disabled,message:element('contornos-status').textContent,
+ loaded:!!ctx.contornos,levels:ctx.contornos?ctx.contornos.features.length:0,draws:draws.slice()});
+""".replace("RUNTIME", json.dumps((ROOT / "assets/js/site_runtime.js").read_text(encoding="utf-8"))) \
+           .replace("LOADER", json.dumps((ROOT / "assets/js/contornos_por_nivel.js").read_text(encoding="utf-8"))) \
+           .replace("STATE", json.dumps(state[0])).replace("FUNCTIONS", json.dumps(functions))
+
+    def test_visible_contour_retry_recovers_after_network_failure_without_duplicate_requests(self):
+        for page in (PAGES[0], PAGES[2]):
+            with self.subTest(page=page):
+                result = self.node(self.contour_retry_harness(page) + r"""
+(async()=>{
+ await ctx.loadContornos();const failed=snapshot();
+ mode='delayed';const click=element('contornos-retry').click;
+ const recovered=click();click();click();
+ await new Promise(setImmediate);const pending=snapshot();
+ assert.equal(typeof release,'function');release();await recovered;
+ console.log(JSON.stringify({failed,pending,recovered:snapshot(),requests}));
+})().catch(e=>{console.error(e);process.exitCode=1;});
+""")
+                self.assertEqual(result["failed"]["requests"], 2)
+                self.assertTrue(result["failed"]["visible"])
+                self.assertFalse(result["failed"]["disabled"])
+                self.assertFalse(result["failed"]["loaded"])
+                self.assertIn("indisponível", result["failed"]["message"])
+                self.assertIn("não indica segurança", result["failed"]["message"])
+                self.assertEqual(result["pending"]["requests"], 3)
+                self.assertTrue(result["pending"]["visible"])
+                self.assertTrue(result["pending"]["disabled"])
+                self.assertIn("Carregando", result["pending"]["message"])
+                self.assertFalse(result["recovered"]["visible"])
+                self.assertTrue(result["recovered"]["loaded"])
+                self.assertEqual(result["recovered"]["levels"], 250)
+                self.assertEqual(result["recovered"]["requests"], 3)
+                self.assertEqual(result["recovered"]["draws"], ["live"])
+
+    def test_visible_contour_retry_revalidates_present_invalid_index_without_full_fallback(self):
+        for page in (PAGES[0], PAGES[2]):
+            for invalid in ("bad_schema", "bad_json"):
+                with self.subTest(page=page, invalid=invalid):
+                    result = self.node(self.contour_retry_harness(page) + r"""
+(async()=>{
+ mode=INVALID;await ctx.loadContornos();const failed=snapshot();
+ await element('contornos-retry').click();const rejected=snapshot();
+ mode='valid';await element('contornos-retry').click();
+ console.log(JSON.stringify({failed,rejected,recovered:snapshot(),requests}));
+})().catch(e=>{console.error(e);process.exitCode=1;});
+""".replace("INVALID", json.dumps(invalid)))
+                    for phase, expected in (("failed", 1), ("rejected", 2)):
+                        self.assertEqual(result[phase]["requests"], expected)
+                        self.assertTrue(result[phase]["visible"])
+                        self.assertFalse(result[phase]["disabled"])
+                        self.assertFalse(result[phase]["loaded"])
+                        self.assertEqual(result[phase]["draws"], [])
+                    self.assertEqual(result["recovered"]["requests"], 3)
+                    self.assertFalse(result["recovered"]["visible"])
+                    self.assertEqual(result["recovered"]["levels"], 250)
+                    self.assertTrue(all("/indice.json" in url for url in result["requests"]))
 
     def test_actual_feed_preparation_never_promotes_residual_or_shadow_forecasts(self):
         """Include preparation and empty-state logic, not just readiness in isolation."""
@@ -368,6 +471,8 @@ const vm=require('node:vm');
         for page in PAGES:
             text = (ROOT / page).read_text(encoding="utf-8")
             functions = function_code(text, "loadContornos")
+            if page != PAGES[1]:
+                functions = function_code(text, "mostrarEstadoContornos") + "\n" + functions
             metadata = {"cidade": "santa_tereza", "hand_zero_cm": 160, "rio": "somente rio principal"}
             metadata.update({"hand_source": {"source_id": SOURCE_ID, "scope": "somente rio principal",
                              "hand_zero_cm": 160, "max_hand_m": 25,
@@ -403,8 +508,8 @@ const index={schema_version:'previne_contornos_por_nivel_v2',hash_encoding:'sha2
   superficie_inundacao:'CLIP_MOSAICO_LIDAR_RS.tif (LiDAR bruto)',superficie_roteamento:'FILL_CLIP_MOSAICO_LIDAR_RS.tif'},
  niveis:fixture.features.map(f=>({properties:f.properties,sha256:'c'.repeat(64),
   arquivo:'n'+String(Math.round(f.properties.nivel_m*100)).padStart(4,'0')+'.json'}))};
-const context={HAND:{source_id:SOURCE},CONTORNOS_URL:'https://fixture.invalid/contornos.json',contornos:null,
- URL,document:{baseURI:'https://fixture.invalid/'},console:{info(){},error(){},warn(){}},
+const context={HAND:{source_id:SOURCE},CONTORNOS_URL:'https://fixture.invalid/contornos.json',contornos:null,contornosLoadPromise:null,
+ URL,document:{baseURI:'https://fixture.invalid/',getElementById:()=>null},console:{info(){},error(){},warn(){}},
  fetch:async url=>({ok:!(String(url).includes('/indice.json')&&TRANSPORT==='complete'),status:404,
   json:async()=>String(url).includes('/indice.json')?index:fixture})};
 vm.createContext(context);vm.runInContext(LOADER,context);vm.runInContext(FUNCTIONS,context);

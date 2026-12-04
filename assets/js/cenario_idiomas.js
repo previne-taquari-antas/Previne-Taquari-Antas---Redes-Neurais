@@ -7,6 +7,16 @@
   // [frase em português (expressão regular, frase inteira), inglês, espanhol]; $1, $2… repetem os números
   const N = "([\\d.,]+)";
   const FRASES = [
+    [
+      "Mancha HAND desatualizada: gere novamente com o terreno e os parâmetros atuais antes de calcular demanda, destinos ou rotas.",
+      "Outdated HAND flood extent: regenerate it with the current terrain and parameters before calculating demand, destinations or routes.",
+      "Mancha HAND desactualizada: vuelva a generarla con el terreno y los parámetros actuales antes de calcular demanda, destinos o rutas.",
+    ],
+    [
+      "Mancha HAND desatualizada · gere novamente",
+      "Outdated HAND flood extent · regenerate it",
+      "Mancha HAND desactualizada · vuelva a generarla",
+    ],
     // cabeçalho e passos
     [
       "PREVINE · APOIO À DECISÃO",

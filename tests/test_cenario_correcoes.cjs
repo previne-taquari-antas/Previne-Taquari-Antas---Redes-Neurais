@@ -63,6 +63,35 @@ test('invalid drainage coverage metadata cannot be discarded during import',()=>
     A.throws(()=>E.validate({...fc([]),metadata},'flood',{allowEmpty:true}), /cobertura de drenagem/);
   }
 });
+
+test('legacy experimental HAND and explicitly blocked previews cannot enter quantitative planning',()=>{
+  const model={...fc([feature('Polygon',[[[.01,.01],[.02,.01],[.02,.02],[.01,.02],[.01,.01]]],{modelo:'HAND experimental',nivel_m:2})])};
+  for(const metadata of [undefined,{status:'blocked_unvalidated'},{preview_only:true},
+    {usable_for_building_risk:false}]) {
+    const flood={...model,...(metadata?{metadata}:{})};
+    A.throws(()=>E.validate(flood,'flood'),/cobertura|bloquead|prévia/);
+    for(const allBuildings of [false,true]) for(const mode of ['manual','automatico','misto'])
+      A.throws(()=>E.plan({...data(),flood},{...options,allBuildings,mode}),/cobertura|bloquead|prévia/);
+  }
+  const observed=JSON.parse(JSON.stringify(model));
+  delete observed.features[0].properties.modelo;
+  A.doesNotThrow(()=>E.plan({...data(),flood:observed},options));
+});
+
+test('a stale HAND snapshot remains blocked after JSON export and validation',()=>{
+  const d=data();
+  d.flood=fc([feature('Polygon',[[[.01,.01],[.02,.01],[.02,.02],[.01,.02],[.01,.01]]])]);
+  d.flood.metadata={drainageThresholdM2:100000,drainageCells:10,unresolvedCells:0,totalCells:100,requiresRegeneration:true};
+  for(const flood of [d.flood,E.validate(d.flood,'flood'),JSON.parse(JSON.stringify(E.validate(d.flood,'flood')))]) {
+    A.equal(flood.metadata.requiresRegeneration,true);
+    for(const mode of ['manual','automatico','misto'])
+      A.throws(()=>E.plan({...d,flood},{...options,mode}),/Mancha HAND desatualizada/);
+  }
+  d.flood.metadata.requiresRegeneration=false;
+  A.equal(E.plan(d,options).summary.served,3);
+  d.flood.metadata.requiresRegeneration='false';
+  A.throws(()=>E.validate(d.flood,'flood'),/Estado de atualização da mancha inválido/);
+});
 test('unknown occupancy remains distinguishable from confirmed zero',()=>{
   const d=data();let r=E.plan(d,options);
   A.equal(r.summary.served,3);A.equal(r.destinations[0].occupancy,null);A.equal(r.summary.capacityVerified,false);

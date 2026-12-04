@@ -208,16 +208,38 @@
         unresolvedCells: unknown, totalCells: n } };
   }
   function writeGeoTIFF(t) {
+    if (!t || typeof t !== "object") throw Error("Terreno inválido.");
     const { width, height, bbox, values } = t;
-    if (values.length !== width * height)
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 ||
+        !Number.isSafeInteger(width * height) ||
+        !(Array.isArray(values) || ArrayBuffer.isView(values)) || values.length !== width * height)
       throw Error("Dimensões do terreno inválidas.");
+    if (!(Array.isArray(bbox) || ArrayBuffer.isView(bbox)) || bbox.length !== 4)
+      throw Error("Limites EPSG:4326 do terreno inválidos.");
+    const [w, s, e, n] = bbox,
+      scaleX = (e - w) / width, scaleY = (n - s) / height;
+    if (![w, s, e, n].every(Number.isFinite) || !(w < e && s < n) ||
+        w < -180 || e > 180 || s < -90 || n > 90 ||
+        !Number.isFinite(scaleX) || !Number.isFinite(scaleY) || scaleX <= 0 || scaleY <= 0)
+      throw Error("Limites EPSG:4326 ou escala de pixel inválidos.");
     const count = 14,
       ifdEnd = 8 + 2 + count * 12 + 4,
       scaleOffset = (ifdEnd + 7) & ~7,
       tieOffset = scaleOffset + 24,
       keysOffset = tieOffset + 48,
       pixelsOffset = keysOffset + 32;
-    const buffer = new ArrayBuffer(pixelsOffset + values.length * 4),
+    const bytes = pixelsOffset + values.length * 4;
+    if (!Number.isSafeInteger(bytes) || bytes > 0xffffffff)
+      throw Error("Dimensões do terreno inválidas para TIFF de 32 bits.");
+    // Check original samples before Float32 encoding can coerce missing values
+    // to zero or overflow finite elevations to infinity. NaN remains a gap.
+    for (let i = 0; i < values.length; i++) {
+      const x = values[i];
+      if (typeof x !== "number" || (!Number.isNaN(x) &&
+          (!Number.isFinite(x) || !Number.isFinite(Math.fround(x)))))
+        throw Error("Amostra de elevação inválida; use número finito ou NaN para NoData.");
+    }
+    const buffer = new ArrayBuffer(bytes),
       v = new DataView(buffer);
     v.setUint16(0, 0x4949, true);
     v.setUint16(2, 42, true);
@@ -247,8 +269,7 @@
       if (type === 3 && n === 1) v.setUint16(o + 8, value, true);
       else v.setUint32(o + 8, value, true);
     });
-    const [w, s, e, n] = bbox;
-    [(e - w) / width, (n - s) / height, 0].forEach((x, i) =>
+    [scaleX, scaleY, 0].forEach((x, i) =>
       v.setFloat64(scaleOffset + i * 8, x, true),
     );
     [0, 0, 0, w, n, 0].forEach((x, i) =>

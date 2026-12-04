@@ -407,5 +407,79 @@ class QuarentenaStzTest(unittest.TestCase):
             self.assertIsNone(pe.terreno_alto("mucum", "hand", 3))
 
 
+class PlanoEntradaEstritaTest(unittest.TestCase):
+    @staticmethod
+    def rede():
+        return {"n_nos": 2, "arestas": [[0, 1, 10, 10, 10]],
+                "casas": [[0, 0, 0, 1, 1]], "candidatos": [],
+                "oficiais": [{"no": 1, "seguro": True, "nome": "Fixture"}]}
+
+    def test_python_rejeita_tempos_e_elegibilidade_desconhecidos(self):
+        import plano_pontos
+        self.assertEqual(plano_pontos.planeja(self.rede(), 20, "plano")["casas"][0][1], 10)
+        for value in (None, False, True, "10", float("nan"), float("inf"), -1, .5):
+            for column in (2, 3):
+                with self.subTest(value=value, column=column):
+                    rede = self.rede(); rede["arestas"][0][column] = value
+                    with self.assertRaises(ValueError):
+                        plano_pontos.planeja(rede, 20, "plano")
+        for value in (None, "false", "true", 0, 1):
+            with self.subTest(eligible=value):
+                rede = self.rede(); rede["oficiais"][0]["seguro"] = value
+                with self.assertRaises(ValueError):
+                    plano_pontos.planeja(rede, 20, "plano")
+        rede = self.rede(); rede["oficiais"][0]["seguro"] = False
+        self.assertEqual(plano_pontos.planeja(rede, 20, "plano")["pontos"], [])
+
+    @unittest.skipIf(shutil.which("node") is None, "sem node")
+    def test_javascript_rejeita_os_mesmos_tipos_sem_converter_null_em_zero(self):
+        script = r"""
+const assert=require('node:assert/strict'),P=require(process.argv[1]);
+const base=()=>({n_nos:2,arestas:[[0,1,10,10,10]],casas:[[0,0,0,1,1]],candidatos:[],oficiais:[{no:1,seguro:true,nome:'Fixture'}]});
+assert.equal(P.planeja(base(),20,'plano').casas[0][1],10);
+for(const value of [null,false,true,'10',NaN,Infinity,-1,.5])for(const column of [2,3]) {
+ const r=base();r.arestas[0][column]=value;assert.throws(()=>P.planeja(r,20,'plano'));
+}
+for(const value of [null,'false','true',0,1]){const r=base();r.oficiais[0].seguro=value;assert.throws(()=>P.planeja(r,20,'plano'));}
+const r=base();r.oficiais[0].seguro=false;assert.deepEqual(P.planeja(r,20,'plano').pontos,[]);
+"""
+        result = subprocess.run([shutil.which("node"), "-e", script, str(RAIZ / "assets/js/pontos_plano.js")],
+                                capture_output=True, text=True, encoding="utf-8", timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_indices_e_casas_invalidos_nao_chegam_ao_calculo(self):
+        import plano_pontos
+        for value in (None, False, "1", -1, 2, .5):
+            for field in ("arestas", "oficiais", "candidatos"):
+                rede = self.rede()
+                if field == "arestas": rede[field][0][1] = value
+                elif field == "oficiais": rede[field][0]["no"] = value
+                else: rede[field] = [{"no": value}]
+                with self.subTest(value=value, field=field), self.assertRaises(ValueError):
+                    plano_pontos.planeja(rede, 20, "plano")
+        for value in (None, False, "0", float("nan"), -1):
+            rede = self.rede(); rede["casas"][0][1] = value
+            with self.subTest(access=value), self.assertRaises(ValueError):
+                plano_pontos.planeja(rede, 20, "plano")
+
+    @unittest.skipIf(shutil.which("node") is None, "sem node")
+    def test_transferencia_de_tempo_zero_conhecido_termina_sem_ciclo_e_mantem_paridade(self):
+        import plano_pontos
+        rede = self.rede(); rede["arestas"][0][2:] = [0, 0, 0]
+        expected = plano_pontos.planeja(rede, 20, "plano")
+        self.assertEqual(expected["casas"][0][1], 0)
+        self.assertEqual(expected["prox"], [1, -1])
+        script = "const P=require(process.argv[1]);process.stdout.write(JSON.stringify(P.planeja(JSON.parse(process.argv[2]),20,'plano')));"
+        result = subprocess.run([shutil.which("node"), "-e", script, str(RAIZ / "assets/js/pontos_plano.js"), json.dumps(rede)],
+                                capture_output=True, text=True, encoding="utf-8", timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), json.loads(json.dumps(expected)))
+        # JSON 1 and 1.0 are the same numeric eligibility in JavaScript.
+        numeric = json.loads(json.dumps(rede))
+        numeric["n_nos"] = 2.0
+        numeric["casas"][0][4] = 1.0
+        self.assertEqual(plano_pontos.planeja(numeric, 20, "plano"), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

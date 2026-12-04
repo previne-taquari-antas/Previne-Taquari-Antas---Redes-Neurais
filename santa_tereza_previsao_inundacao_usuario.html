@@ -29,6 +29,12 @@
   /* layout */
   main{display:grid;grid-template-columns:minmax(0,1fr) 372px;height:calc(100vh - 55px)}
   #map{position:relative;background:var(--bg)}
+  .contornos-recovery{position:absolute;z-index:1100;left:50%;bottom:28px;transform:translateX(-50%);width:min(360px,calc(100% - 24px));padding:12px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);color:var(--ink);font-size:12px;line-height:1.4}
+  .contornos-recovery[hidden]{display:none}
+  .contornos-recovery p{margin:0 0 8px}
+  .contornos-recovery button{border:0;border-radius:8px;padding:9px 12px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+  .contornos-recovery button:disabled{opacity:.65;cursor:wait}
+  .contornos-recovery button:focus-visible{outline:3px solid #f0a33a;outline-offset:2px}
   aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:15px 15px 40px}
   /* cenario compacto */
   .scn{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
@@ -164,7 +170,12 @@
   <div class="modes" aria-label="Modo de visualização"><button id="mode-s" class="on" aria-pressed="true">Visualização simples</button><button id="mode-t" aria-pressed="false">Visualização detalhada</button><button id="mode-p" aria-pressed="false">Panorama Geral</button></div>
 </header>
 <main>
-  <div id="map" role="application" aria-label="Mapa interativo de previsão de inundação em Santa Tereza" aria-describedby="map-accessible-description"><span class="sr-only" id="map-accessible-description">Use os controles de camadas para alternar imagem de satélite, ruas, rótulos e estações. A mancha colorida representa a área estimada além do contorno-base HAND 0 do rio principal; é um proxy de pesquisa, não água observada. Régua 1,60 m corresponde a HAND 0.</span><span class="sr-only" id="map-accessible-summary" role="status" aria-live="polite"></span></div>
+  <div id="map" role="application" aria-label="Mapa interativo de previsão de inundação em Santa Tereza" aria-describedby="map-accessible-description"><span class="sr-only" id="map-accessible-description">Use os controles de camadas para alternar imagem de satélite, ruas, rótulos e estações. A mancha colorida representa a área estimada além do contorno-base HAND 0 do rio principal; é um proxy de pesquisa, não água observada. Régua 1,60 m corresponde a HAND 0.</span><span class="sr-only" id="map-accessible-summary" role="status" aria-live="polite"></span>
+    <div id="contornos-recovery" class="contornos-recovery" role="group" aria-label="Carregamento da mancha" hidden>
+      <p id="contornos-status" role="status" aria-live="polite"></p>
+      <button id="contornos-retry" type="button" aria-describedby="contornos-status">Recarregar mancha</button>
+    </div>
+  </div>
   <aside>
     <section class="forecast-city-context" aria-label="Informações de Santa Tereza">
       <div><span>Informações de</span><strong>Santa Tereza</strong></div>
@@ -435,6 +446,7 @@ const CONTORNOS_URL='assets/data/santa_tereza_inundacao/contornos_extravasamento
 // O gerador local troca null pelo JSON same-source após concluir e validar a geração.
 const ELEVATION_URL='assets/data/santa_tereza_inundacao/mdt/altitude_terreno_lidar_10m.json'; // same-source MDT only
 let contornos=null, nowLayer=null, foreLayer=null, foreOutlineLayer=null, uncLayer=null;
+let contornosLoadPromise=null;
 let elevationMeta=null, elevationArr=null;
 const latC=(HAND.S+HAND.N)/2;
 // cellHa calculado do proprio raster (bounds/COLS/ROWS) -- antes era um
@@ -638,7 +650,25 @@ function ensureHand(){
   return handLoadPromise;
 }
 
-function loadContornos(){return PrevineContornos.carregar(CONTORNOS_URL).then(fc=>{
+function mostrarEstadoContornos(estado){
+  const panel=document.getElementById('contornos-recovery'),button=document.getElementById('contornos-retry'),message=document.getElementById('contornos-status');
+  const loading=estado==='loading';
+  if(panel){panel.hidden=estado==='ready';panel.setAttribute('aria-busy',String(loading));}
+  if(button)button.disabled=loading;
+  if(message)message.textContent=loading?'Carregando a mancha…':estado==='ready'?'Mancha carregada.':'Mancha indisponível: não foi possível carregar ou validar os contornos. A ausência de mancha não indica segurança.';
+}
+function initContornosRecovery(){
+  const panel=document.getElementById('contornos-recovery'),button=document.getElementById('contornos-retry');
+  if(panel)['click','dblclick','mousedown','pointerdown','touchstart'].forEach(event=>panel.addEventListener(event,e=>e.stopPropagation()));
+  if(button)button.addEventListener('click',()=>{
+    if(contornosLoadPromise)return;
+    return loadContornos().then(()=>{if(contornos){if(liveMode)renderLiveStep();else renderFrame();}});
+  });
+}
+function loadContornos(){
+  if(contornosLoadPromise)return contornosLoadPromise;
+  mostrarEstadoContornos('loading');
+  contornosLoadPromise=Promise.resolve().then(()=>PrevineContornos.carregar(CONTORNOS_URL)).then(fc=>{
   const metadata=fc.metadata||{}, source=metadata.hand_source||{};
   if(metadata.cidade!=='santa_tereza'||metadata.hand_zero_cm!==160||metadata.rio!=='somente rio principal'||source.source_id!=='santa_tereza_lidar_campo_rio_principal_zero160_v1'||source.source_id!==HAND.source_id){
     throw new Error('fonte de contornos incompatível com o HAND LiDAR de campo');
@@ -650,7 +680,11 @@ function loadContornos(){return PrevineContornos.carregar(CONTORNOS_URL).then(fc
   contornos=fc;
   contornos._maxNivel=maxNivel;
   console.info('contornos Santa Tereza carregados', {url:CONTORNOS_URL,maxNivel,features:fc.features.length,porNivel:!!fc._porNivel});
-}).catch(e=>{console.error('falha ao carregar contornos', e); contornos=null;});}
+  mostrarEstadoContornos('ready');
+}).catch(e=>{console.error('falha ao carregar contornos', e);contornos=null;mostrarEstadoContornos('failed');
+}).finally(()=>{contornosLoadPromise=null;});
+  return contornosLoadPromise;
+}
 
 function loadElevation(){
   if(!ELEVATION_URL){ elevationMeta=null; elevationArr=null; return Promise.resolve(); }
@@ -1410,6 +1444,7 @@ async function init(){
   document.getElementById('live-btn').onclick=()=>liveMode?exitLive():enterLive();
   document.querySelectorAll('[data-live-hz]').forEach(b=>b.onclick=()=>setLiveHorizon(b.dataset.liveHz));
 
+  initContornosRecovery();
   const spatialReady=Promise.all([loadContornos(), loadElevation()]);
   if(typeof L!=='undefined'){
     map=L.map('map',{scrollWheelZoom:true}).fitBounds(BOUNDS);

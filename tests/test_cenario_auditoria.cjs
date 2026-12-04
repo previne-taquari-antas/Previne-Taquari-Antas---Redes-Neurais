@@ -276,6 +276,53 @@ test("float32 GeoTIFF roundtrip preserves negatives and georeferencing", async (
   A.deepEqual(im.getBoundingBox(), [-52, -30, -51, -29]);
   A.equal(im.getGeoKeys().GeographicTypeGeoKey, 4326);
 });
+test("GeoTIFF writer rejects coercible, infinite and float32-overflow samples", () => {
+  for (const missing of [null, undefined, false, true, "0", "12.25", "", {}, [], Infinity, -Infinity, 1e40, -1e40]) {
+    A.throws(() => T.writeGeoTIFF({
+      width: 2, height: 2, bbox: [0, 0, 1, 1], values: [missing, 0, -5, 2],
+    }), /amostra/i, `must reject ${typeof missing}: ${String(missing)}`);
+  }
+  // forEach skips holes, leaving zero-initialized output pixels.
+  A.throws(() => T.writeGeoTIFF({
+    width: 2, height: 2, bbox: [0, 0, 1, 1], values: Array(4),
+  }), /amostra/i);
+});
+test("GeoTIFF writer rejects invalid dimensions before encoding TIFF tags", () => {
+  const valid = { width: 2, height: 2, bbox: [0, 0, 1, 1], values: [1, 2, 3, 4] };
+  for (const changed of [
+    { width: -2, height: -2 }, { width: 1.5, height: 2, values: [1, 2, 3] },
+    { width: 0, values: [] }, { height: 0, values: [] },
+    { width: "2" }, { height: true }, { width: NaN }, { height: Infinity },
+    { width: 2 ** 32, height: 1, values: [] },
+    { values: [1, 2, 3] }, { values: null }, { values: new DataView(new ArrayBuffer(16)) },
+  ]) A.throws(() => T.writeGeoTIFF({ ...valid, ...changed }), /inválid/i);
+});
+test("GeoTIFF writer rejects invalid EPSG4326 bounds and degenerate pixel scales", () => {
+  for (const bbox of [[1, 1, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0],
+    null, [], [0, 0, 1], [0, 0, 1, 1, 2], Array(4),
+    ["0", 0, 1, 1], [false, 0, 1, 1], [NaN, 0, 1, 1], [0, 0, Infinity, 1],
+    [-181, 0, 1, 1], [0, -91, 1, 1], [0, 0, 181, 1], [0, 0, 1, 91],
+    [0, 0, Number.MIN_VALUE, Number.MIN_VALUE],
+  ]) A.throws(() => T.writeGeoTIFF({
+    width: 2, height: 2, bbox, values: [1, 2, 3, 4],
+  }), /inválid/i);
+});
+test("GeoTIFF writer roundtrip preserves NaN gaps, valid zero and negative elevations", async () => {
+  const { fromArrayBuffer } = await import("./frontend/node_modules/geotiff/dist-module/geotiff.js");
+  const values = new Float64Array([NaN, -12.25, 0, 2.125, 1000.5, NaN]), before = Array.from(values);
+  const im = await (await fromArrayBuffer(T.writeGeoTIFF({
+    width: 3, height: 2, bbox: [-180, -90, 180, 90], values,
+  }))).getImage();
+  const decoded = (await im.readRasters())[0];
+  for (let i = 0; i < values.length; i++) {
+    if (Number.isNaN(values[i])) A(Number.isNaN(decoded[i]), `gap ${i} remains NaN`);
+    else A.equal(decoded[i], values[i]);
+  }
+  A.equal(im.getWidth(), 3); A.equal(im.getHeight(), 2);
+  A.deepEqual(im.getBoundingBox(), [-180, -90, 180, 90]);
+  A.equal(im.getGeoKeys().GeographicTypeGeoKey, 4326);
+  A.deepEqual(Array.from(values), before);
+});
 // Regression cases found by independent audit.
 test("AOI clips roads crossing its boundary before node filtering", () => {
   const x = {

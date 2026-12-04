@@ -7,6 +7,27 @@
   const MODOS = ['algoritmo', 'plano', 'plano+algoritmo'];
   const PONTOS_MAX = 30;
 
+  function validarRede(rede) {
+    const inteiro = (v, min = 0) => Number.isSafeInteger(v) && v >= min;
+    const numero = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+    if (!rede || !inteiro(rede.n_nos) ||
+        !['arestas','casas','candidatos','oficiais'].every(k => Array.isArray(rede[k])))
+      throw Error('Rede de pontos inválida.');
+    const no = v => inteiro(v) && v < rede.n_nos;
+    for (const e of rede.arestas)
+      if (!Array.isArray(e) || e.length !== 5 || !no(e[0]) || !no(e[1]) || !e.slice(2).every(v => inteiro(v)))
+        throw Error('Aresta com nó, tempo ou comprimento inválido.');
+    for (const c of rede.casas)
+      if (!Array.isArray(c) || c.length !== 5 || !(c[0] === -1 || no(c[0])) ||
+          !inteiro(c[1]) || !numero(c[2]) || !numero(c[3]) || ![0,1,false,true].includes(c[4]))
+        throw Error('Casa com acesso, população ou elegibilidade inválida.');
+    for (const c of rede.candidatos)
+      if (!c || !no(c.no)) throw Error('Candidato com nó inválido.');
+    for (const o of rede.oficiais)
+      if (!o || !no(o.no) || typeof o.seguro !== 'boolean')
+        throw Error('Ponto oficial com nó ou elegibilidade desconhecida.');
+  }
+
   function menor(a, b) { for (let i = 0; i < a.length; i++) { if (a[i] !== b[i]) return a[i] < b[i]; } return false; }
   function Fila() {
     const h = [];
@@ -68,10 +89,13 @@
     const tt = Array(n).fill(Infinity), dono = Array(n).fill(-1), prox = Array(n).fill(-1), lp = Array(n).fill(0), dist = Array(n).fill(0);
     const q = Fila();
     fontes.forEach((s, k) => { if (tt[s] === Infinity) { tt[s] = 0; dono[s] = k; q.push([0, k, s]); } });
+    const settled = Array(n).fill(false);
     while (q.size) {
       const [tu, ku, u] = q.pop();
-      if (tu !== tt[u] || ku !== dono[u]) continue;
+      if (tu !== tt[u] || ku !== dono[u] || settled[u]) continue;
+      settled[u] = true;
       for (const [v, w, l] of rev[u]) {
+        if (settled[v]) continue;
         const nt = tu + w;
         if (menor([nt, ku, u, l], [tt[v], dono[v] >= 0 ? dono[v] : n, prox[v] >= 0 ? prox[v] : n, lp[v]])) {
           tt[v] = nt; dono[v] = ku; prox[v] = u; lp[v] = l; q.push([nt, ku, v]);
@@ -94,10 +118,11 @@
   function planeja(rede, tempoMaxMin, modo) {
     modo = modo || 'algoritmo';
     if (!MODOS.includes(modo)) throw Error('modo ' + modo);
-    if (!Number.isInteger(tempoMaxMin) || tempoMaxMin <= 0) throw Error('tempo máximo em minutos inteiros');
+    if (!Number.isSafeInteger(tempoMaxMin) || tempoMaxMin <= 0 || !Number.isSafeInteger(tempoMaxMin * 600)) throw Error('tempo máximo em minutos inteiros');
+    validarRede(rede);
     const teto = tempoMaxMin * 600, n = rede.n_nos, rev = reversa(rede);
     let oficiais = []; const vistos = new Set();
-    for (const o of rede.oficiais) if (o.seguro && !vistos.has(o.no)) { vistos.add(o.no); oficiais.push(o); }
+    for (const o of rede.oficiais) if (o.seguro === true && !vistos.has(o.no)) { vistos.add(o.no); oficiais.push(o); }
     const cob = cobertura(rede, rev, oficiais.map(o => o.no).concat(rede.candidatos.map(c => c.no)), teto);
     if (modo === 'algoritmo') oficiais = [];
     const cands = modo !== 'plano' ? rede.candidatos : [];

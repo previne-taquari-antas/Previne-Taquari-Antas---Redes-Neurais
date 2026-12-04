@@ -63,6 +63,30 @@ let browser;
   await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('rotação'));
   assert.match(await p.locator('#terrainInfo').innerText(),/normal.tif/);
   checks.push('rotated GeoTIFF rejected, previous terrain preserved');
+  for(const orientation of ['south-up','westward']) {
+    const flipped=Buffer.from(bytes);
+    let scaleAt,tieAt;
+    for(let i=0;i<flipped.readUInt16LE(8);i++) {
+      const pos=10+12*i,tag=flipped.readUInt16LE(pos);
+      if(tag===33550)scaleAt=flipped.readUInt32LE(pos+8);
+      if(tag===33922)tieAt=flipped.readUInt32LE(pos+8);
+    }
+    if(orientation==='south-up') {
+      flipped.writeDoubleLE(-flipped.readDoubleLE(scaleAt+8),scaleAt+8);
+      flipped.writeDoubleLE(a[1],tieAt+32);
+    } else {
+      flipped.writeDoubleLE(-flipped.readDoubleLE(scaleAt),scaleAt);
+      flipped.writeDoubleLE(a[2],tieAt+24);
+    }
+    const actual=await fromArrayBuffer(flipped.buffer.slice(flipped.byteOffset,flipped.byteOffset+flipped.byteLength));
+    const resolution=(await actual.getImage()).getResolution();
+    assert(orientation==='south-up'?resolution[1]>0:resolution[0]<0);
+    await p.locator('#terrainFile').setInputFiles(file(orientation+'.tif',flipped,'image/tiff'));
+    await p.waitForFunction(()=>!document.querySelector('#terrainFile').disabled);
+    assert.match(await p.locator('#status').innerText(),/orientação/);
+    assert.match(await p.locator('#terrainInfo').innerText(),/normal.tif/);
+    checks.push(orientation+' GeoTIFF rejected, previous terrain preserved');
+  }
   await area(p,b);await p.locator('#downloadTerrain').click();
   assert.match(await p.locator('#status').innerText(),/fora da área atual/);
   checks.push('export of terrain outside current area blocked');
@@ -211,6 +235,53 @@ let browser;
     assert(await p.locator('#csv').isDisabled());assert(await p.locator('#routes').isDisabled());
   }
   checks.push('drainage gaps block demand and routes with either exposure-selection mode');
+  await p.close();
+  // A saved, complete HAND snapshot is admissible until one of its inputs
+  // changes. The previous geometry must not represent the newly chosen level.
+  const derived=structuredClone(scene);
+  derived.options={...derived.options,floodType:'hand',handLevel:2,drainArea:.1};
+  derived.layers.flood.features[0].properties={modelo:'HAND experimental',nivel_m:2};
+  derived.layers.flood.metadata={drainageThresholdM2:100000,drainageCells:10,unresolvedCells:0,totalCells:100};
+  derived.generatedFloodArea=[-.001,-.001,.004,.001];
+  for(const field of ['handLevel','drainArea','terrain']) {
+    p=await page();await load(p,derived);await calculate(p);
+    if(field==='terrain') {
+      await p.locator('#terrainFile').setInputFiles(file('novo-terreno.tif',Buffer.from(T.writeGeoTIFF({width:9,height:9,bbox:derived.generatedFloodArea,values:Array(81).fill(50)})),'image/tiff'));
+      await p.waitForFunction(()=>document.querySelector('#terrainInfo').textContent.includes('novo-terreno.tif'));
+    } else {
+      await p.locator('#'+field).fill(field==='handLevel'?'6':'1');
+    }
+    await p.locator('#calculate').click();await p.waitForFunction(()=>!document.querySelector('#calculate').disabled);
+    assert.match(await p.locator('#status').innerText(),/Mancha HAND desatualizada/);
+    assert(await p.locator('#csv').isDisabled());assert(await p.locator('#routes').isDisabled());
+    const stale=await save(p);
+    assert.equal(stale.layers.flood.metadata.requiresRegeneration,true);
+    await load(p,stale);await p.locator('#calculate').click();await p.waitForFunction(()=>!document.querySelector('#calculate').disabled);
+    assert.match(await p.locator('#status').innerText(),/Mancha HAND desatualizada/);
+    checks.push('derived HAND invalidated and remains blocked after reopening when '+field+' changes');
+    await p.close();
+  }
+  // Unknown HAND coverage and preview flags must fail at both entry points,
+  // before replacing an already usable observed flood layer.
+  for(const rejectedKind of ['legacy HAND','blocked preview']) {
+    p=await page();await load(p,scene);await calculate(p);
+    const rejected=structuredClone(scene);
+    if(rejectedKind==='legacy HAND')rejected.layers.flood.features[0].properties.modelo='HAND experimental';
+    else rejected.layers.flood.metadata={status:'blocked_unvalidated'};
+    const expected=rejectedKind==='legacy HAND'?/sem contrato de cobertura/:/prévia ou bloqueada/;
+    await p.locator('#load').setInputFiles(file('cenario-rejeitado.json',JSON.stringify(rejected)));
+    await p.waitForFunction(()=>!document.querySelector('#calculate').disabled && !document.querySelector('#load').value);
+    assert.match(await p.locator('#status').innerText(),expected);
+    assert.deepEqual((await save(p)).layers.flood,scene.layers.flood);
+    await p.locator('#layerKind').selectOption('flood');
+    await p.locator('#upload').setInputFiles(file('mancha-rejeitada.geojson',JSON.stringify(rejected.layers.flood)));
+    await p.waitForFunction(()=>!document.querySelector('#upload').value && document.querySelector('#status').classList.contains('error'));
+    assert.match(await p.locator('#status').innerText(),expected);
+    assert.deepEqual((await save(p)).layers.flood,scene.layers.flood);
+    await calculate(p);
+    checks.push(rejectedKind+' rejected on import and reopen; previous observed layer preserved');
+    await p.close();
+  }
   assert.deepEqual(errors,[]);
   const out={pass:true,checks};
   fs.writeFileSync(process.env.CORRECOES_REPORT||'/tmp/previne-correcoes-auditoria.json',JSON.stringify(out,null,2));

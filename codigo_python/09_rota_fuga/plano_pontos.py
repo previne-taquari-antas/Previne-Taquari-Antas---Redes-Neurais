@@ -20,10 +20,45 @@ máximo vai a ele, e só o resto vai aos pontos do algoritmo ("arvore" 1 = camin
 O tempo máximo é em minutos inteiros.
 """
 import heapq
+import math
 
 MODOS = ("algoritmo", "plano", "plano+algoritmo")
 PONTOS_MAX = 30
 INF = float("inf")
+MAX_SAFE_INTEGER = 9007199254740991
+
+
+def _inteiro(v, minimo=0):
+    return type(v) in (int, float) and minimo <= v <= MAX_SAFE_INTEGER and math.isfinite(v) and v == int(v)
+
+
+def _validar_rede(rede):
+    if not isinstance(rede, dict) or not _inteiro(rede.get("n_nos")) or not all(
+            isinstance(rede.get(k), (list, tuple)) for k in ("arestas", "casas", "candidatos", "oficiais")):
+        raise ValueError("Rede de pontos inválida.")
+    n = int(rede["n_nos"])
+    def no(v):
+        return _inteiro(v) and v < n
+    def numero(v):
+        return type(v) in (int, float) and v >= 0 and math.isfinite(v)
+    for e in rede["arestas"]:
+        if not isinstance(e, (list, tuple)) or len(e) != 5 or not no(e[0]) or not no(e[1]) or not all(_inteiro(v) for v in e[2:]):
+            raise ValueError("Aresta com nó, tempo ou comprimento inválido.")
+    for c in rede["casas"]:
+        if not isinstance(c, (list, tuple)) or len(c) != 5 or not (c[0] == -1 or no(c[0])) or not _inteiro(c[1]) or not numero(c[2]) or not numero(c[3]) or type(c[4]) not in (int, float, bool) or c[4] not in (0, 1):
+            raise ValueError("Casa com acesso, população ou elegibilidade inválida.")
+    for c in rede["candidatos"]:
+        if not isinstance(c, dict) or not no(c.get("no")):
+            raise ValueError("Candidato com nó inválido.")
+    for o in rede["oficiais"]:
+        if not isinstance(o, dict) or not no(o.get("no")) or type(o.get("seguro")) is not bool:
+            raise ValueError("Ponto oficial com nó ou elegibilidade desconhecida.")
+    # JSON numbers with integral values share JavaScript's integer semantics;
+    # normalize only already-validated numeric indices, never missing values.
+    return {**rede, "n_nos": n, "arestas": [[int(v) for v in e] for e in rede["arestas"]],
+            "casas": [[int(c[0]), int(c[1]), *c[2:]] for c in rede["casas"]],
+            "candidatos": [{**c, "no": int(c["no"])} for c in rede["candidatos"]],
+            "oficiais": [{**o, "no": int(o["no"])} for o in rede["oficiais"]]}
 
 
 def _reversa(rede, n):
@@ -76,11 +111,15 @@ def _destino(rev, n, fontes):
             tt[s], dono[s] = 0, k
             pq.append((0, k, s))
     heapq.heapify(pq)
+    settled = [False] * n
     while pq:
         tu, ku, u = heapq.heappop(pq)
-        if tu != tt[u] or ku != dono[u]:
+        if tu != tt[u] or ku != dono[u] or settled[u]:
             continue
+        settled[u] = True
         for v, w, l in rev[u]:
+            if settled[v]:
+                continue
             nt = tu + w
             if (nt, ku, u, l) < (tt[v], dono[v] if dono[v] >= 0 else n, prox[v] if prox[v] >= 0 else n, lp[v]):
                 tt[v], dono[v], prox[v], lp[v] = nt, ku, u, l
@@ -104,15 +143,16 @@ def _publica(arv):
 def planeja(rede, tempo_max_min, modo="algoritmo"):
     if modo not in MODOS:
         raise ValueError(modo)
-    if tempo_max_min != int(tempo_max_min) or tempo_max_min <= 0:
+    if not _inteiro(tempo_max_min, 1) or tempo_max_min > MAX_SAFE_INTEGER // 600:
         raise ValueError("tempo máximo em minutos inteiros")
+    rede = _validar_rede(rede)
     tempo_max_min = int(tempo_max_min)
     teto = tempo_max_min * 600
     n = rede["n_nos"]
     rev = _reversa(rede, n)
     oficiais, vistos = [], set()
     for o in rede["oficiais"]:
-        if o["seguro"] and o["no"] not in vistos:  # dois oficiais no mesmo nó viram um ponto
+        if o["seguro"] is True and o["no"] not in vistos:  # dois oficiais no mesmo nó viram um ponto
             vistos.add(o["no"])
             oficiais.append(o)
     todos_cands = rede["candidatos"]
