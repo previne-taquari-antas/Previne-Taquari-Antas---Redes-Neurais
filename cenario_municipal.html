@@ -425,6 +425,18 @@
       .acoes button {
         margin: 0;
       }
+      .block-modes button { display: block; width: 100%; text-align: left; margin: 8px 0; }
+      .block-modes small { display: block; font-weight: 400; }
+      .block-modes button[aria-pressed="true"] { background: #14684f; color: #fff; }
+      .block-modes button[aria-pressed="true"] small { color: #fff; }
+      #blockList { padding: 0; list-style: none; }
+      #blockList li { border-top: 1px solid #c7d9d0; padding: 10px 0; }
+      #blockList strong, #blockList small { display: block; }
+      #blockList button { margin-right: 6px; }
+      #blockEffect { padding: 10px; background: #edf6f0; border-radius: 7px; }
+      #drawingHelp { position: absolute; z-index: 800; top: 64px; left: 50%; transform: translateX(-50%); width: min(460px, 90%); padding: 12px 16px; background: #fff; color: #193b35; border: 2px solid #c3382c; border-radius: 9px; box-shadow: 0 3px 14px #0003; }
+      #drawingHelp p { margin: 5px 0; }
+      #drawingHelp[hidden], #drawingHelp [hidden] { display: none; }
       .acoes .link {
         flex-basis: 100%;
         font-size: 12px;
@@ -595,6 +607,7 @@
                 essa relação com dados locais.</span
               >
               <button id="autoAll" class="primary grande">Calcular</button>
+              <button id="openBlocks" class="grande" type="button">Marcar ou revisar bloqueios</button>
               <details class="confianca">
                 <summary>Quanto dá para confiar na mancha?</summary>
                 <p>
@@ -779,14 +792,29 @@
               edificações da área de interesse</label
             >
           </fieldset>
-          <details class="etapa">
+          <details class="etapa" id="blockPanel">
             <summary>
-              4 · Bloqueios e desenhos no mapa <small>(opcional)</small>
+              4 · Bloqueios de ruas <small>(opcional)</small>
             </summary>
             <fieldset>
-              <legend class="muted">
-                Ruas fechadas, pontos e áreas desenhados à mão
-              </legend>
+              <legend>1. Marque onde não há passagem</legend>
+              <p>Marque ruas ou áreas interditadas, como uma ponte fechada ou um trecho com escombros.</p>
+              <p class="notice">As rotas só mudam depois de recalcular. O ponto de encontro pode continuar no mesmo lugar.</p>
+              <div class="block-modes" aria-label="Como marcar o bloqueio">
+                <button type="button" data-block-draw="Marker" aria-pressed="false">Marcar um local<small>Um clique na rua. Bloqueia 15 m ao redor e pode atingir ruas próximas.</small></button>
+                <button type="button" data-block-draw="Polyline" aria-pressed="false">Traçar uma barreira<small>Desenhe uma linha atravessando a passagem.</small></button>
+                <button type="button" data-block-draw="Polygon" aria-pressed="false">Contornar uma área<small>Marque uma região inteira sem passagem.</small></button>
+              </div>
+              <h3>2. Confira o que foi registrado</h3>
+              <p id="blockCount" tabindex="-1" role="status" aria-live="polite">Nenhum bloqueio registrado.</p>
+              <ol id="blockList" aria-label="Bloqueios registrados"></ol>
+              <button id="clearBlocks" type="button" disabled>Remover todos os bloqueios</button>
+              <h3>3. Atualize as rotas</h3>
+              <p id="blockEffect" role="status" aria-live="polite">Carregue as ruas e edificações para calcular as rotas.</p>
+              <button id="recalculateBlocks" type="button" class="primary" disabled>Recalcular rotas</button>
+              <p class="muted">Depois do cálculo, clique numa edificação para conferir o trajeto.</p>
+              <details class="etapa">
+                <summary>Outros desenhos e coordenadas</summary>
               <label
                 >Desenhar no mapa<select id="drawKind">
                   <option value="blockLine">Bloqueio por linha</option>
@@ -799,8 +827,7 @@
                   <option value="flood">Mancha de inundação</option>
                 </select></label
               >
-              <button id="draw">Iniciar desenho</button
-              ><button id="clearBlocks">Remover todos os bloqueios</button>
+              <button id="draw">Iniciar desenho</button>
               <fieldset>
                 <legend>Registrar ponto por coordenadas (também por teclado)</legend>
                 <label>Tipo de ponto<select id="coordinateKind">
@@ -818,6 +845,7 @@
                 Edite ou exclua os desenhos pelas ferramentas no mapa.
                 Alterações invalidam os resultados anteriores.
               </p>
+              </details>
             </fieldset>
           </details>
           <fieldset>
@@ -971,6 +999,12 @@
         <button id="viewAreaMap" class="map-cta" type="button">
           Usar esta parte do mapa
         </button>
+        <section id="drawingHelp" hidden aria-label="Desenho em andamento">
+          <strong id="drawingTitle"></strong>
+          <p id="drawingInstructions" role="status" aria-live="polite"></p>
+          <button id="finishDrawing" type="button" class="primary" disabled>Concluir desenho</button>
+          <button id="cancelDrawing" type="button">Cancelar desenho</button>
+        </section>
         <div class="map-note">
           <span
             ><i style="background: #2479c7"></i

@@ -240,6 +240,7 @@
     $("results").textContent =
       "Configuração alterada. Calcule novamente para atualizar os resultados.";
     $("csv").disabled = $("routes").disabled = true;
+    updateBlockStatus();
   }
   function boxCoversArea(box) {
     if (!state.layers.aoi?.features.length) return false;
@@ -268,9 +269,14 @@
     displayLayers = [],
     drawer = null,
     drawTarget = "blocks",
+    drawType = null,
+    drawVertices = 0,
+    drawCompleted = false,
+    drawRegistered = false,
     terrainOverlay = null,
     terrainLegend = null;
   const buildingActions = new Map();
+  const blockLayers = new Map();
   if (!window.L) {
     status(
       "Não foi possível carregar o mapa. Verifique a conexão e recarregue.",
@@ -309,7 +315,9 @@
       node.textContent = node.dataset.popupPt.split(" · ").map((part) => I.tr(part, LANG)).join(" · ");
   });
   function render() {
+    if (drawer?.enabled() && !drawCompleted) drawer.disable();
     editable.clearLayers();
+    blockLayers.clear();
     displayLayers.forEach((l) => map.removeLayer(l));
     displayLayers = [];
     $("layers").replaceChildren();
@@ -354,12 +362,25 @@
           kind === "destinations"
             ? L.marker(p)
             : L.circleMarker(p, {
-                radius: kind === "blocks" ? 8 : 3,
+                radius: kind === "blocks" ? 4 : 3,
                 color: colors[kind],
               }),
         onEachFeature: (f, l) => {
-          const layerPopup=()=>popupText(
-              labels[kind] +
+          if (kind === "blocks") {
+            const number = layer.features.indexOf(f) + 1;
+            blockLayers.set(f, l);
+            l.bindTooltip(I.tr("Bloqueio " + number, LANG), { direction: "top" });
+            if (f.geometry.type === "Point") {
+              const radius = L.circle(l.getLatLng(), { radius: 15, color: colors.blocks,
+                weight: 1.5, fillOpacity: 0.16, interactive: false }).addTo(map);
+              displayLayers.push(radius);
+              l.on("move", () => radius.setLatLng(l.getLatLng()));
+            }
+          }
+          const layerPopup=()=>popupText(kind === "blocks"
+            ? "Bloqueio " + (layer.features.indexOf(f) + 1) + " · " + (f.geometry.type === "Point"
+              ? "Local interditado · raio de 15 m" : /LineString/.test(f.geometry.type) ? "Barreira em linha" : "Área interditada")
+            : labels[kind] +
                 ": " +
                 (f.properties?.nome || f.properties?.name || f.id || "") +
                 (kind==="buildings" && state.terrain ? " · Cota estimada: "+(E.elevationAt(state.terrain,E.representative(f.geometry))?.toFixed(1) ?? "—")+" m" : "") +
@@ -388,7 +409,66 @@
       });
     }
     renderDestinations();
+    renderBlocks();
     updateTerrain();
+  }
+  function updateBlockStatus() {
+    const count = state.layers.blocks?.features.length || 0,
+      ready = !!state.layers.roads?.features.length && !!state.layers.buildings?.features.length;
+    $("blockCount").textContent = I.tr(count === 0 ? "Nenhum bloqueio registrado."
+      : count === 1 ? "1 bloqueio registrado." : count.toLocaleString(LOC()) + " bloqueios registrados.", LANG);
+    $("clearBlocks").disabled = count === 0;
+    $("recalculateBlocks").disabled = !ready || $("calculate").disabled || !!drawer?.enabled();
+    $("blockEffect").textContent = I.tr(!ready
+      ? "Carregue as ruas e edificações para calcular as rotas."
+      : state.result ? count ? "Este resultado já considera os bloqueios listados."
+        : "Este resultado foi calculado sem bloqueios manuais."
+      : count ? "Bloqueios registrados. Recalcule para atualizar as rotas."
+        : "Marque os locais interditados e depois recalcule.", LANG);
+  }
+  function openBlockPanel() {
+    $("avancado").open = $("blockPanel").open = true;
+    $("blockPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelector("[data-block-draw]").focus({ preventScroll: true });
+  }
+  $("openBlocks").onclick = openBlockPanel;
+  $("recalculateBlocks").onclick = () => $("calculate").click();
+  function renderBlocks() {
+    const list = $("blockList");
+    list.replaceChildren();
+    for (const [index, feature] of (state.layers.blocks?.features || []).entries()) {
+      const row = document.createElement("li"), title = document.createElement("strong"),
+        description = document.createElement("small"), show = document.createElement("button"),
+        remove = document.createElement("button");
+      title.textContent = I.tr("Bloqueio " + (index + 1), LANG) +
+        (feature.properties?.nome || feature.properties?.name ? " · " + (feature.properties.nome || feature.properties.name) : "");
+      description.textContent = I.tr(feature.geometry.type === "Point" ? "Local interditado · raio de 15 m"
+        : /LineString/.test(feature.geometry.type) ? "Barreira em linha" : "Área interditada", LANG);
+      show.type = remove.type = "button";
+      show.textContent = I.tr("Ver no mapa", LANG);
+      remove.textContent = I.tr("Remover este bloqueio", LANG);
+      show.onclick = () => {
+        const layer = blockLayers.get(feature);
+        if (!layer) return;
+        const bounds = feature.geometry.type === "Point" ? layer.getLatLng().toBounds(30)
+          : L.geoJSON(feature).getBounds();
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 18 });
+        layer.openPopup();
+        if (celular()) mostra($("map"));
+      };
+      remove.onclick = () => {
+        const features = state.layers.blocks?.features, i = features?.indexOf(feature) ?? -1;
+        if (i < 0) return;
+        if (drawer?.enabled()) drawer.disable();
+        features.splice(i, 1);
+        if (!features.length) { delete state.layers.blocks; delete state.sources.blocks; }
+        invalidate(); render();
+        status("Bloqueio removido. Recalcule para atualizar as rotas.");
+      };
+      row.append(title, description, show, remove);
+      list.append(row);
+    }
+    updateBlockStatus();
   }
   function renderDestinations() {
     const box = $("destinationList");
@@ -499,9 +579,57 @@
       allowIntersection: false,
       shapeOptions: { color: colors[kind] },
     });
+    drawType = type;
+    drawVertices = 0;
+    drawCompleted = false;
+    drawRegistered = false;
     drawer.enable();
-    status("Desenhe no mapa; finalize o desenho para registrar.");
+    $("drawingHelp").hidden = false;
+    $("drawingTitle").textContent = I.tr(kind === "blocks" ? "Marcar bloqueio" : "Desenhar no mapa", LANG);
+    updateDrawingHelp();
+    status(drawingInstruction());
+    updateBlockStatus();
+    if (celular()) $("map").scrollIntoView({ behavior: "auto", block: "start" });
   }
+  function drawingInstruction() {
+    const enough = drawVertices >= (drawType === "Polygon" ? 3 : 2);
+    return drawType === "Marker"
+      ? drawTarget === "blocks" ? "Clique na rua interditada. O círculo vermelho mostra os 15 m bloqueados."
+        : "Clique no mapa para registrar o ponto."
+      : enough ? "Clique em Concluir desenho para registrar ou continue adicionando pontos."
+        : drawType === "Polygon" ? drawTarget === "blocks" ? "Marque pelo menos 3 pontos ao redor da área interditada."
+          : "Marque pelo menos 3 pontos ao redor da área."
+        : "Marque pelo menos 2 pontos, atravessando a passagem que deseja fechar.";
+  }
+  function updateDrawingHelp() {
+    $("drawingTitle").textContent = I.tr(drawTarget === "blocks" ? "Marcar bloqueio" : "Desenhar no mapa", LANG);
+    $("finishDrawing").hidden = drawType === "Marker";
+    $("finishDrawing").disabled = drawVertices < (drawType === "Polygon" ? 3 : 2);
+    $("drawingInstructions").textContent = I.tr(drawingInstruction(), LANG);
+    document.querySelectorAll("[data-block-draw]").forEach(button =>
+      button.setAttribute("aria-pressed", String(drawTarget === "blocks" && drawer?.enabled() && button.dataset.blockDraw === drawType)));
+  }
+  document.querySelectorAll("[data-block-draw]").forEach(button =>
+    button.onclick = () => startDraw("blocks", button.dataset.blockDraw));
+  $("cancelDrawing").onclick = () => drawer?.disable();
+  $("finishDrawing").onclick = () => {
+    if (!$("finishDrawing").disabled && drawer?.enabled()) drawer.completeShape();
+  };
+  map.on("draw:drawvertex", e => {
+    drawVertices = e.layers.getLayers().length;
+    updateDrawingHelp();
+  });
+  map.on("draw:drawstop", () => {
+    $("drawingHelp").hidden = true;
+    document.querySelectorAll("[data-block-draw]").forEach(button => button.setAttribute("aria-pressed", "false"));
+    if (!drawCompleted) status("Desenho cancelado. Nenhuma nova marca foi registrada.");
+    updateBlockStatus();
+    if (drawRegistered && drawTarget === "blocks" && celular()) {
+      $("avancado").open = $("blockPanel").open = true;
+      $("blockCount").scrollIntoView({ behavior: "auto", block: "start" });
+      $("blockCount").focus({ preventScroll: true });
+    }
+  });
   $("drawArea").onclick = () => startDraw("aoi", "Polygon");
   $("draw").onclick = () => {
     const k = $("drawKind").value;
@@ -525,6 +653,8 @@
       floodReadOnly();
       return;
     }
+    try { f = E.validate(f, kind).features[0]; }
+    catch (err) { status(err.message, true); return; }
     f.properties =
       kind === "destinations"
         ? {
@@ -550,10 +680,13 @@
     }
     invalidate();
     render();
-    status("Desenho registrado. Revise os parâmetros antes de calcular.");
+    status(kind === "blocks" ? "Bloqueio registrado. Recalcule para atualizar as rotas."
+      : "Desenho registrado. Revise os parâmetros antes de calcular.");
+    return true;
   }
   map.on("draw:created", (e) => {
-    recordDrawing(e.layer.toGeoJSON(), drawTarget);
+    drawCompleted = true;
+    drawRegistered = recordDrawing(e.layer.toGeoJSON(), drawTarget) === true;
   });
   $("pointFromCenter").onclick = () => {
     const p = map.getCenter();
@@ -592,9 +725,12 @@
     if (changed) { invalidate(); queueMicrotask(render); }
   });
   $("clearBlocks").onclick = () => {
+    if (drawer?.enabled()) drawer.disable();
     delete state.layers.blocks;
+    delete state.sources.blocks;
     invalidate();
     render();
+    status("Todos os bloqueios foram removidos. Recalcule para atualizar as rotas.");
   };
   async function fileJSON(file, scenario = false) {
     if (/\.tiff?$/i.test(file.name))
@@ -1247,6 +1383,7 @@
   }
   async function busy(button, fn) {
     button.disabled = true;
+    updateBlockStatus();
     try {
       await fn();
     } catch (err) {
@@ -1255,10 +1392,12 @@
       $("status").scrollIntoView({ behavior: "smooth", block: "center" });
     } finally {
       button.disabled = false;
+      updateBlockStatus();
     }
   }
   $("calculate").onclick = () =>
     busy($("calculate"), async () => {
+      if (drawer?.enabled()) throw Error("Conclua ou cancele o desenho antes de calcular.");
       invalidate();
       if (!validFields()) return;
       await materializePendingTerrain();
@@ -1324,6 +1463,11 @@
       (s.floodCoveragePartial ? "Resultado parcial · " : "Resultado · ") +
       ($("municipality").value || "Município não identificado");
     box.append(h);
+    const reviseBlocks = document.createElement("button");
+    reviseBlocks.type = "button";
+    reviseBlocks.textContent = I.tr("Marcar ou revisar bloqueios", LANG);
+    reviseBlocks.onclick = openBlockPanel;
+    box.append(reviseBlocks);
     const n0 = (v) => Number(v).toLocaleString(LOC()),
       elevationText = (v) => Number.isFinite(v)?v.toLocaleString(LOC(),{maximumFractionDigits:1}):"—",
       walkMinutes = (seconds) => Number.isFinite(seconds) ? (seconds/60).toLocaleString(LOC(),{maximumFractionDigits:1}) : "—",
@@ -2734,6 +2878,7 @@
   });
   $("autoAll").onclick = () =>
     busy($("autoAll"), async () => {
+      if (drawer?.enabled()) throw Error("Conclua ou cancele o desenho antes de calcular.");
       // sem área marcada (e sem bases importadas): usa a parte do mapa que está na tela
       if (!state.layers.aoi?.features.length && !state.layers.roads) {
         if (map.getZoom() < 11) {
@@ -2763,6 +2908,8 @@
     document.querySelector("#avancado > summary"),
     document.querySelector(".map-note"),
     $("viewAreaMap"),
+    $("blockPanel"),
+    $("drawingHelp"),
     $("results"),
   ];
   function trocaIdioma(lang) {
@@ -2772,6 +2919,8 @@
     } catch (e) {}
     I.aplica(traduziveis(), lang);
     updateTerrain();
+    renderBlocks();
+    if (drawer?.enabled()) updateDrawingHelp();
     document.querySelectorAll("[data-popup-pt]").forEach((node) => {
       node.textContent = node.dataset.popupPt.split(" · ").map((part) => I.tr(part, lang)).join(" · ");
     });
