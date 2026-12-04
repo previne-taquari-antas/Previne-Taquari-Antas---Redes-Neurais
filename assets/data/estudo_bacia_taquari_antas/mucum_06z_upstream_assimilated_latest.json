@@ -1,19 +1,25 @@
 {
   "schema_version": "mucum_06z_upstream_assimilated_v1",
-  "status": "blocked_time_mismatch",
+  "status": "blocked_rating_curve_safety",
   "publishable": false,
   "model": "nested HEC-method twin E28 with observed branch-state assimilation",
   "current": {
-    "time_local": "2026-12-04T04:00",
+    "time_local": "2026-12-04T05:00",
     "stage_cm": 350.0,
     "q_m3s": 530.85
   },
-  "forcing_start_local": "2026-12-04T03:00",
-  "time_mismatch_hours": -1.0,
-  "reason": "forcing e observacao atual nao compartilham o mesmo t0; assimilacao nao executada",
+  "reason": "previsao de 24 h entra fora da faixa Q<->N congelada; amplitude de nivel nao publicada",
+  "rating_curve_safety": {
+    "first_unsafe_index": 14,
+    "reason": "q_outside_official_curve_segments",
+    "diagnostic_stage_cm": 304.11,
+    "safety_limit_cm": 1500.0,
+    "unsafe_count_24h": 1
+  },
   "audit": {
-    "upstream_observed_assimilation": false,
+    "upstream_observed_assimilation": true,
     "visual_only_shift": false,
-    "blocked_by_temporal_alignment_gate": true
+    "blocked_by_rating_curve_safety_gate": true,
+    "q_forecast_retained_for_research": true
   }
 }
