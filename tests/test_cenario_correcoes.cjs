@@ -175,18 +175,28 @@ test('household indivisibility and occupied shelter slots remain hard constraint
  const r=E.plan(d,{...balancedOptions,mode:'manual',enforceCapacity:true});A.equal(r.summary.served,0);A.equal(r.summary.meanWalkSeconds,null);
  A(r.destinations.every(d=>d.used===0));
 });
-test('reported Porto Alegre scenario: fewer points and lower mean with preserved coverage and constraints',()=>{
+test('reported Porto Alegre scenario: optimize only known demand, preserving coverage and complete-route constraints',()=>{
  const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
  const fixture=JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'fixtures/brasil_osm/porto_alegre_planejamento.json.gz'))));
- const r=E.plan(fixture.data,{...fixture.options,terrain:fixture.terrain,pointObjective:'balanced'});
- A(r.destinations.length<fixture.baseline.points);
- A(r.summary.served>=fixture.baseline.served);
- A(r.summary.meanWalkSeconds<fixture.baseline.meanSeconds);
- const oldUnserved=new Set(fixture.baseline.unserved);
+ A.equal(fixture.data.flood.coverage.classes.filter(v=>v===0).length,70997);
+ const legacy=E.plan(structuredClone(fixture.data),{...fixture.options,terrain:fixture.terrain,pointObjective:'legacy'}),
+  r=E.plan(fixture.data,{...fixture.options,terrain:fixture.terrain,pointObjective:'balanced'});
+ A(r.destinations.length<=legacy.destinations.length);
+ A(r.summary.served>=legacy.summary.served);
+ A(r.summary.meanWalkSeconds<=legacy.summary.meanWalkSeconds);
+ A(r.summary.indeterminateBuildings>0);A(r.summary.indeterminatePeople>0);A.equal(r.summary.floodCoverageLegacy,false);
+ const covered=new Set(legacy.buildings.filter(b=>b.destination!=null).map(b=>b.id));
  for(const b of r.buildings){
-  if(b.required&&!oldUnserved.has(b.id))A(b.destination!=null,`coverage lost for${b.id}`);
-  if(b.destination!=null){A(b.seconds<=1200+1e-7);A(r.destinations[b.destination].elevation-b.elevation>=1-1e-8);}
+  if(covered.has(b.id))A(b.destination!=null,`known coverage lost for${b.id}`);
+  if(b.demandStatus==='indeterminate')A.equal(b.destination,undefined);
+  if(b.destination!=null){
+   A(b.seconds<=1200+1e-7);A(r.destinations[b.destination].elevation-b.elevation>=1-1e-8);
+   A.equal(b.routeUnknown,false);
+   const route=E.route(r,r.buildings.indexOf(b));
+   for(let i=1;i<route.length;i++)A.equal(E.floodSegmentUnknown(fixture.data.flood,route[i-1],route[i]),false);
+  }
  }
+ for(const d of r.destinations)A.equal(E.floodClassAt(fixture.data.flood,d.p),'dry');
  for(let i=1;i<r.alternatives.length;i++){
   A.equal(r.alternatives[i].served,r.alternatives[0].served);
   A(r.alternatives[i].meanSeconds<r.alternatives[i-1].meanSeconds);
@@ -196,13 +206,18 @@ test('reported Porto Alegre scenario: fewer points and lower mean with preserved
  A.deepEqual(repeat.summary,r.summary);
  A.deepEqual(repeat.destinations.map(d=>d.p),r.destinations.map(d=>d.p));
  A.deepEqual(repeat.alternatives,r.alternatives);
- const connected=E.plan(structuredClone(fixture.data),{...fixture.options,terrain:fixture.terrain,pointObjective:'balanced',roadTypes:fixture.options.roadTypes+',cycleway'});
- const oldBeco=r.destinations.find(d=>E.distance(d.p,[-51.2283637,-30.0826707])<1);
- A(oldBeco,'reported isolated Beco 1 must be present in the old street filter');
- A(!connected.destinations.some(d=>E.distance(d.p,oldBeco.p)<1));
- A(connected.summary.served>=r.summary.served);
- const byId=new Map(connected.buildings.map(b=>[b.id,b]));
- for(const i of oldBeco.assigned){const b=byId.get(r.buildings[i].id);A(b.destination!=null);A(connected.destinations[b.destination].elevation>oldBeco.elevation);A(b.seconds<=1200);}
+ // Physical connectivity is independent of the HAND eligibility decision.
+ // The permitted cycleway connects the two actual OSM source nodes; never
+ // manufacture that connection by proximity or by changing elevations.
+ function connected(includeCycleway){
+  const roadTypes=fixture.options.roadTypes.split(',');if(includeCycleway)roadTypes.push('cycleway');
+  const g=E.graph(fixture.data.roads.features,{roadTypes}),
+   a=g.nodeMeta.findIndex(n=>n.sourceId==='5433533706'),b=g.nodeMeta.findIndex(n=>n.sourceId==='4472811253');
+  A(a>=0&&b>=0);const adj=g.nodes.map(()=>[]);for(const[u,v]of g.edges){adj[u].push(v);adj[v].push(u);}
+  const seen=new Set([a]),stack=[a];while(stack.length){for(const v of adj[stack.pop()])if(!seen.has(v)){seen.add(v);stack.push(v);}}
+  return seen.has(b);
+ }
+ A.equal(connected(false),false);A.equal(connected(true),true);
 });
 test('weighted 90th percentile distinguishes nine residents from one distant household',()=>{
  const d=medianData();d.destinations=fc([feature('Point',[0,0],{name:'Fixed'})]);
@@ -257,7 +272,8 @@ test('pedestrian-permitted cycleways connect the walking network while prohibiti
  for(const foot of ['no',undefined]){d.roads.features[1].properties.foot=foot;A.equal(E.plan(d,o).summary.served,0);}
  d.roads.features[1].properties.foot='designated';
  A.equal(E.plan(d,{...o,roadTypes:'residential'}).summary.served,0);
- d.roads.features[1].properties.access='no';A.equal(E.plan(d,o).summary.served,0);
+ d.roads.features[1].properties.access='no';A.equal(E.plan(d,o).summary.served,3);
+ d.roads.features[1].properties.foot='no';A.equal(E.plan(d,o).summary.served,0);
 });
 test('origin elevations and disconnected suggestions are explicit for inspection',()=>{
  const d={roads:fc([feature('LineString',[[0,0],[.001,0],[.002,0]]),feature('LineString',[[.01,0],[.011,0]])]),

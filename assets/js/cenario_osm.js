@@ -29,7 +29,7 @@
     const bb = caixaTxt(caixa);
     // das edificações vem só o centro: é o que o cálculo usa, e o pedido fica várias vezes mais leve
     // (com o contorno de cada prédio, cidades densas estouravam o tempo do servidor)
-    return `[out:json][timeout:120];way["highway"]${bb};out body geom;(way["building"]${bb};relation["building"]${bb};);out tags center;${caixaRios ? RIOS(caixaTxt(caixaRios)) : ""}`;
+    return `[out:json][timeout:120];way["highway"]${bb}->.roads;.roads out body geom;node(w.roads)[~"^(barrier|access|foot|level|layer|entrance)$"~"."];out body;(way["building"]${bb};relation["building"]${bb};);out tags center;${caixaRios ? RIOS(caixaTxt(caixaRios)) : ""}`;
   }
 
   const anel = (g) => {
@@ -44,6 +44,8 @@
     const roads = [],
       buildings = [];
     const rios = [];
+    const nodeTags = new Map((osm.elements || []).filter(el => el.type === "node" && el.tags)
+      .map(el => [String(el.id), { ...el.tags }]));
     for (const el of osm.elements || []) {
       const t = el.tags || {};
       // só o que é rio (o mesmo que a consulta pede): valas, açudes e lagoas não são drenagem do rio
@@ -80,6 +82,8 @@
             el.nodes.length === coords.length
           )
             props.osm_node_ids = el.nodes.map(String);
+          if (props.osm_node_ids)
+            props.osm_node_tags = props.osm_node_ids.map(id => nodeTags.get(id) || {});
           roads.push({
             type: "Feature",
             id: "way/" + el.id,
@@ -134,7 +138,9 @@
       else if (el.type === "way") linhas.set(el.id, el);
     const geom = (w) => (w.nodes || []).map((id) => nos.get(id) || null);
     for (const el of json.elements || []) {
-      if (el.type === "way" && el.tags)
+      if (el.type === "node" && el.tags)
+        elements.push(el);
+      else if (el.type === "way" && el.tags)
         elements.push({ ...el, geometry: geom(el) });
       else if (el.type === "relation" && el.tags)
         elements.push({
@@ -220,7 +226,7 @@
         fica = new Uint8Array(c.length);
       fica[0] = fica[c.length - 1] = 1;
       for (let i = 1; i < c.length - 1; i++)
-        if (usos.get(ids[i]) > 1) fica[i] = 1;
+        if (usos.get(ids[i]) > 1 || Object.keys(f.properties.osm_node_tags?.[i] || {}).length) fica[i] = 1;
       // Douglas-Peucker em cada pedaço entre dois pontos que ficam
       const pilha = [];
       let a = 0;
@@ -259,6 +265,7 @@
         properties: {
           ...f.properties,
           osm_node_ids: ids.filter((_, i) => fica[i]),
+          ...(f.properties.osm_node_tags ? { osm_node_tags: f.properties.osm_node_tags.filter((_, i) => fica[i]) } : {}),
         },
         geometry: {
           type: "LineString",

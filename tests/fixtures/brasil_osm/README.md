@@ -24,3 +24,10 @@ com prazo de 20 minutos e população estimada de 3 pessoas por edificação.
 A proveniência e as fontes estão no próprio arquivo. A referência anterior
 permite comparar cobertura, quantidade de pontos e média ponderada de caminhada.
 Não é um levantamento de abrigos ou uma validação de risco de inundação.
+
+Na revisão de 03/12/2026, a mancha deste recorte foi regenerada com os rios
+capturados originalmente, preservando as 941 células de drenagem, 778 polígonos
+e 70.997 células desconhecidas. A fixture passa a incluir a máscara espacial
+molhado/seco/indeterminado. A cobertura antiga não é meta de atendimento: ela
+incluía áreas sem avaliação. As regressões comparam soluções sob as mesmas
+restrições de cobertura conhecida e verificam cada trajeto completo.

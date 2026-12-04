@@ -1,10 +1,10 @@
 name: Frontend quality
 on:
   pull_request:
-    paths: ['**/*.html', 'inventario/**', 'assets/js/**', 'assets/css/**', 'assets/previsao*', 'scripts/*site*', 'scripts/apply_institutional_logos.py', 'scripts/test_*.js', 'tests/frontend/**', '.github/workflows/frontend-quality.yml']
+    paths: ['**/*.html', 'inventario/**', 'assets/js/**', 'assets/css/**', 'assets/previsao*', 'scripts/*site*', 'scripts/apply_institutional_logos.py', 'scripts/test_*.js', 'tests/**', '.github/workflows/frontend-quality.yml']
   push:
     branches: [main]
-    paths: ['**/*.html', 'inventario/**', 'assets/js/**', 'assets/css/**', 'assets/previsao*', 'scripts/*site*', 'scripts/apply_institutional_logos.py', 'scripts/test_*.js', 'tests/frontend/**', '.github/workflows/frontend-quality.yml']
+    paths: ['**/*.html', 'inventario/**', 'assets/js/**', 'assets/css/**', 'assets/previsao*', 'scripts/*site*', 'scripts/apply_institutional_logos.py', 'scripts/test_*.js', 'tests/**', '.github/workflows/frontend-quality.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -99,6 +99,7 @@ jobs:
             /tests/frontend/
             /tests/fixtures/brasil_osm/
             /tests/test_cenario_*.cjs
+            /tests/test_revisao_*.cjs
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -111,7 +112,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Cálculo e bases abertas
         run: |
-          node --test tests/test_cenario_engine.cjs tests/test_cenario_auditoria.cjs tests/test_cenario_brasil.cjs tests/test_cenario_osm_mundial.cjs tests/test_cenario_idiomas.cjs tests/test_cenario_correcoes.cjs
+          node --test tests/test_cenario_engine.cjs tests/test_cenario_auditoria.cjs tests/test_cenario_brasil.cjs tests/test_cenario_osm_mundial.cjs tests/test_cenario_idiomas.cjs tests/test_cenario_correcoes.cjs tests/test_revisao_*.cjs
           node tests/test_cenario_osm_brasil.cjs
       - name: Exemplo, salvar e reabrir, celular
         working-directory: tests/frontend
@@ -121,10 +122,14 @@ jobs:
         run: node municipal_audit.cjs
       - name: Regressões da auditoria interdisciplinar
         working-directory: tests/frontend
-        run: node correcoes_auditoria.cjs
+        run: |
+          node correcoes_auditoria.cjs
+          node revisao_interface.cjs
+          node revisao_compartilhamento.cjs
       - name: Terreno (MDT) grande e mancha pelo terreno
         working-directory: tests/frontend
         run: node mdt_audit.cjs
       - name: Bases de cidades brasileiras e arquivos Shapefile
         working-directory: tests/frontend
         run: node brasil_audit.cjs
+

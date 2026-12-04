@@ -345,11 +345,149 @@
       f.properties = f.properties || {};
     }
     const out = { type: "FeatureCollection", features: fs };
-    if (kind === "flood" && input.metadata &&
-      ["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"].every(
-        (key) => Number.isFinite(input.metadata[key]) && input.metadata[key] >= 0))
-      out.metadata = Object.fromEntries(["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"].map((key) => [key, input.metadata[key]]));
+    if (kind === "flood") {
+      const keys = ["drainageThresholdM2", "drainageCells", "unresolvedCells", "totalCells"];
+      if (input.metadata && keys.some(key => Object.hasOwn(input.metadata, key))) {
+        if (!keys.every(key => Number.isFinite(input.metadata[key]) && input.metadata[key] >= 0) ||
+          !keys.slice(1).every(key => Number.isInteger(input.metadata[key])) ||
+          input.metadata.unresolvedCells > input.metadata.totalCells ||
+          input.metadata.drainageCells > input.metadata.totalCells)
+          throw Error("Metadados de cobertura da inundação inválidos. Regenere a mancha.");
+        out.metadata = Object.fromEntries(keys.map(key => [key, input.metadata[key]]));
+      }
+      if (input.coverage != null) {
+        const c = input.coverage;
+        if (c.version !== 1 || !Number.isInteger(c.width) || !Number.isInteger(c.height) ||
+          c.width < 1 || c.height < 1 || c.width * c.height > 4000000 ||
+          !Array.isArray(c.bbox) || c.bbox.length !== 4 || !c.bbox.every(Number.isFinite) ||
+          c.bbox[0] >= c.bbox[2] || c.bbox[1] >= c.bbox[3] || c.bbox[0] < -180 ||
+          c.bbox[2] > 180 || c.bbox[1] < -90 || c.bbox[3] > 90 ||
+          !Array.isArray(c.classes) || c.classes.length !== c.width * c.height ||
+          !c.classes.every(value => value === 0 || value === 1 || value === 2))
+          throw Error("Grade de cobertura da inundação inválida. Regenere a mancha.");
+        if (out.metadata && (out.metadata.totalCells !== c.classes.length ||
+          out.metadata.unresolvedCells !== c.classes.filter(value => value === 0).length))
+          throw Error("Contagem da cobertura da inundação incompatível com a grade.");
+        out.coverage = { version: 1, width: c.width, height: c.height,
+          bbox: c.bbox.slice(), classes: c.classes.slice() };
+      }
+    }
     return out;
+  }
+  function legacyFloodCoverage(layer) {
+    return !!layer && !layer.coverage && (!!layer.metadata &&
+      Object.hasOwn(layer.metadata, "drainageThresholdM2") ||
+      (layer.features || []).some(f => /HAND/i.test(String(f.properties?.modelo || ""))));
+  }
+  // A ausência de polígono só significa seco se a cobertura da drenagem for conhecida.
+  function floodClassAt(layer, p) {
+    const c = layer?.coverage;
+    if (!c) {
+      if (legacyFloodCoverage(layer) || layer?.metadata?.unresolvedCells > 0) return "unknown";
+      return (layer?.features || []).some(f => inside(p, f.geometry)) ? "wet" : "dry";
+    }
+    const [w,s,e,n] = c.bbox;
+    if (p[0] < w || p[0] > e || p[1] < s || p[1] > n) return "unknown";
+    const gx = (p[0] - w) / (e - w) * c.width,
+      gy = (n - p[1]) / (n - s) * c.height,
+      x = Math.min(c.width - 1, Math.floor(gx)), y = Math.min(c.height - 1, Math.floor(gy)),
+      xs = Math.abs(gx - Math.round(gx)) < 1e-9 && gx > 0 && gx < c.width
+        ? [Math.round(gx)-1,Math.round(gx)] : [x],
+      ys = Math.abs(gy - Math.round(gy)) < 1e-9 && gy > 0 && gy < c.height
+        ? [Math.round(gy)-1,Math.round(gy)] : [y];
+    // Sobre uma divisória, desconhecido em qualquer célula tocada prevalece.
+    let wet = false;
+    for (const xx of xs) for (const yy of ys) {
+      const code = c.classes[yy*c.width+xx];
+      if (code === 0) return "unknown";
+      if (code === 2) wet = true;
+    }
+    return wet ? "wet" : "dry";
+  }
+  function floodSegmentUnknown(layer, p, q) {
+    const c = layer?.coverage;
+    // Sem grade, apenas HAND legado pode ser desconhecido; não é necessário consultar polígonos.
+    if (!c) return legacyFloodCoverage(layer) || layer?.metadata?.unresolvedCells > 0;
+    const [w,s,e,n] = c.bbox, width = c.width, height = c.height, cells = c.classes,
+      dx = q[0]-p[0], dy = q[1]-p[1], sx = (e-w)/width, sy = (n-s)/height;
+    function unknown(x,y) {
+      if (x < w || x > e || y < s || y > n) return true;
+      const gx = (x-w)/(e-w)*width, gy = (n-y)/(n-s)*height,
+        rx = Math.round(gx), ry = Math.round(gy),
+        bx = Math.abs(gx-rx) < 1e-9 && gx > 0 && gx < width,
+        by = Math.abs(gy-ry) < 1e-9 && gy > 0 && gy < height,
+        x0 = bx ? rx-1 : Math.min(width-1,Math.floor(gx)), x1 = bx ? rx : x0,
+        y0 = by ? ry-1 : Math.min(height-1,Math.floor(gy)), y1 = by ? ry : y0;
+      return cells[y0*width+x0] === 0 || cells[y0*width+x1] === 0 ||
+        cells[y1*width+x0] === 0 || cells[y1*width+x1] === 0;
+    }
+    if (unknown(p[0],p[1]) || unknown(q[0],q[1])) return true;
+    const xlo = Math.max(1,Math.ceil((Math.min(p[0],q[0])-w)/sx)),
+      xhi = Math.min(width-1,Math.floor((Math.max(p[0],q[0])-w)/sx)),
+      ylo = Math.max(1,Math.ceil((Math.min(p[1],q[1])-s)/sy)),
+      yhi = Math.min(height-1,Math.floor((Math.max(p[1],q[1])-s)/sy)),
+      xdir = dx > 0 ? 1 : -1, ydir = dy > 0 ? 1 : -1;
+    let xi = xdir > 0 ? xlo : xhi, yi = ydir > 0 ? ylo : yhi;
+    function nextX() {
+      if (dx) while (xi >= xlo && xi <= xhi) {
+        const t = (w+xi*sx-p[0])/dx; xi += xdir;
+        if (t > 0 && t < 1) return t;
+      }
+      return Infinity;
+    }
+    function nextY() {
+      if (dy) while (yi >= ylo && yi <= yhi) {
+        const t = (s+yi*sy-p[1])/dy; yi += ydir;
+        if (t > 0 && t < 1) return t;
+      }
+      return Infinity;
+    }
+    // Merge DDA das duas sequências: só fronteiras atravessadas, sem arrays ou ordenação.
+    let tx = nextX(), ty = nextY(), previous = 0;
+    for (;;) {
+      const t = Math.min(tx,ty,1), middle = (previous+t)/2;
+      if (unknown(p[0]+dx*t,p[1]+dy*t) || unknown(p[0]+dx*middle,p[1]+dy*middle)) return true;
+      if (t === 1) return false;
+      if (tx === t) tx = nextX();
+      if (ty === t) ty = nextY();
+      previous = t;
+    }
+  }
+  function floodCoverageWetAt(layer, p) {
+    const c = layer?.coverage;
+    if (!c) return false;
+    const [w,s,e,n] = c.bbox;
+    if (p[0] < w || p[0] > e || p[1] < s || p[1] > n) return false;
+    const gx = (p[0]-w)/(e-w)*c.width, gy = (n-p[1])/(n-s)*c.height,
+      rx = Math.round(gx), ry = Math.round(gy),
+      bx = Math.abs(gx-rx)<1e-9 && gx>0 && gx<c.width,
+      by = Math.abs(gy-ry)<1e-9 && gy>0 && gy<c.height,
+      x0 = bx ? rx-1 : Math.min(c.width-1,Math.floor(gx)), x1 = bx ? rx : x0,
+      y0 = by ? ry-1 : Math.min(c.height-1,Math.floor(gy)), y1 = by ? ry : y0;
+    return c.classes[y0*c.width+x0]===2 || c.classes[y0*c.width+x1]===2 ||
+      c.classes[y1*c.width+x0]===2 || c.classes[y1*c.width+x1]===2;
+  }
+  function floodCoverageCuts(layer, p, q, ts) {
+    const c = layer?.coverage;
+    if (!c) return ts;
+    const [w,s,e,n] = c.bbox;
+    // Apenas linhas entre os extremos do segmento, incluindo a fronteira externa da grade.
+    for (const [axis,start,step,count] of [[0,w,(e-w)/c.width,c.width],[1,s,(n-s)/c.height,c.height]]) {
+      if (p[axis]===q[axis]) continue;
+      const lo=Math.max(0,Math.ceil((Math.min(p[axis],q[axis])-start)/step)),
+        hi=Math.min(count,Math.floor((Math.max(p[axis],q[axis])-start)/step));
+      for(let i=lo;i<=hi;i++) {
+        const t=(start+i*step-p[axis])/(q[axis]-p[axis]);
+        if(t>0 && t<1)ts.push(t);
+      }
+    }
+    return ts;
+  }
+  function floodSegmentWet(layer, p, q) {
+    if (!layer?.coverage) return false;
+    const ts=floodCoverageCuts(layer,p,q,[0,1]).sort((a,b)=>a-b);
+    return ts.some((t,i)=>floodCoverageWetAt(layer,lerp(p,q,t)) ||
+      i && floodCoverageWetAt(layer,lerp(p,q,(ts[i-1]+t)/2)));
   }
   function representative(g) {
     if (g.type === "Point") return g.coordinates;
@@ -369,21 +507,36 @@
     if (inside(p, g)) return p;
     return r[0];
   }
-  function graph(features, options) {
+  function pedestrianAccess(p, options = {}) {
+    const value = String(p.foot ?? p.access ?? "yes").toLowerCase();
+    if (value === "no" || value === "use_sidepath") return false;
+    if (value === "private") return options.allowPrivateAccess === true;
+    if (["customers", "destination", "permit", "agricultural", "forestry"].includes(value))
+      return options.allowRestrictedAccess === true;
+    return true;
+  }
+  function nodeBarrier(p, options) {
+    if (!pedestrianAccess(p, options)) return true;
+    const barrier = p.barrier;
+    if (p.locked === "yes") return true;
+    return !!barrier && !["no", "entrance", "bollard", "cycle_barrier", "kerb", "cattle_grid"].includes(barrier) &&
+      p.foot == null && p.access == null;
+  }
+  function graph(features, options = {}) {
     let segments = [];
     const terminals = new Set(),
       sourceJunctions = new Map(),
-      gradeGroups = new Map();
+      gradeGroups = new Map(), sourceCoordinates = new Map(), barriers = [];
     const coordKey = (p) => p.map((v) => v.toFixed(7)).join(",");
     for (const f of features) {
       const p = f.properties || {},
         type = p.highway || "sem_classificacao";
       if (options.roadTypes?.length && !options.roadTypes.includes(type))
         continue;
-      if (p.foot === "no" || p.access === "no") continue;
+      if (!pedestrianAccess(p, options)) continue;
       // Uma ciclovia só integra a rede a pé com permissão explícita no dado.
       // Não se presume que toda ciclovia permita circulação de pedestres.
-      if (type === "cycleway" && !["yes","designated","permissive"].includes(p.foot)) continue;
+      if (type === "cycleway" && !["yes","designated","permissive","official"].includes(p.foot)) continue;
       const geometryLines = lines(f.geometry),
         rawIds = p.node_ids ?? p.osm_node_ids;
       const nodeLists =
@@ -400,10 +553,15 @@
       const layer = Number.isFinite(Number(p.layer ?? 0))
         ? String(Number(p.layer ?? 0))
         : String(p.layer);
+      const floor = String(p.level ?? "0"), grade = layer + "|" + floor,
+        bridge = p.bridge && p.bridge !== "no", tunnel = p.tunnel && p.tunnel !== "no",
+        ground = layer === "0" && floor === "0" && !bridge && !tunnel;
       for (const [lineIndex, l] of geometryLines.entries()) {
         const nodeIds = nodeLists?.[lineIndex];
+        const tags = f.geometry.type === "MultiLineString" ? p.osm_node_tags?.[lineIndex] : p.osm_node_tags;
         if (nodeIds && (!Array.isArray(nodeIds) || nodeIds.length !== l.length))
           throw Error("node_ids deve ter um identificador por coordenada.");
+        const completeIds = nodeIds?.every(id => id != null);
         if (nodeIds)
           l.forEach((position, i) => {
             const id = nodeIds[i];
@@ -415,11 +573,17 @@
             )
               throw Error("Identificador de nó inválido.");
             const key = coordKey(position);
+            const previous = sourceCoordinates.get(String(id));
+            if (previous && distance(previous, position) > 0.05)
+              throw Error("Mesmo identificador OSM com coordenadas diferentes.");
+            sourceCoordinates.set(String(id), position);
+            if (nodeBarrier(tags?.[i] || {}, options))
+              barriers.push({ type: "Feature", properties: tags[i], geometry: { type: "Point", coordinates: position } });
             if (!sourceJunctions.has(key)) sourceJunctions.set(key, new Map());
             const byId = sourceJunctions.get(key),
               nodeId = String(id);
             if (!byId.has(nodeId)) byId.set(nodeId, new Set());
-            byId.get(nodeId).add(layer);
+            byId.get(nodeId).add(grade);
           });
         terminals.add(l[0].map((v) => v.toFixed(7)).join(","));
         terminals.add(l[l.length - 1].map((v) => v.toFixed(7)).join(","));
@@ -432,8 +596,13 @@
             b,
             ts: [0, 1],
             layer,
+            floor, grade, ground, bridge: !!bridge, tunnel: !!tunnel,
+            lineStart: i === 1, lineEnd: i === l.length - 1,
+            source: segments.length,
+            sourceA: completeIds ? String(nodeIds[i - 1]) : null,
+            sourceB: completeIds ? String(nodeIds[i]) : null,
             level:
-              layer +
+              grade +
               "|" +
               String(p.bridge || "no") +
               "|" +
@@ -507,6 +676,8 @@
           if (seen.has(j)) continue;
           seen.add(j);
           const o = segments[j];
+          // Complete source topology is authoritative, including non-junction crossings.
+          if (s.sourceA !== null || o.sourceA !== null) continue;
           if (o.level !== s.level) continue;
           const q = intersects(s.a, s.b, o.a, o.b);
           if (q) {
@@ -529,16 +700,26 @@
     });
     const nodes = [],
       edges = [],
+      nodeMeta = [], edgeMeta = [],
       ids = new Map();
-    const node = (p, level, layer) => {
+    const node = (p, s, t) => {
       const coord = coordKey(p),
-        grade = gradeGroups.get(coord)?.get(layer) ?? layer,
-        k = coord + "|" + (terminals.has(coord) ? "endpoint:" + grade : level);
+        endpoint = t < 1e-10 && s.lineStart || t > 1 - 1e-10 && s.lineEnd,
+        sourceId = t < 1e-10 ? s.sourceA : t > 1 - 1e-10 ? s.sourceB : null,
+        k = sourceId !== null ? "osm:" + sourceId : s.sourceA !== null
+          ? "segment:" + s.source + ":" + coord
+          : coord + "|" + (terminals.has(coord) && (!s.bridge && !s.tunnel || endpoint)
+            ? "endpoint:" + s.grade : s.level);
       if (!ids.has(k)) {
         ids.set(k, nodes.length);
         nodes.push(p);
+        nodeMeta.push({ ground: false, grades: [], sourceId, terminal: false });
       }
-      return ids.get(k);
+      const id = ids.get(k);
+      nodeMeta[id].ground ||= s.ground;
+      nodeMeta[id].terminal ||= endpoint;
+      if (!nodeMeta[id].grades.includes(s.grade)) nodeMeta[id].grades.push(s.grade);
+      return id;
     };
     for (const s of segments) {
       const ts = [...new Set(s.ts)].sort((a, b) => a - b);
@@ -558,12 +739,15 @@
         for (let j = 0; j < n; j++) {
           const p = lerp(a, b, j / n),
             q = lerp(a, b, (j + 1) / n);
-          if (distance(p, q) > 0.05)
+          if (distance(p, q) > 0.05) {
             edges.push([
-              node(p, s.level, s.layer),
-              node(q, s.level, s.layer),
+              node(p, s, ts[i - 1] + (ts[i] - ts[i - 1]) * j / n),
+              node(q, s, ts[i - 1] + (ts[i] - ts[i - 1]) * (j + 1) / n),
               distance(p, q),
             ]);
+            edgeMeta.push({ layer: s.layer, level: s.floor, grade: s.grade, ground: s.ground,
+              bridge: s.bridge, tunnel: s.tunnel, source: s.source });
+          }
         }
       }
     }
@@ -571,7 +755,7 @@
       throw Error("Nenhuma via utilizável com os filtros escolhidos.");
     if (nodes.length > 30000)
       throw Error("Rede muito grande. Reduza a área de interesse.");
-    return { nodes, edges };
+    return { nodes, edges, nodeMeta, edgeMeta, barriers };
   }
   class Heap {
     constructor() {
@@ -682,13 +866,28 @@
       throw Error("Grade de elevação inválida.");
     const [w,s,e,n] = bbox;
     if (p[0] < w || p[0] > e || p[1] < s || p[1] > n) return null;
-    const x = Math.max(0, Math.min(width - 1, (p[0]-w)/(e-w)*width-.5)),
-      y = Math.max(0, Math.min(height - 1, (n-p[1])/(n-s)*height-.5)),
+    const snapIndex = (value, coordinate, low, high, count) => {
+      // Subtracting geographic coordinates can leave a cell centre a few ULPs
+      // from its integer index. Scale that arithmetic tolerance by cell size;
+      // it is not a spatial or vertical accuracy allowance for the DEM.
+      const tolerance = 8 * Number.EPSILON * Math.max(1, Math.abs(coordinate), Math.abs(low), Math.abs(high)) * count / (high - low),
+        nearest = Math.round(value);
+      return Math.abs(value - nearest) <= tolerance ? nearest : value;
+    };
+    const x = snapIndex(Math.max(0, Math.min(width - 1, (p[0]-w)/(e-w)*width-.5)),p[0],w,e,width),
+      y = snapIndex(Math.max(0, Math.min(height - 1, (n-p[1])/(n-s)*height-.5)),p[1],s,n,height),
       x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(width-1,x0+1), y1 = Math.min(height-1,y0+1),
-      samples = [values[y0*width+x0],values[y0*width+x1],values[y1*width+x0],values[y1*width+x1]];
-    if (!samples.every(v => typeof v === "number" && Number.isFinite(v))) return null;
-    return (samples[0]*(1-(x-x0))+samples[1]*(x-x0))*(1-(y-y0)) +
-      (samples[2]*(1-(x-x0))+samples[3]*(x-x0))*(y-y0);
+      samples = [values[y0*width+x0],values[y0*width+x1],values[y1*width+x0],values[y1*width+x1]],
+      weights = [(1-(x-x0))*(1-(y-y0)),(x-x0)*(1-(y-y0)),(1-(x-x0))*(y-y0),(x-x0)*(y-y0)];
+    let elevation = 0;
+    for (let i = 0; i < samples.length; i++) {
+      // A missing neighbour outside the interpolation support must not erase a
+      // valid cell centre (and NaN * 0 would still contaminate the result).
+      if (weights[i] === 0) continue;
+      if (typeof samples[i] !== "number" || !Number.isFinite(samples[i])) return null;
+      elevation += samples[i] * weights[i];
+    }
+    return elevation;
   }
   function walkStats(rows) {
     const ordered=rows.filter(b=>Number.isFinite(b.seconds) && b.people>0).slice().sort((a,b)=>a.seconds-b.seconds);
@@ -709,6 +908,9 @@
       minimumGain = o.minElevationGain == null || o.minElevationGain === "" ? 1 : Number(o.minElevationGain),
       minimum = o.minElevation == null || o.minElevation === "" ? null : Number(o.minElevation),
       heightAt = p => elevationAt(terrain, p),
+      floodLayer = data.flood || null,
+      hazardClass = p => floodClassAt(floodLayer, p),
+      hazardUnknown = (p,q) => floodSegmentUnknown(floodLayer, p, q),
       flood = data.flood?.features || [],
       blocks = data.blocks?.features || [],
       aoi = data.aoi?.features || [],
@@ -718,7 +920,7 @@
     if (minimum !== null && !Number.isFinite(minimum)) throw Error("Cota mínima inválida.");
     if (!Number.isFinite(minimumGain) || minimumGain < 0) throw Error("Diferença mínima de cota inválida.");
     if (minimum !== null && !terrain) throw Error("Carregue o relevo para verificar a cota mínima dos destinos.");
-    if (!flood.length && !o.allBuildings)
+    if (!flood.length && !o.allBuildings && !floodLayer?.coverage && !legacyFloodCoverage(floodLayer))
       throw Error("Selecione uma mancha ou marque todas as edificações.");
     const speed = Number(o.speed),
       limit = Number(o.minutes) * 60,
@@ -745,7 +947,7 @@
     // A ordem das feições no GeoJSON não é um parâmetro do planejamento.
     // Canoniza antes de criar nós, cruzamentos, amostras e desempates.
     const roads = balanced ? data.roads.features.map(f => ({f,key:JSON.stringify([
-      f.geometry.type,f.geometry.coordinates,f.properties.layer ?? 0,
+      f.geometry.type,f.geometry.coordinates,f.properties.layer ?? 0,f.properties.level ?? "0",
       f.properties.bridge ?? "no",f.properties.tunnel ?? "no",
       f.properties.node_ids ?? f.properties.osm_node_ids ?? null,
     ])})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0).map(x=>x.f) : data.roads.features;
@@ -761,39 +963,126 @@
             : o.roadTypes,
       }),
       adj = g.nodes.map(() => []),
-      available = [];
-    let removed = 0;
+      available = [], activeEdges = [];
+    let removed = 0, unknownRemovedEdges = 0;
     // Andar dentro da mancha custa mais na escolha do caminho: a rota sai dela pelo caminho
     // mais curto e não volta a entrar. O tempo mostrado continua sendo o real.
     const pen = Number(o.floodPenalty ?? 10),
       wetCost = Number.isFinite(pen) && pen > 1 ? pen : 1,
-      wet =
-        flood.length && !o.excludeFlood && wetCost > 1
-          ? pointIndex(flood)
-          : null;
+      wet = flood.length ? pointIndex(flood) : null;
+    const wetPoint = p => !!wet?.(p) || floodCoverageWetAt(floodLayer,p);
     function wetShare(p, q, d) {
-      if (!wet) return 0;
+      if (!wet && !floodLayer?.coverage) return 0;
       const n = Math.max(1, Math.min(50, Math.round(d / 15)));
       let k = 0;
-      for (let i = 0; i < n; i++) if (wet(lerp(p, q, (i + 0.5) / n))) k++;
+      for (let i = 0; i < n; i++) if (wetPoint(lerp(p, q, (i + 0.5) / n))) k++;
       return k / n;
     }
-    for (const [a, b, d] of g.edges) {
-      const p = g.nodes[a],
-        q = g.nodes[b];
-      if (
-        !withinArea(p, q) ||
-        hit(p, q, blocks) ||
-        (o.excludeFlood && hit(p, q, flood))
-      ) {
-        removed++;
-        continue;
+    // Project requests before hazard filtering: an unknown patch in one part of a
+    // parent edge must not erase a proven dry path between two interior projections.
+    for (const [edgeIndex] of g.edges.entries()) activeEdges.push(edgeIndex);
+    // All projections are inserted before routing/candidate sampling. A virtual node belongs
+    // to its source edge; coincident projections on separate levels never join components.
+    const snapResults = new Map(), projections = new Map(), activeSet = new Set(activeEdges),
+      requestKey = (p, props = {}) => JSON.stringify([p, props.layer ?? null, props.level ?? null,
+        props.bridge ?? null, props.tunnel ?? null]),
+      snapMax = o.snapMax == null ? 150 : Number(o.snapMax), snapGrid = new Map(), snapCell = 0.002;
+    if (!Number.isFinite(snapMax) || snapMax < 0) throw Error("Distância máxima de acesso inválida.");
+    for (const edge of activeEdges) {
+      const [a, b] = g.edges[edge], p = g.nodes[a], q = g.nodes[b];
+      for (let x = Math.floor(Math.min(p[0], q[0]) / snapCell); x <= Math.floor(Math.max(p[0], q[0]) / snapCell); x++)
+        for (let y = Math.floor(Math.min(p[1], q[1]) / snapCell); y <= Math.floor(Math.max(p[1], q[1]) / snapCell); y++) {
+          const key = x + "," + y;
+          if (!snapGrid.has(key)) snapGrid.set(key, []);
+          snapGrid.get(key).push(edge);
+        }
+    }
+    function accessAllowed(p, q) {
+      return withinArea(p, q) && !hit(p, q, blocks) && !hit(p, q, g.barriers, 0.05) &&
+        !hazardUnknown(p, q) && (!o.excludeFlood ||
+          !(hit(p,q,flood) || floodSegmentWet(floodLayer,p,q)));
+    }
+    function prepareSnap(p, props = {}) {
+      const key = requestKey(p, props);
+      if (snapResults.has(key)) return;
+      let best = null;
+      const candidates = new Set(), latRadius = snapMax / 110000,
+        lonRadius = Math.min(360, snapMax / (110000 * Math.max(0.001, Math.cos(p[1] * rad))));
+      for (let x = Math.floor((p[0] - lonRadius) / snapCell); x <= Math.floor((p[0] + lonRadius) / snapCell); x++)
+        for (let y = Math.floor((p[1] - latRadius) / snapCell); y <= Math.floor((p[1] + latRadius) / snapCell); y++)
+          for (const edge of snapGrid.get(x + "," + y) || []) candidates.add(edge);
+      const consider = (edge, t, q, meta) => {
+        const d = distance(p, q);
+        if (d > snapMax + 1e-6 || (best && d >= best.d - 1e-8) || !accessAllowed(p, q)) return;
+        best = { edge, t, q, d, node: -1,
+          accessCost: d / speed * (1 + (wetCost - 1) * wetShare(p, q, d)) };
+      };
+      for (const edge of [...candidates].sort((a, b) => a - b)) {
+        const [a, b] = g.edges[edge], meta = g.edgeMeta[edge],
+          hasExplicitGrade = props.layer != null || props.level != null,
+          explicitGrade = hasExplicitGrade &&
+            String(Number(props.layer ?? 0)) === meta.layer && String(props.level ?? 0) === meta.level,
+          requestedBridge = !!props.bridge && props.bridge !== "no",
+          requestedTunnel = !!props.tunnel && props.tunnel !== "no",
+          compatibleStructure = requestedBridge === meta.bridge && requestedTunnel === meta.tunnel,
+          sameSurface = compatibleStructure && (hasExplicitGrade ? explicitGrade : meta.layer === "0" && meta.level === "0");
+        if (sameSurface) {
+          const projection = project(p, g.nodes[a], g.nodes[b]);
+          consider(edge, projection.t, projection.q, meta);
+        } else if (!hasExplicitGrade && !requestedBridge && !requestedTunnel) {
+          if (g.nodeMeta[a].ground) consider(edge, 0, g.nodes[a], meta);
+          if (g.nodeMeta[b].ground) consider(edge, 1, g.nodes[b], meta);
+          // An exact endpoint anchor on an unlayered bridge needs no off-network
+          // movement. Elevated/underground levels still require a declared access.
+          if (meta.layer === "0" && meta.level === "0") {
+            if (g.nodeMeta[a].terminal && distance(p, g.nodes[a]) < 0.01) consider(edge, 0, g.nodes[a], meta);
+            if (g.nodeMeta[b].terminal && distance(p, g.nodes[b]) < 0.01) consider(edge, 1, g.nodes[b], meta);
+          }
+        }
       }
-      const sec = d / speed,
-        cost = sec * (1 + (wetCost - 1) * wetShare(p, q, d));
-      adj[a].push([b, cost, sec]);
-      adj[b].push([a, cost, sec]);
-      available.push([a, b]);
+      if (!best) { snapResults.set(key, { node: -1, d: Infinity, accessCost: Infinity }); return; }
+      const [a, b] = g.edges[best.edge];
+      if (best.t < 1e-10) best.node = a;
+      else if (best.t > 1 - 1e-10) best.node = b;
+      else {
+        if (!projections.has(best.edge)) projections.set(best.edge, new Map());
+        const cutKey = best.t.toFixed(12), cuts = projections.get(best.edge);
+        if (!cuts.has(cutKey)) {
+          if (g.nodes.length >= 30000) throw Error("Recorte a rede para até 30 mil nós.");
+          const node = g.nodes.length;
+          g.nodes.push(best.q);
+          const meta = g.edgeMeta[best.edge];
+          g.nodeMeta.push({ ground: meta.ground, grades: [meta.grade], sourceId: null, virtual: true });
+          cuts.set(cutKey, { t: best.t, node });
+        }
+        best.node = cuts.get(cutKey).node;
+      }
+      snapResults.set(key, best);
+    }
+    const snapRequests = [...data.buildings.features,
+      ...(o.mode !== "automatico" ? data.destinations?.features || [] : [])]
+      .map(f => ({ p: representative(f.geometry), props: f.properties || {} }))
+      .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
+      .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
+    for (const request of snapRequests) prepareSnap(request.p, request.props);
+    const splitEdges = [], splitMeta = [], splitActive = [];
+    for (const [index, [a, b]] of g.edges.entries()) {
+      const cuts = [{ t: 0, node: a }, ...[...(projections.get(index)?.values() || [])].sort((x, y) => x.t - y.t), { t: 1, node: b }];
+      for (let i = 1; i < cuts.length; i++) {
+        const u = cuts[i - 1].node, v = cuts[i].node;
+        splitEdges.push([u, v, distance(g.nodes[u], g.nodes[v])]);
+        splitMeta.push(g.edgeMeta[index]); splitActive.push(activeSet.has(index));
+      }
+    }
+    g.edges = splitEdges; g.edgeMeta = splitMeta;
+    adj.splice(0, adj.length, ...g.nodes.map(() => [])); available.length = 0;
+    for (const [index, [a, b, d]] of g.edges.entries()) if (splitActive[index]) {
+      const p = g.nodes[a], q = g.nodes[b], unknown = hazardUnknown(p,q);
+      if (unknown) unknownRemovedEdges++;
+      if (!withinArea(p,q) || hit(p,q,blocks) || hit(p,q,g.barriers,0.05) || unknown ||
+        o.excludeFlood && (hit(p,q,flood) || floodSegmentWet(floodLayer,p,q))) { removed++; continue; }
+      const sec = d / speed, cost = sec * (1 + (wetCost - 1) * wetShare(p, q, d));
+      adj[a].push([b, cost, sec]); adj[b].push([a, cost, sec]); available.push([a, b]);
     }
     const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
     for(let node=0;node<adj.length;node++)if(component[node]<0){
@@ -802,22 +1091,9 @@
       componentSizes.push(count);
     }
     const mainComponent=componentSizes.reduce((best,size,i)=>size>(componentSizes[best]||0)?i:best,0);
-    function snap(p) {
-      let best = { node: -1, d: Infinity };
-      g.nodes.forEach((q, node) => {
-        if (!adj[node].length) return;
-        const d = distance(p, q);
-        if (
-          d < best.d &&
-          withinArea(p, q) &&
-          !hit(p, q, blocks) &&
-          (!o.excludeFlood || !hit(p, q, flood))
-        )
-          best = { node, d };
-      });
-      return best.d <= Number(o.snapMax || 150)
-        ? best
-        : { node: -1, d: Infinity };
+    function snap(p, props) {
+      const result=snapResults.get(requestKey(p,props));
+      return result && result.node>=0 && adj[result.node].length ? result : {node:-1,d:Infinity,accessCost:Infinity};
     }
     const buildings = data.buildings.features.map((f, i) => {
       const p = representative(f.geometry),
@@ -832,12 +1108,18 @@
         people: Math.ceil(n),
         elevation: heightAt(p),
         estimated: raw == null,
-        required: inArea(p) && (o.allBuildings || near(p, flood, margin)),
-        ...snap(p),
+        floodClass: hazardClass(p),
+        demandStatus: !inArea(p) ? "outside_area" : !o.allBuildings && hazardClass(p) === "unknown"
+          ? "indeterminate" : o.allBuildings || hazardClass(p) === "wet" || near(p, flood, margin)
+            ? "required" : "outside_scope",
+        required: inArea(p) && (o.allBuildings || hazardClass(p) !== "unknown" &&
+          (hazardClass(p) === "wet" || near(p, flood, margin))),
+        ...snap(p, props),
       };
     });
     const safe = (p) =>
       inArea(p) &&
+      hazardClass(p) === "dry" &&
       !near(p, flood, Math.max(0.01, margin)) &&
       !near(p, blocks, 15) &&
       (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
@@ -849,7 +1131,7 @@
       : data.destinations?.features || []) {
       const p = representative(f.geometry),
         props = f.properties || {},
-        s = snap(p),
+        s = snap(p, props),
         raw = Object.hasOwn(props, "capacidade") ? props.capacidade : props.capacity,
         cap = raw == null || raw === "" ? null : Number(raw),
         rawOcc = Object.hasOwn(props, "ocupacao") ? props.ocupacao : props.occupancy,
@@ -881,13 +1163,18 @@
         remaining: cap === null ? Infinity : cap - (occ ?? 0),
         occupancy: occ,
         origin: "usuario",
+        capacityArea: ["Polygon","MultiPolygon"].includes(f.geometry.type)?f.geometry:null,
       });
     }
     let automaticNodes = [];
+    const sameAutomaticLocation=(d,c)=>d.capacityArea && inside(c.p,d.capacityArea) ||
+      d.node===c.node && d.d<.05 && distance(d.p,c.p)<.05;
     if (o.mode !== "manual") {
       const nodes = g.nodes
         .map((p, node) => ({ p, node, elevation: heightAt(p) }))
-        .filter((x) => adj[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null));
+        .filter((x) => g.nodeMeta[x.node].ground && adj[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null))
+        .sort((a,b)=>a.p[0]-b.p[0] || a.p[1]-b.p[1] ||
+          String(g.nodeMeta[a.node].sourceId??"").localeCompare(String(g.nodeMeta[b.node].sourceId??"")));
       automaticNodes = nodes;
       let candidates;
       if (higherGround) {
@@ -905,7 +1192,10 @@
         candidates = nodes.filter((_,i) => i % stride === 0);
       }
       for (const [i,c] of candidates.entries()) {
-        if (destinations.some((d) => d.node === c.node)) continue;
+        // Sharing a projection node does not make an off-road shelter the
+        // same physical location. Conversely, do not create an unlimited
+        // automatic twin at the exact position of a capacity-limited site.
+        if (destinations.some((d) => sameAutomaticLocation(d,c))) continue;
         destinations.push({
           ...c,
           d: 0,
@@ -927,21 +1217,29 @@
       d.assigned = [];
       d.used = 0;
     }
-    const pending = new Set(
-        buildings.map((b, i) => (b.required ? i : -1)).filter((i) => i >= 0),
-      ),
+    const textOrder=(a,b)=>a<b?-1:a>b?1:0,
+      buildingOrder=(i,j)=>buildings[i].p[0]-buildings[j].p[0] ||
+        buildings[i].p[1]-buildings[j].p[1] || buildings[i].people-buildings[j].people ||
+        textOrder(String(buildings[i].id),String(buildings[j].id)),
+      destinationOrder=(a,b)=>a.p[0]-b.p[0] || a.p[1]-b.p[1] ||
+        textOrder(a.name,b.name) || (a.capacity??Infinity)-(b.capacity??Infinity) ||
+        (a.occupancy??-1)-(b.occupancy??-1) || textOrder(a.origin,b.origin),
+      requiredIds=buildings.map((b,i)=>b.required?i:-1).filter(i=>i>=0);
+    if(balanced)requiredIds.sort(buildingOrder);
+    const pending = new Set(requiredIds),
       selected = [];
     // Caminho da casa até o ponto: o mais seco se couber no tempo; senão, o mais rápido.
     // Devolve null se nenhum couber.
     function way(d, b) {
       if (b.node < 0) return null;
       const extra = b.d / speed + d.d / speed,
+        extraCost = (b.accessCost ?? b.d / speed) + (d.accessCost ?? d.d / speed),
         dry = d.route.s[b.node] + extra;
       if (dry <= limit)
-        return { via: "route", sec: dry, cost: d.route.t[b.node] + extra };
+        return { via: "route", sec: dry, cost: d.route.t[b.node] + extraCost };
       const quick = d.quick ? d.quick.s[b.node] + extra : Infinity;
       return quick <= limit
-        ? { via: "fast", sec: quick, cost: d.quick.t[b.node] + extra }
+        ? { via: "fast", sec: quick, cost: d.quick.t[b.node] + extraCost }
         : null;
     }
     function permittedWay(d, b) {
@@ -972,7 +1270,7 @@
       const order = [...pending]
         .map((i) => [i, feasible(d, buildings[i])])
         .filter((x) => x[1])
-        .sort((a, b) => a[1].sec - b[1].sec);
+        .sort((a, b) => a[1].sec - b[1].sec || (balanced?buildingOrder(a[0],b[0]):0));
       for (const [i] of order) {
         const w = feasible(d, buildings[i]);
         if (!w) continue;
@@ -1007,8 +1305,9 @@
         assign(best);
       }
     }
-    for (const d of destinations.filter((d) => d.origin === "usuario"))
-      assign(d);
+    const registered=destinations.filter(d=>d.origin==="usuario");
+    selected.push(...registered);
+    for(const d of balanced?registered.slice().sort(destinationOrder):registered)take(d);
     greedy();
     // Primeiro os pontos são escolhidos pelos caminhos secos; quem ficou sem destino tenta o
     // caminho mais rápido, mesmo passando pela mancha.
@@ -1017,26 +1316,26 @@
         const q = shortest(adj, d.node, true);
         d.quick = { s: q.s, t: q.t };
       }
-      for (const d of [...selected]) take(d);
+      for (const d of balanced?selected.slice().sort(destinationOrder):selected) take(d);
       greedy();
     }
     // Uma amostra espacial pode ignorar o único acesso a terreno elegível.
     // Busca na rede os destinos dos moradores ainda pendentes antes de reduzir
     // a quantidade de locais. Mantém o limite de 300 candidatos do motor.
-    if (balanced && o.mode !== "manual" && !o.enforceCapacity &&
-      destinations.every(d=>d.capacity===null) && pending.size) {
+    if (balanced && o.mode !== "manual" && !o.enforceCapacity && pending.size) {
       const groups=new Map();
       for(const c of automaticNodes){const k=component[c.node];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
-      const missing=[...pending].sort((i,j)=>buildings[i].p[0]-buildings[j].p[0] || buildings[i].p[1]-buildings[j].p[1] || String(buildings[i].id).localeCompare(String(buildings[j].id)));
+      const missing=[...pending].sort(buildingOrder);
       for(const i of missing){
         if(!pending.has(i) || destinations.length>=300)continue;
         const b=buildings[i];if(b.node<0)continue;
-        const eligible=(groups.get(component[b.node])||[]).filter(c=>!higherGround || verifiedGain(c,b));
+        const eligible=(groups.get(component[b.node])||[]).filter(c=>(!higherGround || verifiedGain(c,b)) &&
+          !destinations.some(d=>sameAutomaticLocation(d,c)));
         if(!eligible.length)continue;
         const fromOrigin=shortest(adj,b.node,true,Math.max(0,limit-b.d/speed));
         let best=null,seconds=limit+1e-8;
         for(const c of eligible){const sec=fromOrigin.s[c.node]+b.d/speed;if(sec<=limit && sec<seconds){best=c;seconds=sec;}}
-        if(!best || destinations.some(d=>d.node===best.node))continue;
+        if(!best)continue;
         const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(adj,best.node)};
         if(wet){const q=shortest(adj,best.node,true);d.quick={s:q.s,t:q.t};}
         destinations.push(d);assign(d);
@@ -1083,7 +1382,7 @@
     // e alocação anterior, sem relaxar vagas ou dividir famílias.
     if (balanced && o.mode !== "manual" && !o.enforceCapacity &&
       destinations.every(d => d.capacity === null)) {
-      const ids = buildings.map((b,i)=>b.required?i:-1).filter(i=>i>=0),
+      const ids = requiredIds,
         count = ids.length,
         weights = ids.map(i=>buildings[i].people),
         times = destinations.map(d=>Float64Array.from(ids,i=>feasible(d,buildings[i])?.sec ?? Infinity)),
@@ -1094,7 +1393,10 @@
         const owners = new Int32Array(count).fill(-1), seconds = new Float64Array(count).fill(Infinity);
         let people = 0, total = 0, maximum = 0;
         for (let r=0;r<count;r++) {
-          for (const c of set) if (times[c][r] < seconds[r]) { seconds[r]=times[c][r]; owners[r]=c; }
+          for (const c of set) if (times[c][r] < seconds[r] ||
+            (owners[r]>=0 && times[c][r]===seconds[r] && destinationOrder(destinations[c],destinations[owners[r]])<0)) {
+            seconds[r]=times[c][r];owners[r]=c;
+          }
           if (owners[r]>=0) { people+=weights[r]; total+=weights[r]*seconds[r]; maximum=Math.max(maximum,seconds[r]); }
         }
         return {owners,seconds,people,total,maximum};
@@ -1177,12 +1479,13 @@
         const b=buildings[i];d.assigned.splice(d.assigned.indexOf(i),1);d.used-=b.people;
         if(d.capacity!==null)d.remaining+=b.people;
       }
+      const allocationSites=selected.slice().sort(destinationOrder);
       let budget=100000;
       // Realoca famílias já atendidas para abrir as vagas necessárias a uma
       // família pendente, sem perder atendimento nem dividir seus moradores.
-      for(const i of [...pending]) {
+      for(const i of [...pending].sort(buildingOrder)) {
         const b=buildings[i];
-        for(const target of selected) {
+        for(const target of allocationSites) {
           const w=permittedWay(target,b);
           if(!w || target.remaining>=b.people || (target.capacity!==null && target.capacity-(target.occupancy??0)<b.people))continue;
           const free=selected.map(d=>d.remaining), planned=[], moved=new Set();
@@ -1192,8 +1495,9 @@
             for(const j of target.assigned) {
               if(moved.has(j))continue;
               const household=buildings[j];
-              for(let k=0;k<selected.length;k++) {
+              for(const alternative of allocationSites) {
                 if(--budget<0)break;
+                const k=selected.indexOf(alternative);
                 if(k===ti || free[k]<household.people)continue;
                 const route=permittedWay(selected[k],household);
                 const cost=route?(route.sec-household.seconds)*household.people:Infinity;
@@ -1210,12 +1514,44 @@
         }
         if(budget<=0)break;
       }
+      // Recupera combinações de famílias que a escolha por proximidade não
+      // encaixou. Estados esparsos e orçamento global evitam alocar uma tabela
+      // proporcional à capacidade cadastral. Só aplica ganho estrito de pessoas.
+      let packingBudget=100000;
+      for(const target of allocationSites) {
+        if(!pending.size || packingBudget<=0)break;
+        if(target.capacity===null)continue;
+        const room=target.capacity-(target.occupancy??0),
+          candidates=[...target.assigned,...pending].sort(buildingOrder)
+            .map(i=>({i,w:permittedWay(target,buildings[i])}))
+            .filter(({i,w})=>w && buildings[i].people<=room),
+          states=new Map([[0,{people:0,total:0,previous:null}]]);
+        let best=null;
+        outer:for(const {i,w} of candidates) {
+          const b=buildings[i];
+          for(const state of [...states.values()]) {
+            if(--packingBudget<0)break outer;
+            const people=state.people+b.people,total=state.total+b.people*w.sec;
+            if(people>room || (states.has(people) && states.get(people).total<=total))continue;
+            const next={people,total,previous:state,i,w};states.set(people,next);
+            if(people>target.used && (!best || people>best.people || (people===best.people && total<best.total)))best=next;
+          }
+        }
+        if(!best)continue;
+        for(const i of target.assigned.slice()) {
+          release(target,i);pending.add(i);
+          delete buildings[i].destination;delete buildings[i].seconds;delete buildings[i].via;
+        }
+        const recovered=[];
+        for(let state=best;state.previous;state=state.previous)recovered.push(state);
+        for(const {i,w} of recovered.reverse()){put(target,i,w);pending.delete(i);}
+      }
       for(let pass=0;pass<3;pass++) {
         let changed=false;
-        for(let i=0;i<buildings.length;i++) {
+        for(const i of requiredIds) {
           const b=buildings[i];if(b.destination==null)continue;
           const current=selected[b.destination];let best=null,bestWay=null;
-          for(const d of selected) {
+          for(const d of allocationSites) {
             if(d===current)continue;
             const w=feasible(d,b);
             if(w && w.sec<b.seconds-1e-6 && (!bestWay || w.sec<bestWay.sec)){best=d;bestWay=w;}
@@ -1225,16 +1561,16 @@
         // Trocas entre locais lotados também podem diminuir a média.
         let swaps=50000;
         for(let x=0;x<selected.length && swaps>0;x++)for(let y=x+1;y<selected.length && swaps>0;y++) {
-          const a=selected[x],b=selected[y],left=a.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds).slice(0,32),right=b.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds).slice(0,32);
+          const a=allocationSites[x],b=allocationSites[y],ai=selected.indexOf(a),bi=selected.indexOf(b),left=a.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds || buildingOrder(i,j)).slice(0,32),right=b.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds || buildingOrder(i,j)).slice(0,32);
           for(const i of left)for(const j of right) {
             if(--swaps<0)break;
             const u=buildings[i],v=buildings[j];
-            if(u.destination!==x || v.destination!==y || a.remaining+u.people<v.people || b.remaining+v.people<u.people)continue;
+            if(u.destination!==ai || v.destination!==bi || a.remaining+u.people<v.people || b.remaining+v.people<u.people)continue;
             const uw=permittedWay(b,u),vw=permittedWay(a,v);
             if(uw && vw && u.people*uw.sec+v.people*vw.sec<u.people*u.seconds+v.people*v.seconds-1e-6){release(a,i);release(b,j);put(b,i,uw);put(a,j,vw);changed=true;}
           }
         }
-        for(const d of selected)take(d);
+        for(const d of allocationSites)take(d);
         if(!changed)break;
       }
       const kept=selected.filter(d=>d.origin==="usuario" || d.assigned.length);
@@ -1246,41 +1582,84 @@
         d.fast = shortest(adj, d.node, true);
       delete d.quick;
     }
-    // Rota que entra na mancha depois de estar fora dela (50 m seguidos secos), como numa ponte
-    // sobre o rio: fica marcada, para alguém conferir se a passagem estará aberta.
-    if (wet)
-      for (const b of buildings) {
-        if (b.destination == null) continue;
-        const d = selected[b.destination],
-          tree = b.via === "fast" && d.fast ? d.fast : d.route;
-        let n = b.node,
-          fora = !wet(b.p),
-          seco = 0,
-          molhado = 0,
-          guard = 0;
-        while (n >= 0 && tree.next[n] >= 0 && guard++ < g.nodes.length) {
-          const m = tree.next[n],
-            p = g.nodes[n],
-            q = g.nodes[m],
-            dd = distance(p, q),
-            k = Math.max(1, Math.min(100, Math.round(dd / 10)));
-          for (let i = 0; i < k; i++)
-            if (!wet(lerp(p, q, (i + 0.5) / k))) {
-              seco += dd / k;
-              if (seco >= 50) fora = true;
-            } else {
-              seco = 0;
-              if (fora) molhado += dd / k;
-            }
-          n = m;
+    // Inspect the complete exported route, including both access connectors. Exact
+    // polygon intervals retain short wet crossings instead of losing them to sampling.
+    // Index boundary segments once; routes share network edges, so their exact oriented
+    // interval classification is also reusable. Neither index nor cache changes geometry.
+    const boundaryCell = 0.002, boundaryGrid = new Map(), boundaryItems = [], longBoundaries = [],
+      routeSegmentCache = new WeakMap();
+    for (const f of flood) for (const boundary of lines(f.geometry))
+      for (let j = 1; j < boundary.length; j++) {
+        const p = boundary[j - 1], q = boundary[j], index = boundaryItems.length,
+          bbox = [Math.min(p[0],q[0]),Math.min(p[1],q[1]),Math.max(p[0],q[0]),Math.max(p[1],q[1])],
+          x0 = Math.floor(bbox[0]/boundaryCell), y0 = Math.floor(bbox[1]/boundaryCell),
+          x1 = Math.floor(bbox[2]/boundaryCell), y1 = Math.floor(bbox[3]/boundaryCell);
+        boundaryItems.push({p,q,bbox});
+        if ((x1-x0+1)*(y1-y0+1)>10000) { longBoundaries.push(index); continue; }
+        for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++) {
+          const key=x+","+y;
+          if(!boundaryGrid.has(key))boundaryGrid.set(key,[]);
+          boundaryGrid.get(key).push(index);
         }
-        b.crossesFlood = molhado >= 30;
       }
+    function routeSegmentMetrics(p,q) {
+      let from=routeSegmentCache.get(p);
+      if(!from){from=new WeakMap();routeSegmentCache.set(p,from);}
+      if(from.has(q))return from.get(q);
+      const length=distance(p,q), ts=floodCoverageCuts(floodLayer,p,q,[0,1]), candidates=new Set(longBoundaries),
+        // The margin retains the original hit() boundary tolerance, including at poles.
+        padX=Math.max(1e-6,.02/(111000*Math.max(1e-6,Math.cos(Math.max(Math.abs(p[1]),Math.abs(q[1]))*rad)))),
+        padY=1e-6,
+        bbox=[Math.min(p[0],q[0])-padX,Math.min(p[1],q[1])-padY,Math.max(p[0],q[0])+padX,Math.max(p[1],q[1])+padY];
+      for(let x=Math.floor(bbox[0]/boundaryCell);x<=Math.floor(bbox[2]/boundaryCell);x++)
+        for(let y=Math.floor(bbox[1]/boundaryCell);y<=Math.floor(bbox[3]/boundaryCell);y++)
+          for(const index of boundaryGrid.get(x+","+y)||[])candidates.add(index);
+      let touches=wetPoint(p)||wetPoint(q)||wetPoint(lerp(p,q,.5));
+      for(const index of [...candidates].sort((a,c)=>a-c)) {
+        const item=boundaryItems[index], b=item.bbox;
+        if(b[0]>bbox[2]||b[2]<bbox[0]||b[1]>bbox[3]||b[3]<bbox[1])continue;
+        const cross=intersects(p,q,item.p,item.q);
+        if(cross){ts.push(cross.t);touches=true;}
+        else if(!touches && (project(p,item.p,item.q).d<.01||project(q,item.p,item.q).d<.01||
+          project(item.p,p,q).d<.01||project(item.q,p,q).d<.01))touches=true;
+      }
+      const ordered=[...new Set(ts)].sort((a,c)=>a-c), intervals=[];
+      if (!touches && floodLayer?.coverage)
+        touches=ordered.some(t=>floodCoverageWetAt(floodLayer,lerp(p,q,t)));
+      for(let j=1;j<ordered.length;j++) {
+        if(ordered[j]-ordered[j-1]<1e-12||length<.001)continue;
+        const isWet=wetPoint(lerp(p,q,(ordered[j]+ordered[j-1])/2));
+        touches ||= isWet;
+        intervals.push({wet:isWet,meters:length*(ordered[j]-ordered[j-1])});
+      }
+      const metrics={unknown:hazardUnknown(p,q),touches,intervals};from.set(q,metrics);return metrics;
+    }
+    for (const [index, b] of buildings.entries()) {
+      b.intersectsFlood = false; b.reentersFlood = false; b.wetMeters = 0; b.routeUnknown = null;
+      if (b.destination == null) { b.crossesFlood = false; continue; }
+      b.routeUnknown = false;
+      const path = route({ buildings, destinations: selected, graph: g }, index);
+      let seenWet = wetPoint(b.p), leftWet = false;
+      for (let i = 1; i < path.length; i++) {
+        const metrics=routeSegmentMetrics(path[i-1],path[i]);
+        b.routeUnknown ||= metrics.unknown;
+        b.intersectsFlood ||= metrics.touches;
+        for (const interval of metrics.intervals) {
+          if (interval.wet) {
+            b.wetMeters += interval.meters;
+            b.reentersFlood ||= leftWet; seenWet = true;
+          } else if (seenWet) leftWet = true;
+        }
+      }
+      b.crossesFlood = b.intersectsFlood;
+    }
     for (const i of pending) {
       const b = buildings[i];
       const reachable = destinations.filter(d => way(d,b));
       b.reason =
-        b.node < 0
+        b.floodClass === "unknown"
+          ? "Cobertura de inundação indeterminada na origem"
+          : b.node < 0
           ? "Sem acesso à rede após os bloqueios"
           : higherGround && b.elevation === null
             ? "Cota da origem não verificada no relevo"
@@ -1309,6 +1688,7 @@
       rejected,
       alternatives,
       summary: {
+        unknownRemovedEdges,
         objective: balanced ? "balanced" : "legacy",
         selectedAlternative,
         meanWalkSeconds: walking.meanSeconds,
@@ -1316,6 +1696,13 @@
         maxWalkSeconds: walking.maxSeconds,
         inputBuildings: buildings.length,
         inAreaBuildings: buildings.filter(b => inArea(b.p)).length,
+        indeterminateBuildings: buildings.filter(b => b.demandStatus === "indeterminate").length,
+        indeterminatePeople: buildings.filter(b => b.demandStatus === "indeterminate").reduce((sum,b)=>sum+b.people,0),
+        unknownCoverageBuildings: buildings.filter(b => inArea(b.p) && b.floodClass === "unknown").length,
+        floodCoverageLegacy: legacyFloodCoverage(floodLayer),
+        floodCoveragePartial: !!floodLayer && (legacyFloodCoverage(floodLayer) ||
+          !!floodLayer.coverage?.classes.some(value => value === 0) ||
+          buildings.some(b => inArea(b.p) && b.floodClass === "unknown")),
         terrainUsed: !!terrain,
         destinationPriorityApplied: higherGround ? "higher" : "coverage",
         minElevationGain: higherGround ? minimumGain : null,
@@ -1362,6 +1749,8 @@
     route,
     elevationAt,
     near,
+    floodClassAt,
+    floodSegmentUnknown,
   };
   if (typeof module !== "undefined") module.exports = api;
   else root.CenarioEngine = api;

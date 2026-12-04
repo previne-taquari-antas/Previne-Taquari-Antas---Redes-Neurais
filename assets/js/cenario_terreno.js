@@ -13,8 +13,13 @@
     bbox,
     rivers,
   ) {
-    if (values.length !== width * height || width < 3 || height < 3)
+    if (!Number.isInteger(width) || !Number.isInteger(height) ||
+      values.length !== width * height || width < 3 || height < 3 || width * height > 4000000)
       throw Error("Raster inválido.");
+    if (!Array.isArray(bbox) || bbox.length !== 4 || !bbox.every(Number.isFinite) ||
+      bbox[0] >= bbox[2] || bbox[1] >= bbox[3] || bbox[0] < -180 || bbox[2] > 180 ||
+      bbox[1] < -90 || bbox[3] > 90)
+      throw Error("Extensão do raster inválida.");
     if (rivers && rivers.length !== values.length)
       throw Error("Máscara de rios com tamanho diferente do terreno.");
     if (
@@ -152,7 +157,7 @@
       }
     }
     if (tail !== n) throw Error("Ciclo inesperado na drenagem do terreno.");
-    const wet = new Uint8Array(n);
+    const wet = new Uint8Array(n), classes = new Array(n);
     let streams = 0, unknown = 0;
     for (let k = n - 1; k >= 0; k--) {
       const i = order[k];
@@ -162,6 +167,7 @@
       const h = z[i] - drain[i];
       if (!Number.isFinite(h)) unknown++;
       if (Number.isFinite(h) && h <= level) wet[i] = 1;
+      classes[i] = !Number.isFinite(h) ? 0 : wet[i] ? 2 : 1;
     }
     if (!streams)
       throw Error(
@@ -202,6 +208,8 @@
       }
     }
     return { type: "FeatureCollection", features,
+      // Grade serializável: 0 desconhecido, 1 seco, 2 molhado; linhas de norte a sul.
+      coverage: { version: 1, width, height, bbox: bbox.slice(), classes },
       metadata: { drainageThresholdM2: threshold, drainageCells: streams,
         unresolvedCells: unknown, totalCells: n } };
   }

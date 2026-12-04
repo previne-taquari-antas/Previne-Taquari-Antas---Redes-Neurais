@@ -460,6 +460,18 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Exposição indeterminada", "Exposure undetermined", "Exposición indeterminada"],
+    ["exposição indeterminada", "exposure undetermined", "exposición indeterminada"],
+    ["Cobertura de inundação indeterminada na origem", "Flood coverage undetermined at the origin", "Cobertura de inundación indeterminada en el origen"],
+    ["Esta mancha HAND antiga não preserva a cobertura espacial. Gere novamente a mancha ou importe uma área de inundação validada.", "This legacy HAND layer does not preserve spatial coverage. Regenerate it or import a validated flood area.", "Esta mancha HAND antigua no conserva la cobertura espacial. Genérela de nuevo o importe un área de inundación validada."],
+    ["Baixar cenário completo", "Download complete scenario", "Descargar escenario completo"],
+    ["Copiar link da simulação automática", "Copy automatic simulation link", "Copiar enlace de simulación automática"],
+    ["Link de simulação automática com bases atuais", "Automatic simulation link using current datasets", "Enlace de simulación automática con bases actuales"],
+    ["O link refaz a simulação automática com as bases e o modelo disponíveis ao abrir. Para preservar todos os insumos e parâmetros desta execução, baixe o cenário completo.", "The link reruns the automatic simulation with the datasets and model available when opened. Download the complete scenario to preserve all inputs and parameters of this run.", "El enlace repite la simulación automática con las bases y el modelo disponibles al abrirlo. Descargue el escenario completo para conservar todos los datos y parámetros de esta ejecución."],
+    ["Para compartilhar este cenário com suas camadas, bloqueios e parâmetros, baixe o cenário completo. Os arquivos ficam no seu dispositivo.", "Download the complete scenario to share its layers, obstructions and parameters. Files stay on your device.", "Descargue el escenario completo para compartir sus capas, bloqueos y parámetros. Los archivos permanecen en su dispositivo."],
+    ["Edificação anterior", "Previous building", "Edificación anterior"],
+    ["Próxima edificação", "Next building", "Siguiente edificación"],
+    ["Ver edificação e rota no mapa", "Show building and route on the map", "Ver edificación y ruta en el mapa"],
     ["Mostrar cotas do terreno no mapa", "Show terrain elevations on the map", "Mostrar cotas del terreno en el mapa"],
     ["Cotas do terreno (m)", "Terrain elevation (m)", "Cotas del terreno (m)"],
     ["Claro: menor cota; escuro: maior cota. Cotas estimadas pelo modelo.", "Light: lower elevation; dark: higher elevation. Model-estimated elevations.", "Claro: menor cota; oscuro: mayor cota. Cotas estimadas por el modelo."],
@@ -535,6 +547,12 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    ["de " + N + " pessoas da demanda conhecida chegam a um ponto em até " + N + " min a pé", "of $1 people in the known demand reach a point within $2 min on foot", "de $1 personas de demanda conocida llegan a un punto en hasta $2 min a pie"],
+    [N + " pessoas em " + N + " edificações com exposição indeterminada", "$1 people in $2 buildings with undetermined exposure", "$1 personas en $2 edificaciones con exposición indeterminada"],
+    [N + " pessoas em " + N + " edificações têm exposição indeterminada e não entram no total de demanda conhecida\\. Confira as áreas em roxo no mapa\\.", "$1 people in $2 buildings have undetermined exposure and are excluded from known demand. Check the purple areas on the map.", "$1 personas en $2 edificaciones tienen exposición indeterminada y no se incluyen en la demanda conocida. Revise las áreas moradas del mapa."],
+    [N + " edificações estão em área sem avaliação HAND\\. A opção de considerar todas as edificações não libera rotas ou destinos nessas áreas\\.", "$1 buildings are in areas without HAND assessment. Including all buildings does not allow routes or destinations through those areas.", "$1 edificaciones están en áreas sin evaluación HAND. Considerar todas las edificaciones no permite rutas ni destinos en esas áreas."],
+    ["Inspecionar edificação \\(posição na base, de 1 a " + N + "\\)", "Inspect building (dataset position, 1 to $1)", "Inspeccionar edificación (posición en la base, de 1 a $1)"],
+    [N + " edificaç(?:ão tem|ões têm) rota que intersecta a mancha, incluindo os acessos à rede \\(em amarelo no mapa\\)\\. Confira a disponibilidade de todo o percurso\\.", "$1 building(s) have a route intersecting the flood area, including street access (yellow on the map). Check availability of the entire route.", "$1 edificación(es) tiene(n) una ruta que intersecta la inundación, incluidos los accesos (amarillo en el mapa). Compruebe la disponibilidad de todo el trayecto."],
     ["Desnível mínimo: (-?[\\d.,]+) m", "Minimum elevation gain: $1 m", "Desnivel mínimo: $1 m"],
     ["Cotas das moradias: (-?[\\d.,]+) a (-?[\\d.,]+) m", "Home elevations: $1 to $2 m", "Cotas de las viviendas: $1 a $2 m"],
     ["Cota da moradia: (-?[\\d.,]+) m", "Home elevation: $1 m", "Cota de la vivienda: $1 m"],
