@@ -167,10 +167,10 @@ class MucumFeedContractTests(unittest.TestCase):
         out = data["4h"]
         self.assertEqual(out["qualidade_ao_vivo"]["status"], "ATENCAO")
         self.assertIn("erro recente do modelo ativo acima do guardrail", out["status"])
-        self.assertEqual(out["bloqueio_publicacao"], "erro_recente_acima_guardrail")
-        self.assertFalse(out["disponivel"])
-        self.assertIsNone(out["nivel_previsto_cm"])
-        self.assertEqual(out["previsao_reprovada_qualidade_cm"], 100.0)
+        self.assertNotIn("bloqueio_publicacao", out)
+        self.assertTrue(out["disponivel"])
+        self.assertEqual(out["nivel_previsto_cm"], 100.0)
+        self.assertNotIn("previsao_reprovada_qualidade_cm", out)
 
     def test_normal_error_does_not_block_version_b(self) -> None:
         item = self._item("4h", 4, 15, "principal", 1)

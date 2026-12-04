@@ -125,7 +125,7 @@ LIVE_WARN_MAX_24H_CM = 100.0
 # A telemetria usada pelo horizonte de 8 h esta sob suspeita e nao deve
 # alimentar/publicar a RNA ate revisao explicita. O bloqueio vale para
 # V001, V002 e seus fallbacks; 2 h e 4 h permanecem inalterados.
-SUSPENSAO_STZ_8H_ATIVA = True
+SUSPENSAO_STZ_8H_ATIVA = False
 SUSPENSAO_STZ_8H_HORIZONTES = {"8h", "8h_v002"}
 SUSPENSAO_STZ_8H_MOTIVO = (
     "suspenso temporariamente: telemetria de Santa Tereza 86472600 "
@@ -306,7 +306,7 @@ MODELOS = [
         "input_contract_version": "hourly_exact_v1",
         "input_grade": "hourly_exact",
         "principal": False,
-        "ativo_ao_vivo": False,
+        "ativo_ao_vivo": True,
         "versao": "V001",
         "status_publicacao": "experimental",
         "modelo_sha256": MODELO_8H_MAT_SHA256,
@@ -326,7 +326,7 @@ MODELOS = [
         "input_contract_version": "hourly_exact_v1",
         "input_grade": "hourly_exact",
         "principal": False,
-        "ativo_ao_vivo": False,
+        "ativo_ao_vivo": True,
         "shadow_only": True,
         "versao": "V002",
         "status_publicacao": "sombra_experimental",
@@ -351,7 +351,7 @@ FALLBACKS_HORIZONTE = {
         "inputs_total": 10,
         "montador": "8h_alt_c0217",
         "principal": False,
-        "ativo_ao_vivo": False,
+        "ativo_ao_vivo": True,
         "shadow_only": False,
         "versao": "fallback C0217 / T2_V1_3_NH_075",
         "status_publicacao": "fallback_operacional_experimental",
@@ -379,7 +379,7 @@ FALLBACKS_HORIZONTE = {
         "inputs_total": 10,
         "montador": "8h_alt_c0217",
         "principal": False,
-        "ativo_ao_vivo": False,
+        "ativo_ao_vivo": True,
         "shadow_only": True,
         "versao": "fallback comparativo C0217 / T3_V1_2_NH_075",
         "status_publicacao": "fallback_operacional_experimental",
@@ -3071,7 +3071,7 @@ def aplicar_fallback_operacional(cfg, preferencial, series, horas, aviso, estaco
 
 
 def main():
-    aviso = "EXPERIMENTAL - nao e alerta oficial. RNA 4h V11 em cascata com a RNA 2h principal, acompanhada prospectivamente. RNA 2h em teste; 8h V001/V002 suspensas. Em paralelo ao SGB/SACE."
+    aviso = "EXPERIMENTAL - nao e alerta oficial. RNA 4h V11 em cascata com a RNA 2h principal, acompanhada prospectivamente. RNA 2h em teste; 8h V001/V002 experimentais; sujeitas a validacao das entradas. Em paralelo ao SGB/SACE."
     try:
         CHUVA_ANA_CACHE.clear()
         ANA_XML_CACHE.clear()

@@ -76,9 +76,10 @@
     if (robotAge !== null && robotAge > 15) notes.push('A atualização do painel está atrasada.');
     if (!ready.length) notes.push('As previsões estão indisponíveis no momento.');
     if (selected.qualidade_ao_vivo && selected.qualidade_ao_vivo.status === 'ATENCAO') notes.push('A previsão exige atenção: o desempenho recente ficou abaixo do esperado.');
+    if (selected.qualidade_ao_vivo && selected.qualidade_ao_vivo.status === 'REVALIDANDO_FORMULA') notes.push('Previsão experimental: fórmula em revalidação prospectiva. Não utilizar isoladamente para decisões de segurança.');
     const notice = String(live.aviso || '').trim();
     if (notice && !/^EXPERIMENTAL\b/i.test(notice)) notes.push(notice);
-    const qualityWarning = selected.qualidade_ao_vivo && selected.qualidade_ao_vivo.status === 'ATENCAO';
+    const qualityWarning = selected.qualidade_ao_vivo && ['ATENCAO', 'REVALIDANDO_FORMULA'].includes(selected.qualidade_ao_vivo.status);
     const warning = connectionError || telemetryAge === null || telemetryAge > 60 || robotAge > 15 || !ready.length || qualityWarning;
     const badge = document.getElementById('public-status');
     badge.classList.toggle('warn', warning);

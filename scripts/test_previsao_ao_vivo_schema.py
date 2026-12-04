@@ -207,24 +207,17 @@ class LiveFeedContractTests(unittest.TestCase):
             # registro novo também grava
             self.assertTrue(live.salvar_historico([conferido, dict(reg, id="b")]))
 
-    def test_8h_is_hard_suspended_without_model_or_fallback_publication(self) -> None:
+    def test_8h_resumes_experimental_evaluation(self) -> None:
         from previne.robo import gerar_previsao_ao_vivo as live
 
-        self.assertTrue(live.SUSPENSAO_STZ_8H_ATIVA)
+        self.assertFalse(live.SUSPENSAO_STZ_8H_ATIVA)
         configs = {cfg["horizonte"]: cfg for cfg in live.MODELOS}
         for key in ("8h", "8h_v002"):
-            self.assertFalse(configs[key]["ativo_ao_vivo"])
-            self.assertFalse(live.FALLBACKS_HORIZONTE[key]["ativo_ao_vivo"])
-            out = live.saida_suspensa_stz_8h(configs[key], "teste", [])
-            self.assertIsNone(out["nivel_previsto_cm"])
-            self.assertFalse(out["disponivel"])
-            self.assertFalse(out["ativo_ao_vivo"])
-            self.assertEqual(
-                out["qualidade_ao_vivo"]["status"],
-                "SUSPENSO_TELEMETRIA_INVALIDA",
-            )
-            self.assertTrue(out["suspensao_operacional"]["ativa"])
-            self.assertEqual(out["auditoria_inputs"]["status"], "INVALIDO")
+            self.assertTrue(configs[key]["ativo_ao_vivo"])
+            self.assertTrue(live.FALLBACKS_HORIZONTE[key]["ativo_ao_vivo"])
+            self.assertFalse(live.horizonte_stz_8h_suspenso(configs[key]))
+            self.assertFalse(configs[key]["principal"])
+        self.assertTrue(configs["8h_v002"]["shadow_only"])
 
     def test_operational_fallbacks_are_explicit_and_drop_86298000_dependency(self) -> None:
         from previne.robo import gerar_previsao_ao_vivo as live
