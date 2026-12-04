@@ -109,6 +109,7 @@ on:
       - completed
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -276,8 +277,29 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Wait for Pages artifact metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..12}; do
+            if artifact_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" | jq -r --arg name "$PAGES_ARTIFACT_NAME" '.artifacts[] | select(.name == $name) | .id')" &&
+              [[ "$artifact_id" =~ ^[0-9]+$ ]]; then
+              echo "Pages artifact available: $artifact_id"
+              sleep 3
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Uploaded Pages artifact metadata did not become available."
+          exit 1
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
