@@ -11,7 +11,7 @@
     "longitude": -51.7322
   },
   "official_flood_threshold_cm": 1500,
-  "generated_at_utc": "2026-12-05T07:16:36Z",
+  "generated_at_utc": "2026-12-05T07:51:08Z",
   "forecast_kind": "prospective_point_and_upstream_monitoring_grid_proxy",
   "forecast_provider": "ECMWF IFS via Open-Meteo; ECMWF Open Data direto para auditoria",
   "forecast_model": "ECMWF IFS 0.25° (ecmwf_ifs025)",
@@ -24,15 +24,15 @@
     "level_cm": 332.0,
     "observed_at_utc": "2026-12-05T06:45:00Z",
     "timestamp_utc": "2026-12-05T06:45:00Z",
-    "age_minutes": 31.6,
+    "age_minutes": 66.1,
     "source": "robô ao vivo Santa Tereza / estação ANA-SGB 86472600",
-    "quality": "telemetria recente",
+    "quality": "telemetria atrasada (66 min)",
     "message": "Leitura recente do robô ao vivo."
   },
   "forecast": {
     "source": "ECMWF IFS",
-    "run_time_utc": "2026-12-04T18:00:00Z",
-    "available_at_utc": "2026-12-05T07:16:36Z",
+    "run_time_utc": null,
+    "available_at_utc": "2026-12-05T07:51:08Z",
     "requested_points": 9,
     "unique_upstream_grid_cells": 4,
     "horizons": [
@@ -93,62 +93,17 @@
     ]
   },
   "ecmwf_direct": {
-    "status": "available",
+    "status": "unavailable",
     "provider": "ECMWF Open Data",
     "model": "IFS",
-    "resolution": "0.25°",
-    "cycle_time_utc": "2026-12-04T18:00:00Z",
     "source_root": "https://data.ecmwf.int/forecasts",
-    "parameter": "tp",
-    "unit": "mm",
     "target": {
       "name": "Santa Tereza",
       "latitude": -29.1781,
       "longitude": -51.7322
     },
-    "horizons": [
-      {
-        "hours": 24,
-        "rain_point_mm": 0.49,
-        "grid_latitude": -29.25,
-        "grid_longitude": -51.75,
-        "source_file": "20261204180000-24h-oper-fc.grib2",
-        "source_index": "https://data.ecmwf.int/forecasts/20261204/18z/ifs/0p25/oper/20261204180000-24h-oper-fc.index",
-        "source_offset": 16987338,
-        "source_length": 388884
-      },
-      {
-        "hours": 48,
-        "rain_point_mm": 7.57,
-        "grid_latitude": -29.25,
-        "grid_longitude": -51.75,
-        "source_file": "20261204180000-48h-oper-fc.grib2",
-        "source_index": "https://data.ecmwf.int/forecasts/20261204/18z/ifs/0p25/oper/20261204180000-48h-oper-fc.index",
-        "source_offset": 13159694,
-        "source_length": 482184
-      },
-      {
-        "hours": 72,
-        "rain_point_mm": 16.24,
-        "grid_latitude": -29.25,
-        "grid_longitude": -51.75,
-        "source_file": "20261204180000-72h-oper-fc.grib2",
-        "source_index": "https://data.ecmwf.int/forecasts/20261204/18z/ifs/0p25/oper/20261204180000-72h-oper-fc.index",
-        "source_offset": 15153081,
-        "source_length": 538359
-      },
-      {
-        "hours": 120,
-        "rain_point_mm": 26.37,
-        "grid_latitude": -29.25,
-        "grid_longitude": -51.75,
-        "source_file": "20261204180000-120h-oper-fc.grib2",
-        "source_index": "https://data.ecmwf.int/forecasts/20261204/18z/ifs/0p25/oper/20261204180000-120h-oper-fc.index",
-        "source_offset": 12209140,
-        "source_length": 502879
-      }
-    ],
-    "message": "Saída direta do IFS; usada como fonte de auditoria do ponto."
+    "horizons": [],
+    "message": "ECMWF direto indisponível nesta rodada: Remote end closed connection without response"
   },
   "basin_aggregation": {
     "status": "upstream_monitoring_grid_proxy",
@@ -188,8 +143,8 @@
       "hours": 24,
       "horizon_hours": 24,
       "rain_point_mm": 0.69,
-      "rain_ecmwf_direct_mm": 0.49,
-      "rain_ecmwf_direct_minus_openmeteo_mm": -0.2,
+      "rain_ecmwf_direct_mm": null,
+      "rain_ecmwf_direct_minus_openmeteo_mm": null,
       "rain_ifs_proxy_mm": 1.57,
       "basin_mean_mm": 1.57,
       "basin_max_mm": 2.1,
@@ -207,8 +162,8 @@
       "hours": 48,
       "horizon_hours": 48,
       "rain_point_mm": 14.82,
-      "rain_ecmwf_direct_mm": 7.57,
-      "rain_ecmwf_direct_minus_openmeteo_mm": -7.25,
+      "rain_ecmwf_direct_mm": null,
+      "rain_ecmwf_direct_minus_openmeteo_mm": null,
       "rain_ifs_proxy_mm": 10.52,
       "basin_mean_mm": 10.52,
       "basin_max_mm": 13.08,
@@ -226,8 +181,8 @@
       "hours": 72,
       "horizon_hours": 72,
       "rain_point_mm": 16.35,
-      "rain_ecmwf_direct_mm": 16.24,
-      "rain_ecmwf_direct_minus_openmeteo_mm": -0.11,
+      "rain_ecmwf_direct_mm": null,
+      "rain_ecmwf_direct_minus_openmeteo_mm": null,
       "rain_ifs_proxy_mm": 13.72,
       "basin_mean_mm": 13.72,
       "basin_max_mm": 15.36,
@@ -264,8 +219,8 @@
       "hours": 120,
       "horizon_hours": 120,
       "rain_point_mm": 48.96,
-      "rain_ecmwf_direct_mm": 26.37,
-      "rain_ecmwf_direct_minus_openmeteo_mm": -22.59,
+      "rain_ecmwf_direct_mm": null,
+      "rain_ecmwf_direct_minus_openmeteo_mm": null,
       "rain_ifs_proxy_mm": 55.2,
       "basin_mean_mm": 55.2,
       "basin_max_mm": 87.83,
