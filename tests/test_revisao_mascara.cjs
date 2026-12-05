@@ -10,10 +10,10 @@ test('N02 wet coverage alone triggers the permitted fastest path when the dry pa
  for(const withPolygons of [false,true]){d.flood.features=withPolygons?cellPolygons(d.flood.coverage):[];const r=E.plan(d,options);A.equal(r.summary.served,3);A(Math.abs(r.buildings[0].seconds-100)<1e-6);A.equal(r.buildings[0].via,'fast');A.equal(r.buildings[0].intersectsFlood,true);A(Math.abs(r.buildings[0].wetMeters-20)<1e-6);
   A.equal(E.plan(d,{...options,excludeFlood:true}).summary.served,0);}
 });
-test('HG02 mask distance controls both nearby demand and destination setback without polygon redundancy',()=>{
+test('mask setback excludes destinations but never adds a nearby dry home to demand',()=>{
  const c={version:1,width:3,height:1,bbox:[...xy(0,0),...xy(300,100)],classes:[2,1,1]},
   d={roads:fc([f('LineString',[xy(110,50),xy(290,50)])]),buildings:fc([f('Point',xy(110,50))]),destinations:fc([f('Point',xy(290,50))]),flood:{...fc([]),coverage:c}};
- let r=E.plan(d,{...options,allBuildings:false,margin:20});A.equal(r.summary.people,3);A.equal(r.summary.served,3);
+ let r=E.plan(d,{...options,allBuildings:false,margin:20});A.equal(r.summary.people,0);A.equal(r.summary.served,0);A.equal(r.buildings[0].node,-1);
  d.destinations.features[0].geometry.coordinates=xy(120,50);
  r=E.plan(d,{...options,margin:100});A.equal(r.summary.served,0);A.equal(r.rejected.length,1);
  d.flood.features=cellPolygons(c);A.equal(E.plan(d,{...options,margin:100}).summary.served,0);
@@ -28,7 +28,7 @@ test('HG02 run index agrees with exact cell polygons at edges, corners, zero mar
   const queries=Array.from({length:35},()=>[bbox[0]+random()*(bbox[2]-bbox[0]),bbox[1]+random()*(bbox[3]-bbox[1])]);
   for(const x of [1,2])for(const y of [1,2])for(const epsilon of [0,.005,.02])queries.push([bbox[0]+x*stepX+m(epsilon)/Math.cos(lat*Math.PI/180),bbox[1]+y*stepY]);
   for(const p of queries)for(const margin of [0,.01,9,25,100]){
-   const data={roads:road,buildings:fc([f('Point',p)]),destinations:fc([f('Point',p)]),flood:{...fc([]),coverage:c}},o={...options,allBuildings:false,margin},a=E.plan(data,o);
+   const wetOrigin=[bbox[0]+stepX/2,bbox[3]-stepY/2],data={roads:road,buildings:fc([f('Point',wetOrigin),f('Point',p)]),destinations:fc([f('Point',p)]),flood:{...fc([]),coverage:c}},o={...options,allBuildings:false,margin},a=E.plan(data,o);
    data.flood.features=polys;const b=E.plan(data,o);
    A.equal(a.summary.required,b.summary.required,JSON.stringify({lat,width,height,p,margin,decision:'demand'}));
    A.equal(a.rejected.length,b.rejected.length,JSON.stringify({lat,width,height,p,margin,decision:'setback'}));
@@ -39,9 +39,10 @@ test('HG02 large checkerboards and a million-row single column keep mask-distanc
  for(const [width,height]of [[512,512],[1,1000000]]){
   const classes=Array.from({length:width*height},(_,i)=>((i%width)+Math.floor(i/width))%2===0?2:1),c={version:1,width,height,bbox:[0,0,.01,.01],classes},
    p=width===1?[.005,.01*(1-1.5/height)]:[.01*(1.5/width),.01*(1-.5/height)],
-   d={roads:fc([f('LineString',[[0,0],[.01,0]])]),buildings:fc([f('Point',p)]),flood:{...fc([]),coverage:c}},
+   wetOrigin=width===1?[.004,.01*(1-.5/height)]:[.01*(.5/width),.01*(1-.5/height)],
+   d={roads:fc([f('LineString',[wetOrigin,p])]),buildings:fc([f('Point',wetOrigin)]),destinations:fc([f('Point',p)]),flood:{...fc([]),coverage:c}},
    r=E.plan(d,{...options,allBuildings:false,margin:10});
-  A.equal(r.summary.people,3);A.equal(r.summary.indeterminatePeople,0);
+  A.equal(r.summary.people,3);A.equal(r.summary.indeterminatePeople,0);A.equal(r.rejected.length,1);A(r.available.length>0);
  }
 });
 
@@ -49,21 +50,22 @@ test('HG02 polar distance boxes use a spherical cap and retain mask/polygon equi
  for(const lat of [89.99,-89.99])for(const margin of [0,1000,2000]){
   const c={version:1,width:120,height:2,bbox:[0,lat-.001,60,lat+.001],classes:Array(240).fill(1)};
   c.classes[105]=c.classes[225]=2;
-  const d={roads:fc([f('LineString',[[0,lat],[.01,lat]])]),buildings:fc([f('Point',[0,lat])]),destinations:fc([f('Point',[0,lat])]),flood:{...fc([]),coverage:c}},
+  const wetOrigin=[52.75,lat],d={roads:fc([f('LineString',[wetOrigin,[52.76,lat]]),f('LineString',[[0,lat],[.01,lat]])]),buildings:fc([f('Point',wetOrigin)]),destinations:fc([f('Point',[0,lat])]),flood:{...fc([]),coverage:c}},
    o={...options,allBuildings:false,margin},a=E.plan(d,o);
   d.flood.features=cellPolygons(c);const b=E.plan(d,o);
   A.equal(a.summary.required,b.summary.required,`polar demand at ${lat}, ${margin}m`);
   A.equal(a.rejected.length,b.rejected.length,`polar setback at ${lat}, ${margin}m`);
-  if(margin===1000)A.equal(a.summary.people,3,'wet boundary at about 984m must lie in a 1000m query');
+  A.equal(a.summary.people,3,'only the intersecting origin enters demand');
+  if(margin===1000)A.equal(a.rejected.length,1,'wet boundary at about 984m excludes the destination within a 1000m setback');
  }
 });
 test('HG02 distance boxes query both sides of the antimeridian without wrapping the raster itself',()=>{
  for(const side of [-1,1]){
   const lat=0,classes=Array(3600).fill(1);classes[side===1?0:3599]=2;
   const c={version:1,width:3600,height:1,bbox:[-180,-.001,180,.001],classes},p=[side*179.999,lat],
-   d={roads:fc([f('LineString',[p,[p[0]-side*.0005,lat]])]),buildings:fc([f('Point',p)]),destinations:fc([f('Point',p)]),flood:{...fc([]),coverage:c}},
+   wetOrigin=[side===1?-179.95:179.95,lat],d={roads:fc([f('LineString',[wetOrigin,[wetOrigin[0]+.0005,lat]]),f('LineString',[p,[p[0]-side*.0005,lat]])]),buildings:fc([f('Point',wetOrigin)]),destinations:fc([f('Point',p)]),flood:{...fc([]),coverage:c}},
    o={...options,allBuildings:false,margin:1000},a=E.plan(d,o);
   d.flood.features=cellPolygons(c);const b=E.plan(d,o);
-  A.equal(a.summary.people,3);A.equal(a.summary.required,b.summary.required);A.equal(a.rejected.length,b.rejected.length);
+  A.equal(a.summary.people,3);A.equal(a.summary.required,b.summary.required);A.equal(a.rejected.length,b.rejected.length);A.equal(a.rejected.length,1);
  }
 });

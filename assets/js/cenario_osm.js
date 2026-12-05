@@ -27,9 +27,9 @@
   // ruas e edificações da caixa; com caixaRios, os rios vêm no mesmo pedido (menos idas ao servidor)
   function consulta(caixa, caixaRios) {
     const bb = caixaTxt(caixa);
-    // das edificações vem só o centro: é o que o cálculo usa, e o pedido fica várias vezes mais leve
-    // (com o contorno de cada prédio, cidades densas estouravam o tempo do servidor)
-    return `[out:json][timeout:120];way["highway"]${bb}->.roads;.roads out body geom;node(w.roads)[~"^(barrier|access|foot|level|layer|entrance)$"~"."];out body;(way["building"]${bb};relation["building"]${bb};);out tags center;${caixaRios ? RIOS(caixaTxt(caixaRios)) : ""}`;
+    // Preserve footprints: a centre alone cannot prove whether the building
+    // intersects the flood boundary, especially for large buildings/courtyards.
+    return `[out:json][timeout:120];way["highway"]${bb}->.roads;.roads out body geom;node(w.roads)[~"^(barrier|access|foot|level|layer|entrance)$"~"."];out body;(way["building"]${bb};relation["building"]${bb};);out body geom;${caixaRios ? RIOS(caixaTxt(caixaRios)) : ""}`;
   }
 
   const anel = (g) => {
@@ -39,6 +39,24 @@
     return c;
   };
   const etiquetas = (el) => ({ ...(el.tags || {}), osm_id: el.id });
+  function buildingRings(members, role) {
+    const remaining=members.filter(m=>(m.role||'outer')===role&&Array.isArray(m.geometry)&&m.geometry.every(Boolean))
+      .map(m=>m.geometry.map(p=>[p.lon,p.lat])).filter(l=>l.length>1),out=[],same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+    while(remaining.length){
+      const ring=remaining.shift().slice();
+      while(!same(ring[0],ring.at(-1))){
+        const i=remaining.findIndex(l=>same(ring.at(-1),l[0])||same(ring.at(-1),l.at(-1)));
+        if(i<0)break;
+        const line=remaining.splice(i,1)[0];if(!same(ring.at(-1),line[0]))line.reverse();ring.push(...line.slice(1));
+      }
+      if(ring.length>=4&&same(ring[0],ring.at(-1)))out.push(ring);
+    }
+    return out;
+  }
+  function ringContains(p,r) {
+    let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1])&&
+      p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;return yes;
+  }
 
   function converte(osm) {
     const roads = [],
@@ -57,7 +75,7 @@
           rios.push(el);
         continue;
       }
-      if (t.building && el.center) {
+      if (t.building && el.center && !Array.isArray(el.geometry) && !(el.members||[]).some(m=>Array.isArray(m.geometry))) {
         buildings.push({
           type: "Feature",
           id: el.type + "/" + el.id,
@@ -91,8 +109,8 @@
             geometry: { type: "LineString", coordinates: coords },
           });
         } else if (t.building) {
-          const c = anel(el.geometry);
-          if (c.length >= 4)
+          const c = el.geometry.every(Boolean) ? el.geometry.map(p=>[p.lon,p.lat]) : [];
+          if (c.length >= 4 && c[0][0]===c.at(-1)[0] && c[0][1]===c.at(-1)[1])
             buildings.push({
               type: "Feature",
               id: "way/" + el.id,
@@ -101,10 +119,10 @@
             });
         }
       } else if (el.type === "relation" && t.building) {
-        const fora = (el.members || [])
-          .filter((m) => m.role === "outer" && Array.isArray(m.geometry))
-          .map((m) => anel(m.geometry))
-          .filter((c) => c.length >= 4);
+        const fora=buildingRings(el.members||[],'outer').map(r=>[r]);
+        for(const hole of buildingRings(el.members||[],'inner')){
+          const parent=fora.find(poly=>ringContains(hole[0],poly[0]));if(parent)parent.push(hole);
+        }
         if (fora.length)
           buildings.push({
             type: "Feature",
@@ -112,8 +130,8 @@
             properties: etiquetas(el),
             geometry:
               fora.length === 1
-                ? { type: "Polygon", coordinates: [fora[0]] }
-                : { type: "MultiPolygon", coordinates: fora.map((c) => [c]) },
+                ? { type: "Polygon", coordinates: fora[0] }
+                : { type: "MultiPolygon", coordinates: fora },
           });
       }
     }

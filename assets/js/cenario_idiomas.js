@@ -460,6 +460,10 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Sem mancha: simular todas as edificações", "Without a flood layer: simulate all buildings", "Sin mancha: simular todos los edificios"],
+    ["Com uma mancha carregada, só entram no cálculo as edificações que a interceptam. O afastamento de segurança se aplica aos destinos, sem ampliar a demanda.", "With a flood layer loaded, only buildings intersecting it enter the calculation. The safety setback applies to destinations without expanding demand.", "Con una mancha cargada, solo entran en el cálculo los edificios que la intersectan. La distancia de seguridad se aplica a los destinos, sin ampliar la demanda."],
+    ["Só as edificações que interceptam a mancha entram na demanda. As demais ficam sem rota de evacuação calculada.", "Only buildings intersecting the flood area enter demand. No evacuation route is calculated for the others.", "Solo los edificios que intersectan la mancha entran en la demanda. No se calcula ruta de evacuación para los demás."],
+    ["sem cálculo de rota", "no route calculated", "sin cálculo de ruta"],
     ["(opcional)", "(optional)", "(opcional)"],
     ["Local interditado", "Closed location", "Lugar cerrado"],
     ["raio de 15 m", "15 m radius", "radio de 15 m"],

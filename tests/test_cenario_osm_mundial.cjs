@@ -54,6 +54,7 @@ const osm = {
             [-9.1384, 38.7101],
             [-9.1384, 38.7102],
             [-9.1385, 38.7102],
+            [-9.1385, 38.7101],
           ]),
         },
       ],
@@ -398,7 +399,8 @@ test("edificação que vem só com o centro vira ponto", () => {
     coordinates: [-9.14, 38.71],
   });
   E.validate(r.buildings, "buildings");
-  assert.match(O.consulta([0, 0, 1, 1]), /out tags center/);
+  assert.match(O.consulta([0, 0, 1, 1]), /out body geom/);
+  assert.doesNotMatch(O.consulta([0, 0, 1, 1]), /out tags center/);
 });
 
 test("rio largo em pedaços: só preenche o contorno fechado", () => {

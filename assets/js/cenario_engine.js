@@ -104,6 +104,46 @@
       );
     });
   }
+  // Exact footprint membership, without the safety distance used for destinations.
+  // The tiny coordinate tolerance only resolves shared boundaries; it is not a buffer.
+  function geometryBounds(g) {
+    if (g.type === "Point") return [...g.coordinates, ...g.coordinates];
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const line of lines(g)) for (const [x,y] of line) {
+      b[0]=Math.min(b[0],x); b[1]=Math.min(b[1],y);
+      b[2]=Math.max(b[2],x); b[3]=Math.max(b[3],y);
+    }
+    return b;
+  }
+  function geometryIntersects(a,b) {
+    const eps=1e-12, boxA=geometryBounds(a),boxB=geometryBounds(b),
+      overlap=(x,y)=>x[0]<=y[2]+eps&&x[2]+eps>=y[0]&&x[1]<=y[3]+eps&&x[3]+eps>=y[1],
+      cross=(p,q,r)=>(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]),
+      on=(p,x,y)=>Math.abs(cross(x,y,p))<=eps*Math.max(eps,Math.abs(y[0]-x[0]),Math.abs(y[1]-x[1])) &&
+        p[0]>=Math.min(x[0],y[0])-eps&&p[0]<=Math.max(x[0],y[0])+eps&&p[1]>=Math.min(x[1],y[1])-eps&&p[1]<=Math.max(x[1],y[1])+eps;
+    if (!overlap(boxA,boxB)) return false;
+    const inRing=(p,r)=>{
+      let yes=false;
+      for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1]) &&
+        p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;
+      return yes;
+    };
+    const contains=(p,g)=>{
+      if(g.type==='Point')return Math.abs(p[0]-g.coordinates[0])<=eps&&Math.abs(p[1]-g.coordinates[1])<=eps;
+      for(const line of lines(g))for(let i=1;i<line.length;i++)if(on(p,line[i-1],line[i]))return true;
+      return polygons(g).some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(r=>inRing(p,r)));
+    };
+    if(a.type==='Point')return contains(a.coordinates,b);
+    if(b.type==='Point')return contains(b.coordinates,a);
+    const aa=lines(a),bb=lines(b);
+    if(aa.some(l=>contains(l[0],b))||bb.some(l=>contains(l[0],a)))return true;
+    for(const x of aa)for(let i=1;i<x.length;i++)for(const y of bb)for(let j=1;j<y.length;j++) {
+      const p=x[i-1],q=x[i],r=y[j-1],s=y[j];
+      if(on(p,r,s)||on(q,r,s)||on(r,p,q)||on(s,p,q)||
+        cross(p,q,r)*cross(p,q,s)<0&&cross(r,s,p)*cross(r,s,q)<0)return true;
+    }
+    return false;
+  }
   function validate(input, kind, { allowEmpty = false } = {}) {
     if (!input || typeof input !== "object") throw Error("GeoJSON inválido.");
     const fs =
@@ -453,7 +493,7 @@
       previous = t;
     }
   }
-  function floodCoverageWetAt(layer, p) {
+  function floodCoverageWetAt(layer, p, code = 2) {
     const c = layer?.coverage;
     if (!c) return false;
     const [w,s,e,n] = c.bbox;
@@ -464,8 +504,8 @@
       by = Math.abs(gy-ry)<1e-9 && gy>0 && gy<c.height,
       x0 = bx ? rx-1 : Math.min(c.width-1,Math.floor(gx)), x1 = bx ? rx : x0,
       y0 = by ? ry-1 : Math.min(c.height-1,Math.floor(gy)), y1 = by ? ry : y0;
-    return c.classes[y0*c.width+x0]===2 || c.classes[y0*c.width+x1]===2 ||
-      c.classes[y1*c.width+x0]===2 || c.classes[y1*c.width+x1]===2;
+    return c.classes[y0*c.width+x0]===code || c.classes[y0*c.width+x1]===code ||
+      c.classes[y1*c.width+x0]===code || c.classes[y1*c.width+x1]===code;
   }
   function floodCoverageCuts(layer, p, q, ts) {
     const c = layer?.coverage;
@@ -489,15 +529,15 @@
     return ts.some((t,i)=>floodCoverageWetAt(layer,lerp(p,q,t)) ||
       i && floodCoverageWetAt(layer,lerp(p,q,(ts[i-1]+t)/2)));
   }
-  function floodCoverageNearIndex(layer) {
+  function floodCoverageNearIndex(layer, code = 2) {
     const c = layer?.coverage, rows = [], rowIds = [];
-    if (!c) return { hasWet: false, near: () => false };
+    if (!c) return { hasWet: false, near: () => false, intersectsGeometry: () => false };
     // Sweep along the longer dimension: even a 1 x 4M grid has one row index,
     // not millions of JS objects. Wet runs use <= about 16 MB of typed storage
     // at the 4M-cell limit; no polygon is allocated per wet cell.
     const transposed = c.height > c.width,
       runSize = transposed ? c.height : c.width, rowSize = transposed ? c.width : c.height,
-      wetAt = (x,y) => c.classes[transposed ? x*c.width+y : y*c.width+x] === 2;
+      wetAt = (x,y) => c.classes[transposed ? x*c.width+y : y*c.width+x] === code;
     for (let y = 0; y < rowSize; y++) {
       let count = 0, previous = false;
       for (let x = 0; x < runSize; x++) { const wet = wetAt(x,y); if (wet && !previous) count++; previous = wet; }
@@ -517,7 +557,27 @@
       while (lo < hi) { const mid = (lo+hi) >>> 1; if (a[mid] < target) lo = mid+1; else hi = mid; }
       return lo;
     }
-    return { hasWet: !!rows.length, near(p, margin) {
+    return { hasWet: !!rows.length, intersectsGeometry(g) {
+      if(g.type==='Point')return floodCoverageWetAt(layer,g.coordinates,code);
+      if(!rows.length)return false;
+      const b=geometryBounds(g),xlo=(b[0]-w)/dx,xhi=(b[2]-w)/dx,
+        ylo=(n-b[3])/dy,yhi=(n-b[1])/dy,
+        rowlo=Math.max(0,Math.floor(transposed?xlo:ylo)-1),
+        rowhi=Math.min(rowSize-1,Math.floor(transposed?xhi:yhi)),
+        runlo=transposed?ylo:xlo,runhi=transposed?yhi:xhi;
+      for(let i=lowerBound(rowIds,rowlo);i<rowIds.length&&rowIds[i]<=rowhi;i++) {
+        const runs=rows[i];let lo=0,hi=runs.length/2;
+        while(lo<hi){const mid=(lo+hi)>>>1;if(runs[mid*2+1]<runlo)lo=mid+1;else hi=mid;}
+        for(let j=lo*2;j<runs.length&&runs[j]<=runhi;j+=2){
+          const west=w+(transposed?rowIds[i]:runs[j])*dx,
+            east=transposed?west+dx:w+runs[j+1]*dx,
+            north=n-(transposed?runs[j]:rowIds[i])*dy,
+            south=transposed?n-runs[j+1]*dy:north-dy;
+          if(geometryIntersects(g,{type:'Polygon',coordinates:[[[west,south],[east,south],[east,north],[west,north],[west,south]]]}))return true;
+        }
+      }
+      return false;
+    }, near(p, margin) {
       if (!rows.length) return false;
       if (floodCoverageWetAt(layer,p)) return true;
       // Polygon membership uses the same 1 cm boundary tolerance, including
@@ -898,35 +958,29 @@
         if (b[0] <= b[2])
           items.push({ b, g: { type: "Polygon", coordinates: poly } });
       }
-    const size = 0.002,
-      cells = new Map(),
-      key = (i, j) => i + "," + j;
-    for (const it of items)
-      for (
-        let i = Math.floor(it.b[0] / size);
-        i <= Math.floor(it.b[2] / size);
-        i++
-      )
-        for (
-          let j = Math.floor(it.b[1] / size);
-          j <= Math.floor(it.b[3] / size);
-          j++
-        ) {
-          const k = key(i, j);
-          if (!cells.has(k)) cells.set(k, []);
-          cells.get(k).push(it);
-        }
-    return (p) =>
-      (
-        cells.get(key(Math.floor(p[0] / size), Math.floor(p[1] / size))) || []
-      ).some(
-        (it) =>
-          p[0] >= it.b[0] &&
-          p[0] <= it.b[2] &&
-          p[1] >= it.b[1] &&
-          p[1] <= it.b[3] &&
-          inside(p, it.g),
-      );
+    const size=0.002,cells=new Map(),large=[],key=(i,j)=>i+','+j;
+    for(const it of items){
+      const x0=Math.floor(it.b[0]/size),x1=Math.floor(it.b[2]/size),
+        y0=Math.floor(it.b[1]/size),y1=Math.floor(it.b[3]/size);
+      if((x1-x0+1)*(y1-y0+1)>10000){large.push(it);continue;}
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+        const k=key(x,y);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(it);
+      }
+    }
+    const candidates=b=>{
+      const x0=Math.floor(b[0]/size),x1=Math.floor(b[2]/size),y0=Math.floor(b[1]/size),y1=Math.floor(b[3]/size);
+      if((x1-x0+1)*(y1-y0+1)>10000)return items;
+      const found=new Set(large);
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(const it of cells.get(key(x,y))||[])found.add(it);
+      return [...found];
+    };
+    const test=p=>candidates([p[0],p[1],p[0],p[1]]).some(it=>
+      p[0]>=it.b[0]&&p[0]<=it.b[2]&&p[1]>=it.b[1]&&p[1]<=it.b[3]&&inside(p,it.g));
+    test.intersectsGeometry=g=>{
+      const b=geometryBounds(g);
+      return candidates(b).some(it=>b[0]<=it.b[2]&&b[2]>=it.b[0]&&b[1]<=it.b[3]&&b[3]>=it.b[1]&&geometryIntersects(g,it.g));
+    };
+    return test;
   }
   function elevationAt(terrain, p) {
     if (!terrain) return null;
@@ -1015,6 +1069,18 @@
       ts.sort((a, b) => a - b);
       return ts.every((t, i) => !i || inArea(lerp(p, q, (t + ts[i - 1]) / 2)));
     }
+    const wetIndex=flood.length?pointIndex(flood):null,wetCoverage=floodCoverageNearIndex(floodLayer),
+      unknownCoverage=floodLayer?.coverage?.classes.includes(0)?floodCoverageNearIndex(floodLayer,0):null,
+      unassessed=legacyFloodCoverage(floodLayer)||!floodLayer?.coverage&&floodLayer?.metadata?.unresolvedCells>0;
+    const demandInfo=data.buildings.features.map(f=>{
+      const p=representative(f.geometry),bounds=geometryBounds(f.geometry),c=floodLayer?.coverage,
+        exposed=!unassessed&&!!(wetIndex?.intersectsGeometry(f.geometry)||wetCoverage.intersectsGeometry(f.geometry)),
+        unknown=!!(unassessed||c&&(bounds[0]<c.bbox[0]||bounds[1]<c.bbox[1]||bounds[2]>c.bbox[2]||bounds[3]>c.bbox[3]||unknownCoverage?.intersectsGeometry(f.geometry))),
+        exposureClass=exposed?'wet':unknown?'unknown':'dry',
+        required=inArea(p)&&!!(o.allBuildings||exposed);
+      return {p,exposureClass,floodIntersects:exposed,required,
+        demandStatus:!inArea(p)?'outside_area':required?'required':unknown?'indeterminate':'outside_scope'};
+    });
     // A ordem das feições no GeoJSON não é um parâmetro do planejamento.
     // Canoniza antes de criar nós, cruzamentos, amostras e desempates.
     const roads = balanced ? data.roads.features.map(f => ({f,key:JSON.stringify([
@@ -1040,8 +1106,7 @@
     // mais curto e não volta a entrar. O tempo mostrado continua sendo o real.
     const pen = Number(o.floodPenalty ?? 10),
       wetCost = Number.isFinite(pen) && pen > 1 ? pen : 1,
-      wet = flood.length ? pointIndex(flood) : null,
-      wetCoverage = floodCoverageNearIndex(floodLayer),
+      wet = wetIndex,
       hasWet = !!wet || wetCoverage.hasWet,
       nearFlood = (p, distance) => near(p,flood,distance) || wetCoverage.near(p,distance);
     const wetPoint = p => !!wet?.(p) || floodCoverageWetAt(floodLayer,p);
@@ -1140,7 +1205,7 @@
       }
       snapResults.set(key, best);
     }
-    const snapRequests = [...data.buildings.features,
+    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required),
       ...(o.mode !== "automatico" ? data.destinations?.features || [] : [])]
       .map(f => ({ p: representative(f.geometry), props: f.properties || {} }))
       .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
@@ -1199,7 +1264,7 @@
       return result && result.node>=0 && adj[result.node].length ? result : {node:-1,d:Infinity,accessCost:Infinity};
     }
     const buildings = data.buildings.features.map((f, i) => {
-      const p = representative(f.geometry),
+      const {p,...demand} = demandInfo[i],
         props = f.properties || {},
         raw = props.pessoas ?? props.population ?? props.ocupantes,
         n = raw == null ? Number(o.peoplePerBuilding) : Number(raw);
@@ -1212,12 +1277,8 @@
         elevation: heightAt(p),
         estimated: raw == null,
         floodClass: hazardClass(p),
-        demandStatus: !inArea(p) ? "outside_area" : !o.allBuildings && hazardClass(p) === "unknown"
-          ? "indeterminate" : o.allBuildings || hazardClass(p) === "wet" || nearFlood(p, margin)
-            ? "required" : "outside_scope",
-        required: inArea(p) && (o.allBuildings || hazardClass(p) !== "unknown" &&
-          (hazardClass(p) === "wet" || nearFlood(p, margin))),
-        ...snap(p, props),
+        ...demand,
+        ...(demand.required ? snap(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
       };
     });
     const safe = (p) =>
@@ -1227,9 +1288,10 @@
       !near(p, blocks, 15) &&
       (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
       (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
+    const hasDemand=buildings.some(b=>b.required);
     const destinations = [],
       rejected = [];
-    for (const f of o.mode === "automatico"
+    for (const f of !hasDemand || o.mode === "automatico"
       ? []
       : data.destinations?.features || []) {
       const p = representative(f.geometry),
@@ -1272,7 +1334,7 @@
     let automaticNodes = [];
     const sameAutomaticLocation=(d,c)=>d.capacityArea && inside(c.p,d.capacityArea) ||
       d.node===c.node && d.d<.05 && distance(d.p,c.p)<.05;
-    if (o.mode !== "manual") {
+    if (hasDemand && o.mode !== "manual") {
       const nodes = g.nodes
         .map((p, node) => ({ p, node, elevation: heightAt(p) }))
         .filter((x) => g.nodeMeta[x.node].ground && adj[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null))
@@ -1791,6 +1853,9 @@
       rejected,
       alternatives,
       summary: {
+        demandRule: o.allBuildings ? "all_buildings" : "flood_intersection",
+        intersectingBuildings: buildings.filter(b=>inArea(b.p)&&b.floodIntersects).length,
+        outsideFloodBuildings: buildings.filter(b=>b.demandStatus==='outside_scope').length,
         unknownRemovedEdges,
         objective: balanced ? "balanced" : "legacy",
         selectedAlternative,
@@ -1801,11 +1866,11 @@
         inAreaBuildings: buildings.filter(b => inArea(b.p)).length,
         indeterminateBuildings: buildings.filter(b => b.demandStatus === "indeterminate").length,
         indeterminatePeople: buildings.filter(b => b.demandStatus === "indeterminate").reduce((sum,b)=>sum+b.people,0),
-        unknownCoverageBuildings: buildings.filter(b => inArea(b.p) && b.floodClass === "unknown").length,
+        unknownCoverageBuildings: buildings.filter(b => inArea(b.p) && (b.exposureClass === "unknown" || b.floodClass === "unknown")).length,
         floodCoverageLegacy: legacyFloodCoverage(floodLayer),
         floodCoveragePartial: !!floodLayer && (legacyFloodCoverage(floodLayer) ||
           !!floodLayer.coverage?.classes.some(value => value === 0) ||
-          buildings.some(b => inArea(b.p) && b.floodClass === "unknown")),
+          buildings.some(b => inArea(b.p) && (b.exposureClass === "unknown" || b.floodClass === "unknown"))),
         terrainUsed: !!terrain,
         destinationPriorityApplied: higherGround ? "higher" : "coverage",
         minElevationGain: higherGround ? minimumGain : null,

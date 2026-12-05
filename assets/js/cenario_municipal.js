@@ -241,6 +241,7 @@
       "Configuração alterada. Calcule novamente para atualizar os resultados.";
     $("csv").disabled = $("routes").disabled = true;
     updateBlockStatus();
+    updateExposureDisplay();
   }
   function boxCoversArea(box) {
     if (!state.layers.aoi?.features.length) return false;
@@ -255,6 +256,7 @@
     }
   }
   function options() {
+    syncDemandMode();
     return Object.fromEntries(
       optionIds.map((id) => [
         id,
@@ -276,6 +278,7 @@
     terrainOverlay = null,
     terrainLegend = null;
   const buildingActions = new Map();
+  const buildingLayers = new Map();
   const blockLayers = new Map();
   if (!window.L) {
     status(
@@ -315,9 +318,11 @@
       node.textContent = node.dataset.popupPt.split(" · ").map((part) => I.tr(part, LANG)).join(" · ");
   });
   function render() {
+    syncDemandMode();
     if (drawer?.enabled() && !drawCompleted) drawer.disable();
     editable.clearLayers();
     blockLayers.clear();
+    buildingLayers.clear();
     displayLayers.forEach((l) => map.removeLayer(l));
     displayLayers = [];
     $("layers").replaceChildren();
@@ -366,6 +371,7 @@
                 color: colors[kind],
               }),
         onEachFeature: (f, l) => {
+          if(kind === "buildings") buildingLayers.set(f,l);
           if (kind === "blocks") {
             const number = layer.features.indexOf(f) + 1;
             blockLayers.set(f, l);
@@ -411,6 +417,25 @@
     renderDestinations();
     renderBlocks();
     updateTerrain();
+    updateExposureDisplay();
+  }
+  function hasFloodLayer() {
+    const f=state.layers.flood;
+    return !!f && (!!f.features.length || !!f.coverage || !!f.metadata);
+  }
+  function syncDemandMode() {
+    const hasFlood=hasFloodLayer();
+    $("allBuildings").disabled=hasFlood;
+    if(hasFlood) $("allBuildings").checked=false;
+  }
+  function updateExposureDisplay() {
+    let excluded=false;
+    for(const [i,feature] of (state.layers.buildings?.features || []).entries()) {
+      const b=state.result?.buildings[i],outside=b&&!b.required&&b.demandStatus!=='indeterminate';
+      excluded ||= !!outside;
+      buildingLayers.get(feature)?.setStyle({color:outside?'#87958e':colors.buildings,fillOpacity:outside ? .035 : .08});
+    }
+    $("outsideFloodLegend").hidden=!excluded;
   }
   function updateBlockStatus() {
     const count = state.layers.blocks?.features.length || 0,
@@ -1444,6 +1469,7 @@
       snapshot.options.pointAlternative = String(r.summary.selectedAlternative || 0);
       state.snapshot = snapshot;
       r.scenarioSnapshot = snapshot;
+      updateExposureDisplay();
       if (showResults(r) === false) {
         state.result = null;
         status("Demanda não determinada: revise a cobertura da drenagem ou importe uma mancha validada.", true);
@@ -1463,6 +1489,11 @@
       (s.floodCoveragePartial ? "Resultado parcial · " : "Resultado · ") +
       ($("municipality").value || "Município não identificado");
     box.append(h);
+    if(s.demandRule === 'flood_intersection'){
+      const exposureNote=document.createElement('p');exposureNote.className='muted';
+      exposureNote.textContent=I.tr('Só as edificações que interceptam a mancha entram na demanda. As demais ficam sem rota de evacuação calculada.',LANG);
+      box.append(exposureNote);
+    }
     const reviseBlocks = document.createElement("button");
     reviseBlocks.type = "button";
     reviseBlocks.textContent = I.tr("Marcar ou revisar bloqueios", LANG);
@@ -2084,6 +2115,8 @@
             "extensao_mancha_m",
             "pessoas_indeterminadas",
             "edificacoes_indeterminadas",
+            "edificacao_intersecta_mancha",
+            "classe_exposicao_edificacao",
           ],
         ];
       for (const b of r.buildings) {
@@ -2127,6 +2160,8 @@
           b.destination==null?"":b.wetMeters,
           r.summary.indeterminatePeople||0,
           r.summary.indeterminateBuildings||0,
+          !!b.floodIntersects,
+          b.exposureClass,
         ]);
       }
       const csv =
@@ -2172,6 +2207,8 @@
               rota_cobertura_desconhecida: b.routeUnknown,
               demanda_status: b.demandStatus,
               classe_inundacao_origem: b.floodClass,
+              edificacao_intersecta_mancha: !!b.floodIntersects,
+              classe_exposicao_edificacao: b.exposureClass,
               cota_origem_m: b.elevation,
               cota_destino_m: r.destinations[b.destination].elevation,
               desnivel_m: b.elevation !== null && r.destinations[b.destination].elevation !== null ? r.destinations[b.destination].elevation-b.elevation : null,

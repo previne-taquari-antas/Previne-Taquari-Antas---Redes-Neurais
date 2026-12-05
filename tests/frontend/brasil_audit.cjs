@@ -497,6 +497,12 @@ function scene(c) {
           await upload(
             "flood",
             fc([
+              // Both origins must genuinely intersect the flood. The separate
+              // strip below then tests the later crossing of a flooded road.
+              ...[0, 100].map((x) => feature("Polygon", [[
+                p(x - 1, -1), p(x + 1, -1), p(x + 1, 1),
+                p(x - 1, 1), p(x - 1, -1),
+              ]])),
               feature("Polygon", [
                 [p(250, -50), p(350, -50), p(350, 50), p(250, 50), p(250, -50)],
               ]),

@@ -113,7 +113,7 @@ let browser;
     roads:fc([f('LineString',[[0,0],[.001,0],[.002,0],[.003,0]],{highway:'residential'})]),
     buildings:fc([f('Point',[0,0],{pessoas:3})]),
     destinations:fc([f('Point',[.003,0],{nome:'Abrigo teste',tipo:'abrigo',capacidade:3})]),
-    flood:fc([polygon([.0013,-.0003,.0017,.0003])])}};
+    flood:fc([polygon([.0013,-.0003,.0017,.0003]),polygon([-.00005,-.00005,.00005,.00005])])}};
   await load(p,scene);await calculate(p);
   assert.match(await p.locator('#results').innerText(),/foi presumida ocupação zero/);
   assert.doesNotMatch(await p.locator('#results').innerText(),/As capacidades cadastradas foram respeitadas/);
@@ -220,7 +220,7 @@ let browser;
   await p.locator('#terrainFile').setInputFiles(file('cotas_fora_demanda.tif',Buffer.from(T.writeGeoTIFF(terrain)),'image/tiff'));
   await p.waitForFunction(()=>document.querySelector('#terrainInfo').textContent.includes('cotas_fora_demanda.tif'));
   await calculate(p);
-  await p.locator('path[stroke="#be731a"]').first().dispatchEvent('click');
+  await p.locator('path[stroke="#87958e"]').first().dispatchEvent('click');
   await p.waitForFunction(()=>document.querySelectorAll('.leaflet-popup-content').length===1);
   assert.match(await p.locator('.leaflet-popup-content').innerText(),/Cota estimada: 5.0 m.*Fora da demanda deste cenário/);
   checks.push('building popup distinguishes a measured elevation from inclusion in evacuation demand');

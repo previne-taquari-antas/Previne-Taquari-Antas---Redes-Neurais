@@ -72,7 +72,8 @@ function crossingGate(closed) {
 function wetShortcut(polygons) {
   const {xy,point,road,box} = localCoordinates(), classes = Array(144).fill(1);
   for (let row=10;row<12;row++) for (let col=5;col<7;col++) classes[row*12+col]=2;
-  const s = scenario({roads:fc([road([[0,0],[100,0]]),road([[0,0],[0,60],[100,60],[100,0]])]), buildings:fc([point(0,0)]), destinations:fc([point(100,0)]), flood:{...fc(polygons?[box(40,-10,60,10)]:[]),coverage:{version:1,width:12,height:12,bbox:[...xy(-10,-10),...xy(110,110)],classes}}});
+  classes[11*12]=2; // The origin touches this wet cell; the dry detour remains open.
+  const s = scenario({roads:fc([road([[0,0],[100,0]]),road([[0,0],[0,60],[100,60],[100,0]])]), buildings:fc([point(0,0)]), destinations:fc([point(100,0)]), flood:{...fc(polygons?[box(40,-10,60,10),box(-10,-10,0,0)]:[]),coverage:{version:1,width:12,height:12,bbox:[...xy(-10,-10),...xy(110,110)],classes}}});
   s.options.minutes=3; return s;
 }
 function removedSnap(dead) {
@@ -80,8 +81,8 @@ function removedSnap(dead) {
   return scenario({roads:fc([road([[-100,10],[100,10]],{osm_node_ids:['g','h']}),...(dead?[road([[-10,-1],[10,-1]],{osm_node_ids:['i','j']})]:[])]), buildings:fc([point(0,0)]),destinations:fc([point(100,10)]),blocks:fc([box(-5.1,-1.5,-4.9,-.5),box(4.9,-1.5,5.1,-.5)])});
 }
 function maskedMargin(polygons, nearbyDemand=false) {
-  const bbox=[-48.5,-.04,-48.497,-.039],edge=bbox[0]+.001,near=[edge+.0001,bbox[1]+.0005],far=[bbox[0]+.0025,bbox[1]+.0005];
-  const s=scenario({aoi:fc([rect(bbox)]), roads:fc([f('LineString',[near,far])]),buildings:fc([f('Point',nearbyDemand?near:far,{pessoas:3})]),destinations:fc([f('Point',nearbyDemand?far:near,{nome:'Destino',capacidade:10,ocupacao:0})]),flood:{...fc(polygons?[rect([bbox[0],bbox[1],edge,bbox[3]])]:[]),coverage:{version:1,width:3,height:1,bbox,classes:[2,1,1]}}});
+  const bbox=[-48.5,-.04,-48.497,-.039],edge=bbox[0]+.001,near=[edge+.0001,bbox[1]+.0005],far=[bbox[0]+.0025,bbox[1]+.0005],wet=[bbox[0]+.0005,bbox[1]+.0005];
+  const s=scenario({aoi:fc([rect(bbox)]), roads:fc([f('LineString',[wet,far])]),buildings:fc([f('Point',nearbyDemand?near:wet,{pessoas:3})]),destinations:fc([f('Point',nearbyDemand?far:near,{nome:'Destino',capacidade:10,ocupacao:0})]),flood:{...fc(polygons?[rect([bbox[0],bbox[1],edge,bbox[3]])]:[]),coverage:{version:1,width:3,height:1,bbox,classes:[2,1,1]}}});
   s.options.margin=100;s.options.allBuildings=!nearbyDemand;return s;
 }
 function axisTiff(axis) {
@@ -149,7 +150,7 @@ async function reset(p) {
       const evidence=[];
       for(const demand of [false,true])for(const polygons of [true,false]){
         await load(p,maskedMargin(polygons,demand));const pack=await saved(p);await load(p,pack);await calculate(p);const g=await routes(p);
-        assert.equal(g.metadata.summary.people,3);assert.equal(g.metadata.summary.served,demand?3:0);
+        assert.equal(g.metadata.summary.people,demand?0:3);assert.equal(g.metadata.summary.served,0);
         assert.deepEqual(g.metadata.floodCoverage.classes,[2,1,1]);
         evidence.push({demand,polygons,summary:g.metadata.summary});
       }return evidence;
