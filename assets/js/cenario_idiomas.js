@@ -7,6 +7,9 @@
   // [frase em português (expressão regular, frase inteira), inglês, espanhol]; $1, $2… repetem os números
   const N = "([\\d.,]+)";
   const FRASES = [
+    [N + " trechos da rede foram retirados por bloqueios\\. Confira o tracejado vermelho no mapa\\.",
+      "$1 road sections were excluded by blockages. Check the red dashed lines on the map.",
+      "$1 tramos de la red fueron excluidos por bloqueos. Revise las líneas rojas discontinuas en el mapa."],
     // cabeçalho e passos
     [
       "PREVINE · APOIO À DECISÃO",
@@ -460,6 +463,9 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Ver trechos bloqueados no mapa", "Show blocked road sections on the map", "Ver tramos bloqueados en el mapa"],
+    ["trecho retirado da rede por bloqueio", "road section excluded by a blockage", "tramo excluido de la red por bloqueo"],
+    ["Nenhum trecho da rede intercepta os bloqueios. Confira a posição no mapa. Eles ainda podem afetar acessos de edificações ou destinos.", "No road section intersects the blockages. Check their map locations. They can still affect building access paths or destinations.", "Ningún tramo de la red intersecta los bloqueos. Revise su ubicación en el mapa. Aun así pueden afectar accesos a edificios o destinos."],
     ["Sem mancha: simular todas as edificações", "Without a flood layer: simulate all buildings", "Sin mancha: simular todos los edificios"],
     ["Com uma mancha carregada, só entram no cálculo as edificações que a interceptam. O afastamento de segurança se aplica aos destinos, sem ampliar a demanda.", "With a flood layer loaded, only buildings intersecting it enter the calculation. The safety setback applies to destinations without expanding demand.", "Con una mancha cargada, solo entran en el cálculo los edificios que la intersectan. La distancia de seguridad se aplica a los destinos, sin ampliar la demanda."],
     ["Só as edificações que interceptam a mancha entram na demanda. As demais ficam sem rota de evacuação calculada.", "Only buildings intersecting the flood area enter demand. No evacuation route is calculated for the others.", "Solo los edificios que intersectan la mancha entran en la demanda. No se calcula ruta de evacuación para los demás."],

@@ -438,6 +438,8 @@
       #drawingHelp p { margin: 5px 0; }
       #drawingHelp[hidden], #drawingHelp [hidden] { display: none; }
       #outsideFloodLegend[hidden] { display: none; }
+      #blockedRoadLegend[hidden], #showBlockedRoads[hidden] { display: none; }
+      #blockedRoadLegend i { background: transparent; border-top: 3px dashed #c3382c; width: 18px; height: 0; border-radius: 0; }
       .acoes .link {
         flex-basis: 100%;
         font-size: 12px;
@@ -812,6 +814,8 @@
               <button id="clearBlocks" type="button" disabled>Remover todos os bloqueios</button>
               <h3>3. Atualize as rotas</h3>
               <p id="blockEffect" role="status" aria-live="polite">Carregue as ruas e edificações para calcular as rotas.</p>
+              <p id="blockImpact" class="muted" role="status" aria-live="polite"></p>
+              <button id="showBlockedRoads" type="button" hidden>Ver trechos bloqueados no mapa</button>
               <button id="recalculateBlocks" type="button" class="primary" disabled>Recalcular rotas</button>
               <p class="muted">Depois do cálculo, clique numa edificação para conferir o trajeto.</p>
               <details class="etapa">
@@ -1007,6 +1011,7 @@
           <button id="cancelDrawing" type="button">Cancelar desenho</button>
         </section>
         <div class="map-note">
+          <span id="blockedRoadLegend" hidden><i></i>trecho retirado da rede por bloqueio</span>
           <span id="outsideFloodLegend" hidden><i style="background: #87958e"></i>sem cálculo de rota</span>
           <span
             ><i style="background: #2479c7"></i

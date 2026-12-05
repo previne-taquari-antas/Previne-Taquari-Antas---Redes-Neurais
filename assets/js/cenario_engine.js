@@ -1100,7 +1100,7 @@
             : o.roadTypes,
       }),
       adj = g.nodes.map(() => []),
-      available = [], activeEdges = [];
+      available = [], activeEdges = [], blockedEdges = [];
     let removed = 0, unknownRemovedEdges = 0;
     // Andar dentro da mancha custa mais na escolha do caminho: a rota sai dela pelo caminho
     // mais curto e não volta a entrar. O tempo mostrado continua sendo o real.
@@ -1224,11 +1224,15 @@
       }
       g.edges = splitEdges; g.edgeMeta = splitMeta;
       adj.splice(0, adj.length, ...g.nodes.map(() => [])); available.length = 0;
-      removed = 0; unknownRemovedEdges = 0; usableEdgeIds = [];
+      removed = 0; unknownRemovedEdges = 0; usableEdgeIds = []; blockedEdges.length = 0;
       for (const [index, [a, b, d]] of g.edges.entries()) {
-        const p = g.nodes[a], q = g.nodes[b], unknown = hazardUnknown(p,q);
+        const p = g.nodes[a], q = g.nodes[b], unknown = hazardUnknown(p,q),
+          inStudyArea = withinArea(p,q), manuallyBlocked = hit(p,q,blocks);
+        // Keep the final edge IDs, including after access projections are retried.
+        // A manually blocked edge may also have another exclusion reason.
+        if (inStudyArea && manuallyBlocked) blockedEdges.push(index);
         if (unknown) unknownRemovedEdges++;
-        if (!withinArea(p,q) || hit(p,q,blocks) || g.nodeMeta[a].blocked || g.nodeMeta[b].blocked || unknown ||
+        if (!inStudyArea || manuallyBlocked || g.nodeMeta[a].blocked || g.nodeMeta[b].blocked || unknown ||
           o.excludeFlood && (hit(p,q,flood) || floodSegmentWet(floodLayer,p,q))) { removed++; continue; }
         const sec = d / speed, cost = sec * (1 + (wetCost - 1) * wetShare(p, q, d));
         adj[a].push([b, cost, sec]); adj[b].push([a, cost, sec]); available.push([a, b]);
@@ -1847,6 +1851,7 @@
     return {
       graph: g,
       available,
+      blockedEdges,
       removed,
       buildings,
       destinations: selected,
@@ -1856,6 +1861,7 @@
         demandRule: o.allBuildings ? "all_buildings" : "flood_intersection",
         intersectingBuildings: buildings.filter(b=>inArea(b.p)&&b.floodIntersects).length,
         outsideFloodBuildings: buildings.filter(b=>b.demandStatus==='outside_scope').length,
+        manualBlockedEdges: blockedEdges.length,
         unknownRemovedEdges,
         objective: balanced ? "balanced" : "legacy",
         selectedAlternative,
