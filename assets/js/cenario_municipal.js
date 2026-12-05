@@ -455,7 +455,7 @@
         : "Marque os locais interditados e depois recalcule.", LANG);
     const blocked = state.result?.summary.manualBlockedEdges || 0;
     $("blockImpact").textContent = !state.result || !count ? "" : I.tr(blocked
-      ? blocked.toLocaleString(LOC()) + " trechos da rede foram retirados por bloqueios. Confira o tracejado vermelho no mapa."
+      ? "Trechos da rede retirados por bloqueios: " + blocked.toLocaleString(LOC()) + ". Confira o tracejado vermelho no mapa."
       : "Nenhum trecho da rede intercepta os bloqueios. Confira a posição no mapa. Eles ainda podem afetar acessos de edificações ou destinos.", LANG);
     $("blockImpact").className = state.result && count && !blocked ? "notice" : "muted";
     $("showBlockedRoads").hidden = !blocked;

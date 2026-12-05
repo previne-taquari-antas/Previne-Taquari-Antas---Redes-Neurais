@@ -7,9 +7,9 @@
   // [frase em português (expressão regular, frase inteira), inglês, espanhol]; $1, $2… repetem os números
   const N = "([\\d.,]+)";
   const FRASES = [
-    [N + " trechos da rede foram retirados por bloqueios\\. Confira o tracejado vermelho no mapa\\.",
-      "$1 road sections were excluded by blockages. Check the red dashed lines on the map.",
-      "$1 tramos de la red fueron excluidos por bloqueos. Revise las líneas rojas discontinuas en el mapa."],
+    ["Trechos da rede retirados por bloqueios: " + N + "\\. Confira o tracejado vermelho no mapa\\.",
+      "Road sections excluded by blockages: $1. Check the red dashed lines on the map.",
+      "Tramos de la red excluidos por bloqueos: $1. Revise las líneas rojas discontinuas en el mapa."],
     // cabeçalho e passos
     [
       "PREVINE · APOIO À DECISÃO",
