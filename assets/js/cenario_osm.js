@@ -40,8 +40,10 @@
   };
   const etiquetas = (el) => ({ ...(el.tags || {}), osm_id: el.id });
   function buildingRings(members, role) {
-    const remaining=members.filter(m=>(m.role||'outer')===role&&Array.isArray(m.geometry)&&m.geometry.every(Boolean))
-      .map(m=>m.geometry.map(p=>[p.lon,p.lat])).filter(l=>l.length>1),out=[],same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+    const selected=members.filter(m=>(m.role||'outer')===role),
+      usable=selected.filter(m=>Array.isArray(m.geometry)&&m.geometry.length>1&&m.geometry.every(p=>p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat))),
+      remaining=usable.map(m=>m.geometry.map(p=>[p.lon,p.lat])),out=[],same=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+    let complete=usable.length===selected.length;
     while(remaining.length){
       const ring=remaining.shift().slice();
       while(!same(ring[0],ring.at(-1))){
@@ -50,8 +52,9 @@
         const line=remaining.splice(i,1)[0];if(!same(ring.at(-1),line[0]))line.reverse();ring.push(...line.slice(1));
       }
       if(ring.length>=4&&same(ring[0],ring.at(-1)))out.push(ring);
+      else complete=false;
     }
-    return out;
+    return {rings:out,complete};
   }
   function ringContains(p,r) {
     let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1])&&
@@ -64,8 +67,98 @@
     const rios = [];
     const nodeTags = new Map((osm.elements || []).filter(el => el.type === "node" && el.tags)
       .map(el => [String(el.id), { ...el.tags }]));
+    const validator = raiz.CenarioEngine?.validate ||
+      (typeof module !== "undefined" && module.exports ? require("./cenario_engine.js").validate : null),
+      relationBuildings = new Map(), representedWays = new Map();
+    const buildingWays = new Map((osm.elements||[]).filter(el=>el.type==="way"&&el.tags?.building)
+      .map(el=>[String(el.id),el]));
+    const validBuilding = f => {
+      if (!validator) return false;
+      try { validator({type:"FeatureCollection",features:[f]},"buildings"); return true; }
+      catch (_) { return false; }
+    };
+    const relationFallback = el => {
+      // Prefer an independently usable exterior building over a second copy
+      // at the relation's centre. Never invent a point from an open contour.
+      const exteriorAvailable=(el.members||[]).some(member=>{
+        if ((member.role||"outer")!=="outer" || member.type!=="way") return false;
+        const way=buildingWays.get(String(member.ref));
+        if (!way) return false;
+        if (!Array.isArray(way.geometry)) return !!way.center &&
+          Number.isFinite(way.center.lon)&&Number.isFinite(way.center.lat)&&
+          Math.abs(way.center.lon)<=180&&Math.abs(way.center.lat)<=90;
+        if (!way.geometry.every(p=>p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat))) return false;
+        return validBuilding({type:"Feature",properties:{},geometry:{type:"Polygon",
+          coordinates:[way.geometry.map(p=>[p.lon,p.lat])]}});
+      });
+      if (exteriorAvailable || !el.center) return;
+      const {lon,lat}=el.center;
+      if (!Number.isFinite(lon)||!Number.isFinite(lat)||Math.abs(lon)>180||Math.abs(lat)>90) return;
+      relationBuildings.set(el,{type:"Feature",id:"relation/"+el.id,properties:etiquetas(el),
+        geometry:{type:"Point",coordinates:[lon,lat]}});
+    };
+    // Reconstruct first so input ordering cannot decide whether an exterior way
+    // is counted twice. Only a complete, validated multipolygon may replace it.
+    for (const el of osm.elements || []) {
+      if (el.type !== "relation" || !el.tags?.building) continue;
+      const outer=buildingRings(el.members||[],"outer"),inner=buildingRings(el.members||[],"inner"),
+        polygons=outer.rings.map(r=>[r]);
+      let complete=outer.complete&&inner.complete&&polygons.length>0;
+      for (const hole of inner.rings) {
+        const parent=polygons.find(poly=>ringContains(hole[0],poly[0]));
+        if (parent) parent.push(hole); else complete=false;
+      }
+      const feature = polygons.length ? {
+        type:"Feature",id:"relation/"+el.id,properties:etiquetas(el),
+        geometry:polygons.length===1?{type:"Polygon",coordinates:polygons[0]}:{type:"MultiPolygon",coordinates:polygons},
+      } : null;
+      if (el.tags.type !== "multipolygon") {
+        if (feature) relationBuildings.set(el,feature);
+        continue;
+      }
+      if (!complete || !feature) { relationFallback(el); continue; }
+      if (!validator) {
+        relationBuildings.set(el,feature);
+        continue; // Standalone browser: retain data, but do not suppress a way without validation.
+      }
+      if (!validBuilding(feature)) { relationFallback(el); continue; }
+      const exteriorMembers=(el.members||[]).filter(member=>(member.role||"outer")==="outer");
+      if (outer.rings.length===1 && exteriorMembers.length===1) {
+        const member=exteriorMembers[0],way=member.type==="way" ? buildingWays.get(String(member.ref)) : null;
+        if (way && (!Array.isArray(way.geometry) || way.geometry.every(Boolean) &&
+          sameRing(way.geometry.map(p=>[p.lon,p.lat]),outer.rings[0]))) {
+          const inherited={...way.tags},populationKeys=["pessoas","population","ocupantes"];
+          // Relation population takes precedence across aliases as well. A
+          // component's population is never copied into a multi-outer total.
+          if (populationKeys.some(key=>Object.hasOwn(el.tags,key)))
+            for (const key of populationKeys) delete inherited[key];
+          feature.properties={...inherited,...etiquetas(el)};
+        }
+      }
+      relationBuildings.set(el,feature);
+      for (const member of el.members || [])
+        if ((member.role||"outer")==="outer" && member.type==="way" && member.ref!=null) {
+          const id=String(member.ref);
+          if (!representedWays.has(id)) representedWays.set(id,[]);
+          representedWays.get(id).push(member.geometry.map(p=>[p.lon,p.lat]));
+        }
+    }
+    function sameRing(a,b) {
+      if (a.length!==b.length || a.length<4) return false;
+      const n=a.length-1,same=(p,q)=>p[0]===q[0]&&p[1]===q[1];
+      for(let start=0;start<n;start++)if(same(a[0],b[start]))
+        for(const direction of [1,-1])if(a.slice(0,n).every((p,i)=>same(p,b[(start+direction*i+n)%n])))return true;
+      return false;
+    }
     for (const el of osm.elements || []) {
       const t = el.tags || {};
+      if (el.type === "way" && t.building && representedWays.has(String(el.id))) {
+        const represented=representedWays.get(String(el.id));
+        // A centre-only response is identified by its member ID. When a way
+        // also supplies a footprint, require that footprint to agree as well.
+        if (!Array.isArray(el.geometry) || el.geometry.every(Boolean) &&
+          represented.some(r=>sameRing(el.geometry.map(p=>[p.lon,p.lat]),r))) continue;
+      }
       // só o que é rio (o mesmo que a consulta pede): valas, açudes e lagoas não são drenagem do rio
       if (t.waterway || t.natural === "water") {
         if (
@@ -75,6 +168,7 @@
           rios.push(el);
         continue;
       }
+      if (el.type==="relation" && t.building && t.type==="multipolygon" && !relationBuildings.has(el)) continue;
       if (t.building && el.center && !Array.isArray(el.geometry) && !(el.members||[]).some(m=>Array.isArray(m.geometry))) {
         buildings.push({
           type: "Feature",
@@ -119,20 +213,8 @@
             });
         }
       } else if (el.type === "relation" && t.building) {
-        const fora=buildingRings(el.members||[],'outer').map(r=>[r]);
-        for(const hole of buildingRings(el.members||[],'inner')){
-          const parent=fora.find(poly=>ringContains(hole[0],poly[0]));if(parent)parent.push(hole);
-        }
-        if (fora.length)
-          buildings.push({
-            type: "Feature",
-            id: "relation/" + el.id,
-            properties: etiquetas(el),
-            geometry:
-              fora.length === 1
-                ? { type: "Polygon", coordinates: fora[0] }
-                : { type: "MultiPolygon", coordinates: fora },
-          });
+        const feature=relationBuildings.get(el);
+        if (feature) buildings.push(feature);
       }
     }
     return {

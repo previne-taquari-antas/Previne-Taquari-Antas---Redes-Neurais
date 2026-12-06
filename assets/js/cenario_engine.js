@@ -618,19 +618,21 @@
   }
   function representative(g) {
     if (g.type === "Point") return g.coordinates;
-    const r = polygons(g)[0][0];
+    const r = polygons(g)[0][0], origin = r[0];
     let sx = 0,
       sy = 0,
       ar = 0;
     for (let i = 1; i < r.length; i++) {
-      const a = r[i - 1],
-        b = r[i],
+      // Small footprints at large geographic coordinates otherwise subtract
+      // nearly equal longitude/latitude products and lose their centroid.
+      const a = [r[i - 1][0] - origin[0], r[i - 1][1] - origin[1]],
+        b = [r[i][0] - origin[0], r[i][1] - origin[1]],
         z = a[0] * b[1] - b[0] * a[1];
       ar += z;
       sx += (a[0] + b[0]) * z;
       sy += (a[1] + b[1]) * z;
     }
-    const p = ar ? [sx / (3 * ar), sy / (3 * ar)] : r[0];
+    const p = ar ? [origin[0] + sx / (3 * ar), origin[1] + sy / (3 * ar)] : r[0];
     if (inside(p, g)) return p;
     return r[0];
   }
@@ -1742,6 +1744,64 @@
         for(const d of allocationSites)take(d);
         if(!changed)break;
       }
+      // Small municipal scenarios can require exchanges between full shelters
+      // before a pending household fits. Solve those allocations jointly, with
+      // a fixed search budget; larger scenarios retain the bounded heuristic.
+      // Every pair reuses the same eligibility and route checks as the planner.
+      const totalPeople=requiredIds.reduce((sum,i)=>sum+buildings[i].people,0);
+      if(requiredIds.length<=16 && allocationSites.length<=8 && Number.isSafeInteger(totalPeople)) {
+        const rooms=allocationSites.map(d=>Math.min(totalPeople,d.capacity===null?totalPeople:d.capacity-(d.occupancy??0))),
+          rows=requiredIds.map(i=>({i,ways:allocationSites.map(d=>permittedWay(d,buildings[i]))}))
+            .sort((a,b)=>a.ways.filter((w,j)=>w && rooms[j]>=buildings[a.i].people).length-
+              b.ways.filter((w,j)=>w && rooms[j]>=buildings[b.i].people).length ||
+              buildings[b.i].people-buildings[a.i].people || buildingOrder(a.i,b.i)),
+          remaining=new Array(rows.length+1).fill(0),owners=new Int16Array(rows.length).fill(-1),
+          free=rooms.slice(),used=new Array(allocationSites.length).fill(0),memo=new Map();
+        for(let k=rows.length-1;k>=0;k--)remaining[k]=remaining[k+1]+buildings[rows[k].i].people;
+        const fixed=allocationSites.filter(d=>d.origin==='usuario').length,
+          baselineOwners=rows.map(({i})=>buildings[i].destination==null?-1:allocationSites.indexOf(selected[buildings[i].destination]));
+        let best={people:0,total:0,sites:fixed,owners:baselineOwners},visited=0;
+        const baselineAutomatic=new Set();
+        for(const [k,j] of baselineOwners.entries())if(j>=0){
+          const b=buildings[rows[k].i];best.people+=b.people;best.total+=b.people*b.seconds;
+          if(allocationSites[j].origin!=='usuario')baselineAutomatic.add(j);
+        }
+        best.sites+=baselineAutomatic.size;
+        function search(k,people,total,sites) {
+          if(++visited>100000 || people+remaining[k]<best.people)return;
+          if(people+remaining[k]===best.people && (sites>best.sites ||
+            sites===best.sites && total>=best.total-1e-6))return;
+          const key=k+'|'+free.join(','),previous=memo.get(key);
+          if(previous!==undefined && previous<=total+1e-6)return;
+          memo.set(key,total);
+          if(k===rows.length){
+            if(people>best.people || people===best.people && (sites<best.sites ||
+              sites===best.sites && total<best.total-1e-6))best={people,total,sites,owners:Array.from(owners)};
+            return;
+          }
+          const {i,ways}=rows[k],b=buildings[i],choices=ways.map((w,j)=>w && free[j]>=b.people?j:-1)
+            .filter(j=>j>=0).sort((a,c)=>Number(!used[a])-Number(!used[c]) || ways[a].sec-ways[c].sec || a-c);
+          for(const j of choices){
+            if(visited>=100000)break;
+            const extraSite=!used[j] && allocationSites[j].origin!=='usuario'?1:0;
+            free[j]-=b.people;used[j]+=b.people;owners[k]=j;
+            search(k+1,people+b.people,total+b.people*ways[j].sec,sites+extraSite);
+            free[j]+=b.people;used[j]-=b.people;owners[k]=-1;
+          }
+          if(visited<100000)search(k+1,people,total,sites);
+        }
+        search(0,0,0,fixed);
+        // The incumbent is the already valid allocation. A budget interruption
+        // can therefore keep or improve coverage, never discard served people.
+        for(const d of allocationSites){
+          d.assigned=[];d.used=0;d.remaining=d.capacity===null?Infinity:d.capacity-(d.occupancy??0);
+        }
+        pending.clear();
+        for(const [k,{i,ways}] of rows.entries()){
+          const b=buildings[i],j=best.owners[k];delete b.destination;delete b.seconds;delete b.via;
+          if(j<0)pending.add(i);else put(allocationSites[j],i,ways[j]);
+        }
+      }
       const kept=selected.filter(d=>d.origin==="usuario" || d.assigned.length);
       for(const b of buildings)if(b.destination!=null)b.destination=kept.indexOf(selected[b.destination]);
       selected.splice(0,selected.length,...kept);
@@ -1822,6 +1882,18 @@
       }
       b.crossesFlood = b.intersectsFlood;
     }
+    // A finite upper bound below demand proves a shortage in this connected
+    // network. Unknown capacities keep the bound open; a disconnected area
+    // must not turn a feasible local redistribution into a capacity shortage.
+    const componentDemand = new Map(), componentCapacity = new Map();
+    for (const b of buildings) if (b.required && b.node >= 0) {
+      const id = component[b.node];
+      componentDemand.set(id, (componentDemand.get(id) || 0) + b.people);
+    }
+    for (const d of destinations) if (d.node >= 0) {
+      const id = component[d.node], room = d.capacity === null ? Infinity : d.capacity - (d.occupancy ?? 0);
+      componentCapacity.set(id, (componentCapacity.get(id) || 0) + room);
+    }
     for (const i of pending) {
       const b = buildings[i];
       const reachable = destinations.filter(d => way(d,b));
@@ -1835,7 +1907,12 @@
           : higherGround && reachable.length && reachable.every(d => d.origin !== "usuario" && !verifiedGain(d,b))
             ? "Sem destino com a diferença de cota exigida no tempo escolhido"
           : reachable.length
-            ? "Sem capacidade disponível ou informada"
+            ? reachable.some(d=>(!higherGround || d.origin==='usuario' || verifiedGain(d,b)) &&
+                (!o.enforceCapacity || d.capacity!==null && d.occupancy!==null) &&
+                (d.capacity===null || d.capacity-(d.occupancy??0)>=b.people)) &&
+                !((componentCapacity.get(component[b.node]) ?? 0) < (componentDemand.get(component[b.node]) || 0))
+              ? "Distribuição de vagas não resolvida"
+              : "Sem capacidade disponível ou informada"
             : "Sem destino alcançável no tempo escolhido";
     }
     const required = buildings.filter((b) => b.required),

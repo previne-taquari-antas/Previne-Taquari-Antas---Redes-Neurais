@@ -1870,6 +1870,7 @@
         reasons[b.reason] = (reasons[b.reason] || 0) + 1;
     const actions = {
       "Sem capacidade disponível ou informada": "Confirme a capacidade e a ocupação ou cadastre outro destino com vagas.",
+      "Distribuição de vagas não resolvida": "Revise a distribuição entre os destinos, as capacidades e a ocupação. O cálculo aproximado não comprovou falta de vagas; tente redistribuir as famílias antes de cadastrar novos destinos.",
       "Sem acesso à rede após os bloqueios": "Revise os acessos e bloqueios ou preveja transporte específico.",
       "Sem destino alcançável no tempo escolhido": "Revise a conectividade e os destinos. Aumente o tempo somente se o trajeto estiver disponível.",
       "Sem destino mais alto alcançável no tempo escolhido": "Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.",

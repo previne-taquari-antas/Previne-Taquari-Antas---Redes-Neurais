@@ -463,6 +463,9 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Distribuição de vagas não resolvida", "Allocation of shelter places unresolved", "Distribución de plazas sin resolver"],
+    ["Revise a distribuição entre os destinos, as capacidades e a ocupação.", "Review allocation between destinations, their capacities and occupancy.", "Revise la distribución entre destinos, sus capacidades y ocupación."],
+    ["O cálculo aproximado não comprovou falta de vagas; tente redistribuir as famílias antes de cadastrar novos destinos.", "The approximate calculation has not proved a shortage of places; try reallocating households before registering new destinations.", "El cálculo aproximado no ha demostrado falta de plazas; intente redistribuir los hogares antes de registrar nuevos destinos."],
     ["Ver trechos bloqueados no mapa", "Show blocked road sections on the map", "Ver tramos bloqueados en el mapa"],
     ["trecho retirado da rede por bloqueio", "road section excluded by a blockage", "tramo excluido de la red por bloqueo"],
     ["Nenhum trecho da rede intercepta os bloqueios. Confira a posição no mapa. Eles ainda podem afetar acessos de edificações ou destinos.", "No road section intersects the blockages. Check their map locations. They can still affect building access paths or destinations.", "Ningún tramo de la red intersecta los bloqueos. Revise su ubicación en el mapa. Aun así pueden afectar accesos a edificios o destinos."],
@@ -606,6 +609,8 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    [N + " edificaç(?:ão|ões): Distribuição de vagas não resolvida\\.", "$1 building(s): allocation of shelter places unresolved.", "$1 edificación(es): distribución de plazas sin resolver."],
+    ["Edificação (.+) · " + N + " pessoas · Distribuição de vagas não resolvida", "Building $1 · $2 people · Allocation of shelter places unresolved", "Edificación $1 · $2 personas · Distribución de plazas sin resolver"],
     ["Bloqueio " + N, "Blockage $1", "Bloqueo $1"],
     [N + " bloqueios registrados\\.", "$1 blockages registered.", "$1 bloqueos registrados."],
     ["de " + N + " pessoas da demanda conhecida chegam a um ponto em até " + N + " min a pé", "of $1 people in the known demand reach a point within $2 min on foot", "de $1 personas de demanda conocida llegan a un punto en hasta $2 min a pie"],
