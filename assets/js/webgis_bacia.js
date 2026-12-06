@@ -1070,8 +1070,9 @@
     var gen = parseT(state.feed.generated_at_utc), a = feedAgeMin();
     var stale = feedStale();
     var sc = state.feed.scope || {};
-    var catalog = sc.catalog || {};
-    var partial = catalog.complete === false || (sc.coverage && sc.coverage.forecast_complete === false);
+    var catalog = state.feed.catalog || sc.catalog || {};
+    var coverage = state.feed.coverage || sc.coverage || {};
+    var partial = catalog.complete === false || coverage.forecast_complete === false;
     var unavailable = Object.keys(catalog.sources || {}).filter(function (key) { return catalog.sources[key].state === 'unavailable'; });
     pill.className = 'pill ' + (stale ? (a > 180 ? 'bad' : 'warn') : (partial || state.refreshError ? 'warn' : 'ok'));
     pill.textContent = stale ? 'rodada atrasada' : state.refreshError ? 'falha na consulta' : partial ? 'dados parciais' : 'ao vivo';
