@@ -43,7 +43,7 @@
   };
 
   var state = {
-    feed: null, source: '', stations: [], byId: {}, markers: {}, colocated: {},
+    feed: null, source: '', refreshError: false, stations: [], byId: {}, markers: {}, colocated: {},
     variable: 'fc24', mode: 'surface', showCities: true, showStations: false, filter: 'all', query: '', selected: null, chartSpan: 72,
     map: null, layer: null
   };
@@ -1069,12 +1069,17 @@
     if (!state.feed) return;
     var gen = parseT(state.feed.generated_at_utc), a = feedAgeMin();
     var stale = feedStale();
-    pill.className = 'pill ' + (stale ? (a > 180 ? 'bad' : 'warn') : 'ok');
-    pill.textContent = stale ? 'rodada atrasada' : 'ao vivo';
     var sc = state.feed.scope || {};
+    var catalog = sc.catalog || {};
+    var partial = catalog.complete === false || (sc.coverage && sc.coverage.forecast_complete === false);
+    var unavailable = Object.keys(catalog.sources || {}).filter(function (key) { return catalog.sources[key].state === 'unavailable'; });
+    pill.className = 'pill ' + (stale ? (a > 180 ? 'bad' : 'warn') : (partial || state.refreshError ? 'warn' : 'ok'));
+    pill.textContent = stale ? 'rodada atrasada' : state.refreshError ? 'falha na consulta' : partial ? 'dados parciais' : 'ao vivo';
     txt.textContent = 'Rodada ' + fmtT(gen) + ' (' + age(gen) + ') · ' + (sc.station_count || state.stations.length) + ' postos · ' +
-      (sc.observed_any_station_count || '?') + ' com observação';
-    txt.title = (state.feed.provenance && state.feed.provenance.message) || '';
+      (sc.observed_any_station_count == null ? '?' : sc.observed_any_station_count) + ' com observação' +
+      (unavailable.length ? ' · fontes indisponíveis: ' + unavailable.map(function (key) { return ({sgb_hydrotelemetry:'SGB/SACE',cemaden_rain:'CEMADEN chuva',cemaden_hydro:'CEMADEN nível',defesa_civil_rs:'Defesa Civil RS'})[key] || key; }).join(', ') : '') +
+      (state.refreshError ? ' · última consulta falhou' : '');
+    txt.title = [catalog.message, state.feed.provenance && state.feed.provenance.message].filter(Boolean).join(' · ');
   }
 
   function loadFeed() {
@@ -1085,7 +1090,7 @@
       return fetch(FEED_URLS[i][1] + '?v=' + Date.now(), { cache: 'no-store', signal: ctrl.signal })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(function (d) {
-          if (!d || !Array.isArray(d.stations) || !d.stations.length) throw new Error('snapshot inválido');
+          if (!d || !Array.isArray(d.stations) || !d.stations.length || !Number.isFinite(parseT(d.generated_at_utc)) || parseT(d.generated_at_utc) > Date.now() + 5 * 60000) throw new Error('snapshot inválido');
           if (!best || parseT(d.generated_at_utc) > parseT(best.generated_at_utc)) { best = d; source = FEED_URLS[i][0]; }
           // Raw recente basta; senão consulta também a cópia do Pages.
           if (i === 0 && Date.now() - parseT(d.generated_at_utc) < 8 * 60000) return;
@@ -1096,6 +1101,7 @@
     };
     return tryOne(0).then(function () {
       if (!best) throw new Error('feed indisponível');
+      state.refreshError = false;
       if (state.feed && parseT(best.generated_at_utc) <= parseT(state.feed.generated_at_utc)) { renderStatus(); return false; }
       state.feed = best; state.source = source;
       state.stations = best.stations.filter(function (s) { return s && s.id; });
@@ -1122,6 +1128,8 @@
       if (state.selected) renderDetail(state.selected);
     }).catch(function (e) {
       $('gis-loading').hidden = true;
+      state.refreshError = true;
+      if (state.feed) renderStatus();
       if (!state.feed) {
         $('gis-feed-pill').className = 'pill bad';
         $('gis-feed-pill').textContent = 'sem dados';
