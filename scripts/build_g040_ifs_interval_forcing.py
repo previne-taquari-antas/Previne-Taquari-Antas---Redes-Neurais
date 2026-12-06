@@ -12,12 +12,8 @@ from __future__ import annotations
 
 import csv
 import json
-import math
-import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
 try:
     from scripts.g040_rain_grid import (
@@ -29,6 +25,11 @@ except ModuleNotFoundError:
         GRID_CELL_COUNT, GRID_STEP_DEG, build_grid_cells, grid_contract,
         point_to_grid_index,
     )
+
+try:
+    from scripts.g040_ifs_hourly import fetch_complete_grid
+except ModuleNotFoundError:
+    from g040_ifs_hourly import fetch_complete_grid
 
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/"assets/data/hec_hms_g040_full_basin"
@@ -43,10 +44,6 @@ SCENARIOS=BASE/"whole_basin_boundary_scenarios_latest.json"
 HORIZON_HOURS=120
 BATCH_SIZE=40
 USER_AGENT="PREVINE-G040-IFS-research/1.0"
-
-def parse_hour(raw: str) -> datetime:
-    dt=datetime.fromisoformat(str(raw).replace("Z","+00:00"))
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 def start_hour() -> datetime:
     return datetime.now(timezone.utc).replace(minute=0,second=0,microsecond=0)
@@ -114,77 +111,6 @@ def build_component_weights(points, grid_cells):
         }
     return grid_cells,summaries
 
-def fetch_batch(points,start_utc):
-    params={
-        "latitude":",".join(f"{p['latitude']:.4f}" for p in points),
-        "longitude":",".join(f"{p['longitude']:.4f}" for p in points),
-        "models":"ecmwf_ifs025",
-        "hourly":"precipitation",
-        "forecast_days":7,
-        "timezone":"UTC",
-    }
-    url="https://api.open-meteo.com/v1/forecast?"+urlencode(params)
-    req=Request(url,headers={"User-Agent":USER_AGENT})
-    payload=None
-    last=None
-    for attempt in range(1,5):
-        try:
-            with urlopen(req,timeout=90) as resp:
-                payload=json.load(resp)
-            break
-        except Exception as exc:
-            last=exc
-            if attempt==4:
-                raise RuntimeError(f"Open-Meteo IFS batch failed: {exc}") from exc
-            time.sleep(attempt*4)
-    if payload is None:
-        raise RuntimeError(f"empty IFS payload: {last}")
-    if isinstance(payload,dict):
-        payload=[payload]
-    if not isinstance(payload,list) or len(payload)!=len(points):
-        raise RuntimeError(f"IFS response count mismatch: expected {len(points)} got {len(payload) if isinstance(payload,list) else type(payload)}")
-    out=[]
-    for point,item in zip(points,payload):
-        h=item.get("hourly") or {}
-        times=list(h.get("time") or [])
-        rain=list(h.get("precipitation") or [])
-        if len(times)!=len(rain):
-            raise RuntimeError(f"{point['cell_id']}: time/rain length mismatch")
-        rows=[]
-        for t,v in zip(times,rain):
-            dt=parse_hour(t)
-            if dt<start_utc:
-                continue
-            if v is None:
-                rows.append((dt,None))
-            else:
-                x=float(v)
-                if not math.isfinite(x) or x<0:
-                    rows.append((dt,None))
-                else:
-                    rows.append((dt,x))
-        rows=rows[:HORIZON_HOURS]
-        if len(rows)<HORIZON_HOURS:
-            raise RuntimeError(f"{point['cell_id']}: only {len(rows)} forecast hours")
-        if any(v is None for _,v in rows):
-            raise RuntimeError(f"{point['cell_id']}: missing IFS precipitation; aborting instead of zero-filling")
-        out.append({
-            **point,
-            "response_latitude":item.get("latitude"),
-            "response_longitude":item.get("longitude"),
-            "times_utc":[t.isoformat().replace("+00:00","Z") for t,_ in rows],
-            "precip_mm":[round(float(v),4) for _,v in rows],
-        })
-    return out
-
-def fetch_all(cells,start_utc):
-    out=[]
-    for i in range(0,len(cells),BATCH_SIZE):
-        out.extend(fetch_batch(cells[i:i+BATCH_SIZE],start_utc))
-        if i+BATCH_SIZE < len(cells):
-            time.sleep(0.25)
-    return out
-
 def rolling(series,n):
     if len(series)<n:
         return None
@@ -220,7 +146,7 @@ def main() -> int:
         if abs(got-exp)>max(0.05,0.0005*exp):
             raise RuntimeError(f"{iid}: scenario IFS support area {got:.6f} != effective area {exp:.6f}")
     start=start_hour()
-    fetched=fetch_all(cells,start)
+    fetched,fallback_cycle_utc=fetch_complete_grid(cells,start,HORIZON_HOURS,BATCH_SIZE,USER_AGENT)
     if len(fetched)!=GRID_CELL_COUNT:
         raise RuntimeError(f"forecast grid incomplete: expected {GRID_CELL_COUNT}, got {len(fetched)}")
     by_cell={x["cell_id"]:x for x in fetched}
@@ -348,6 +274,7 @@ def main() -> int:
             "native_model_resolution_deg":0.25,
             "sampling_grid_resolution_deg":GRID_STEP_DEG,
             "variable":"hourly precipitation",
+            "open_meteo_single_run_fallback_utc":fallback_cycle_utc,
             "exact_ecmwf_cycle_id":None,
             "cycle_provenance_gate":False,
             "cycle_note":"this endpoint does not expose an exact ECMWF cycle identifier; retrieval time is not relabeled as model cycle",

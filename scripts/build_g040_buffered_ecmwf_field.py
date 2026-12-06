@@ -12,15 +12,17 @@ import csv
 import json
 import math
 import os
-import time
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
 from pyproj import Transformer
 from shapely.geometry import Point, box, shape
 from shapely.ops import transform, unary_union
+
+try:
+    from scripts.g040_ifs_hourly import fetch_complete_grid
+except ModuleNotFoundError:
+    from g040_ifs_hourly import fetch_complete_grid
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "assets/data/hec_hms_g040_full_basin"
@@ -98,77 +100,6 @@ def build_cells(basin, download):
     return cells, {"west": west, "east": east, "south": south, "north": north, "rows": rows, "cols": cols}
 
 
-def parse_hour(raw: str) -> datetime:
-    dt = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-
-
-def fetch_batch(points, start_utc):
-    params = {
-        "latitude": ",".join(f"{p['latitude']:.4f}" for p in points),
-        "longitude": ",".join(f"{p['longitude']:.4f}" for p in points),
-        "models": "ecmwf_ifs025",
-        "hourly": "precipitation",
-        "forecast_days": 7,
-        "timezone": "UTC",
-    }
-    url = "https://api.open-meteo.com/v1/forecast?" + urlencode(params)
-    req = Request(url, headers={"User-Agent": USER_AGENT})
-    last = None
-    for attempt in range(1, 5):
-        try:
-            with urlopen(req, timeout=90) as resp:
-                payload = json.load(resp)
-            break
-        except Exception as exc:
-            last = exc
-            if attempt == 4:
-                raise RuntimeError(f"ECMWF buffer batch failed: {exc}") from exc
-            time.sleep(attempt * 4)
-    else:
-        raise RuntimeError(f"ECMWF buffer empty payload: {last}")
-
-    if isinstance(payload, dict):
-        payload = [payload]
-    if len(payload) != len(points):
-        raise RuntimeError(f"ECMWF buffer response mismatch {len(payload)} != {len(points)}")
-
-    out = []
-    for point, item in zip(points, payload):
-        h = item.get("hourly") or {}
-        times, rain = list(h.get("time") or []), list(h.get("precipitation") or [])
-        rows = []
-        for t, v in zip(times, rain):
-            dt = parse_hour(t)
-            if dt < start_utc:
-                continue
-            if v is None:
-                rows.append((dt, None))
-            else:
-                x = float(v)
-                rows.append((dt, x if math.isfinite(x) and x >= 0 else None))
-        rows = rows[:HORIZON_HOURS]
-        if len(rows) < HORIZON_HOURS or any(v is None for _, v in rows):
-            raise RuntimeError(f"{point['cell_id']}: incomplete ECMWF precipitation")
-        out.append({
-            **point,
-            "response_latitude": item.get("latitude"),
-            "response_longitude": item.get("longitude"),
-            "times_utc": [t.isoformat().replace("+00:00", "Z") for t, _ in rows],
-            "precip_mm": [round(float(v), 4) for _, v in rows],
-        })
-    return out
-
-
-def fetch_all(cells, start):
-    out = []
-    for i in range(0, len(cells), BATCH_SIZE):
-        out.extend(fetch_batch(cells[i:i+BATCH_SIZE], start))
-        if i + BATCH_SIZE < len(cells):
-            time.sleep(0.25)
-    return out
-
-
 def accum(values, n):
     vals = values[:n]
     return round(sum(vals), 3) if len(vals) == n else None
@@ -181,7 +112,7 @@ def main() -> int:
     download = load_union(BUFFER)
     cells, bounds = build_cells(basin, download)
     start = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
-    fetched = fetch_all(cells, start)
+    fetched, fallback_cycle_utc = fetch_complete_grid(cells, start, HORIZON_HOURS, BATCH_SIZE, USER_AGENT)
     times = fetched[0]["times_utc"]
     if any(x["times_utc"] != times for x in fetched):
         raise RuntimeError("ECMWF buffer cell time axes differ")
@@ -250,6 +181,7 @@ def main() -> int:
         "source": {
             "provider": "Open-Meteo ECMWF endpoint",
             "model_query": "ecmwf_ifs025",
+            "open_meteo_single_run_fallback_utc": fallback_cycle_utc,
             "variable": "hourly precipitation",
             "exact_ecmwf_cycle_id": None,
             "cycle_provenance_gate": False,

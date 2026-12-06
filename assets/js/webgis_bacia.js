@@ -796,11 +796,11 @@
     h += '<section class="gd-sec"><h3>Chuva prevista <span class="pill' + (feedStale() ? ' warn">rodada atrasada' : ' ok">rodada atual') + '</span></h3><div class="tiles">';
     ws.forEach(function (s, i) {
       if (s.median === null) { h += tile('+' + WINDOWS[i] + ' h', 'sem dado', '', 'na'); return; }
-      h += tile('+' + WINDOWS[i] + ' h', fmtMm(s.median), s.count > 1 ? 'modelos ' + fmtN(s.min, 0) + '–' + fmtN(s.max, s.max < 10 ? 1 : 0) : s.count + '/' + s.total + ' modelo', s.count < s.total ? 'part' : '');
+      h += tile('+' + WINDOWS[i] + ' h', fmtMm(s.median), s.count + '/' + s.total + ' modelos' + (s.count > 1 ? ' · ' + fmtN(s.min, 0) + '–' + fmtN(s.max, s.max < 10 ? 1 : 0) : ''), s.count < s.total ? 'part' : '');
     });
     var probs = metricMedians(st, 'precipitation_probability', 8).map(function (x) { return x.v; }).filter(fin);
     h += tile('Prob. 24 h', probs.length ? fmtN(Math.max.apply(null, probs), 0) + '%' : 'sem dado', 'máximo horário', probs.length ? '' : 'na');
-    h += '</div><p class="gd-note">Valor grande = mediana dos ' + models().length + ' modelos; abaixo, a faixa entre o menor e o maior. A janela começa em ' +
+    h += '</div><p class="gd-note">Valor grande = mediana dos modelos com dados naquela janela; abaixo, a contagem e a faixa de valores. A janela começa em ' +
       esc(fmtT(ws[0].start)) + '.</p></section>';
 
     h += '<section class="gd-sec"><h3>Passado e futuro · mm a cada 3 h <span class="seg" role="group" aria-label="Alcance da previsão no gráfico">' +
@@ -1072,13 +1072,23 @@
     var sc = state.feed.scope || {};
     var catalog = state.feed.catalog || sc.catalog || {};
     var coverage = state.feed.coverage || sc.coverage || {};
-    var partial = catalog.complete === false || coverage.forecast_complete === false;
+    var precip = (state.feed.metric_coverage || {}).precipitation || {};
+    var rainfallModels = precip.models || {};
+    var partialRain = Object.keys(rainfallModels).filter(function (id) {
+      var model = rainfallModels[id];
+      return model && Number.isFinite(model.coverage_ratio) && model.coverage_ratio < 1;
+    }).map(function (id) {
+      var model = models().find(function (m) { return m.id === id; });
+      return (model ? model.label : id) + ' ' + fmtN(rainfallModels[id].coverage_ratio * 100, 1) + '%';
+    });
+    var partial = catalog.complete === false || coverage.forecast_complete === false || partialRain.length > 0;
     var unavailable = Object.keys(catalog.sources || {}).filter(function (key) { return catalog.sources[key].state === 'unavailable'; });
     pill.className = 'pill ' + (stale ? (a > 180 ? 'bad' : 'warn') : (partial || state.refreshError ? 'warn' : 'ok'));
     pill.textContent = stale ? 'rodada atrasada' : state.refreshError ? 'falha na consulta' : partial ? 'dados parciais' : 'ao vivo';
     txt.textContent = 'Rodada ' + fmtT(gen) + ' (' + age(gen) + ') · ' + (sc.station_count || state.stations.length) + ' postos · ' +
       (sc.observed_any_station_count == null ? '?' : sc.observed_any_station_count) + ' com observação' +
       (unavailable.length ? ' · fontes indisponíveis: ' + unavailable.map(function (key) { return ({sgb_hydrotelemetry:'SGB/SACE',cemaden_rain:'CEMADEN chuva',cemaden_hydro:'CEMADEN nível',defesa_civil_rs:'Defesa Civil RS'})[key] || key; }).join(', ') : '') +
+      (partialRain.length ? ' · cobertura da chuva prevista: ' + partialRain.join(', ') : '') +
       (state.refreshError ? ' · última consulta falhou' : '');
     txt.title = [catalog.message, state.feed.provenance && state.feed.provenance.message].filter(Boolean).join(' · ');
   }

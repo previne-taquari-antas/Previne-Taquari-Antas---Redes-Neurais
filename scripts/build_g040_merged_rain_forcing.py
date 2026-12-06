@@ -304,6 +304,7 @@ def main() -> int:
             "rule":"observed 600-cell IDW^2 field strictly before forecast_start; ECMWF IFS 600-cell sampling field from forecast_start onward",
             "overlap_averaged":False,
             "missing_zero_filled":False,
+            "open_meteo_single_run_fallback_utc":(fc.get("source") or {}).get("open_meteo_single_run_fallback_utc"),
         },
         "continuity_diagnostics":continuity,
         "component_continuity_diagnostics":component_continuity,
