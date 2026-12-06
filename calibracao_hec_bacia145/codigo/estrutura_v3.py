@@ -137,8 +137,12 @@ SOLO_MAX_SMA = 1499.0   # HEC: camada <= 1500 mm (ERROR 42001); vale para dmax +
 # excesso superficial de verdade o Clark variável passa a agir).
 PARAMS_LRDCFB = dict(PARAMS_LRDCF, perc=(0.5, 5.0, "log"))
 PARAMS_LRDCFVB = dict(PARAMS_LRDCFB, ie=PARAMS_LRDCV["ie"], atc=PARAMS_LRDCV["atc"], ar=PARAMS_LRDCV["ar"])
+# Solo de primavera (M3, revisão de 02/12/2026): lrdcf + amplitude sazonal da ET (coeficiente de cultura do dossel
+# kc = 1 + aet*cos(2*pi*(mês - 1)/12), máximo em janeiro, mínimo em julho; mês do início da janela) com dmax livre.
+# aet = 0 reproduz o lrdcf. Hipótese: o solo do modelo não seca como o real na primavera/verão (X78, nov/2026).
+PARAMS_LRDCFE = dict(PARAMS_LRDCF, aet=(0.0, 0.6, "lin"))
 
-FAMILIAS = {"lrdcfb": PARAMS_LRDCFB, "lrdcfvb": PARAMS_LRDCFVB, "dc": PARAMS_DC, "lric": PARAMS_LRIC, "lrdc": PARAMS_LRDC, "lrdcv": PARAMS_LRDCV, "lrdc8": PARAMS_LRDC8,
+FAMILIAS = {"lrdcfe": PARAMS_LRDCFE, "lrdcfb": PARAMS_LRDCFB, "lrdcfvb": PARAMS_LRDCFVB, "dc": PARAMS_DC, "lric": PARAMS_LRIC, "lrdc": PARAMS_LRDC, "lrdcv": PARAMS_LRDCV, "lrdc8": PARAMS_LRDC8,
             "lrdcv8": PARAMS_LRDCV8, "lrdcr": PARAMS_LRDCR, "lrdcf": PARAMS_LRDCF, "lrscsf": PARAMS_LRSCSF,
             "lrsmaf": PARAMS_LRSMAF, "lrsmar": PARAMS_LRSMAR}
 
@@ -210,17 +214,26 @@ def bloco_lr_sma(p, qloc):
     return "\n".join(linhas) + "\n"
 
 
-def _dossel_superficie():
+def kc_sazonal(p, sim):
+    """Coeficiente de cultura do dossel pela amplitude sazonal aet (família lrdcfe); 1,0 sem aet."""
+    a = p.get("aet", 0.0)
+    if not a:
+        return 1.0
+    m = SIMULACOES[sim]["ini"].month
+    return max(0.2, 1.0 + a * math.cos(2 * math.pi * (m - 1) / 12))
+
+
+def _dossel_superficie(kc=1.0):
     return ("     Canopy: Simple\n     Allow Simultaneous Precip Et: No\n     Plant Uptake Method: Simple\n"
             f"     Initial Canopy Storage Percent: 0\n     Canopy Storage Capacity: {CANOPY_MM}\n"
-            "     Crop Coefficient: 1.0\n     End Canopy:\n\n"
+            f"     Crop Coefficient: {'1.0' if kc == 1.0 else f'{kc:.4f}'}\n     End Canopy:\n\n"
             f"     Surface: Simple\n     Initial Surface Storage Percent: 0\n     Surface Storage Capacity: {SUPERFICIE_MM}\n"
             "     Surface Albedo: 0.20\n     End Surface:\n\n")
 
 
-def bloco_dc(p, qloc, imp_pct):
+def bloco_dc(p, qloc, imp_pct, kc=1.0):
     d0 = p["dmax"] * math.exp(-qloc / p["qstar"])
-    return (_dossel_superficie() + f"     LossRate: Deficit Constant\n     Percent Impervious Area: {imp_pct}\n"
+    return (_dossel_superficie(kc) + f"     LossRate: Deficit Constant\n     Percent Impervious Area: {imp_pct}\n"
             f"     Initial Deficit: {d0:.4f}\n     Maximum Deficit: {p['dmax']:.4f}\n"
             f"     Percolation Rate: {p['perc']:.4f}\n     Recovery Factor: 1.0\n")
 
@@ -333,6 +346,7 @@ def bloco_mc8(r, p):
 
 def bacia_v3(p, sim, rota="mc"):
     q0 = q0_controles(sim)
+    kc = kc_sazonal(p, sim)
 
     p_glob = p
 
@@ -359,7 +373,7 @@ def bacia_v3(p, sim, rota="mc"):
         r = float(re.search(r"(?m)^\s*Storage Coefficient: ([^\n]+)", corpo)[1])
         if dc:
             corpo, n = re.subn(r"(?ms)^\s*Canopy: None\n.*?^\s*Constant Loss Rate: [^\n]+\n",
-                               lambda mm: bloco_dc(p, qloc, f"{100 * p['imp']:.3f}"), corpo, count=1)
+                               lambda mm: bloco_dc(p, qloc, f"{100 * p['imp']:.3f}", kc), corpo, count=1)
             assert n == 1, (nome, "bloco de perda")
         elif sma:
             corpo, n = re.subn(r"(?ms)^\s*Canopy: None\n.*?^\s*Constant Loss Rate: [^\n]+\n",

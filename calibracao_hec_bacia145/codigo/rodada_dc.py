@@ -45,7 +45,7 @@ JANELAS_CAL = ("S2023_07,S2023_09,S2023_11,S2024_05,S2024_06,X20180721,X20180821
                "X20190525,X20191027,X20200626,X20200809,X20210125,X20210525,X20210622")
 PAPEIS = {"E18": "validacao", "E22": "validacao"}
 P = e3.PARAMS_DC   # trocado em main() conforme --familia
-NEUTROS = {"ie": 5.0, "atc": 0.0, "ar": 0.0, "nob": 1.0,
+NEUTROS = {"ie": 5.0, "atc": 0.0, "ar": 0.0, "nob": 1.0, "aet": 0.0,
            **{k: 1.0 for fam in e3.FAMILIAS.values() for k in fam if k.startswith("x")}}
 
 
