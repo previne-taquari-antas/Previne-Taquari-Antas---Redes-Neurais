@@ -24,7 +24,7 @@ G040_GEOMETRY = ROOT / "assets/data/estudo_bacia_taquari_antas/ugs_g040.geojson"
 
 CEMADEN_RAIN_URL = "https://resources.cemaden.gov.br/dados/311_24.json"
 CEMADEN_HYDRO_URL = "https://resources.cemaden.gov.br/dados/327mi_24.json"
-SGB_TAQUARI_URL = "https://sace.sgb.gov.br/estacoes_mapa.php?bacia=taquari"
+SGB_TAQUARI_URL = "https://sace.sgb.gov.br/niveis/estacoes_mapa.php?bacia=taquari"
 # Rede Hidrometeorológica da Defesa Civil RS (API GraphQL pública, dados a
 # cada 5 min). A API só aceita o texto exato da consulta documentada, guardado
 # em scripts/consultas/defesa_civil_rs_tags_data.graphql.
@@ -534,7 +534,7 @@ def _parse_sgb_stations(html: str) -> list[dict[str, Any]]:
                 "latitude": float(match.group("lat")),
                 "longitude": float(match.group("lon")),
                 "report_url": (
-                    "https://sace.sgb.gov.br/sace/relatorio.php?apenas_grafico=sim"
+                    "https://sace.sgb.gov.br/niveis/relatorio.php?apenas_grafico=sim"
                     f"&bacia=taquari&pm={match.group('pm')}&s={match.group('s')}&sr={match.group('sr')}"
                 ),
             }
