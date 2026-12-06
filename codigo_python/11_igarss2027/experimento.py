@@ -4,13 +4,13 @@
 Alvo: nível em Santa Tereza (STA.TEREZA) e Muçum (MUCUM) em t+4, t+8, t+12, t+16 h
 (previsto como variação em relação ao nível atual).
 
-Configurações de entrada (mesmo estado hidrológico em todas, só muda a chuva):
-  N0   : sem chuva (só níveis)               -> controle
-  A    : rede pluviométrica in situ
-  B    : IMERG Final (médias por sub-bacia)   -> "ideal", sem latência
-  B_op : IMERG Early defasado 4 h             -> o que existiria em tempo real
-  AB   : A + B
-  AB_op: A + B_op
+Configurações usadas no artigo (v6; mesmo estado hidrológico em todas, só muda a chuva):
+  N0     : sem chuva (níveis e cotas a montante)          -> controle
+  A      : 57 pluviômetros telemétricos ANA, IDW por zona, até t-1 h
+  B_op   : IMERG Early (meias-horas), por zona, até t-5 h  -> o que existiria em tempo real
+  AB_op  : A + B_op + Early corrigido pela razão pluviômetro/Early de 30 dias (imcorr_*)
+  X_EC   : X + chuva prevista do ECMWF IFS para (t, t+k], k = 3, 6, 12, 18 h (rodada publicada em t)
+Histórico (não usado no artigo): B/AB com IMERG Final, lag-early 5, mlp/mlpp/lgbm (v1-v4).
 
 v3 (--v3, resultados_v3): correções da revisão independente — ffill (sem interpolar com o futuro),
   QC de 'zero travado' nos pluviômetros, pluviômetros defasados 1 h, faltas preenchidas pela média dos
@@ -25,9 +25,15 @@ v4 (--v4, resultados_v4): 2ª revisão — QC dos pluviômetros só com o passad
 v5 (--v5): rede telemétrica ANA (57 postos, IDW por zona), zonas BHO6, Early com as duas meias-horas e
   só até t-5 h (--lag-early 6), validação em blocos de 30 dias ordenados pela cheia, Early corrigido
   pelos pluviômetros no integrado, 10 sementes.
-v6 (--v6, resultados_v6): 3ª revisão — exclusão pós-teste de 720+96 h (o QC da rede e o fator k usam
-  janelas de 30 dias), folga de 96 h entre validação e treino, fator k com pluviômetro e Early nas mesmas
-  horas. Configurações *_EC: + chuva prevista do ECMWF IFS (só a rodada publicada em t, latência 9 h).
+v6 (--v6, resultados_v6): 3ª e 4ª revisões — exclusão pós-teste de 2x720+96 h (fator k de 30 dias sobre o
+  QC de 30 dias), k propagado no máximo 30 dias, folga de 96 h entre validação e treino, fator k com
+  pluviômetro e Early nas mesmas horas ((t-6, t-5]), entradas constantes no treino zeradas, gravação atômica.
+  Níveis: leitura instantânea ANA na hora cheia (BRT), conferida por verificar_niveis_ana.py. Configurações *_EC: + chuva prevista do ECMWF IFS (só a rodada
+  já publicada em t, pela hora real de publicação, dados/ecmwf_publicacao.csv; disponibilidade_ecmwf.py).
+  IMERG Early "as-of" (red team A2): cada hora só entra nas somas se as duas meias-horas já estavam postadas no
+  GES DISC em t (dados/imerg_early_disponivel.csv; disponibilidade_imerg.py); arquivos retrospectivos (antes de
+  jun/2024) recebem atraso sorteado da distribuição em tempo real (semente 0); + im_atrasadas6. Integrado: k com
+  48 h a mais de defasagem, aplicado às somas as-of. Níveis fracionários de MUCUM/STA.TEREZA viram NaN.
 Métodos usados no artigo: mlpc (MLP 32/16), cnn, lstm; 10 sementes (v5/v6).
   v2 (resultados_v2): mlpc = MLP 32/16 com validação cronológica; mlpp = MLP com camadas
   proporcionais às entradas (2n, n); lgbm = LightGBM (não usado: só redes neurais);
@@ -45,12 +51,13 @@ import numpy as np, pandas as pd
 RAIZ = Path(__file__).resolve().parents[2]
 DADOS = RAIZ / "pesquisas/igarss2027/dados"
 OUT = RAIZ / "pesquisas/igarss2027/resultados"
-HORIZ = [4, 8, 12]
+HORIZ = [4, 8, 12, 16]
 NIVEIS_CM = ["MUCUM", "STA.TEREZA", "L.JOSE", "86298000", "86306000", "86447000", "86505500", "86507000"]
 COTAS = ["86125500", "86430900", "86448000", "86505400"]  # cotas de reservatório (só variação)
 ACUM = [1, 3, 6, 12, 24, 48]
 ANOS_TESTE = [2023, 2024, 2025, 2026]
 COMMIT = ""
+CODIGO_HASH = ""  # sha1 de experimento.py + arquivos de dados usados (identifica a versão de cada rodada)
 MIN_COB = 0.0  # cobertura mínima de um pluviômetro no período para entrar (v2: 0.5)
 V3 = False      # correções da revisão (ver docstring)
 V4 = False      # 2ª revisão: QC causal sem Final, máscaras de falta nos níveis, mesmo orçamento de treino, LSTM com x_t
@@ -59,12 +66,15 @@ V5 = False      # 3ª rodada: rede telemétrica ANA por zona, validação em blo
 EPOCAS, PACIENCIA = 80, 10  # CNN/LSTM na v3; v4: 300/20 como o MLP
 EARLY_CSV = ""  # sufixo do CSV do Early (ex.: _p30 = todas as meias-horas)
 SEEDS = (1, 2, 3)
-LAG_EARLY = 4  # horas; v2: 5 (meia-hora t-5..t-4:30 publicada ~4 h depois => disponível antes de t)
+LAG_EARLY = 6  # horas (artigo: --lag-early 6, chuva até t-5 h; na v6 ainda filtrada pela hora real de publicação)
 
 
 def carregar_niveis():
     n = pd.read_csv(DADOS / "niveis_horarios_2023_2026.csv", index_col=0, parse_dates=True)
     n = n.drop(columns=[c for c in ["86472000", "86472600"] if c in n])
+    if V6:  # leituras da ANA são inteiras (cm); valores fracionários (21 em STA.TEREZA, 23 em MUCUM, 2023) são derivados
+        for c in ["MUCUM", "STA.TEREZA"]:
+            n.loc[n[c] % 1 != 0, c] = np.nan
     return n.asfreq("1h")
 
 
@@ -164,8 +174,8 @@ def chuva_zonas_ana(idx):
     return Z, pd.Series(M.sum(axis=1), index=idx)
 
 
-LAG_EC = 9          # h: uma rodada do ECMWF (base b) só é usada a partir de b + 9 h (publicação dos dados abertos ~7-8 h)
-IDADE_MAX_EC = 21   # h: rodada mais recente já publicada tem 9-15 h; se faltar (06/18 UTC), a anterior chega a 21 h
+LAG_EC = 9          # h: v5 — latência fixa. v6 usa o horário real de publicação (dados/ecmwf_publicacao.csv)
+IDADE_MAX_EC = 24   # h: idade máxima da rodada em t (passos até 42 h - janela de 18 h)
 JANELAS_EC = [3, 6, 12, 18]
 
 
@@ -194,7 +204,16 @@ def chuva_ecmwf(idx):
     out = np.full((len(idx), len(zonas), len(JANELAS_EC)), np.nan)
     idade = np.full(len(idx), np.nan)
     tv = idx.values.astype("datetime64[ns]")
-    pos = np.searchsorted(bases, tv - np.timedelta64(LAG_EC, "h"), side="right") - 1
+    if V6:  # rodada usada = a de base mais recente cujo arquivo já estava publicado em t (Last-Modified real)
+        pub = pd.read_csv(DADOS / "ecmwf_publicacao.csv", parse_dates=["base", "publicado"]).dropna(subset=["publicado"])
+        pub = pub.assign(base=pub.base - pd.Timedelta(hours=3), publicado=pub.publicado - pd.Timedelta(hours=3))  # BRT
+        pub = pub[pub.base.isin(pd.DatetimeIndex(bases))].sort_values("publicado")
+        disp = pub.publicado.values.astype("datetime64[ns]")
+        melhor = np.maximum.accumulate(pub.base.values.astype("datetime64[ns]"))  # base mais recente já publicada
+        j = np.searchsorted(disp, tv, side="right") - 1
+        pos = np.where(j >= 0, np.searchsorted(bases, melhor[np.maximum(j, 0)]), -1)
+    else:
+        pos = np.searchsorted(bases, tv - np.timedelta64(LAG_EC, "h"), side="right") - 1
     for i, p in enumerate(pos):
         if p < 0:
             continue
@@ -214,6 +233,43 @@ def chuva_ecmwf(idx):
     f["ec_idade"] = idade
     f["ec_falta"] = np.isnan(idade).astype(float)
     return pd.DataFrame(f, index=idx)
+
+
+def early_asof(idx, lag):
+    """v6: IMERG Early como um sistema operacional o veria em t. Janelas ancoradas como na v5 (hora H = [H, H+1),
+    deslocada `lag` h), mas cada hora só entra se as suas duas meias-horas já estavam postadas no GES DISC em t
+    (dados/imerg_early_disponivel.csv). Para arquivos de reprocessamento retrospectivo (postados > 48 h depois, antes
+    de jun/2024) sorteia-se, com semente fixa, um atraso da distribuição observada em tempo real.
+    Retorna (somas por zona e janela, nº de horas atrasadas entre as 6 mais recentes da janela)."""
+    im = pd.read_csv(DADOS / f"imerg_early_zonas{EARLY_CSV}.csv", index_col=0, parse_dates=True).reindex(idx)
+    D = pd.read_csv(DADOS / "imerg_early_disponivel.csv", parse_dates=["inicio_utc", "disponivel_utc"])
+    D["hora"] = (D.inicio_utc - pd.Timedelta(hours=3)).dt.floor("h")          # rótulo BRT da hora (início)
+    rt = D[~D.retro]
+    rng = np.random.default_rng(0)
+    atraso = np.where(D.retro, rng.choice(rt.atraso_h.values, len(D)), D.atraso_h.values)
+    D["disp"] = D.inicio_utc - pd.Timedelta(hours=3) + pd.to_timedelta(atraso, unit="h")  # atraso_h é medido a partir do início da meia-hora
+    H = D.groupby("hora").agg(disp=("disp", "max"), n=("disp", "size"))
+    H.loc[H.n < 2, "disp"] = pd.Timestamp.max  # hora sem as duas meias-horas no GES DISC: nunca disponível
+    disp = H.disp.reindex(idx).fillna(pd.Timestamp.max)
+    t_ok = np.ceil((disp - idx[0]) / pd.Timedelta(hours=1)).clip(upper=len(idx) + 10).values  # 1º t (posição) em que a hora entra
+    pos = np.arange(len(idx))
+    atrasada = t_ok > pos + lag                                                  # hora H não estava pronta em t = H + lag
+    out, nat = {}, np.zeros(len(idx))
+    for z in im.columns:
+        v = im[z].values
+        AC = acumulados(im[z], "x", lag)
+        for w in ACUM:
+            A = AC[f"x_a{w}"].values.copy()
+            for Hp in np.where(atrasada & ~np.isnan(v))[0]:
+                t0, t1 = Hp + lag, min(Hp + lag + w - 1, int(t_ok[Hp]) - 1, len(idx) - 1)
+                if t1 >= t0:
+                    A[t0:t1 + 1] -= v[Hp]
+            out[(z, w)] = np.maximum(A, 0)
+    for Hp in np.where(atrasada)[0]:  # nº de horas da janela [t-lag-5, t-lag] ainda não postadas em t
+        t0, t1 = Hp + lag, min(Hp + lag + 5, int(t_ok[Hp]) - 1, len(idx) - 1)
+        if t1 >= t0:
+            nat[t0:t1 + 1] += 1
+    return out, nat
 
 
 def acumulados(s, prefixo, lag=0):
@@ -268,17 +324,32 @@ def montar_features(niv, config):
             continue
         suf = EARLY_CSV if prod == "early" else ""
         im = pd.read_csv(DADOS / f"imerg_{prod}_zonas{suf}.csv", index_col=0, parse_dates=True).reindex(niv.index)
+        if V6 and tag == "Bop":
+            somas, nat = early_asof(niv.index, lag)
+            for z in im.columns:
+                ws = ACUM if z == "BACIA" else [6, 24, 48]
+                partes.append(pd.DataFrame({f"im_{z}_a{w}": np.log1p(somas[(z, w)]) for w in ws}, index=niv.index))
+            partes.append(pd.DataFrame({"im_atrasadas6": nat}, index=niv.index))
+            continue
         for z in im.columns:
             a = rlog(acumulados(im[z], f"im_{z}", lag))
             partes.append(a if z == "BACIA" else a[[f"im_{z}_a6", f"im_{z}_a24", f"im_{z}_a48"]])
     if V5 and "A" in config and "op" in config:
         # integrado: Early corrigido de forma causal pela razão rede/Early dos últimos 30 dias (ambos já disponíveis em t)
         e = pd.read_csv(DADOS / f"imerg_early_zonas{EARLY_CSV}.csv", index_col=0, parse_dates=True).reindex(niv.index)["BACIA"].shift(LAG_EARLY)
-        p = Z["BACIA"].shift(LAG_EARLY - 1) if V6 else Z["BACIA"]  # v6: mesma janela de horas do Early (até t-5 h)
+        # v6: mesmas horas do Early. ANA rotula pelo fim da hora (H = (H-1, H]) e já tem shift(1); Early rotula pelo
+        # início (H = [H, H+1)) com shift(LAG_EARLY). shift(LAG_EARLY-2) a mais na ANA -> ambos cobrem (t-6, t-5].
+        p = Z["BACIA"].shift(LAG_EARLY - 2) if V6 else Z["BACIA"]
         m = e.notna() & p.notna()
         k = (p.where(m).rolling(720, min_periods=360).sum() / e.where(m).rolling(720, min_periods=360).sum()).clip(1 / 3, 3)
-        partes.append(rlog(acumulados(e * k.ffill().fillna(1), "imcorr_BACIA")))
-        partes.append(pd.DataFrame({"imcorr_k": np.log(k.ffill().fillna(1))}, index=niv.index))
+        k = k.ffill(limit=720 if V6 else None).fillna(1)  # v6: k não se propaga por mais de 30 dias sem dado
+        if V6:  # k calculado só com horas de >= 48 h atrás (já postadas) e aplicado às somas do Early disponíveis em t
+            k = k.shift(48).fillna(1)
+            somas, _ = early_asof(niv.index, LAG_EARLY)
+            partes.append(pd.DataFrame({f"imcorr_BACIA_a{w}": np.log1p(k.values * somas[("BACIA", w)]) for w in ACUM}, index=niv.index))
+        else:
+            partes.append(rlog(acumulados(e * k, "imcorr_BACIA")))
+        partes.append(pd.DataFrame({"imcorr_k": np.log(k)}, index=niv.index))
     if "EC" in config:  # chuva prevista pelo ECMWF (modelo europeu), só a rodada já publicada em t
         partes.append(chuva_ecmwf(niv.index))
     X = pd.concat(partes, axis=1)
@@ -491,10 +562,12 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
         te_mask = ok & (ano == teste)
         if V3:  # zona de exclusão: alvo do treino não pode cair no ano de teste, nem janelas de 48 h o atravessarem
             ini, fim_ = X.index[ano == teste].min(), X.index[ano == teste].max()
-            gap = (X.index >= ini - pd.Timedelta(hours=h + 1)) & (X.index <= fim_ + pd.Timedelta(hours=(720 + 96) if V6 else 96 if V4 else 72))
+            gap = (X.index >= ini - pd.Timedelta(hours=h + 1)) & (X.index <= fim_ + pd.Timedelta(hours=(2 * 720 + 96) if V6 else 96 if V4 else 72))  # v6: k (720 h) sobre QC (720 h)
             tr_mask = tr_mask & ~gap
         mu, sd = X[tr_mask].mean(), X[tr_mask].std().replace(0, 1)
         Xn = ((X - mu) / sd).fillna(0).clip(-50 if V3 else -10, 50 if V3 else 10).values.astype(np.float32)
+        if V6:  # entrada constante no treino (ex.: ec_falta quando o teste é 2023) não tem peso treinado -> zera
+            Xn[:, (X[tr_mask].std().fillna(0) == 0).values] = 0
         ysd = float(y[tr_mask].std())
         pos = np.arange(len(X))
         itr = pos[tr_mask.values & (pos >= seq)]
@@ -502,7 +575,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
         if V5:
             # validação em blocos de 30 dias do treino, escolhidos pela cheia de cada bloco (só dados de treino):
             # ordena os blocos pelo nível máximo e manda 1 de cada 7 (posições 3, 10, 17...) para a validação, de modo
-            # que ela tenha cheias sem tirar as 3 maiores do treino; 48 h de folga entre treino e validação
+            # que ela tenha cheias sem tirar as 3 maiores do treino; folga entre treino e validação de 48 h (v5) / 96 h (v6)
             t_ = X.index[itr]; b_ = ((t_ - t_[0]) // pd.Timedelta(days=30)).values
             mx = pd.Series(atual.values[itr]).groupby(b_).max().sort_values(ascending=False)
             bval = set(mx.index[3::7])
@@ -544,7 +617,7 @@ def rodar(alvo, h, config, metodo, niv, seeds=None, seq=24):
     m = metricas(D.obs.values, D.prev.values, D.atual.values, limiar)
     m.update({"alvo": alvo, "horizonte_h": h, "config": config, "metodo": metodo, "limiar_P95_cm": limiar,
               "n_features": X.shape[1], "v3": V3, "v4": V4, "v5": V5, "v6": V6, "epocas": EPOCAS, "paciencia": PACIENCIA, "lag_early": LAG_EARLY, "early_csv": EARLY_CSV, "min_cob": MIN_COB,
-              "seeds": list(seeds), "commit": COMMIT})
+              "seeds": list(seeds), "commit": COMMIT, "codigo_hash": CODIGO_HASH})
     m["PERS_sementes"] = [float(pers(D.obs.values, D[c].values, D.atual.values)) for c in D if c.startswith("prev_s")]
     por_ano = {int(a): metricas(g.obs.values, g.prev.values, g.atual.values, limiar) for a, g in D.groupby("ano_teste")}
     picos = eventos_pico(D.index + (pd.Timedelta(hours=h) if V4 else pd.Timedelta(0)), D.obs.values, D.prev.values, limiar)
@@ -565,10 +638,10 @@ def main():
     ap.add_argument("--v5", action="store_true", help="v4 + rede ANA por zona, validação em blocos com cheias, Early corrigido no integrado")
     ap.add_argument("--early-csv", default="", help="sufixo do CSV do Early (ex.: _p30)")
     ap.add_argument("--sementes", type=int, default=3)
-    ap.add_argument("--lag-early", type=int, default=5, help="atraso do IMERG Early em horas (v2: 5)")
+    ap.add_argument("--lag-early", type=int, default=6, help="atraso do IMERG Early em horas (artigo: 6; v2: 5)")
     ap.add_argument("--min-cobertura", type=float, default=0.0, help="cobertura mínima de um pluviômetro (v2: 0.5)")
     a = ap.parse_args()
-    global V6, OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, V4, V5, EARLY_CSV, SEEDS, COMMIT, EPOCAS, PACIENCIA
+    global CODIGO_HASH, V6, OUT, ANOS_TESTE, MIN_COB, LAG_EARLY, V3, V4, V5, EARLY_CSV, SEEDS, COMMIT, EPOCAS, PACIENCIA
     V6 = a.v6
     V5 = a.v5 or V6
     V4 = a.v4 or V5
@@ -579,6 +652,13 @@ def main():
     COMMIT = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=RAIZ).stdout.strip()
     if subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "codigo_python/11_igarss2027"], cwd=RAIZ).returncode:
         COMMIT += "-dirty"
+    import hashlib
+    hs = hashlib.sha1(Path(__file__).read_bytes())
+    for arq in ["niveis_horarios_2023_2026.csv", "ana_chuva_horaria.csv", "ana_postos.csv", "zonas_v5.geojson",
+                f"imerg_early_zonas{a.early_csv}.csv", "ecmwf_tp_zonas.csv", "ecmwf_publicacao.csv", "imerg_early_disponivel.csv"]:
+        if (DADOS / arq).exists():
+            hs.update((DADOS / arq).read_bytes())
+    CODIGO_HASH = hs.hexdigest()[:12]
     MIN_COB = a.min_cobertura
     LAG_EARLY = a.lag_early
     if a.saida:
@@ -588,17 +668,28 @@ def main():
     if a.fim:
         niv = niv[: pd.Timestamp(a.fim) + pd.Timedelta(hours=23)]
     ANOS_TESTE = sorted(set(niv.index.year))
+
+    def pronta(tag):
+        """Rodada só conta como pronta se o JSON abre, tem o mesmo código e dados (hash) e a previsão existe."""
+        try:
+            g = json.load(open(OUT / f"{tag}.json"))["geral"]
+        except Exception:
+            return False
+        return g.get("v6") == V6 and g.get("codigo_hash") == CODIGO_HASH and (OUT / f"{tag}_pred.csv.gz").exists()
     for alvo in a.alvos:
         for h in a.horizontes:
             for met in a.metodos:
                 for cfg in a.configs:
                     tag = f"{alvo.replace('.', '')}_h{h}_{cfg}_{met}"
-                    if (OUT / f"{tag}.json").exists():
+                    if pronta(tag):
                         continue
                     t0 = time.time()
                     m, pa, pk, D = rodar(alvo, h, cfg, met, niv)
-                    json.dump({"geral": m, "por_ano": pa, "picos": pk}, open(OUT / f"{tag}.json", "w"), indent=1)
-                    D.round(1).to_csv(OUT / f"{tag}_pred.csv.gz")
+                    # grava a previsão e só depois o JSON, de forma atômica: rodada interrompida nunca parece pronta
+                    tmp = OUT / f"{tag}_pred.tmp.csv.gz"
+                    D.round(1).to_csv(tmp); tmp.replace(OUT / f"{tag}_pred.csv.gz")
+                    tmp = OUT / f"{tag}.json.tmp"
+                    json.dump({"geral": m, "por_ano": pa, "picos": pk}, open(tmp, "w"), indent=1); tmp.replace(OUT / f"{tag}.json")
                     print(f"{tag:35s} NSE={m['NSE']:.3f} PERS={m['PERS']:.3f} RMSE={m['RMSE_cm']:.1f} "
                           f"PERS_cheia={m.get('PERS_cheia', float('nan')):.3f} RMSE_cheia={m.get('RMSE_cheia_cm', float('nan')):.1f} "
                           f"({time.time()-t0:.0f}s)", flush=True)

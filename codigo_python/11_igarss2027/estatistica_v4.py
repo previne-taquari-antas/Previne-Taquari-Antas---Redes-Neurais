@@ -7,7 +7,7 @@ de modo que a família de testes é idêntica entre versões.
 
 Para cada estação x horizonte x modelo:
   - comparações contra N0 (A, B_op, AB_op) e pareadas (B_op x A, AB_op x B_op, AB_op x A);
-  - dPERS do ensemble de 5 sementes e IC 95% por bootstrap circular em blocos de 7 dias;
+  - dPERS do ensemble das sementes (10 no artigo) e IC 95% por bootstrap circular em blocos de 7 dias;
   - Diebold-Mariano (erro quadrático, HAC Bartlett) com L = 168 h (principal) e L = 48 / 336 (sensibilidade);
   - Holm pré-especificado por estação x modelo sobre os 12 testes contra N0 (3 configs x 4 horizontes),
     BH-FDR global sobre os 72 testes contra N0 como sensibilidade; BH próprio para as pareadas;

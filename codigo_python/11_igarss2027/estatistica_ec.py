@@ -28,6 +28,7 @@ from scipy.stats import binomtest
 sys.path.insert(0, str(Path(__file__).parent))
 from estatistica_v4 import BASE, MONTANTE, comparar, holm, bh  # noqa: E402
 import experimento  # noqa: E402  (máscara ec_falta idêntica à usada no treino)
+experimento.V6 = experimento.V5 = experimento.V4 = experimento.V3 = True  # escolha de rodada pela hora real de publicação
 
 BASES = ["N0", "A", "B_op", "AB_op"]
 
