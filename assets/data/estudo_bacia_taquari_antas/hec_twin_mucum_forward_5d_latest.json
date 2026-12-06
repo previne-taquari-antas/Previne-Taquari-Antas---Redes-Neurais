@@ -1,6 +1,6 @@
 {
   "schema_version": "hec_twin_mucum_forward_5d_v5",
-  "generated_at_utc": "2026-12-05T23:24:43Z",
+  "generated_at_utc": "2026-12-06T02:49:01Z",
   "status": "research_forward_5d_antecedent_incomplete",
   "publishable": false,
   "research_only": true,
@@ -11,60 +11,61 @@
     "method": "delta_n_from_now_index_plus_observed_stage",
     "method_note": "ΔN = N_modelo(pico≥agora) − N_modelo(agora). Se há telemetria, N_ancorado(t) = N_obs + (N_modelo(t) − N_modelo(agora)). Janelas past+future usam o índice de agora (não o início do pad). Não inventa curva STZ; não mexe na RNA.",
     "now_index": 0,
-    "rain_forecast_mm_area_weighted": 40.024,
+    "rain_forecast_mm_area_weighted": 46.25,
     "horizon_hours": 120,
     "level_now": {
       "ok": true,
-      "stage_cm": 158.0,
-      "observed_at_utc": "2026-12-05T23:00:00Z",
-      "source": "ANA_telemetria",
-      "station": "86510000"
+      "stage_cm": 136.0,
+      "observed_at_utc": "2026-12-06T01:45:00Z",
+      "source": "previsao_ao_vivo_mucum.json",
+      "station": "86510000",
+      "fallback_reason": "The read operation timed out"
     },
     "q_now_from_rating_m3s": {
-      "q_m3s": 114.957,
+      "q_m3s": 84.121,
       "ok": true,
       "segment_number": 1,
       "safety_limit_cm": 1500.0
     },
     "primary": {
       "event_id": "BLEND",
-      "rise_cm": 65.18,
-      "peak_time_utc": "2026-12-10T20:00:00Z",
-      "peak_time_argmax_utc": "2026-12-10T21:00:00Z",
+      "rise_cm": 30.13,
+      "peak_time_utc": "2026-12-10T21:00:00Z",
+      "peak_time_argmax_utc": "2026-12-10T22:00:00Z",
       "peak_time_method": "first_reach_0.95_of_rise",
-      "peak_anchored_cm": 223.18,
-      "n_model_t0_cm": 158.0,
-      "n_model_peak_cm": 223.18
+      "peak_anchored_cm": 166.13,
+      "n_model_t0_cm": 136.0,
+      "n_model_peak_cm": 166.13
     },
     "ensemble_rise_cm": {
       "min": 0.0,
-      "primary": 65.18,
-      "max": 482.86,
+      "primary": 30.13,
+      "max": 516.0,
       "by_event": [
         {
           "event_id": "BLEND",
-          "rise_cm": 65.18,
-          "peak_anchored_cm": 223.18
+          "rise_cm": 30.13,
+          "peak_anchored_cm": 166.13
         },
         {
           "event_id": "E25",
           "rise_cm": 0.0,
-          "peak_anchored_cm": 158.0
+          "peak_anchored_cm": 136.0
         },
         {
           "event_id": "E20",
-          "rise_cm": 191.95,
-          "peak_anchored_cm": 349.95
+          "rise_cm": 215.05,
+          "peak_anchored_cm": 351.05
         },
         {
           "event_id": "E23",
-          "rise_cm": 301.52,
-          "peak_anchored_cm": 459.52
+          "rise_cm": 336.0,
+          "peak_anchored_cm": 472.0
         },
         {
           "event_id": "E28",
-          "rise_cm": 482.86,
-          "peak_anchored_cm": 640.86
+          "rise_cm": 516.0,
+          "peak_anchored_cm": 652.0
         },
         {
           "event_id": "E27",
@@ -73,7 +74,7 @@
         }
       ]
     },
-    "plain_pt": "Com ~40.0 mm de chuva prevista em 120 h e nível atual 158 cm em Muçum, o gêmeo HEC indica subida de ~65 cm (banda 0–483 cm), pico ancorado ~223 cm em 2026-12-10T20:00:00Z."
+    "plain_pt": "Com ~46.2 mm de chuva prevista em 120 h e nível atual 136 cm em Muçum, o gêmeo HEC indica subida de ~30 cm (banda 0–516 cm), pico ancorado ~166 cm em 2026-12-10T21:00:00Z."
   },
   "rating_curve_safety": {
     "schema_version": "mucum_rating_curve_safety_v1",
@@ -113,8 +114,8 @@
     "artifact": "hec_twin_ifs_spatial_forcing_5d_latest.json",
     "model": "ecmwf_ifs025_full_field",
     "horizon_hours": 120,
-    "area_weighted_total_mm": 40.024,
-    "generated_at_utc": "2026-12-05T23:24:41.076498Z",
+    "area_weighted_total_mm": 46.25,
+    "generated_at_utc": "2026-12-06T02:47:19.905191Z",
     "point_proxy_not_areal_mask": false,
     "spatial_field_full": true,
     "zone_artifact": "assets/data/estudo_bacia_taquari_antas/mucum_twin_subbasin_zones.geojson",
@@ -123,41 +124,41 @@
         "zone_geometry_km2": 3769.174,
         "ifs_overlap_km2": 3769.174,
         "ifs_cells_used": 13,
-        "total_mm": 35.193,
-        "min_hourly_mm": -0.0018,
-        "max_hourly_mm": 2.8989
+        "total_mm": 40.139,
+        "min_hourly_mm": -0.0006,
+        "max_hourly_mm": 2.1944
       },
       "SB_ANTAS_RESIDUAL": {
         "zone_geometry_km2": 8979.495,
         "ifs_overlap_km2": 8979.495,
         "ifs_cells_used": 33,
-        "total_mm": 40.851,
-        "min_hourly_mm": -0.0084,
-        "max_hourly_mm": 2.1283
+        "total_mm": 48.299,
+        "min_hourly_mm": -0.0021,
+        "max_hourly_mm": 2.5546
       },
       "SB_CARREIRO_7866": {
         "zone_geometry_km2": 2420.199,
         "ifs_overlap_km2": 2420.199,
         "ifs_cells_used": 12,
-        "total_mm": 39.626,
-        "min_hourly_mm": -0.0138,
-        "max_hourly_mm": 2.607
+        "total_mm": 46.564,
+        "min_hourly_mm": 0.0,
+        "max_hourly_mm": 2.1788
       },
       "SB_STZ_RESIDUAL": {
         "zone_geometry_km2": 327.597,
         "ifs_overlap_km2": 327.597,
         "ifs_cells_used": 14,
-        "total_mm": 63.837,
+        "total_mm": 54.759,
         "min_hourly_mm": 0.0,
-        "max_hourly_mm": 4.449
+        "max_hourly_mm": 2.8639
       },
       "SB_INC_MUCUM": {
         "zone_geometry_km2": 194.141,
         "ifs_overlap_km2": 194.141,
         "ifs_cells_used": 4,
-        "total_mm": 64.901,
+        "total_mm": 51.76,
         "min_hourly_mm": 0.0,
-        "max_hourly_mm": 4.5229
+        "max_hourly_mm": 2.9218
       }
     },
     "antecedent_rain": {
@@ -169,22 +170,10 @@
       "representative": false,
       "past_mm": null,
       "partial_sum_mm": 0.376,
-      "representative_hours": 55,
-      "missing_or_sparse_hours": 17,
-      "observation_generated_at_utc": "2026-12-05T23:24:38.508313Z",
+      "representative_hours": 58,
+      "missing_or_sparse_hours": 14,
+      "observation_generated_at_utc": "2026-12-06T02:47:17.635512Z",
       "sparse_hour_examples": [
-        {
-          "hour_local": "2026-12-02T19:00",
-          "gauges": 4
-        },
-        {
-          "hour_local": "2026-12-02T20:00",
-          "gauges": 4
-        },
-        {
-          "hour_local": "2026-12-02T21:00",
-          "gauges": 4
-        },
         {
           "hour_local": "2026-12-02T22:00",
           "gauges": 4
@@ -236,6 +225,10 @@
         {
           "hour_local": "2026-12-03T19:00",
           "gauges": 4
+        },
+        {
+          "hour_local": "2026-12-04T20:00",
+          "gauges": 17
         }
       ],
       "reason": "Some antecedent hours lack representative upstream rain gauges; dry state cannot be inferred"
@@ -250,11 +243,11 @@
         "event_id": "E25",
         "historical_aw_full_mm": 48.765,
         "historical_core_mean_mm": 6.175,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 8.741,
-        "distance": 0.1903,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 2.515,
+        "distance": 0.0626,
         "distance_detail": {
-          "rain_gap": 0.1792,
+          "rain_gap": 0.0516,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.0,
@@ -274,13 +267,13 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
@@ -289,11 +282,11 @@
         "event_id": "E20",
         "historical_aw_full_mm": 76.711,
         "historical_core_mean_mm": 31.133,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 36.687,
-        "distance": 0.4886,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 30.461,
+        "distance": 0.4075,
         "distance_detail": {
-          "rain_gap": 0.4782,
+          "rain_gap": 0.3971,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.0,
@@ -313,13 +306,13 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
@@ -328,11 +321,11 @@
         "event_id": "E23",
         "historical_aw_full_mm": 81.117,
         "historical_core_mean_mm": 33.983,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 41.093,
-        "distance": 0.9847,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 34.867,
+        "distance": 0.9079,
         "distance_detail": {
-          "rain_gap": 0.5066,
+          "rain_gap": 0.4298,
           "eff_gap": 0.0,
           "loss_penalty": 0.2,
           "donor_penalty": 0.25,
@@ -352,13 +345,13 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
@@ -367,11 +360,11 @@
         "event_id": "E28",
         "historical_aw_full_mm": 190.016,
         "historical_core_mean_mm": 196.567,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 149.992,
-        "distance": 1.0431,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 143.766,
+        "distance": 1.0103,
         "distance_detail": {
-          "rain_gap": 0.7894,
+          "rain_gap": 0.7566,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.25,
@@ -391,13 +384,13 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
@@ -406,11 +399,11 @@
         "event_id": "E27",
         "historical_aw_full_mm": 599.224,
         "historical_core_mean_mm": 639.023,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 559.2,
-        "distance": 1.2017,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 552.974,
+        "distance": 1.1913,
         "distance_detail": {
-          "rain_gap": 0.9332,
+          "rain_gap": 0.9228,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.25,
@@ -430,13 +423,13 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
@@ -446,13 +439,13 @@
     "wetness": {
       "is_wet": false,
       "past_aw_mm": null,
-      "stage_cm": 158.0,
+      "stage_cm": 136.0,
       "stage_rising": null,
       "wet_by_rain": false,
       "wet_by_stage": false,
-      "forecast_aw_mm": 40.024,
+      "forecast_aw_mm": 46.25,
       "antecedent_quality": "incomplete_observed_coverage",
-      "antecedent_representative_hours": 55,
+      "antecedent_representative_hours": 58,
       "antecedent_expected_hours": 72,
       "antecedent_status": "dry_not_confirmed"
     },
@@ -473,38 +466,38 @@
         "weights": [
           {
             "event_id": "E25",
-            "weight": 0.71796,
-            "distance": 0.1903
+            "weight": 0.880214,
+            "distance": 0.0626
           },
           {
             "event_id": "E20",
-            "weight": 0.162248,
-            "distance": 0.4886
+            "weight": 0.075314,
+            "distance": 0.4075
           },
           {
             "event_id": "E23",
-            "weight": 0.046274,
-            "distance": 0.9847
+            "weight": 0.01834,
+            "distance": 0.9079
           },
           {
             "event_id": "E28",
-            "weight": 0.041587,
-            "distance": 1.0431
+            "weight": 0.015057,
+            "distance": 1.0103
           },
           {
             "event_id": "E27",
-            "weight": 0.031932,
-            "distance": 1.2017
+            "weight": 0.011075,
+            "distance": 1.1913
           }
         ],
         "member_rises_cm": [
           0.0,
-          191.95,
-          301.52,
-          482.86,
+          215.05,
+          336.0,
+          516.0,
           0.0
         ],
-        "rise_blend_cm": 65.18,
+        "rise_blend_cm": 30.13,
         "note": "primary_rise_uses_weighted_member_rises_not_peak_of_blended_hydrograph"
       },
       "top_k": 5
@@ -512,11 +505,11 @@
   },
   "primary_member": {
     "event_id": "BLEND",
-    "peak_q_mucum_m3s": 237.734,
-    "peak_time_utc": "2026-12-10T21:00:00Z",
-    "peak_stage_mucum_cm": 223.18,
-    "rise_cm": 65.18,
-    "peak_anchored_cm": 223.18,
+    "peak_q_mucum_m3s": 151.553,
+    "peak_time_utc": "2026-12-10T22:00:00Z",
+    "peak_stage_mucum_cm": 166.13,
+    "rise_cm": 30.13,
+    "peak_anchored_cm": 166.13,
     "params": {
       "note": "consensus_blend_no_single_param_set"
     }
@@ -526,42 +519,42 @@
       "event_id": "BLEND",
       "analog": {
         "event_id": "BLEND",
-        "distance": 0.3432,
+        "distance": 0.1308,
         "blend_weights": [
           {
             "event_id": "E25",
-            "weight": 0.71796,
-            "distance": 0.1903
+            "weight": 0.880214,
+            "distance": 0.0626
           },
           {
             "event_id": "E20",
-            "weight": 0.162248,
-            "distance": 0.4886
+            "weight": 0.075314,
+            "distance": 0.4075
           },
           {
             "event_id": "E23",
-            "weight": 0.046274,
-            "distance": 0.9847
+            "weight": 0.01834,
+            "distance": 0.9079
           },
           {
             "event_id": "E28",
-            "weight": 0.041587,
-            "distance": 1.0431
+            "weight": 0.015057,
+            "distance": 1.0103
           },
           {
             "event_id": "E27",
-            "weight": 0.031932,
-            "distance": 1.2017
+            "weight": 0.011075,
+            "distance": 1.1913
           }
         ],
         "method": "distance_weighted_q_blend",
         "blend_mode": "distance"
       },
-      "peak_q_mucum_m3s": 237.734,
-      "peak_time_utc": "2026-12-10T21:00:00Z",
-      "peak_stage_mucum_cm": 223.18,
-      "rise_cm": 65.18,
-      "peak_anchored_cm": 223.18
+      "peak_q_mucum_m3s": 151.553,
+      "peak_time_utc": "2026-12-10T22:00:00Z",
+      "peak_stage_mucum_cm": 166.13,
+      "rise_cm": 30.13,
+      "peak_anchored_cm": 166.13
     },
     {
       "event_id": "E25",
@@ -569,11 +562,11 @@
         "event_id": "E25",
         "historical_aw_full_mm": 48.765,
         "historical_core_mean_mm": 6.175,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 8.741,
-        "distance": 0.1903,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 2.515,
+        "distance": 0.0626,
         "distance_detail": {
-          "rain_gap": 0.1792,
+          "rain_gap": 0.0516,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.0,
@@ -593,22 +586,22 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
       },
-      "peak_q_mucum_m3s": 114.957,
-      "peak_time_utc": "2026-12-05T22:00:00Z",
-      "peak_stage_mucum_cm": 158.0,
+      "peak_q_mucum_m3s": 84.121,
+      "peak_time_utc": "2026-12-06T01:00:00Z",
+      "peak_stage_mucum_cm": 136.0,
       "rise_cm": 0.0,
-      "peak_anchored_cm": 158.0
+      "peak_anchored_cm": 136.0
     },
     {
       "event_id": "E20",
@@ -616,11 +609,11 @@
         "event_id": "E20",
         "historical_aw_full_mm": 76.711,
         "historical_core_mean_mm": 31.133,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 36.687,
-        "distance": 0.4886,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 30.461,
+        "distance": 0.4075,
         "distance_detail": {
-          "rain_gap": 0.4782,
+          "rain_gap": 0.3971,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.0,
@@ -640,22 +633,22 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
       },
-      "peak_q_mucum_m3s": 530.71,
-      "peak_time_utc": "2026-12-10T20:00:00Z",
-      "peak_stage_mucum_cm": 349.95,
-      "rise_cm": 191.95,
-      "peak_anchored_cm": 349.95
+      "peak_q_mucum_m3s": 533.997,
+      "peak_time_utc": "2026-12-10T22:00:00Z",
+      "peak_stage_mucum_cm": 351.05,
+      "rise_cm": 215.05,
+      "peak_anchored_cm": 351.05
     },
     {
       "event_id": "E23",
@@ -663,11 +656,11 @@
         "event_id": "E23",
         "historical_aw_full_mm": 81.117,
         "historical_core_mean_mm": 33.983,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 41.093,
-        "distance": 0.9847,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 34.867,
+        "distance": 0.9079,
         "distance_detail": {
-          "rain_gap": 0.5066,
+          "rain_gap": 0.4298,
           "eff_gap": 0.0,
           "loss_penalty": 0.2,
           "donor_penalty": 0.25,
@@ -687,22 +680,22 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
       },
-      "peak_q_mucum_m3s": 896.123,
-      "peak_time_utc": "2026-12-10T21:00:00Z",
-      "peak_stage_mucum_cm": 459.52,
-      "rise_cm": 301.52,
-      "peak_anchored_cm": 459.52
+      "peak_q_mucum_m3s": 942.236,
+      "peak_time_utc": "2026-12-11T00:00:00Z",
+      "peak_stage_mucum_cm": 472.0,
+      "rise_cm": 336.0,
+      "peak_anchored_cm": 472.0
     },
     {
       "event_id": "E28",
@@ -710,11 +703,11 @@
         "event_id": "E28",
         "historical_aw_full_mm": 190.016,
         "historical_core_mean_mm": 196.567,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 149.992,
-        "distance": 1.0431,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 143.766,
+        "distance": 1.0103,
         "distance_detail": {
-          "rain_gap": 0.7894,
+          "rain_gap": 0.7566,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.25,
@@ -734,22 +727,22 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
       },
-      "peak_q_mucum_m3s": 1648.42,
-      "peak_time_utc": "2026-12-10T20:00:00Z",
-      "peak_stage_mucum_cm": 640.86,
-      "rise_cm": 482.86,
-      "peak_anchored_cm": 640.86
+      "peak_q_mucum_m3s": 1700.164,
+      "peak_time_utc": "2026-12-10T23:00:00Z",
+      "peak_stage_mucum_cm": 652.0,
+      "rise_cm": 516.0,
+      "peak_anchored_cm": 652.0
     },
     {
       "event_id": "E27",
@@ -757,11 +750,11 @@
         "event_id": "E27",
         "historical_aw_full_mm": 599.224,
         "historical_core_mean_mm": 639.023,
-        "forecast_aw_total_mm": 40.024,
-        "abs_mm_gap": 559.2,
-        "distance": 1.2017,
+        "forecast_aw_total_mm": 46.25,
+        "abs_mm_gap": 552.974,
+        "distance": 1.1913,
         "distance_detail": {
-          "rain_gap": 0.9332,
+          "rain_gap": 0.9228,
           "eff_gap": 0.0,
           "loss_penalty": 0.0,
           "donor_penalty": 0.25,
@@ -781,29 +774,26 @@
         "wetness": {
           "is_wet": false,
           "past_aw_mm": null,
-          "stage_cm": 158.0,
+          "stage_cm": 136.0,
           "stage_rising": null,
           "wet_by_rain": false,
           "wet_by_stage": false,
-          "forecast_aw_mm": 40.024,
+          "forecast_aw_mm": 46.25,
           "antecedent_quality": "incomplete_observed_coverage",
-          "antecedent_representative_hours": 55,
+          "antecedent_representative_hours": 58,
           "antecedent_expected_hours": 72,
           "antecedent_status": "dry_not_confirmed"
         }
       },
-      "peak_q_mucum_m3s": 114.957,
-      "peak_time_utc": "2026-12-05T22:00:00Z",
-      "peak_stage_mucum_cm": 158.0,
+      "peak_q_mucum_m3s": 84.121,
+      "peak_time_utc": "2026-12-06T01:00:00Z",
+      "peak_stage_mucum_cm": 136.0,
       "rise_cm": null,
       "peak_anchored_cm": null
     }
   ],
   "series_primary": {
     "time_utc": [
-      "2026-12-05T22:00:00Z",
-      "2026-12-05T23:00:00Z",
-      "2026-12-06T00:00:00Z",
       "2026-12-06T01:00:00Z",
       "2026-12-06T02:00:00Z",
       "2026-12-06T03:00:00Z",
@@ -920,826 +910,754 @@
       "2026-12-10T18:00:00Z",
       "2026-12-10T19:00:00Z",
       "2026-12-10T20:00:00Z",
-      "2026-12-10T21:00:00Z"
+      "2026-12-10T21:00:00Z",
+      "2026-12-10T22:00:00Z",
+      "2026-12-10T23:00:00Z",
+      "2026-12-11T00:00:00Z"
     ],
     "q_mucum_m3s": [
-      114.957,
-      114.396,
-      112.381,
-      108.264,
-      102.8,
-      96.633,
-      90.055,
-      83.453,
-      77.044,
-      70.986,
-      65.354,
-      60.181,
-      55.465,
-      51.187,
-      47.317,
-      43.821,
-      40.665,
-      37.815,
-      35.239,
-      32.907,
-      30.795,
-      28.88,
-      27.143,
-      25.567,
-      24.18,
-      22.981,
-      21.961,
-      21.069,
-      20.295,
-      19.654,
-      19.151,
-      18.784,
-      18.545,
-      18.421,
-      18.391,
-      18.443,
-      18.575,
-      18.797,
-      19.113,
-      19.516,
-      19.995,
-      20.538,
-      21.131,
-      21.771,
-      22.44,
-      23.128,
-      23.824,
-      24.53,
-      25.241,
-      25.941,
-      26.625,
-      27.25,
-      27.78,
-      28.195,
-      28.51,
-      28.735,
-      28.878,
-      28.952,
-      28.962,
-      28.907,
-      28.775,
-      28.561,
-      28.268,
-      27.908,
-      27.491,
-      27.025,
-      26.516,
-      25.972,
-      25.397,
-      24.798,
-      24.182,
-      23.556,
-      22.925,
-      22.295,
-      21.67,
-      21.052,
-      20.443,
-      19.846,
-      19.263,
-      18.693,
-      18.139,
-      17.601,
-      17.079,
-      16.575,
-      16.098,
-      15.661,
-      15.29,
-      15.043,
-      15.074,
-      15.591,
-      16.842,
-      19.049,
-      22.486,
-      27.298,
-      33.479,
-      40.881,
-      49.288,
-      58.482,
-      68.215,
-      78.289,
-      88.534,
-      98.814,
-      109.037,
-      119.163,
-      129.16,
-      139.001,
-      148.661,
-      158.122,
-      167.371,
-      176.388,
-      185.131,
-      193.566,
-      201.654,
-      209.347,
-      216.565,
-      223.12,
-      228.786,
-      233.313,
-      236.393,
-      237.734
+      84.121,
+      83.855,
+      82.9,
+      80.706,
+      77.334,
+      73.131,
+      68.413,
+      63.513,
+      58.656,
+      53.996,
+      49.616,
+      45.562,
+      41.841,
+      38.448,
+      35.366,
+      32.573,
+      30.045,
+      27.757,
+      25.687,
+      23.813,
+      22.116,
+      20.579,
+      19.184,
+      17.919,
+      16.794,
+      15.852,
+      15.154,
+      14.714,
+      14.513,
+      14.527,
+      14.74,
+      15.138,
+      15.686,
+      16.356,
+      17.121,
+      17.958,
+      18.847,
+      19.77,
+      20.715,
+      21.672,
+      22.635,
+      23.597,
+      24.555,
+      25.505,
+      26.44,
+      27.357,
+      28.252,
+      29.124,
+      29.973,
+      30.792,
+      31.559,
+      32.235,
+      32.745,
+      33.011,
+      33.017,
+      32.805,
+      32.424,
+      31.911,
+      31.301,
+      30.639,
+      29.946,
+      29.236,
+      28.517,
+      27.796,
+      27.075,
+      26.361,
+      25.654,
+      24.959,
+      24.275,
+      23.605,
+      22.948,
+      22.308,
+      21.682,
+      21.073,
+      20.48,
+      19.903,
+      19.342,
+      18.798,
+      18.269,
+      17.756,
+      17.258,
+      16.777,
+      16.311,
+      15.863,
+      15.447,
+      15.109,
+      14.919,
+      14.941,
+      15.26,
+      16.075,
+      17.653,
+      20.176,
+      23.666,
+      27.978,
+      32.924,
+      38.294,
+      43.933,
+      49.725,
+      55.581,
+      61.446,
+      67.293,
+      73.121,
+      78.939,
+      84.752,
+      90.574,
+      96.41,
+      102.246,
+      108.049,
+      113.79,
+      119.445,
+      124.983,
+      130.364,
+      135.507,
+      140.311,
+      144.612,
+      148.099,
+      150.448,
+      151.553,
+      151.609,
+      150.895
     ],
     "q_antas_m3s": [
-      71.036,
-      62.748,
-      55.511,
-      49.188,
-      43.661,
-      38.827,
-      34.597,
-      30.894,
-      27.649,
-      24.803,
-      22.306,
-      20.113,
-      18.186,
-      16.491,
-      14.997,
-      13.681,
-      12.52,
-      11.493,
-      10.585,
-      9.78,
-      9.065,
-      8.43,
-      7.865,
-      7.36,
-      6.909,
-      6.505,
-      6.318,
-      6.222,
-      6.21,
-      6.277,
-      6.354,
-      6.442,
-      6.536,
-      6.753,
-      7.087,
-      7.531,
-      7.987,
-      8.452,
-      8.927,
-      9.424,
-      9.943,
-      10.481,
-      11.018,
-      11.55,
-      12.08,
-      12.589,
-      13.079,
-      13.551,
-      14.005,
-      14.264,
-      14.453,
-      14.572,
-      14.626,
-      14.677,
-      14.726,
-      14.773,
+      50.414,
+      44.412,
+      39.149,
+      34.533,
+      30.483,
+      26.929,
+      23.81,
+      21.072,
+      18.668,
+      16.556,
       14.7,
-      14.513,
-      14.215,
-      13.906,
-      13.585,
-      13.254,
-      12.896,
-      12.514,
-      12.109,
-      11.702,
-      11.295,
-      10.887,
-      10.494,
-      10.116,
-      9.753,
-      9.403,
-      9.066,
-      8.742,
-      8.429,
-      8.129,
-      7.84,
-      7.561,
-      7.293,
-      7.035,
-      6.786,
-      6.561,
-      6.358,
-      6.175,
-      6.246,
-      6.562,
-      7.113,
-      8.601,
-      10.998,
-      14.277,
-      19.579,
-      26.853,
-      36.045,
-      45.58,
-      55.446,
-      65.631,
-      75.53,
-      85.15,
-      94.5,
-      103.623,
-      112.527,
-      121.216,
-      129.663,
-      137.874,
-      145.842,
-      153.577,
-      161.083,
-      168.175,
-      174.998,
-      181.55,
-      187.637,
-      193.117,
-      197.879,
-      201.826,
-      204.609,
-      205.443,
-      204.6,
-      201.9,
-      198.275,
-      194.057
+      13.068,
+      11.634,
+      10.373,
+      9.263,
+      8.286,
+      7.425,
+      6.667,
+      5.998,
+      5.409,
+      4.889,
+      4.429,
+      4.023,
+      3.664,
+      3.637,
+      3.93,
+      4.53,
+      5.291,
+      6.207,
+      7.27,
+      8.319,
+      9.352,
+      10.367,
+      11.363,
+      12.336,
+      13.289,
+      14.224,
+      15.141,
+      16.041,
+      16.918,
+      17.772,
+      18.605,
+      19.415,
+      20.203,
+      20.971,
+      21.717,
+      22.443,
+      23.025,
+      23.47,
+      23.743,
+      23.882,
+      23.763,
+      23.415,
+      22.932,
+      22.395,
+      21.819,
+      21.208,
+      20.617,
+      20.043,
+      19.481,
+      18.932,
+      18.395,
+      17.876,
+      17.372,
+      16.883,
+      16.409,
+      15.95,
+      15.504,
+      15.072,
+      14.654,
+      14.248,
+      13.854,
+      13.472,
+      13.101,
+      12.742,
+      12.393,
+      12.055,
+      11.726,
+      11.407,
+      11.098,
+      10.798,
+      10.534,
+      10.305,
+      10.111,
+      10.23,
+      10.651,
+      11.367,
+      13.933,
+      18.305,
+      24.439,
+      30.654,
+      36.944,
+      43.306,
+      49.509,
+      55.556,
+      61.451,
+      67.204,
+      72.814,
+      78.29,
+      83.794,
+      89.325,
+      94.881,
+      100.478,
+      106.112,
+      111.755,
+      117.229,
+      122.54,
+      127.594,
+      132.395,
+      136.912,
+      141.076,
+      144.766,
+      146.684,
+      146.972,
+      145.479,
+      143.566,
+      141.354,
+      139.076,
+      136.76,
+      134.404
     ],
     "q_carreiro_confluence_m3s": [
-      108.003,
-      103.451,
-      96.006,
-      88.704,
-      81.267,
-      74.348,
-      67.92,
-      62.087,
-      56.811,
-      52.073,
-      47.822,
-      44.012,
-      40.598,
-      37.535,
-      34.785,
-      32.312,
-      30.086,
-      28.078,
-      26.271,
-      24.642,
-      23.173,
-      21.847,
-      20.652,
-      19.572,
-      18.654,
-      17.887,
-      17.259,
-      16.775,
-      16.423,
-      16.191,
-      16.063,
-      16.009,
-      16.007,
-      16.052,
-      16.185,
-      16.424,
-      16.769,
-      17.187,
-      17.657,
-      18.167,
-      18.714,
-      19.294,
-      19.902,
-      20.521,
-      21.145,
-      21.772,
-      22.39,
-      22.994,
-      23.575,
-      24.071,
-      24.415,
-      24.613,
-      24.729,
-      24.766,
-      24.752,
-      24.71,
-      24.649,
-      24.531,
-      24.32,
-      24.006,
-      23.622,
-      23.196,
-      22.74,
-      22.254,
-      21.738,
-      21.194,
-      20.63,
-      20.056,
-      19.475,
-      18.897,
-      18.324,
-      17.759,
-      17.202,
-      16.664,
-      16.143,
-      15.641,
-      15.156,
-      14.687,
-      14.236,
-      13.8,
-      13.38,
-      12.984,
-      12.62,
-      12.29,
-      12.048,
-      11.993,
-      12.157,
-      12.907,
-      14.582,
-      17.105,
-      20.905,
-      26.446,
-      33.842,
-      42.652,
-      52.233,
-      62.505,
-      73.052,
-      83.552,
-      93.943,
-      104.164,
-      114.203,
-      124.045,
-      133.658,
-      143.027,
-      152.148,
-      161.027,
-      169.653,
-      178.028,
-      186.087,
-      193.807,
-      201.162,
-      208.055,
-      214.285,
-      219.788,
-      224.283,
-      227.46,
-      229.075,
-      228.803,
-      226.667,
-      223.096
+      78.784,
+      76.485,
+      71.962,
+      66.888,
+      61.564,
+      56.423,
+      51.57,
+      47.094,
+      43.006,
+      39.301,
+      35.954,
+      32.938,
+      30.221,
+      27.776,
+      25.575,
+      23.591,
+      21.803,
+      20.191,
+      18.735,
+      17.42,
+      16.232,
+      15.175,
+      14.237,
+      13.409,
+      12.814,
+      12.577,
+      12.675,
+      13.033,
+      13.579,
+      14.328,
+      15.195,
+      16.109,
+      17.055,
+      18.016,
+      18.981,
+      19.944,
+      20.9,
+      21.848,
+      22.786,
+      23.714,
+      24.626,
+      25.522,
+      26.397,
+      27.249,
+      28.075,
+      28.873,
+      29.626,
+      30.338,
+      30.96,
+      31.433,
+      31.723,
+      31.749,
+      31.479,
+      30.96,
+      30.283,
+      29.551,
+      28.762,
+      27.969,
+      27.197,
+      26.44,
+      25.7,
+      24.976,
+      24.265,
+      23.57,
+      22.892,
+      22.231,
+      21.589,
+      20.965,
+      20.36,
+      19.775,
+      19.208,
+      18.66,
+      18.128,
+      17.613,
+      17.115,
+      16.631,
+      16.163,
+      15.71,
+      15.274,
+      14.855,
+      14.452,
+      14.065,
+      13.702,
+      13.37,
+      13.212,
+      13.356,
+      13.781,
+      14.66,
+      16.634,
+      19.952,
+      24.605,
+      29.98,
+      35.874,
+      41.996,
+      48.156,
+      54.293,
+      60.354,
+      66.316,
+      72.165,
+      77.954,
+      83.751,
+      89.557,
+      95.391,
+      101.262,
+      107.169,
+      113.037,
+      118.779,
+      124.395,
+      129.825,
+      134.996,
+      139.873,
+      144.341,
+      148.282,
+      151.198,
+      152.724,
+      152.681,
+      151.584,
+      149.856,
+      147.846,
+      145.621
     ],
     "q_stz_diagnostic_m3s": [
-      112.217,
-      110.783,
-      105.89,
-      98.654,
-      91.057,
-      83.534,
-      76.48,
-      69.974,
-      64.065,
-      58.729,
-      53.933,
-      49.629,
-      45.77,
-      42.307,
-      39.196,
-      36.399,
-      33.879,
-      31.607,
-      29.552,
-      27.693,
-      26.01,
-      24.487,
-      23.108,
-      21.861,
-      20.762,
-      19.816,
-      19.025,
-      18.355,
-      17.817,
-      17.411,
-      17.128,
-      16.963,
-      16.895,
-      16.905,
-      16.978,
-      17.123,
-      17.348,
-      17.666,
-      18.065,
-      18.533,
-      19.059,
-      19.634,
-      20.248,
-      20.897,
-      21.565,
-      22.243,
-      22.925,
-      23.607,
-      24.282,
-      24.938,
-      25.553,
-      26.062,
-      26.449,
-      26.714,
-      26.884,
-      26.974,
-      27.002,
-      26.982,
-      26.91,
-      26.768,
-      26.545,
-      26.244,
-      25.879,
-      25.464,
-      25.004,
-      24.506,
-      23.972,
-      23.41,
-      22.827,
-      22.23,
-      21.623,
-      21.013,
-      20.405,
-      19.802,
-      19.208,
-      18.628,
-      18.062,
-      17.512,
-      16.977,
-      16.46,
-      15.96,
-      15.476,
-      15.011,
-      14.57,
-      14.162,
-      13.817,
-      13.585,
-      13.556,
-      13.975,
-      15.067,
-      17.044,
-      20.269,
-      25.149,
-      31.75,
-      39.788,
-      48.831,
-      58.614,
-      68.847,
-      79.287,
-      89.795,
-      100.236,
-      110.549,
-      120.694,
-      130.667,
-      140.44,
-      149.997,
-      159.328,
-      168.421,
-      177.276,
-      185.858,
-      194.13,
-      202.057,
-      209.585,
-      216.625,
-      223.038,
-      228.562,
-      232.904,
-      235.665,
-      236.507,
-      235.423
+      82.019,
+      81.193,
+      78.327,
+      73.675,
+      68.401,
+      62.993,
+      57.777,
+      52.881,
+      48.369,
+      44.252,
+      40.519,
+      37.146,
+      34.102,
+      31.358,
+      28.883,
+      26.651,
+      24.637,
+      22.816,
+      21.171,
+      19.683,
+      18.337,
+      17.114,
+      16.011,
+      15.018,
+      14.161,
+      13.515,
+      13.15,
+      13.059,
+      13.21,
+      13.569,
+      14.122,
+      14.827,
+      15.636,
+      16.521,
+      17.457,
+      18.427,
+      19.413,
+      20.407,
+      21.4,
+      22.389,
+      23.372,
+      24.341,
+      25.297,
+      26.235,
+      27.15,
+      28.039,
+      28.902,
+      29.733,
+      30.532,
+      31.273,
+      31.926,
+      32.427,
+      32.685,
+      32.656,
+      32.374,
+      31.902,
+      31.3,
+      30.601,
+      29.856,
+      29.098,
+      28.337,
+      27.58,
+      26.832,
+      26.095,
+      25.369,
+      24.657,
+      23.96,
+      23.28,
+      22.615,
+      21.969,
+      21.341,
+      20.73,
+      20.137,
+      19.563,
+      19.006,
+      18.466,
+      17.943,
+      17.436,
+      16.944,
+      16.469,
+      16.009,
+      15.567,
+      15.143,
+      14.739,
+      14.38,
+      14.151,
+      14.133,
+      14.382,
+      15.181,
+      17.031,
+      20.174,
+      24.499,
+      29.58,
+      35.165,
+      41.035,
+      47.031,
+      53.067,
+      59.084,
+      65.039,
+      70.916,
+      76.731,
+      82.518,
+      88.29,
+      94.068,
+      99.865,
+      105.679,
+      111.473,
+      117.196,
+      122.83,
+      128.337,
+      133.676,
+      138.782,
+      143.552,
+      147.739,
+      150.878,
+      152.611,
+      152.91,
+      152.177,
+      150.784,
+      148.994
     ],
     "n_mucum_cm": [
-      158.0,
-      157.62,
-      156.23,
-      153.33,
-      149.36,
-      144.79,
-      139.81,
-      134.68,
-      129.55,
-      124.56,
-      119.77,
-      115.22,
-      110.95,
-      106.94,
-      103.2,
-      99.71,
-      96.47,
-      93.44,
-      90.63,
-      88.01,
-      85.56,
-      83.29,
-      81.17,
-      79.2,
-      77.45,
-      75.96,
-      74.7,
-      73.58,
-      72.56,
-      71.64,
-      70.84,
-      70.15,
-      69.57,
-      69.06,
-      68.65,
-      68.29,
-      67.99,
-      67.75,
-      67.58,
-      67.46,
-      67.39,
-      67.37,
+      136.0,
+      135.79,
+      135.07,
+      133.34,
+      130.66,
+      127.27,
+      123.38,
+      119.24,
+      115.03,
+      110.86,
+      106.82,
+      102.96,
+      99.29,
+      95.85,
+      92.62,
+      89.59,
+      86.76,
+      84.13,
+      81.67,
+      79.38,
+      77.23,
+      75.24,
+      73.37,
+      71.63,
+      70.07,
+      68.82,
+      67.96,
       67.38,
-      67.4,
-      67.46,
-      67.51,
-      67.58,
-      67.65,
-      67.72,
-      67.8,
-      67.86,
-      67.87,
-      67.79,
-      68.71,
-      68.49,
-      68.23,
-      67.95,
-      67.63,
-      67.3,
       66.95,
-      66.57,
-      66.15,
-      65.72,
-      65.25,
-      64.77,
-      64.27,
-      63.75,
-      63.23,
-      62.69,
-      62.15,
-      61.6,
-      61.06,
-      60.51,
-      59.97,
-      59.43,
-      58.9,
-      58.37,
-      57.86,
-      57.35,
-      56.85,
-      56.36,
-      55.89,
-      55.42,
-      54.96,
-      54.53,
-      54.15,
-      53.86,
-      53.76,
-      54.1,
-      55.12,
-      56.96,
-      59.69,
-      63.55,
-      67.66,
-      73.83,
-      80.79,
-      88.1,
-      95.36,
-      102.45,
-      109.31,
-      115.86,
-      122.07,
-      127.95,
-      133.52,
-      138.79,
-      143.77,
-      148.52,
-      153.07,
-      157.41,
-      161.44,
-      165.25,
-      168.89,
-      172.34,
-      175.62,
-      178.7,
-      181.53,
-      184.06,
-      186.19,
-      187.74,
-      188.57
+      66.65,
+      66.47,
+      66.37,
+      66.33,
+      66.33,
+      66.36,
+      66.42,
+      66.48,
+      66.55,
+      66.64,
+      66.71,
+      66.78,
+      66.83,
+      66.88,
+      66.93,
+      66.97,
+      67.02,
+      67.06,
+      67.09,
+      67.12,
+      67.15,
+      67.15,
+      67.12,
+      67.39,
+      67.18,
+      66.87,
+      66.47,
+      66.0,
+      65.49,
+      64.95,
+      64.38,
+      63.82,
+      63.26,
+      62.71,
+      62.17,
+      61.62,
+      61.09,
+      60.56,
+      60.05,
+      59.53,
+      59.04,
+      58.54,
+      58.06,
+      57.58,
+      57.1,
+      56.63,
+      56.18,
+      55.73,
+      55.29,
+      54.86,
+      54.45,
+      54.03,
+      53.64,
+      53.25,
+      52.87,
+      52.51,
+      52.21,
+      52.02,
+      51.98,
+      52.18,
+      53.17,
+      55.82,
+      60.19,
+      65.7,
+      71.71,
+      77.84,
+      83.82,
+      89.58,
+      95.08,
+      100.32,
+      105.28,
+      109.99,
+      114.47,
+      118.76,
+      122.89,
+      126.86,
+      130.69,
+      134.4,
+      137.9,
+      141.28,
+      144.52,
+      147.65,
+      150.65,
+      153.49,
+      156.17,
+      158.6,
+      160.55,
+      161.86,
+      162.43,
+      162.4,
+      161.91
     ],
     "n_mucum_meta": [
       {
-        "stage_cm": 158.0,
+        "stage_cm": 136.0,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 157.62,
+        "stage_cm": 135.79,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 156.23,
+        "stage_cm": 135.07,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 153.33,
+        "stage_cm": 133.34,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 149.36,
+        "stage_cm": 130.66,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 144.79,
+        "stage_cm": 127.27,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 139.81,
+        "stage_cm": 123.38,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 134.68,
+        "stage_cm": 119.24,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 129.55,
+        "stage_cm": 115.03,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 124.56,
+        "stage_cm": 110.86,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 119.77,
+        "stage_cm": 106.82,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 115.22,
+        "stage_cm": 102.96,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 110.95,
+        "stage_cm": 99.29,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 106.94,
+        "stage_cm": 95.85,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 103.2,
+        "stage_cm": 92.62,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 99.71,
+        "stage_cm": 89.59,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 96.47,
+        "stage_cm": 86.76,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 93.44,
+        "stage_cm": 84.13,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 90.63,
+        "stage_cm": 81.67,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 88.01,
+        "stage_cm": 79.38,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 85.56,
+        "stage_cm": 77.23,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 83.29,
+        "stage_cm": 75.24,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 81.17,
+        "stage_cm": 73.37,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 79.2,
+        "stage_cm": 71.63,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 77.45,
+        "stage_cm": 70.07,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 75.96,
+        "stage_cm": 68.82,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 74.7,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 73.58,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 72.56,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 71.64,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 70.84,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 70.15,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 69.57,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 69.06,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 68.65,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 68.29,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.99,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.75,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.58,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.46,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.39,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.37,
+        "stage_cm": 67.96,
         "ok": true,
         "source": "n_blend"
       },
@@ -1749,1838 +1667,1913 @@
         "source": "n_blend"
       },
       {
-        "stage_cm": 67.4,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.46,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.51,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.58,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.65,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.72,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.8,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.86,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.87,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.79,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 68.71,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 68.49,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 68.23,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.95,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.63,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
-        "stage_cm": 67.3,
-        "ok": true,
-        "source": "n_blend"
-      },
-      {
         "stage_cm": 66.95,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 66.57,
+        "stage_cm": 66.65,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 66.15,
+        "stage_cm": 66.47,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 65.72,
+        "stage_cm": 66.37,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 65.25,
+        "stage_cm": 66.33,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 64.77,
+        "stage_cm": 66.33,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 64.27,
+        "stage_cm": 66.36,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 63.75,
+        "stage_cm": 66.42,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 63.23,
+        "stage_cm": 66.48,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 62.69,
+        "stage_cm": 66.55,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 62.15,
+        "stage_cm": 66.64,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 61.6,
+        "stage_cm": 66.71,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 61.06,
+        "stage_cm": 66.78,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 60.51,
+        "stage_cm": 66.83,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 59.97,
+        "stage_cm": 66.88,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 59.43,
+        "stage_cm": 66.93,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 58.9,
+        "stage_cm": 66.97,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 58.37,
+        "stage_cm": 67.02,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 57.86,
+        "stage_cm": 67.06,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 57.35,
+        "stage_cm": 67.09,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 56.85,
+        "stage_cm": 67.12,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 56.36,
+        "stage_cm": 67.15,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 55.89,
+        "stage_cm": 67.15,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 55.42,
+        "stage_cm": 67.12,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 54.96,
+        "stage_cm": 67.39,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 54.53,
+        "stage_cm": 67.18,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 54.15,
+        "stage_cm": 66.87,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 53.86,
+        "stage_cm": 66.47,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 53.76,
+        "stage_cm": 66.0,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 54.1,
+        "stage_cm": 65.49,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 55.12,
+        "stage_cm": 64.95,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 56.96,
+        "stage_cm": 64.38,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 59.69,
+        "stage_cm": 63.82,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 63.55,
+        "stage_cm": 63.26,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 67.66,
+        "stage_cm": 62.71,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 73.83,
+        "stage_cm": 62.17,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 80.79,
+        "stage_cm": 61.62,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 88.1,
+        "stage_cm": 61.09,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 95.36,
+        "stage_cm": 60.56,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 102.45,
+        "stage_cm": 60.05,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 109.31,
+        "stage_cm": 59.53,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 115.86,
+        "stage_cm": 59.04,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 122.07,
+        "stage_cm": 58.54,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 127.95,
+        "stage_cm": 58.06,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 133.52,
+        "stage_cm": 57.58,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 138.79,
+        "stage_cm": 57.1,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 143.77,
+        "stage_cm": 56.63,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 148.52,
+        "stage_cm": 56.18,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 153.07,
+        "stage_cm": 55.73,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 157.41,
+        "stage_cm": 55.29,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 161.44,
+        "stage_cm": 54.86,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 165.25,
+        "stage_cm": 54.45,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 168.89,
+        "stage_cm": 54.03,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 172.34,
+        "stage_cm": 53.64,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 175.62,
+        "stage_cm": 53.25,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 178.7,
+        "stage_cm": 52.87,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 181.53,
+        "stage_cm": 52.51,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 184.06,
+        "stage_cm": 52.21,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 186.19,
+        "stage_cm": 52.02,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 187.74,
+        "stage_cm": 51.98,
         "ok": true,
         "source": "n_blend"
       },
       {
-        "stage_cm": 188.57,
+        "stage_cm": 52.18,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 53.17,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 55.82,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 60.19,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 65.7,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 71.71,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 77.84,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 83.82,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 89.58,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 95.08,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 100.32,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 105.28,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 109.99,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 114.47,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 118.76,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 122.89,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 126.86,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 130.69,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 134.4,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 137.9,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 141.28,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 144.52,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 147.65,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 150.65,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 153.49,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 156.17,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 158.6,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 160.55,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 161.86,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 162.43,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 162.4,
+        "ok": true,
+        "source": "n_blend"
+      },
+      {
+        "stage_cm": 161.91,
         "ok": true,
         "source": "n_blend"
       }
     ],
     "n_mucum_anchored_cm": [
-      158.0,
-      157.19,
-      154.23,
-      148.04,
-      139.58,
-      129.83,
-      119.22,
-      108.28,
-      97.34,
-      86.7,
-      76.49,
-      66.79,
-      57.68,
-      49.13,
-      41.16,
-      33.72,
-      26.81,
-      20.35,
-      14.36,
-      8.77,
-      3.55,
-      -1.29,
-      -5.81,
-      -10.01,
-      -13.75,
-      -16.92,
-      -19.61,
-      -22.0,
-      -24.17,
-      -26.13,
-      -27.84,
-      -29.31,
-      -30.55,
-      -31.63,
-      -32.51,
-      -33.28,
-      -33.92,
-      -34.43,
-      -34.79,
-      -35.05,
-      -35.19,
-      -35.24,
-      -35.22,
-      -35.17,
-      -35.05,
-      -34.94,
-      -34.79,
-      -34.64,
-      -34.49,
-      -34.32,
-      -34.19,
-      -34.17,
-      -34.34,
-      -32.38,
-      -32.85,
-      -33.4,
-      -34.0,
-      -34.68,
-      -35.39,
-      -36.13,
-      -36.94,
-      -37.84,
-      -38.76,
-      -39.76,
-      -40.78,
-      -41.85,
-      -42.96,
-      -44.06,
-      -45.22,
-      -46.37,
-      -47.54,
-      -48.69,
-      -49.86,
-      -51.02,
-      -52.17,
-      -53.3,
-      -54.43,
-      -55.51,
-      -56.6,
-      -57.67,
-      -58.71,
-      -59.71,
-      -60.72,
-      -61.7,
-      -62.61,
-      -63.42,
-      -64.04,
-      -64.26,
-      -63.53,
-      -61.36,
-      -57.43,
-      -51.61,
-      -43.38,
-      -34.62,
-      -21.46,
-      -6.62,
-      8.96,
-      24.44,
-      39.56,
-      54.19,
-      68.15,
-      81.39,
-      93.93,
-      105.8,
-      117.04,
-      127.66,
-      137.79,
-      147.49,
-      156.74,
-      165.33,
-      173.46,
-      181.22,
-      188.58,
-      195.57,
-      202.14,
-      208.17,
-      213.56,
-      218.11,
-      221.41,
-      223.18
+      136.0,
+      135.76,
+      134.94,
+      132.97,
+      129.91,
+      126.05,
+      121.61,
+      116.89,
+      112.09,
+      107.34,
+      102.74,
+      98.33,
+      94.15,
+      90.23,
+      86.55,
+      83.09,
+      79.87,
+      76.87,
+      74.06,
+      71.45,
+      69.0,
+      66.73,
+      64.6,
+      62.62,
+      60.84,
+      59.42,
+      58.43,
+      57.77,
+      57.28,
+      56.94,
+      56.74,
+      56.62,
+      56.58,
+      56.58,
+      56.61,
+      56.68,
+      56.75,
+      56.83,
+      56.93,
+      57.01,
+      57.09,
+      57.15,
+      57.2,
+      57.26,
+      57.31,
+      57.36,
+      57.41,
+      57.44,
+      57.48,
+      57.51,
+      57.51,
+      57.48,
+      57.79,
+      57.55,
+      57.19,
+      56.74,
+      56.2,
+      55.62,
+      55.0,
+      54.35,
+      53.72,
+      53.08,
+      52.45,
+      51.83,
+      51.21,
+      50.6,
+      50.0,
+      49.42,
+      48.82,
+      48.27,
+      47.7,
+      47.15,
+      46.6,
+      46.05,
+      45.52,
+      45.01,
+      44.49,
+      43.99,
+      43.5,
+      43.03,
+      42.55,
+      42.11,
+      41.67,
+      41.23,
+      40.82,
+      40.48,
+      40.26,
+      40.22,
+      40.45,
+      41.57,
+      44.6,
+      49.58,
+      55.86,
+      62.71,
+      69.7,
+      76.52,
+      83.08,
+      89.35,
+      95.33,
+      100.98,
+      106.35,
+      111.46,
+      116.35,
+      121.05,
+      125.58,
+      129.95,
+      134.18,
+      138.17,
+      142.02,
+      145.71,
+      149.28,
+      152.7,
+      155.94,
+      158.99,
+      161.76,
+      163.99,
+      165.48,
+      166.13,
+      166.1,
+      165.54
     ],
     "delta_n_from_now_cm": [
       0.0,
-      -0.81,
-      -3.77,
-      -9.96,
-      -18.42,
-      -28.17,
-      -38.78,
-      -49.72,
-      -60.66,
-      -71.3,
-      -81.51,
-      -91.21,
-      -100.32,
-      -108.87,
-      -116.84,
-      -124.28,
-      -131.19,
-      -137.65,
-      -143.64,
-      -149.23,
-      -154.45,
-      -159.29,
-      -163.81,
-      -168.01,
-      -171.75,
-      -174.92,
-      -177.61,
-      -180.0,
-      -182.17,
-      -184.13,
-      -185.84,
-      -187.31,
-      -188.55,
-      -189.63,
-      -190.51,
-      -191.28,
-      -191.92,
-      -192.43,
-      -192.79,
-      -193.05,
-      -193.19,
-      -193.24,
-      -193.22,
-      -193.17,
-      -193.05,
-      -192.94,
-      -192.79,
-      -192.64,
-      -192.49,
-      -192.32,
-      -192.19,
-      -192.17,
-      -192.34,
-      -190.38,
-      -190.85,
-      -191.4,
-      -192.0,
-      -192.68,
-      -193.39,
-      -194.13,
-      -194.94,
-      -195.84,
-      -196.76,
-      -197.76,
-      -198.78,
-      -199.85,
-      -200.96,
-      -202.06,
-      -203.22,
-      -204.37,
-      -205.54,
-      -206.69,
-      -207.86,
-      -209.02,
-      -210.17,
-      -211.3,
-      -212.43,
-      -213.51,
-      -214.6,
-      -215.67,
-      -216.71,
-      -217.71,
-      -218.72,
-      -219.7,
-      -220.61,
-      -221.42,
-      -222.04,
-      -222.26,
-      -221.53,
-      -219.36,
-      -215.43,
-      -209.61,
-      -201.38,
-      -192.62,
-      -179.46,
-      -164.62,
-      -149.04,
-      -133.56,
-      -118.44,
-      -103.81,
-      -89.85,
-      -76.61,
-      -64.07,
-      -52.2,
-      -40.96,
-      -30.34,
-      -20.21,
-      -10.51,
-      -1.26,
-      7.33,
-      15.46,
-      23.22,
-      30.58,
-      37.57,
-      44.14,
-      50.17,
-      55.56,
-      60.11,
-      63.41,
-      65.18
+      -0.24,
+      -1.06,
+      -3.03,
+      -6.09,
+      -9.95,
+      -14.39,
+      -19.11,
+      -23.91,
+      -28.66,
+      -33.26,
+      -37.67,
+      -41.85,
+      -45.77,
+      -49.45,
+      -52.91,
+      -56.13,
+      -59.13,
+      -61.94,
+      -64.55,
+      -67.0,
+      -69.27,
+      -71.4,
+      -73.38,
+      -75.16,
+      -76.58,
+      -77.57,
+      -78.23,
+      -78.72,
+      -79.06,
+      -79.26,
+      -79.38,
+      -79.42,
+      -79.42,
+      -79.39,
+      -79.32,
+      -79.25,
+      -79.17,
+      -79.07,
+      -78.99,
+      -78.91,
+      -78.85,
+      -78.8,
+      -78.74,
+      -78.69,
+      -78.64,
+      -78.59,
+      -78.56,
+      -78.52,
+      -78.49,
+      -78.49,
+      -78.52,
+      -78.21,
+      -78.45,
+      -78.81,
+      -79.26,
+      -79.8,
+      -80.38,
+      -81.0,
+      -81.65,
+      -82.28,
+      -82.92,
+      -83.55,
+      -84.17,
+      -84.79,
+      -85.4,
+      -86.0,
+      -86.58,
+      -87.18,
+      -87.73,
+      -88.3,
+      -88.85,
+      -89.4,
+      -89.95,
+      -90.48,
+      -90.99,
+      -91.51,
+      -92.01,
+      -92.5,
+      -92.97,
+      -93.45,
+      -93.89,
+      -94.33,
+      -94.77,
+      -95.18,
+      -95.52,
+      -95.74,
+      -95.78,
+      -95.55,
+      -94.43,
+      -91.4,
+      -86.42,
+      -80.14,
+      -73.29,
+      -66.3,
+      -59.48,
+      -52.92,
+      -46.65,
+      -40.67,
+      -35.02,
+      -29.65,
+      -24.54,
+      -19.65,
+      -14.95,
+      -10.42,
+      -6.05,
+      -1.82,
+      2.17,
+      6.02,
+      9.71,
+      13.28,
+      16.7,
+      19.94,
+      22.99,
+      25.76,
+      27.99,
+      29.48,
+      30.13,
+      30.1,
+      29.54
     ]
   },
   "q_mucum_band_m3s": [
     {
-      "min": 114.957,
-      "max": 114.957,
-      "primary": 114.957
+      "min": 84.121,
+      "max": 84.121,
+      "primary": 84.121
     },
     {
-      "min": 112.422,
-      "max": 114.931,
-      "primary": 114.396
+      "min": 82.266,
+      "max": 84.102,
+      "primary": 83.855
     },
     {
-      "min": 103.088,
-      "max": 114.863,
-      "primary": 112.381
+      "min": 75.436,
+      "max": 84.052,
+      "primary": 82.9
     },
     {
-      "min": 87.286,
-      "max": 114.676,
-      "primary": 108.264
+      "min": 63.872,
+      "max": 83.915,
+      "primary": 80.706
     },
     {
-      "min": 72.101,
-      "max": 114.282,
-      "primary": 102.8
+      "min": 52.76,
+      "max": 83.627,
+      "primary": 77.334
     },
     {
-      "min": 59.785,
-      "max": 113.669,
-      "primary": 96.633
+      "min": 43.748,
+      "max": 83.179,
+      "primary": 73.131
     },
     {
-      "min": 49.464,
-      "max": 112.865,
-      "primary": 90.055
+      "min": 36.196,
+      "max": 82.59,
+      "primary": 68.413
     },
     {
-      "min": 41.084,
-      "max": 111.915,
-      "primary": 83.453
+      "min": 30.064,
+      "max": 81.895,
+      "primary": 63.513
     },
     {
-      "min": 34.168,
-      "max": 110.86,
-      "primary": 77.044
+      "min": 25.003,
+      "max": 81.123,
+      "primary": 58.656
     },
     {
-      "min": 28.49,
-      "max": 109.736,
-      "primary": 70.986
+      "min": 20.848,
+      "max": 80.3,
+      "primary": 53.996
     },
     {
-      "min": 23.796,
-      "max": 108.569,
-      "primary": 65.354
+      "min": 17.413,
+      "max": 79.447,
+      "primary": 49.616
     },
     {
-      "min": 19.913,
-      "max": 107.38,
-      "primary": 60.181
+      "min": 14.572,
+      "max": 78.577,
+      "primary": 45.562
     },
     {
-      "min": 16.69,
-      "max": 106.183,
-      "primary": 55.465
+      "min": 12.213,
+      "max": 77.7,
+      "primary": 41.841
     },
     {
-      "min": 14.01,
-      "max": 104.986,
-      "primary": 51.187
+      "min": 10.252,
+      "max": 76.825,
+      "primary": 38.448
     },
     {
-      "min": 11.776,
-      "max": 103.797,
-      "primary": 47.317
+      "min": 8.617,
+      "max": 75.954,
+      "primary": 35.366
     },
     {
-      "min": 9.911,
-      "max": 102.619,
-      "primary": 43.821
+      "min": 7.252,
+      "max": 75.092,
+      "primary": 32.573
     },
     {
-      "min": 8.35,
-      "max": 101.455,
-      "primary": 40.665
+      "min": 6.11,
+      "max": 74.24,
+      "primary": 30.045
     },
     {
-      "min": 7.041,
-      "max": 100.306,
-      "primary": 37.815
+      "min": 5.152,
+      "max": 73.4,
+      "primary": 27.757
     },
     {
-      "min": 5.943,
-      "max": 99.174,
-      "primary": 35.239
+      "min": 4.349,
+      "max": 72.571,
+      "primary": 25.687
     },
     {
-      "min": 5.02,
-      "max": 98.058,
-      "primary": 32.907
+      "min": 3.674,
+      "max": 71.755,
+      "primary": 23.813
     },
     {
-      "min": 4.244,
-      "max": 96.96,
-      "primary": 30.795
+      "min": 3.105,
+      "max": 70.951,
+      "primary": 22.116
     },
     {
-      "min": 3.589,
-      "max": 95.879,
-      "primary": 28.88
+      "min": 2.627,
+      "max": 70.16,
+      "primary": 20.579
     },
     {
-      "min": 3.038,
-      "max": 94.815,
-      "primary": 27.143
+      "min": 2.223,
+      "max": 69.382,
+      "primary": 19.184
     },
     {
-      "min": 2.572,
-      "max": 93.767,
-      "primary": 25.567
+      "min": 1.882,
+      "max": 68.615,
+      "primary": 17.919
     },
     {
-      "min": 2.349,
-      "max": 92.933,
-      "primary": 24.18
+      "min": 1.843,
+      "max": 67.988,
+      "primary": 16.794
     },
     {
-      "min": 2.422,
-      "max": 92.396,
-      "primary": 22.981
+      "min": 2.768,
+      "max": 67.601,
+      "primary": 15.852
     },
     {
-      "min": 2.764,
-      "max": 92.167,
-      "primary": 21.961
+      "min": 3.027,
+      "max": 67.84,
+      "primary": 15.154
     },
     {
-      "min": 3.189,
-      "max": 92.042,
-      "primary": 21.069
+      "min": 2.573,
+      "max": 69.755,
+      "primary": 14.714
     },
     {
-      "min": 2.989,
-      "max": 92.084,
-      "primary": 20.295
+      "min": 2.187,
+      "max": 74.655,
+      "primary": 14.513
     },
     {
-      "min": 2.541,
-      "max": 92.751,
-      "primary": 19.654
+      "min": 1.859,
+      "max": 83.633,
+      "primary": 14.527
     },
     {
-      "min": 2.159,
-      "max": 94.374,
-      "primary": 19.151
+      "min": 1.58,
+      "max": 97.306,
+      "primary": 14.74
     },
     {
-      "min": 1.835,
-      "max": 97.13,
-      "primary": 18.784
+      "min": 1.343,
+      "max": 115.939,
+      "primary": 15.138
     },
     {
-      "min": 1.56,
-      "max": 101.041,
-      "primary": 18.545
+      "min": 1.142,
+      "max": 139.38,
+      "primary": 15.686
     },
     {
-      "min": 1.326,
-      "max": 105.924,
-      "primary": 18.421
+      "min": 0.97,
+      "max": 166.771,
+      "primary": 16.356
     },
     {
-      "min": 1.127,
-      "max": 111.517,
-      "primary": 18.391
+      "min": 0.825,
+      "max": 197.017,
+      "primary": 17.121
     },
     {
-      "min": 0.958,
-      "max": 117.671,
-      "primary": 18.443
+      "min": 0.701,
+      "max": 229.079,
+      "primary": 17.958
     },
     {
-      "min": 0.814,
-      "max": 124.562,
-      "primary": 18.575
+      "min": 0.596,
+      "max": 262.083,
+      "primary": 18.847
     },
     {
-      "min": 0.692,
-      "max": 132.508,
-      "primary": 18.797
+      "min": 0.506,
+      "max": 295.359,
+      "primary": 19.77
     },
     {
-      "min": 0.588,
-      "max": 141.737,
-      "primary": 19.113
+      "min": 0.43,
+      "max": 328.433,
+      "primary": 20.715
     },
     {
-      "min": 0.5,
-      "max": 152.191,
-      "primary": 19.516
+      "min": 0.366,
+      "max": 361.014,
+      "primary": 21.672
     },
     {
-      "min": 0.425,
-      "max": 163.665,
-      "primary": 19.995
+      "min": 0.311,
+      "max": 392.933,
+      "primary": 22.635
     },
     {
-      "min": 0.361,
-      "max": 175.934,
-      "primary": 20.538
+      "min": 0.264,
+      "max": 424.09,
+      "primary": 23.597
     },
     {
-      "min": 0.307,
-      "max": 188.836,
-      "primary": 21.131
+      "min": 0.225,
+      "max": 454.397,
+      "primary": 24.555
     },
     {
-      "min": 0.261,
-      "max": 202.263,
-      "primary": 21.771
+      "min": 0.191,
+      "max": 483.787,
+      "primary": 25.505
     },
     {
-      "min": 0.222,
-      "max": 215.927,
-      "primary": 22.44
+      "min": 0.162,
+      "max": 512.085,
+      "primary": 26.44
     },
     {
-      "min": 0.188,
-      "max": 229.619,
-      "primary": 23.128
+      "min": 0.138,
+      "max": 539.17,
+      "primary": 27.357
     },
     {
-      "min": 0.16,
-      "max": 243.206,
-      "primary": 23.824
+      "min": 0.117,
+      "max": 564.951,
+      "primary": 28.252
     },
     {
-      "min": 0.136,
-      "max": 256.771,
-      "primary": 24.53
+      "min": 0.1,
+      "max": 589.514,
+      "primary": 29.124
     },
     {
-      "min": 0.116,
-      "max": 270.272,
-      "primary": 25.241
+      "min": 0.085,
+      "max": 612.951,
+      "primary": 29.973
     },
     {
-      "min": 0.098,
-      "max": 283.606,
-      "primary": 25.941
+      "min": 0.072,
+      "max": 635.058,
+      "primary": 30.792
     },
     {
-      "min": 0.084,
-      "max": 296.678,
-      "primary": 26.625
+      "min": 0.061,
+      "max": 654.782,
+      "primary": 31.559
     },
     {
-      "min": 0.071,
-      "max": 309.259,
-      "primary": 27.25
-    },
-    {
-      "min": 0.06,
-      "max": 320.821,
-      "primary": 27.78
-    },
-    {
-      "min": 0.051,
-      "max": 331.002,
-      "primary": 28.195
+      "min": 0.052,
+      "max": 670.802,
+      "primary": 32.235
     },
     {
       "min": 0.044,
-      "max": 339.61,
-      "primary": 28.51
-    },
-    {
-      "min": 0.037,
-      "max": 346.619,
-      "primary": 28.735
-    },
-    {
-      "min": 0.032,
-      "max": 352.217,
-      "primary": 28.878
-    },
-    {
-      "min": 0.027,
-      "max": 356.674,
-      "primary": 28.952
-    },
-    {
-      "min": 0.023,
-      "max": 360.152,
-      "primary": 28.962
-    },
-    {
-      "min": 0.019,
-      "max": 362.485,
-      "primary": 28.907
-    },
-    {
-      "min": 0.016,
-      "max": 363.371,
-      "primary": 28.775
-    },
-    {
-      "min": 0.014,
-      "max": 362.595,
-      "primary": 28.561
-    },
-    {
-      "min": 0.012,
-      "max": 360.23,
-      "primary": 28.268
-    },
-    {
-      "min": 0.01,
-      "max": 356.495,
-      "primary": 27.908
-    },
-    {
-      "min": 0.009,
-      "max": 351.628,
-      "primary": 27.491
-    },
-    {
-      "min": 0.007,
-      "max": 345.805,
-      "primary": 27.025
-    },
-    {
-      "min": 0.006,
-      "max": 339.147,
-      "primary": 26.516
-    },
-    {
-      "min": 0.005,
-      "max": 331.758,
-      "primary": 25.972
-    },
-    {
-      "min": 0.004,
-      "max": 323.774,
-      "primary": 25.397
-    },
-    {
-      "min": 0.004,
-      "max": 315.328,
-      "primary": 24.798
-    },
-    {
-      "min": 0.003,
-      "max": 306.554,
-      "primary": 24.182
-    },
-    {
-      "min": 0.003,
-      "max": 297.596,
-      "primary": 23.556
-    },
-    {
-      "min": 0.002,
-      "max": 288.59,
-      "primary": 22.925
-    },
-    {
-      "min": 0.002,
-      "max": 279.645,
-      "primary": 22.295
-    },
-    {
-      "min": 0.002,
-      "max": 270.843,
-      "primary": 21.67
-    },
-    {
-      "min": 0.001,
-      "max": 262.237,
-      "primary": 21.052
-    },
-    {
-      "min": 0.001,
-      "max": 253.866,
-      "primary": 20.443
-    },
-    {
-      "min": 0.001,
-      "max": 245.749,
-      "primary": 19.846
-    },
-    {
-      "min": 0.001,
-      "max": 237.898,
-      "primary": 19.263
-    },
-    {
-      "min": 0.001,
-      "max": 230.317,
-      "primary": 18.693
-    },
-    {
-      "min": 0.001,
-      "max": 223.003,
-      "primary": 18.139
-    },
-    {
-      "min": 0.001,
-      "max": 215.953,
-      "primary": 17.601
-    },
-    {
-      "min": 0.0,
-      "max": 209.161,
-      "primary": 17.079
-    },
-    {
-      "min": 0.0,
-      "max": 202.631,
-      "primary": 16.575
-    },
-    {
-      "min": 0.0,
-      "max": 196.409,
-      "primary": 16.098
-    },
-    {
-      "min": 0.0,
-      "max": 190.541,
-      "primary": 15.661
-    },
-    {
-      "min": 0.0,
-      "max": 185.24,
-      "primary": 15.29
-    },
-    {
-      "min": 0.0,
-      "max": 181.171,
-      "primary": 15.043
-    },
-    {
-      "min": 0.0,
-      "max": 179.136,
-      "primary": 15.074
-    },
-    {
-      "min": 0.0,
-      "max": 180.03,
-      "primary": 15.591
-    },
-    {
-      "min": 0.006,
-      "max": 185.42,
-      "primary": 16.842
-    },
-    {
-      "min": 0.018,
-      "max": 196.792,
-      "primary": 19.049
+      "max": 681.999,
+      "primary": 32.745
     },
     {
       "min": 0.038,
-      "max": 215.49,
-      "primary": 22.486
+      "max": 687.747,
+      "primary": 33.011
     },
     {
-      "min": 0.063,
-      "max": 242.576,
-      "primary": 27.298
+      "min": 0.032,
+      "max": 687.784,
+      "primary": 33.017
     },
     {
-      "min": 0.092,
-      "max": 278.873,
-      "primary": 33.479
+      "min": 0.027,
+      "max": 682.278,
+      "primary": 32.805
     },
     {
-      "min": 0.123,
-      "max": 324.604,
-      "primary": 40.881
+      "min": 0.023,
+      "max": 672.105,
+      "primary": 32.424
     },
     {
-      "min": 0.156,
-      "max": 379.072,
-      "primary": 49.288
+      "min": 0.02,
+      "max": 658.384,
+      "primary": 31.911
     },
     {
-      "min": 0.189,
-      "max": 441.295,
-      "primary": 58.482
+      "min": 0.017,
+      "max": 642.178,
+      "primary": 31.301
     },
     {
-      "min": 0.224,
-      "max": 510.097,
-      "primary": 68.215
+      "min": 0.014,
+      "max": 624.384,
+      "primary": 30.639
     },
     {
-      "min": 0.258,
-      "max": 583.677,
-      "primary": 78.289
+      "min": 0.012,
+      "max": 605.698,
+      "primary": 29.946
     },
     {
-      "min": 0.294,
-      "max": 660.146,
-      "primary": 88.534
+      "min": 0.01,
+      "max": 586.617,
+      "primary": 29.236
     },
     {
-      "min": 0.329,
-      "max": 737.894,
-      "primary": 98.814
+      "min": 0.009,
+      "max": 567.457,
+      "primary": 28.517
     },
     {
-      "min": 0.364,
-      "max": 815.762,
-      "primary": 109.037
+      "min": 0.007,
+      "max": 548.407,
+      "primary": 27.796
     },
     {
-      "min": 0.399,
-      "max": 892.967,
-      "primary": 119.163
+      "min": 0.006,
+      "max": 529.59,
+      "primary": 27.075
     },
     {
-      "min": 0.434,
-      "max": 968.969,
-      "primary": 129.16
+      "min": 0.005,
+      "max": 511.115,
+      "primary": 26.361
     },
     {
-      "min": 0.468,
-      "max": 1043.341,
-      "primary": 139.001
+      "min": 0.005,
+      "max": 493.07,
+      "primary": 25.654
     },
     {
-      "min": 0.503,
-      "max": 1115.752,
-      "primary": 148.661
+      "min": 0.004,
+      "max": 475.519,
+      "primary": 24.959
     },
     {
-      "min": 0.537,
-      "max": 1185.946,
-      "primary": 158.122
+      "min": 0.003,
+      "max": 458.505,
+      "primary": 24.275
     },
     {
-      "min": 0.571,
-      "max": 1253.737,
-      "primary": 167.371
+      "min": 0.003,
+      "max": 442.052,
+      "primary": 23.605
     },
     {
-      "min": 0.604,
-      "max": 1318.839,
-      "primary": 176.388
+      "min": 0.002,
+      "max": 426.169,
+      "primary": 22.948
     },
     {
-      "min": 0.638,
-      "max": 1380.321,
-      "primary": 185.131
+      "min": 0.002,
+      "max": 410.856,
+      "primary": 22.308
     },
     {
-      "min": 0.671,
-      "max": 1437.53,
-      "primary": 193.566
+      "min": 0.002,
+      "max": 396.106,
+      "primary": 21.682
     },
     {
-      "min": 0.703,
-      "max": 1489.86,
-      "primary": 201.654
+      "min": 0.001,
+      "max": 381.906,
+      "primary": 21.073
     },
     {
-      "min": 0.736,
-      "max": 1536.519,
-      "primary": 209.347
+      "min": 0.001,
+      "max": 368.241,
+      "primary": 20.48
     },
     {
-      "min": 0.768,
-      "max": 1576.392,
-      "primary": 216.565
+      "min": 0.001,
+      "max": 355.095,
+      "primary": 19.903
     },
     {
-      "min": 0.8,
-      "max": 1608.425,
-      "primary": 223.12
+      "min": 0.001,
+      "max": 342.45,
+      "primary": 19.342
     },
     {
-      "min": 0.832,
-      "max": 1631.633,
-      "primary": 228.786
+      "min": 0.001,
+      "max": 330.289,
+      "primary": 18.798
     },
     {
-      "min": 0.863,
-      "max": 1645.136,
-      "primary": 233.313
+      "min": 0.001,
+      "max": 318.594,
+      "primary": 18.269
     },
     {
-      "min": 0.894,
-      "max": 1648.42,
-      "primary": 236.393
+      "min": 0.001,
+      "max": 308.878,
+      "primary": 17.756
     },
     {
-      "min": 0.925,
-      "max": 1641.773,
-      "primary": 237.734
+      "min": 0.0,
+      "max": 300.942,
+      "primary": 17.258
+    },
+    {
+      "min": 0.0,
+      "max": 293.242,
+      "primary": 16.777
+    },
+    {
+      "min": 0.0,
+      "max": 285.821,
+      "primary": 16.311
+    },
+    {
+      "min": 0.0,
+      "max": 278.712,
+      "primary": 15.863
+    },
+    {
+      "min": 0.0,
+      "max": 272.009,
+      "primary": 15.447
+    },
+    {
+      "min": 0.0,
+      "max": 265.627,
+      "primary": 15.109
+    },
+    {
+      "min": 0.0,
+      "max": 259.646,
+      "primary": 14.919
+    },
+    {
+      "min": 0.0,
+      "max": 254.442,
+      "primary": 14.941
+    },
+    {
+      "min": 0.0,
+      "max": 250.315,
+      "primary": 15.26
+    },
+    {
+      "min": 0.0,
+      "max": 247.654,
+      "primary": 16.075
+    },
+    {
+      "min": 0.0,
+      "max": 258.059,
+      "primary": 17.653
+    },
+    {
+      "min": 0.0,
+      "max": 278.393,
+      "primary": 20.176
+    },
+    {
+      "min": 0.0,
+      "max": 307.578,
+      "primary": 23.666
+    },
+    {
+      "min": 0.0,
+      "max": 345.466,
+      "primary": 27.978
+    },
+    {
+      "min": 0.0,
+      "max": 391.405,
+      "primary": 32.924
+    },
+    {
+      "min": 0.0,
+      "max": 444.34,
+      "primary": 38.294
+    },
+    {
+      "min": 0.0,
+      "max": 502.527,
+      "primary": 43.933
+    },
+    {
+      "min": 0.0,
+      "max": 564.106,
+      "primary": 49.725
+    },
+    {
+      "min": 0.0,
+      "max": 627.46,
+      "primary": 55.581
+    },
+    {
+      "min": 0.0,
+      "max": 691.347,
+      "primary": 61.446
+    },
+    {
+      "min": 0.0,
+      "max": 754.877,
+      "primary": 67.293
+    },
+    {
+      "min": 0.0,
+      "max": 817.664,
+      "primary": 73.121
+    },
+    {
+      "min": 0.0,
+      "max": 880.129,
+      "primary": 78.939
+    },
+    {
+      "min": 0.0,
+      "max": 943.03,
+      "primary": 84.752
+    },
+    {
+      "min": 0.0,
+      "max": 1007.14,
+      "primary": 90.574
+    },
+    {
+      "min": 0.0,
+      "max": 1073.125,
+      "primary": 96.41
+    },
+    {
+      "min": 0.0,
+      "max": 1141.418,
+      "primary": 102.246
+    },
+    {
+      "min": 0.0,
+      "max": 1211.818,
+      "primary": 108.049
+    },
+    {
+      "min": 0.0,
+      "max": 1283.332,
+      "primary": 113.79
+    },
+    {
+      "min": 0.0,
+      "max": 1354.512,
+      "primary": 119.445
+    },
+    {
+      "min": 0.0,
+      "max": 1423.412,
+      "primary": 124.983
+    },
+    {
+      "min": 0.0,
+      "max": 1488.083,
+      "primary": 130.364
+    },
+    {
+      "min": 0.0,
+      "max": 1546.69,
+      "primary": 135.507
+    },
+    {
+      "min": 0.0,
+      "max": 1597.333,
+      "primary": 140.311
+    },
+    {
+      "min": 0.0,
+      "max": 1638.385,
+      "primary": 144.612
+    },
+    {
+      "min": 0.0,
+      "max": 1668.872,
+      "primary": 148.099
+    },
+    {
+      "min": 0.0,
+      "max": 1688.867,
+      "primary": 150.448
+    },
+    {
+      "min": 0.0,
+      "max": 1698.959,
+      "primary": 151.553
+    },
+    {
+      "min": 0.0,
+      "max": 1700.164,
+      "primary": 151.609
+    },
+    {
+      "min": 0.0,
+      "max": 1694.207,
+      "primary": 150.895
     }
   ],
   "n_mucum_anchored_band_cm": [
     {
-      "min": 158.0,
-      "max": 158.0,
-      "primary": 158.0
+      "min": 136.0,
+      "max": 136.0,
+      "primary": 136.0
     },
     {
-      "min": 156.28,
-      "max": 157.98,
-      "primary": 157.19
+      "min": 134.59,
+      "max": 135.99,
+      "primary": 135.76
     },
     {
-      "min": 149.83,
-      "max": 157.94,
-      "primary": 154.23
+      "min": 129.28,
+      "max": 135.95,
+      "primary": 134.94
     },
     {
-      "min": 138.38,
-      "max": 157.81,
-      "primary": 148.04
+      "min": 119.86,
+      "max": 135.84,
+      "primary": 132.97
     },
     {
-      "min": 126.62,
-      "max": 157.54,
-      "primary": 139.58
+      "min": 110.19,
+      "max": 135.63,
+      "primary": 129.91
     },
     {
-      "min": 116.38,
-      "max": 157.13,
-      "primary": 129.83
+      "min": 101.77,
+      "max": 135.28,
+      "primary": 126.05
     },
     {
-      "min": 107.18,
-      "max": 156.58,
-      "primary": 119.22
+      "min": 94.19,
+      "max": 134.84,
+      "primary": 121.61
     },
     {
-      "min": 99.16,
-      "max": 155.94,
-      "primary": 108.28
+      "min": 87.6,
+      "max": 134.3,
+      "primary": 116.89
     },
     {
-      "min": 92.06,
-      "max": 155.22,
-      "primary": 97.34
+      "min": 81.76,
+      "max": 133.71,
+      "primary": 112.09
     },
     {
-      "min": 85.82,
-      "max": 154.45,
-      "primary": 86.7
+      "min": 76.63,
+      "max": 133.08,
+      "primary": 107.34
     },
     {
-      "min": 76.49,
-      "max": 153.64,
-      "primary": 76.49
+      "min": 72.09,
+      "max": 132.42,
+      "primary": 102.74
     },
     {
-      "min": 66.79,
-      "max": 152.82,
-      "primary": 66.79
+      "min": 68.07,
+      "max": 131.74,
+      "primary": 98.33
     },
     {
-      "min": 57.68,
-      "max": 151.99,
-      "primary": 57.68
+      "min": 64.51,
+      "max": 131.06,
+      "primary": 94.15
     },
     {
-      "min": 49.13,
-      "max": 151.16,
-      "primary": 49.13
+      "min": 61.35,
+      "max": 130.37,
+      "primary": 90.23
     },
     {
-      "min": 41.16,
-      "max": 150.33,
-      "primary": 41.16
+      "min": 58.53,
+      "max": 129.69,
+      "primary": 86.55
     },
     {
-      "min": 33.72,
-      "max": 149.5,
-      "primary": 33.72
+      "min": 56.02,
+      "max": 129.01,
+      "primary": 83.09
     },
     {
-      "min": 26.81,
-      "max": 148.68,
-      "primary": 26.81
+      "min": 53.79,
+      "max": 128.33,
+      "primary": 79.87
     },
     {
-      "min": 20.35,
-      "max": 147.87,
-      "primary": 20.35
+      "min": 51.79,
+      "max": 127.66,
+      "primary": 76.87
     },
     {
-      "min": 14.36,
-      "max": 147.06,
-      "primary": 14.36
+      "min": 50.0,
+      "max": 127.0,
+      "primary": 74.06
     },
     {
-      "min": 8.77,
-      "max": 146.26,
-      "primary": 8.77
+      "min": 48.39,
+      "max": 126.35,
+      "primary": 71.45
     },
     {
-      "min": 3.55,
-      "max": 145.48,
-      "primary": 3.55
+      "min": 46.96,
+      "max": 125.7,
+      "primary": 69.0
     },
     {
-      "min": -1.29,
-      "max": 144.7,
-      "primary": -1.29
+      "min": 45.67,
+      "max": 125.06,
+      "primary": 66.73
     },
     {
-      "min": -5.81,
-      "max": 143.93,
-      "primary": -5.81
+      "min": 44.51,
+      "max": 124.42,
+      "primary": 64.6
     },
     {
-      "min": -10.01,
-      "max": 143.17,
-      "primary": -10.01
+      "min": 43.47,
+      "max": 123.8,
+      "primary": 62.62
     },
     {
-      "min": -13.75,
-      "max": 142.56,
-      "primary": -13.75
+      "min": 43.35,
+      "max": 123.28,
+      "primary": 60.84
     },
     {
-      "min": -16.92,
-      "max": 142.16,
-      "primary": -16.92
+      "min": 46.06,
+      "max": 122.96,
+      "primary": 59.42
     },
     {
-      "min": -19.61,
-      "max": 142.0,
-      "primary": -19.61
+      "min": 46.75,
+      "max": 123.16,
+      "primary": 58.43
     },
     {
-      "min": -22.0,
-      "max": 141.91,
-      "primary": -22.0
+      "min": 45.52,
+      "max": 124.73,
+      "primary": 57.77
     },
     {
-      "min": -24.17,
-      "max": 141.94,
-      "primary": -24.17
+      "min": 44.41,
+      "max": 128.66,
+      "primary": 57.28
     },
     {
-      "min": -26.13,
-      "max": 142.42,
-      "primary": -26.13
+      "min": 43.4,
+      "max": 135.63,
+      "primary": 56.94
     },
     {
-      "min": -27.84,
-      "max": 143.61,
-      "primary": -27.84
+      "min": 42.49,
+      "max": 145.72,
+      "primary": 56.74
     },
     {
-      "min": -29.31,
-      "max": 145.6,
-      "primary": -29.31
+      "min": 41.67,
+      "max": 158.66,
+      "primary": 56.62
     },
     {
-      "min": -30.55,
-      "max": 148.39,
-      "primary": -30.55
+      "min": 40.93,
+      "max": 173.88,
+      "primary": 56.58
     },
     {
-      "min": -31.63,
-      "max": 151.81,
-      "primary": -31.63
+      "min": 40.26,
+      "max": 190.49,
+      "primary": 56.58
     },
     {
-      "min": -32.51,
-      "max": 155.67,
-      "primary": -32.51
+      "min": 39.65,
+      "max": 207.68,
+      "primary": 56.61
     },
     {
-      "min": -33.28,
-      "max": 159.82,
-      "primary": -33.28
+      "min": 39.11,
+      "max": 224.85,
+      "primary": 56.68
     },
     {
-      "min": -33.92,
-      "max": 164.38,
-      "primary": -33.92
+      "min": 38.61,
+      "max": 241.61,
+      "primary": 56.75
     },
     {
-      "min": -34.43,
-      "max": 169.52,
-      "primary": -34.43
+      "min": 38.17,
+      "max": 257.73,
+      "primary": 56.83
     },
     {
-      "min": -34.79,
-      "max": 175.35,
-      "primary": -34.79
+      "min": 37.77,
+      "max": 273.08,
+      "primary": 56.93
     },
     {
-      "min": -35.05,
-      "max": 181.78,
-      "primary": -35.05
+      "min": 37.4,
+      "max": 287.65,
+      "primary": 57.01
     },
     {
-      "min": -35.19,
-      "max": 188.66,
-      "primary": -35.19
+      "min": 37.07,
+      "max": 301.45,
+      "primary": 57.09
     },
     {
-      "min": -35.24,
-      "max": 195.81,
-      "primary": -35.24
+      "min": 36.78,
+      "max": 312.88,
+      "primary": 57.15
     },
     {
-      "min": -35.22,
-      "max": 203.13,
-      "primary": -35.22
+      "min": 36.51,
+      "max": 323.74,
+      "primary": 57.2
     },
     {
-      "min": -35.17,
-      "max": 210.56,
-      "primary": -35.17
+      "min": 36.26,
+      "max": 334.02,
+      "primary": 57.26
     },
     {
-      "min": -35.05,
-      "max": 217.92,
-      "primary": -35.05
+      "min": 36.05,
+      "max": 343.7,
+      "primary": 57.31
     },
     {
-      "min": -34.94,
-      "max": 225.13,
-      "primary": -34.94
+      "min": 35.85,
+      "max": 352.77,
+      "primary": 57.36
     },
     {
-      "min": -34.79,
-      "max": 232.13,
-      "primary": -34.79
+      "min": 35.67,
+      "max": 361.24,
+      "primary": 57.41
     },
     {
-      "min": -34.64,
-      "max": 238.97,
-      "primary": -34.64
+      "min": 35.51,
+      "max": 369.18,
+      "primary": 57.44
     },
     {
-      "min": -34.49,
-      "max": 245.64,
-      "primary": -34.49
+      "min": 35.36,
+      "max": 376.63,
+      "primary": 57.48
     },
     {
-      "min": -34.32,
-      "max": 252.12,
-      "primary": -34.32
+      "min": 35.23,
+      "max": 383.57,
+      "primary": 57.51
     },
     {
-      "min": -34.19,
-      "max": 258.35,
-      "primary": -34.19
+      "min": 35.11,
+      "max": 389.68,
+      "primary": 57.51
     },
     {
-      "min": -34.17,
-      "max": 264.25,
-      "primary": -34.17
+      "min": 35.0,
+      "max": 394.59,
+      "primary": 57.48
     },
     {
-      "min": -34.34,
-      "max": 269.6,
-      "primary": -34.34
+      "min": 46.41,
+      "max": 397.99,
+      "primary": 57.79
     },
     {
-      "min": -32.38,
-      "max": 274.25,
-      "primary": -32.38
+      "min": 45.99,
+      "max": 399.73,
+      "primary": 57.55
     },
     {
-      "min": -32.85,
-      "max": 278.14,
-      "primary": -32.85
+      "min": 45.59,
+      "max": 399.75,
+      "primary": 57.19
     },
     {
-      "min": -33.4,
-      "max": 281.28,
-      "primary": -33.4
+      "min": 45.2,
+      "max": 398.08,
+      "primary": 56.74
     },
     {
-      "min": -34.0,
-      "max": 283.77,
-      "primary": -34.0
+      "min": 44.83,
+      "max": 394.99,
+      "primary": 56.2
     },
     {
-      "min": -34.68,
-      "max": 285.74,
-      "primary": -34.68
+      "min": 44.47,
+      "max": 390.79,
+      "primary": 55.62
     },
     {
-      "min": -35.39,
-      "max": 287.27,
-      "primary": -35.39
+      "min": 44.13,
+      "max": 385.78,
+      "primary": 55.0
     },
     {
-      "min": -36.13,
-      "max": 288.3,
-      "primary": -36.13
+      "min": 43.79,
+      "max": 380.23,
+      "primary": 54.35
     },
     {
-      "min": -36.94,
-      "max": 288.68,
-      "primary": -36.94
+      "min": 43.47,
+      "max": 374.34,
+      "primary": 53.72
     },
     {
-      "min": -37.84,
-      "max": 288.34,
-      "primary": -37.84
+      "min": 43.16,
+      "max": 368.25,
+      "primary": 53.08
     },
     {
-      "min": -38.76,
-      "max": 287.3,
-      "primary": -38.76
+      "min": 42.86,
+      "max": 362.05,
+      "primary": 52.45
     },
     {
-      "min": -39.76,
-      "max": 285.66,
-      "primary": -39.76
+      "min": 42.58,
+      "max": 355.82,
+      "primary": 51.83
     },
     {
-      "min": -40.78,
-      "max": 283.51,
-      "primary": -40.78
+      "min": 42.3,
+      "max": 349.58,
+      "primary": 51.21
     },
     {
-      "min": -41.85,
-      "max": 280.91,
-      "primary": -41.85
+      "min": 42.03,
+      "max": 343.37,
+      "primary": 50.6
     },
     {
-      "min": -42.96,
-      "max": 277.93,
-      "primary": -42.96
+      "min": 41.77,
+      "max": 337.22,
+      "primary": 50.0
     },
     {
-      "min": -44.06,
-      "max": 274.59,
-      "primary": -44.06
+      "min": 41.52,
+      "max": 331.16,
+      "primary": 49.42
     },
     {
-      "min": -45.22,
-      "max": 270.95,
-      "primary": -45.22
+      "min": 41.27,
+      "max": 325.2,
+      "primary": 48.82
     },
     {
-      "min": -46.37,
-      "max": 267.07,
-      "primary": -46.37
+      "min": 41.04,
+      "max": 319.35,
+      "primary": 48.27
     },
     {
-      "min": -47.54,
-      "max": 262.99,
-      "primary": -47.54
+      "min": 40.81,
+      "max": 313.63,
+      "primary": 47.7
     },
     {
-      "min": -48.69,
-      "max": 258.78,
-      "primary": -48.69
+      "min": 40.6,
+      "max": 308.04,
+      "primary": 47.15
     },
     {
-      "min": -49.86,
-      "max": 254.51,
-      "primary": -49.86
+      "min": 40.38,
+      "max": 302.8,
+      "primary": 46.6
     },
     {
-      "min": -51.02,
-      "max": 250.21,
-      "primary": -51.02
+      "min": 40.18,
+      "max": 296.73,
+      "primary": 46.05
     },
     {
-      "min": -52.17,
-      "max": 245.92,
-      "primary": -52.17
+      "min": 39.98,
+      "max": 290.81,
+      "primary": 45.52
     },
     {
-      "min": -53.3,
-      "max": 241.69,
-      "primary": -53.3
+      "min": 39.79,
+      "max": 285.04,
+      "primary": 45.01
     },
     {
-      "min": -54.43,
-      "max": 237.52,
-      "primary": -54.43
+      "min": 39.61,
+      "max": 279.41,
+      "primary": 44.49
     },
     {
-      "min": -55.51,
-      "max": 233.42,
-      "primary": -55.51
+      "min": 39.43,
+      "max": 273.92,
+      "primary": 43.99
     },
     {
-      "min": -56.6,
-      "max": 229.41,
-      "primary": -56.6
+      "min": 39.25,
+      "max": 268.58,
+      "primary": 43.5
     },
     {
-      "min": -57.67,
-      "max": 225.5,
-      "primary": -57.67
+      "min": 39.09,
+      "max": 264.08,
+      "primary": 43.03
     },
     {
-      "min": -58.71,
-      "max": 221.67,
-      "primary": -58.71
+      "min": 38.92,
+      "max": 260.36,
+      "primary": 42.55
     },
     {
-      "min": -59.71,
-      "max": 217.94,
-      "primary": -59.71
+      "min": 38.77,
+      "max": 256.72,
+      "primary": 42.11
     },
     {
-      "min": -60.72,
-      "max": 214.3,
-      "primary": -60.72
+      "min": 38.62,
+      "max": 253.18,
+      "primary": 41.67
     },
     {
-      "min": -61.7,
-      "max": 210.76,
-      "primary": -61.7
+      "min": 38.47,
+      "max": 249.75,
+      "primary": 41.23
     },
     {
-      "min": -62.61,
-      "max": 207.34,
-      "primary": -62.61
+      "min": 38.33,
+      "max": 246.49,
+      "primary": 40.82
     },
     {
-      "min": -63.42,
-      "max": 204.08,
-      "primary": -63.42
+      "min": 38.19,
+      "max": 243.36,
+      "primary": 40.48
     },
     {
-      "min": -64.04,
-      "max": 201.11,
-      "primary": -64.04
+      "min": 38.06,
+      "max": 240.4,
+      "primary": 40.26
     },
     {
-      "min": -64.26,
-      "max": 198.8,
-      "primary": -64.26
+      "min": 37.93,
+      "max": 237.81,
+      "primary": 40.22
     },
     {
-      "min": -63.53,
-      "max": 197.64,
-      "primary": -63.53
+      "min": 37.85,
+      "max": 235.73,
+      "primary": 40.45
     },
     {
-      "min": -61.36,
-      "max": 198.15,
-      "primary": -61.36
+      "min": 38.37,
+      "max": 234.39,
+      "primary": 41.57
     },
     {
-      "min": -57.43,
-      "max": 201.21,
-      "primary": -57.43
+      "min": 40.47,
+      "max": 239.61,
+      "primary": 44.6
     },
     {
-      "min": -51.61,
-      "max": 207.55,
-      "primary": -51.61
+      "min": 44.28,
+      "max": 249.6,
+      "primary": 49.58
     },
     {
-      "min": -43.38,
-      "max": 217.69,
-      "primary": -43.38
+      "min": 49.24,
+      "max": 263.47,
+      "primary": 55.86
     },
     {
-      "min": -34.62,
-      "max": 231.81,
-      "primary": -34.62
+      "min": 54.67,
+      "max": 280.76,
+      "primary": 62.71
     },
     {
-      "min": -21.46,
-      "max": 249.83,
-      "primary": -21.46
+      "min": 60.17,
+      "max": 300.8,
+      "primary": 69.7
     },
     {
-      "min": -6.62,
-      "max": 271.33,
-      "primary": -6.62
+      "min": 65.53,
+      "max": 320.17,
+      "primary": 76.52
     },
     {
-      "min": 8.96,
-      "max": 295.51,
-      "primary": 8.96
+      "min": 70.65,
+      "max": 340.45,
+      "primary": 83.08
     },
     {
-      "min": 24.44,
-      "max": 319.08,
-      "primary": 24.44
+      "min": 75.5,
+      "max": 360.96,
+      "primary": 89.35
     },
     {
-      "min": 36.5,
-      "max": 343.02,
-      "primary": 39.56
+      "min": 80.08,
+      "max": 381.19,
+      "primary": 95.33
     },
     {
-      "min": 36.74,
-      "max": 367.3,
-      "primary": 54.19
+      "min": 84.38,
+      "max": 400.82,
+      "primary": 100.98
     },
     {
-      "min": 36.96,
-      "max": 391.33,
-      "primary": 68.15
+      "min": 88.44,
+      "max": 419.67,
+      "primary": 106.35
     },
     {
-      "min": 37.18,
-      "max": 414.69,
-      "primary": 81.39
+      "min": 92.27,
+      "max": 437.7,
+      "primary": 111.46
     },
     {
-      "min": 37.39,
-      "max": 437.16,
-      "primary": 93.93
+      "min": 95.9,
+      "max": 455.13,
+      "primary": 116.35
     },
     {
-      "min": 37.59,
-      "max": 458.65,
-      "primary": 105.8
+      "min": 99.34,
+      "max": 472.21,
+      "primary": 121.05
     },
     {
-      "min": 37.78,
-      "max": 479.13,
-      "primary": 117.04
+      "min": 102.61,
+      "max": 489.18,
+      "primary": 125.58
     },
     {
-      "min": 37.97,
-      "max": 498.58,
-      "primary": 127.66
+      "min": 105.72,
+      "max": 506.22,
+      "primary": 129.95
     },
     {
-      "min": 38.15,
-      "max": 517.02,
-      "primary": 137.79
+      "min": 108.69,
+      "max": 523.44,
+      "primary": 134.18
     },
     {
-      "min": 38.32,
-      "max": 534.46,
-      "primary": 147.49
+      "min": 111.53,
+      "max": 540.79,
+      "primary": 138.17
     },
     {
-      "min": 38.49,
-      "max": 550.93,
-      "primary": 156.74
+      "min": 114.25,
+      "max": 558.02,
+      "primary": 142.02
     },
     {
-      "min": 38.66,
-      "max": 566.44,
-      "primary": 165.33
+      "min": 116.85,
+      "max": 574.81,
+      "primary": 145.71
     },
     {
-      "min": 38.81,
-      "max": 580.81,
-      "primary": 173.46
+      "min": 119.36,
+      "max": 590.75,
+      "primary": 149.28
     },
     {
-      "min": 38.97,
-      "max": 593.98,
-      "primary": 181.22
+      "min": 121.77,
+      "max": 605.44,
+      "primary": 152.7
     },
     {
-      "min": 39.12,
-      "max": 605.84,
-      "primary": 188.58
+      "min": 124.08,
+      "max": 618.55,
+      "primary": 155.94
     },
     {
-      "min": 39.27,
-      "max": 616.28,
-      "primary": 195.57
+      "min": 126.31,
+      "max": 629.72,
+      "primary": 158.99
     },
     {
-      "min": 39.41,
-      "max": 625.12,
-      "primary": 202.14
+      "min": 128.37,
+      "max": 638.68,
+      "primary": 161.76
     },
     {
-      "min": 39.55,
-      "max": 632.15,
-      "primary": 208.17
+      "min": 130.05,
+      "max": 645.28,
+      "primary": 163.99
     },
     {
-      "min": 39.68,
-      "max": 637.21,
-      "primary": 213.56
+      "min": 131.18,
+      "max": 649.58,
+      "primary": 165.48
     },
     {
-      "min": 39.82,
-      "max": 640.14,
-      "primary": 218.11
+      "min": 131.66,
+      "max": 651.74,
+      "primary": 166.13
     },
     {
-      "min": 39.95,
-      "max": 640.86,
-      "primary": 221.41
+      "min": 131.6,
+      "max": 652.0,
+      "primary": 166.1
     },
     {
-      "min": 40.07,
-      "max": 639.41,
-      "primary": 223.18
+      "min": 131.13,
+      "max": 650.73,
+      "primary": 165.54
     }
   ],
   "rating_curve_mucum": {
