@@ -1,6 +1,6 @@
 (function(){
   'use strict';
-  const raw='https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/';
+  const raw='https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2F';
   const repo='https://github.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/tree/main/';
   const nf=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   const cm=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
