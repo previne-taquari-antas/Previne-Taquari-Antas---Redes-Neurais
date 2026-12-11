@@ -1,0 +1,50 @@
+name: Publica paginas PREVINE
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '43 */2 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip pages]') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Preparar somente o site publico
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir _site
+          git ls-files -z | while IFS= read -r -d '' path; do
+            case "$path" in
+              .github/*|.previne/*|assets/data/stz_shadow_archive/*|assets/data/basin_station_forecast_archive/*|assets/audit_workbooks/*|previsao_ao_vivo.json|previsao_ao_vivo_mucum.json|previsao_ao_vivo_estrela.json|*/previsao_ao_vivo.json|*/previsao_ao_vivo_mucum.json|*/previsao_ao_vivo_estrela.json) continue ;;
+            esac
+            mkdir -p "_site/$(dirname "$path")"
+            cp -- "$path" "_site/$path"
+          done
+          touch _site/.nojekyll
+          test "$(du -sb _site | cut -f1)" -lt 1000000000
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/deploy-pages@v4
+        id: deployment
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          timeout: 600000
