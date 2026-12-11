@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c2a22">
+  <meta name="description" content="Acervo de pesquisas do PREVINE Taquari-Antas: RNAs, mapas, resposta, HEC-HMS, SACE e vulnerabilidade.">
+  <title>PREVINE Taquari-Antas — Acervo</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/site_chrome.css?v=ddf50ad97233e48d">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--display);
+      background: var(--paper);
+      color: var(--ink);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    button, input, select { font: inherit; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+    }
+    .skip {
+      position: absolute; left: 12px; top: -40px; z-index: 200;
+      background: var(--ink); color: #fff; padding: 8px 12px; font-size: 13px;
+    }
+    .skip:focus { top: 12px; }
+    .wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 40px; }
+    .label {
+      font-size: 11px; font-weight: 700; letter-spacing: .18em;
+      text-transform: uppercase; color: var(--ink-2);
+    }
+
+    .hero {
+      padding: 72px 40px 48px;
+      max-width: 1260px; margin: 0 auto;
+    }
+    .hero .eyebrow {
+      font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+      color: var(--ink-2); margin-bottom: 22px;
+    }
+    .hero h1 {
+      font-size: clamp(48px, 8vw, 104px);
+      font-weight: 800; line-height: .88; letter-spacing: -.045em;
+    }
+    .hero h1 span { display: block; }
+    .hero-sub {
+      margin-top: 28px; max-width: 40em;
+      font-size: clamp(16px, 1.8vw, 20px); line-height: 1.55; color: var(--ink-2);
+    }
+    .hero-meta { margin-top: 18px; font-size: 13px; color: var(--muted); }
+
+    section { padding: 80px 0; }
+    .statement {
+      font-size: clamp(26px, 4.2vw, 48px);
+      font-weight: 800; letter-spacing: -.03em; line-height: 1.12;
+      max-width: 22ch; text-wrap: balance; margin-top: 14px;
+    }
+    .lead { margin-top: 24px; max-width: 62ch; font-size: 17px; color: var(--ink-2); line-height: 1.65; }
+
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 32px; margin-top: 48px; }
+    .stat { min-width: 0; }
+    .stat .sn {
+      font-size: clamp(32px, 4.4vw, 64px); font-weight: 800;
+      letter-spacing: -.045em; line-height: .9; font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
+    .stat .sl { margin-top: 12px; font-size: 13px; color: var(--ink-2); max-width: 20ch; }
+
+    .passo {
+      display: grid; grid-template-columns: 72px 1fr; gap: 24px;
+      padding: 28px 0; border-top: 1px solid var(--line);
+    }
+    .passo .n { font-size: 13px; font-weight: 700; padding-top: 6px; color: var(--ink-2); }
+    .passo h3 { font-size: clamp(18px, 2.2vw, 24px); font-weight: 800; letter-spacing: -.02em; margin-bottom: 8px; }
+    .passo p { font-size: 15px; max-width: 54ch; line-height: 1.6; color: var(--ink-2); }
+    .passos a.passo { text-decoration: none; }
+    .passos a.passo:hover h3 { color: var(--green); }
+
+    #portas, #situacao-acervo, #acervo { scroll-margin-top: 80px; }
+    .row {
+      display: grid; grid-template-columns: 160px 1fr auto; gap: 24px; align-items: baseline;
+      padding: 18px 0; border-top: 1px solid var(--line); text-decoration: none;
+    }
+    .row:last-child { border-bottom: 1px solid var(--line); }
+    a.row:hover h3 { color: var(--green); }
+    .row .area {
+      font-size: 11px; font-weight: 700; letter-spacing: .14em;
+      text-transform: uppercase; color: var(--green);
+    }
+    .row h3 { font-size: clamp(16px, 2vw, 21px); font-weight: 800; letter-spacing: -.015em; }
+    .row .st { font-size: 13px; color: var(--ink-2); white-space: nowrap; text-align: right; }
+    .row p.desc {
+      grid-column: 2 / -1; margin-top: -6px;
+      font-size: 13px; color: var(--ink-2); max-width: 68ch;
+    }
+    .row p.caveat {
+      grid-column: 2 / -1; margin-top: 4px; padding-bottom: 4px;
+      font-size: 12px; color: var(--muted); max-width: 68ch;
+    }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
+    .filter {
+      font: inherit; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+      padding: 8px 12px; border: 1px solid var(--line); background: transparent;
+      color: var(--ink-2); cursor: pointer;
+    }
+    .filter[aria-pressed="true"], .filter:hover { border-color: var(--ink); color: var(--ink); }
+
+    .toolbar { margin-top: 28px; }
+    .search-row {
+      display: grid; grid-template-columns: minmax(0,1fr) 220px auto;
+      gap: 16px; align-items: end;
+    }
+    .control {
+      width: 100%; min-height: 44px; padding: 8px 0;
+      border: 0; border-bottom: 1px solid var(--line);
+      background: transparent; color: var(--ink); outline: none;
+    }
+    .control:focus { border-bottom-color: var(--ink); }
+    .clear {
+      min-height: 44px; padding: 8px 0; border: 0; background: transparent;
+      color: var(--green); font-weight: 700; cursor: pointer; text-align: left;
+      border-bottom: 1px solid transparent;
+    }
+    .clear:hover { border-bottom-color: var(--green); }
+    .result-line {
+      display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      margin: 18px 0 8px; font-size: 13px; color: var(--muted);
+    }
+    .result-line a { color: var(--green); font-weight: 700; text-decoration: none; }
+    .result-line a:hover { text-decoration: underline; }
+    .empty { margin-top: 24px; color: var(--ink-2); }
+    .pagination {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; margin-top: 28px; font-size: 14px;
+    }
+    .pagination button {
+      min-height: 44px; padding: 8px 0; border: 0; background: transparent;
+      color: var(--green); font-weight: 700; cursor: pointer;
+      border-bottom: 1px solid var(--accent);
+    }
+    .pagination button:disabled { color: var(--muted); border-bottom-color: transparent; cursor: not-allowed; }
+    .page-status { color: var(--muted); font-size: 13px; }
+
+    .status-head {
+      display: flex; justify-content: space-between; align-items: baseline;
+      gap: 16px; flex-wrap: wrap;
+    }
+    .status-pill {
+      font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+      color: var(--ink-2);
+    }
+    .status-pill.ok { color: var(--green); }
+    .status-pill.degraded { color: #8a5a12; }
+    .status-pill.blocked { color: #9e3d32; }
+    .status-grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+      gap: 28px 32px; margin-top: 40px;
+    }
+    .status-card .status-label {
+      display: block; font-size: 11px; font-weight: 700;
+      letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2);
+    }
+    .status-card strong {
+      display: block; margin-top: 8px;
+      font-size: clamp(22px, 3vw, 32px); letter-spacing: -.03em; line-height: 1.05;
+    }
+    .status-card small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .status-split { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 40px; }
+    .status-mini h3 { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+    .status-mini p { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+    .status-detail { margin-top: 28px; font-size: 13px; color: var(--ink-2); }
+    .status-detail summary { cursor: pointer; font-weight: 700; color: var(--green); }
+    .status-detail ul { margin: 12px 0 0; padding-left: 18px; }
+    .status-detail li + li { margin-top: 4px; }
+    .status-loading { color: var(--muted); }
+
+    .maturity { margin-top: 32px; }
+    .maturity article { padding: 20px 0; border-top: 1px solid var(--line); }
+    .maturity article:last-child { border-bottom: 1px solid var(--line); }
+    .maturity strong { display: block; font-size: 16px; }
+    .maturity span { display: block; margin-top: 6px; color: var(--ink-2); font-size: 14px; max-width: 62ch; }
+    .note {
+      margin-top: 24px; max-width: 68ch; font-size: 14px; color: var(--muted); line-height: 1.55;
+    }
+
+    .text-link {
+      display: inline-block; margin-top: 18px; margin-right: 18px;
+      font-size: 14px; color: var(--green); text-decoration: none;
+      border-bottom: 1px solid var(--accent); padding-bottom: 2px;
+    }
+    .text-link:hover { opacity: .8; }
+
+    footer {
+      padding: 48px 0 56px; border-top: 1px solid var(--line);
+      font-size: 13px; color: var(--ink-2);
+    }
+    .f-cols { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 40px; }
+    footer a { color: var(--green); font-weight: 700; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+    .f-note { margin-top: 22px; font-size: 12px; color: var(--muted); max-width: 72ch; }
+
+    .filter:focus-visible, a.row:focus-visible, .text-link:focus-visible,
+    .control:focus-visible, .clear:focus-visible, .pagination button:focus-visible,
+    .passos a.passo:focus-visible {
+      outline: 3px solid var(--yellow); outline-offset: 2px;
+    }
+
+    @media (max-width: 900px) {
+      .hero { padding: 48px 20px 36px; }
+      .stats, .status-grid { grid-template-columns: 1fr 1fr; }
+      .row { grid-template-columns: 1fr; gap: 6px; }
+      .row .st { text-align: left; }
+      .row p.desc, .row p.caveat { grid-column: 1; }
+      .passo { grid-template-columns: 48px 1fr; gap: 16px; }
+      .status-split, .search-row { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      .wrap, footer, .hero { padding-left: 20px; padding-right: 20px; }
+      section { padding: 64px 0; }
+      .stats, .status-grid { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+<link rel="stylesheet" href="assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+  <a class="skip" href="#acervo">Pular para o acervo</a>
+  <div class="site-brandbar" aria-hidden="true"></div>
+  <nav class="site-nav" aria-label="PREVINE">
+    <a class="site-wordmark" href="projeto.html">PREVINE</a>
+    <div class="site-nav-links">
+      <a href="projeto.html">Projeto</a>
+      <a href="pesquisas.html" aria-current="page">Acervo</a>
+      <a href="dashboard_bacia.html">Bacia</a>
+      <a href="webgis_bacia.html">WebGIS</a>
+      <a href="ai_lab_brasil.html">AI Lab</a>
+      <a href="index.html">RNA</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <p class="eyebrow">PREVINE · memória de pesquisa</p>
+    <h1>
+      <span>Arquivo</span>
+      <span>de pesquisas</span>
+    </h1>
+    <p class="hero-sub">O catálogo — RNAs, mapas, rotas, HEC-HMS, SACE e vulnerabilidade — no mesmo recorte do projeto. Pesquisa e ferramentas em desenvolvimento.</p>
+    <p class="hero-meta">Catálogo revisado em 29/08/2026 · manifesto de estado consolidado à parte</p>
+  </header>
+
+  <section>
+    <div class="wrap">
+      <p class="label">Em números</p>
+      <div class="stats" aria-label="Resumo do acervo">
+        <div class="stat"><div class="sn" id="metricTotal">—</div><div class="sl">páginas indexadas no arquivo</div></div>
+        <div class="stat"><div class="sn" id="metricTopics">—</div><div class="sl">frentes de pesquisa</div></div>
+        <div class="stat"><div class="sn" id="metricSite">—</div><div class="sl">entradas com página principal</div></div>
+        <div class="stat"><div class="sn">29/08</div><div class="sl">última revisão deste catálogo · 2026</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="portas">
+    <div class="wrap">
+      <p class="label">O que abrir primeiro</p>
+      <h2 class="statement">Seis portas. O resto é arquivo.</h2>
+      <p class="lead">Comece pelo território das duas cidades, pela situação da bacia ou pelo briefing. Encantado, Roca Sales e Lajeado ainda não têm ficha de município.</p>
+      <div class="passos">
+        <a class="passo" href="dashboard_bacia.html">
+          <span class="n">01</span>
+          <div>
+            <h3>Agora na bacia</h3>
+            <p>Nível, chuva e score experimental. Sem probabilidade conjunta e sem VAI/NÃO VAI.</p>
+          </div>
+        </a>
+        <a class="passo" href="pesquisa_status.html">
+          <span class="n">02</span>
+          <div>
+            <h3>Ficha do município</h3>
+            <p>Santa Tereza e Muçum em abas. UNKNOWN quando o feed atrasar. Score, não binário.</p>
+          </div>
+        </a>
+        <a class="passo" href="santa_tereza_previsao_inundacao.html">
+          <span class="n">03</span>
+          <div>
+            <h3>Mapa da cidade</h3>
+            <p>As geometrias atuais cobrem HAND 0–25 m em Santa Tereza e 0–30 m em Muçum. Santa Tereza usa o LiDAR bruto com a regra de campo HAND = max(0, régua − 1,60 m); Muçum mantém sua reconciliação vertical própria. Os resumos populacionais são cenários de pesquisa, não contagem de pessoas inundadas.</p>
+          </div>
+        </a>
+        <a class="passo" href="vulnerabilidade.html">
+          <span class="n">04</span>
+          <div>
+            <h3>Pessoas no recorte</h3>
+            <p>Censo 2022. Vulnerabilidade não é risco até cruzar mancha validada.</p>
+          </div>
+        </a>
+        <a class="passo" href="pesquisas/estudo-caso-territorio.html">
+          <span class="n">05</span>
+          <div>
+            <h3>Estudo de caso · território</h3>
+            <p>Santa Tereza e Muçum numa página: RNA, mancha, quadradinho IBGE, ruas e pessoas. Sem ordem de evacuação.</p>
+          </div>
+        </a>
+        <a class="passo" href="pesquisas/briefing-gestores.html">
+          <span class="n">06</span>
+          <div>
+            <h3>Briefing A4</h3>
+            <p>Uma folha para imprimir ou copiar: o que é, o que não é, o que pedir na mesa.</p>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section id="relatorio-modelos" aria-labelledby="relatorio-modelos-title">
+    <div class="wrap">
+      <p class="label">Novo relatório · comparação justa</p>
+      <h2 class="statement" id="relatorio-modelos-title">Modelos de Santa Tereza, lado a lado.</h2>
+      <p class="lead">Agora todos os modelos usam a mesma planilha de cada coorte, as mesmas linhas-alvo, a mesma janela fixa de 4 h e as mesmas dobras causais. O relatório é responsivo e pode ser aberto pelo celular.</p>
+      <a class="passo" href="pesquisas/relatorio-comparacao-justa-santa-tereza-2026/">
+        <span class="n">→</span>
+        <div>
+          <h3>Abrir comparação justa com gráficos</h3>
+          <p>24 modelos por coorte · RNA, XGBoost, boosting, modelos tabulares e redes temporais · 2 h, 4 h, 8 h V001 e 8 h V002.</p>
+        </div>
+      </a>
+    </div>
+  </section>
+
+  <section id="situacao-acervo" aria-labelledby="situacao-acervo-title">
+    <div class="wrap">
+      <div class="status-head">
+        <div>
+          <p class="label">Estado consolidado · fonte única</p>
+          <h2 class="statement" id="situacao-acervo-title">O que está pronto para ler — e o que ainda está pendente</h2>
+          <p class="lead">Os números abaixo preservam o recorte de cada camada: modelos qualificados, esforço histórico, páginas, replays, cenário espacial e HEC-HMS. Atualizado pelo manifesto de pesquisa; não é telemetria operacional.</p>
+        </div>
+        <span class="status-pill" id="archiveStatusPill">carregando</span>
+      </div>
+      <div class="status-grid" id="archiveStatusGrid" aria-live="polite">
+        <div class="status-card status-loading"><span class="status-label">modelos qualificados</span><strong>—</strong><small>carregando manifesto…</small></div>
+        <div class="status-card status-loading"><span class="status-label">rodadas históricas</span><strong>—</strong><small>carregando manifesto…</small></div>
+        <div class="status-card status-loading"><span class="status-label">replay integrado</span><strong>—</strong><small>carregando manifesto…</small></div>
+        <div class="status-card status-loading"><span class="status-label">qualidade do acervo</span><strong>—</strong><small>carregando manifesto…</small></div>
+        <div class="status-card status-loading"><span class="status-label">HEC-HMS</span><strong>—</strong><small>carregando manifesto…</small></div>
+        <div class="status-card status-loading"><span class="status-label">resposta documental</span><strong>—</strong><small>carregando manifesto…</small></div>
+      </div>
+      <div class="status-split">
+        <article class="status-mini">
+          <h3>Recorte espacial publicado</h3>
+          <p id="archiveSpatialSummary" class="status-loading">Carregando cenários…</p>
+        </article>
+        <article class="status-mini">
+          <h3>Próxima pendência que destrava a pesquisa</h3>
+          <p id="archiveNextGate" class="status-loading">Carregando gates…</p>
+        </article>
+      </div>
+      <details class="status-detail">
+        <summary>Ver definições, problemas conhecidos e fontes</summary>
+        <div id="archiveStatusDetails" class="status-loading">Carregando evidências…</div>
+      </details>
+    </div>
+  </section>
+
+  <section aria-label="Como usar o arquivo">
+    <div class="wrap">
+      <p class="label">Como ler</p>
+      <h2 class="statement">Sem confundir as camadas.</h2>
+      <p class="lead">Uma decisão segura nasce do encontro entre evidências diferentes. O arquivo deixa cada camada visível para que uma hipótese não pareça uma confirmação.</p>
+      <div class="passos">
+        <article class="passo">
+          <span class="n">01</span>
+          <div>
+            <h3>Previsão</h3>
+            <p>O que a RNA estima para um horizonte.</p>
+          </div>
+        </article>
+        <article class="passo">
+          <span class="n">02</span>
+          <div>
+            <h3>Perigo</h3>
+            <p>Onde a água ou outro processo pode chegar.</p>
+          </div>
+        </article>
+        <article class="passo">
+          <span class="n">03</span>
+          <div>
+            <h3>Exposição</h3>
+            <p>Pessoas, imóveis e serviços no local.</p>
+          </div>
+        </article>
+        <article class="passo">
+          <span class="n">04</span>
+          <div>
+            <h3>Resposta</h3>
+            <p>Rota, abrigo, equipe e próxima ação.</p>
+          </div>
+        </article>
+      </div>
+      <p class="lead">Antes de um evento: escolha um caso, marque o que é observado / previsto / preliminar / desconhecido, converta em checklist e leve só o que foi verificado para um exercício de mesa.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="agenda-title">
+    <div class="wrap">
+      <p class="label">Próximo passo do acervo</p>
+      <h2 class="statement" id="agenda-title">O que merece avançar agora?</h2>
+      <p class="lead">A agenda organiza cinco pesquisas em duas frentes — ciência da previsão e pessoas/resposta — com dados necessários, método, métricas e gate para não transformar hipótese em ordem de campo.</p>
+      <p class="hero-meta" style="margin-top:12px">30 dias · saneamento e mesa · 90 dias · validação controlada · 180 dias · modo sombra</p>
+      <a class="text-link" href="pesquisas/agenda-avanco.html">Abrir agenda de avanço</a>
+    </div>
+  </section>
+
+  <section aria-labelledby="maturity-catalog-title">
+    <div class="wrap">
+      <p class="label">Legenda de maturidade</p>
+      <h2 class="statement" id="maturity-catalog-title">O que esta página significa.</h2>
+      <p class="lead">O rótulo acompanha cada avanço para separar memória de pesquisa, protótipo de exercício, produto validado e operação autorizada.</p>
+      <div class="maturity">
+        <article><strong>Pesquisa</strong><span>Pergunta, método ou evidência ainda em desenvolvimento.</span></article>
+        <article><strong>Protótipo</strong><span>Interface ou cenário para estudo e exercício supervisionado.</span></article>
+        <article><strong>Produto validado</strong><span>Nenhum produto validado está declarado neste catálogo.</span></article>
+        <article><strong>Operação real</strong><span>Nenhum alerta, rota ou despacho real é autorizado por estas páginas.</span></article>
+      </div>
+      <p class="note"><strong>Leitura segura:</strong> “publicado” descreve que uma página está acessível no site; não quer dizer que o modelo, mapa, rota, abrigo ou protocolo esteja validado para uso operacional.</p>
+    </div>
+  </section>
+
+  <main id="acervo" tabindex="-1">
+    <div class="wrap">
+      <p class="label">Arquivo científico</p>
+      <h2 class="statement" id="catalog-heading">O arquivo científico.</h2>
+      <p class="lead">Rotas gêmeas, relatórios 8h, snapshots SACE e RNAs ficam aqui. As seis portas acima são o recorte curto; este catálogo é a memória completa.</p>
+      <div class="toolbar" aria-label="Filtros do acervo">
+        <div class="search-row">
+          <label class="sr-only" for="search">Buscar no acervo</label>
+          <input class="control" id="search" type="search" placeholder="Buscar por palavra-chave…" autocomplete="off">
+          <label class="sr-only" for="statusFilter">Filtrar por estado</label>
+          <select class="control" id="statusFilter">
+            <option value="all">Todos os estados</option>
+            <option value="publicado">Publicada no site</option>
+            <option value="estudo">Estudo / protótipo</option>
+            <option value="preliminar">Preliminar</option>
+            <option value="piloto">Piloto / exercício</option>
+            <option value="auditoria">Auditoria</option>
+            <option value="comparativo">Comparativo / snapshot</option>
+          </select>
+          <button class="clear" id="clear" type="button">limpar</button>
+        </div>
+        <div class="filters" id="filters" role="group" aria-label="Filtrar por frente de pesquisa">
+          <button class="filter" type="button" data-category="all" aria-pressed="true">Todas</button>
+          <button class="filter" type="button" data-category="Resposta" aria-pressed="false">Resposta</button>
+          <button class="filter" type="button" data-category="HEC-HMS" aria-pressed="false">HEC-HMS</button>
+          <button class="filter" type="button" data-category="RNA" aria-pressed="false">RNA</button>
+          <button class="filter" type="button" data-category="Geoespacial" aria-pressed="false">Geoespacial</button>
+          <button class="filter" type="button" data-category="Vulnerabilidade" aria-pressed="false">Vulnerabilidade</button>
+          <button class="filter" type="button" data-category="SACE" aria-pressed="false">SACE</button>
+          <button class="filter" type="button" data-category="Publicados" aria-pressed="false">Páginas principais</button>
+        </div>
+      </div>
+      <div class="result-line" aria-live="polite">
+        <span id="resultsMeta">Carregando catálogo…</span>
+        <span><a href="#situacao-acervo">ver situação do acervo</a> · duplicatas, backups e clones ficam fora da contagem</span>
+      </div>
+      <div class="rows" id="cards" tabindex="-1"></div>
+      <p class="empty" id="empty" hidden>Nenhum caminho encontrado. Tente outra palavra ou limpe os filtros.</p>
+      <nav id="pagination" class="pagination" aria-label="Paginação do acervo" hidden>
+        <button id="previousPage" type="button">← anterior</button>
+        <span id="pageStatus" class="page-status" role="status" aria-live="polite">página 1 de 1</span>
+        <button id="nextPage" type="button">próxima →</button>
+      </nav>
+    </div>
+  </main>
+
+  <section aria-label="Próximos passos">
+    <div class="wrap">
+      <p class="label">Ponto de atenção</p>
+      <h2 class="statement">O arquivo também guarda o que falta.</h2>
+      <p class="lead">Uma página com dado ausente, rota sintética ou abrigo sem capacidade confirmada continua útil: ela mostra exatamente qual informação precisa ser levantada antes que uma decisão seja tratada como segura.</p>
+      <div class="passos">
+        <article class="passo"><span class="n">01</span><div><h3>Confirmar</h3><p>Fonte, horário, horizonte e cobertura antes de agir.</p></div></article>
+        <article class="passo"><span class="n">02</span><div><h3>Priorizar</h3><p>Zona, pessoas não localizadas e prazo para sair.</p></div></article>
+        <article class="passo"><span class="n">03</span><div><h3>Verificar</h3><p>Rota, abrigo, equipe, veículo e canal de comunicação.</p></div></article>
+        <article class="passo"><span class="n">04</span><div><h3>Registrar</h3><p>O que foi decidido, por quem, quando e com qual evidência.</p></div></article>
+      </div>
+      <a class="text-link" href="projeto.html">Voltar ao projeto</a>
+      <a class="text-link" href="index.html">Painel das RNAs</a>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <div class="f-cols">
+        <div>
+          <strong style="color:var(--ink)">PREVINE Taquari-Antas</strong><br>
+          FAPERGS · Edital 06/2024 · Desastres Climáticos<br>
+          Coordenação: Guilherme Garcia de Oliveira · UFRGS
+        </div>
+        <div>
+          Revisado em 04/09/2026.<br>
+          O manifesto “Estado consolidado” separa páginas, modelos, rodadas, eventos e gates.
+        </div>
+        <div>
+          <a href="projeto.html">Página do projeto</a><br>
+          <a href="index.html">Feed das redes neurais</a>
+        </div>
+      </div>
+      <p class="f-note">Páginas e dados deste site são pesquisa. Não substituem alerta oficial, rota liberada ou despacho da Defesa Civil.</p>
+    </div>
+  </footer>
+
+  <script>
+    (function(){
+      const manifestPath = "assets/data/research_catalog_status_latest.json";
+      const pill = document.getElementById("archiveStatusPill");
+      const grid = document.getElementById("archiveStatusGrid");
+      const spatial = document.getElementById("archiveSpatialSummary");
+      const nextGate = document.getElementById("archiveNextGate");
+      const details = document.getElementById("archiveStatusDetails");
+      const fmt = value => value == null ? "—" : new Intl.NumberFormat("pt-BR").format(value);
+      const cityName = city => city === "santa_tereza" ? "Santa Tereza" : "Muçum";
+      const formatUtc = value => {
+        if (!value) return "sem data";
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return String(value);
+        return new Intl.DateTimeFormat("pt-BR", {dateStyle:"short", timeStyle:"short", timeZone:"America/Sao_Paulo"}).format(date) + " BRT";
+      };
+      const textNode = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
+      function setPill(label, state){ pill.textContent = label; pill.className = "status-pill " + (state || ""); }
+      function renderStatus(data){
+        const models = data.models || {};
+        const rounds = data.rounds || {};
+        const catalogue = data.catalogue || {};
+        const events = data.events || {};
+        const quality = data.data_quality || {};
+        const hec = data.hec_hms || {};
+        const response = data.response || {};
+        const status = String(quality.status || "unknown").toUpperCase();
+        setPill(status === "DEGRADED" ? "qualidade · DEGRADED" : status, status === "DEGRADED" ? "degraded" : "");
+        const muc = (response.by_city || {}).mucum || {};
+        const st = (response.by_city || {}).santa_tereza || {};
+        const stModels = (models.by_city || {}).santa_tereza || {};
+        const mucModels = (models.by_city || {}).mucum || {};
+        const cards = [
+          ["modelos qualificados", fmt(models.qualified_total), `${fmt(stModels.qualified_models)} Santa Tereza · ${fmt(mucModels.qualified_models)} Muçum`],
+          ["rodadas históricas", `${fmt(rounds.round_folders)} pastas`, `${fmt(rounds.distinct_days)} dias distintos · esforço de processo; não é quantidade de modelos`],
+          ["replay integrado", `${fmt(events.published_replay_cases)} caso`, `Muçum ${fmt((events.catalog_events || {}).mucum)} eventos no catálogo · Santa Tereza 8/12 h pendente`],
+          ["qualidade do acervo", status, `${fmt((quality.issues || []).length)} problemas registrados · referência ${formatUtc(quality.checked_reference_utc)}`],
+          ["HEC-HMS", `${fmt(hec.scored_event_count)} replays`, `${fmt((hec.complete_three_incremental_area_events || []).length)} evento com 3 áreas incrementais completas · não promovido`],
+          ["resposta documental", "bloqueada", `Muçum ${fmt(muc.shelters_count)} abrigos / ${fmt(muc.routes_in_plan_count)} rotas · ST ${fmt(st.shelters_count)} abrigo / ${fmt(st.routes_in_plan_count)} rotas`]
+        ];
+        grid.innerHTML = cards.map(item => `<div class="status-card"><span class="status-label">${item[0]}</span><strong>${item[1]}</strong><small>${item[2]}</small></div>`).join("");
+        const spatialCities = (data.spatial || {}).by_city || {};
+        const spatialParts = Object.entries(spatialCities).map(([city, item]) => `${cityName(city)}: ${((item.published_level_range_m || []).join("–"))} m publicados`).join(" · ");
+        spatial.textContent = `${spatialParts}. É cenário de contorno, não cota oficial convertida nem rota.`;
+        const pending = (quality.basin_gates || []).filter(item => item.status === "pending");
+        nextGate.textContent = pending.length ? `${pending[0].id}: ${pending[0].reason}` : "Nenhum gate pendente foi informado no manifesto.";
+        details.innerHTML = "";
+        const intro = textNode("p", `Gerado em ${formatUtc(data.generated_at_utc)}. ${data.purpose || ""}`); details.appendChild(intro);
+        const defs = document.createElement("ul");
+        [models.definition, rounds.definition, catalogue.definition, (data.spatial || {}).definition, hec.definition, response.definition].filter(Boolean).forEach(item => defs.appendChild(textNode("li", item)));
+        details.appendChild(defs);
+        const issueList = document.createElement("p");
+        issueList.appendChild(textNode("strong", "Problemas: "));
+        issueList.appendChild(textNode("span", (quality.issues || []).map(item => item.code).join(" · ") || "nenhum listado"));
+        details.appendChild(issueList);
+        const sourceList = document.createElement("p");
+        sourceList.appendChild(textNode("strong", "Fontes: "));
+        sourceList.appendChild(textNode("span", (data.sources || []).join(" · ")));
+        details.appendChild(sourceList);
+        spatial.classList.remove("status-loading"); nextGate.classList.remove("status-loading"); details.classList.remove("status-loading");
+      }
+      fetch(manifestPath,{cache:"no-store"}).then(response => { if(!response.ok) throw new Error(`HTTP ${response.status}`); return response.json(); }).then(renderStatus).catch(error => {
+        setPill("manifesto indisponível", "blocked");
+        grid.innerHTML = `<div class="status-card"><span class="status-label">estado do acervo</span><strong>—</strong><small>Não foi possível carregar ${manifestPath}: ${String(error.message || error)}</small></div>`;
+        spatial.textContent = "Estado espacial indisponível até a fonte ser carregada.";
+        nextGate.textContent = "Estado dos gates indisponível até a fonte ser carregada.";
+        details.textContent = "Sem manifesto carregado; os números não foram substituídos por fallback.";
+      });
+    })();
+  </script>
+  <script>
+    let entries = [];
+    const statusLabels = {publicado:"publicado",estudo:"estudo",preliminar:"preliminar",piloto:"piloto",auditoria:"auditoria",comparativo:"comparativo"};
+    const pageSize = 12;
+    const state = {query:"",category:"all",status:"all",page:1};
+    const cards = document.getElementById("cards");
+    const empty = document.getElementById("empty");
+    const search = document.getElementById("search");
+    const statusFilter = document.getElementById("statusFilter");
+    const resultsMeta = document.getElementById("resultsMeta");
+    const pagination = document.getElementById("pagination");
+    const previousPage = document.getElementById("previousPage");
+    const nextPage = document.getElementById("nextPage");
+    const pageStatus = document.getElementById("pageStatus");
+    const normalize = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[char]));
+    function filteredEntries(){
+      const q = normalize(state.query).trim();
+      const token = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = q ? new RegExp("(?:^|[^a-z0-9])" + token) : null;
+      return entries.filter(item => {
+        const hay = normalize([item.title,item.category,item.status,item.description,item.caveat,item.source].join(" "));
+        return (!re || re.test(hay)) && (state.category === "all" || item.category === state.category) && (state.status === "all" || item.status === state.status);
+      });
+    }
+    function render(){
+      const allVisible = filteredEntries();
+      const pageCount = Math.max(1,Math.ceil(allVisible.length/pageSize));
+      state.page = Math.min(Math.max(1,state.page),pageCount);
+      const start = (state.page-1)*pageSize;
+      const visible = allVisible.slice(start,start+pageSize);
+      cards.innerHTML = visible.map(item => `
+        <a class="row" href="${escapeHtml(item.href)}">
+          <span class="area">${escapeHtml(item.category)}</span>
+          <h3>${escapeHtml(item.title)}</h3>
+          <span class="st">${escapeHtml(statusLabels[item.status] || item.status)}</span>
+          <p class="desc">${escapeHtml(item.description)}</p>
+          <p class="caveat">${escapeHtml(item.caveat)} · ${escapeHtml(item.source)}</p>
+        </a>`).join("");
+      empty.hidden = allVisible.length !== 0;
+      resultsMeta.innerHTML = `<strong>${allVisible.length}</strong> de ${entries.length} entradas do catálogo${allVisible.length ? ` · página ${state.page} de ${pageCount}` : ""}`;
+      pagination.hidden = allVisible.length <= pageSize;
+      previousPage.disabled = state.page<=1;
+      nextPage.disabled = state.page>=pageCount;
+      pageStatus.textContent = `página ${state.page} de ${pageCount}`;
+    }
+    function setCategory(category){
+      state.category = category;
+      state.page = 1;
+      document.querySelectorAll("[data-category]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.category === category)));
+      render();
+    }
+    function bind(){
+      search.addEventListener("input", event => {state.query = event.target.value;state.page=1;render();});
+      statusFilter.addEventListener("change", event => {state.status = event.target.value;state.page=1;render();});
+      document.getElementById("filters").addEventListener("click", event => {const button = event.target.closest("[data-category]");if(button)setCategory(button.dataset.category);});
+      previousPage.addEventListener("click", () => {if(state.page>1){state.page-=1;render();cards.focus({preventScroll:true});}});
+      nextPage.addEventListener("click", () => {const pageCount=Math.max(1,Math.ceil(filteredEntries().length/pageSize));if(state.page<pageCount){state.page+=1;render();cards.focus({preventScroll:true});}});
+      document.getElementById("clear").addEventListener("click", () => {state.query="";state.category="all";state.status="all";state.page=1;search.value="";statusFilter.value="all";setCategory("all");search.focus();});
+    }
+    function updateMetrics(){
+      document.getElementById("metricTotal").textContent = String(entries.length);
+      document.getElementById("metricTopics").textContent = String(new Set(entries.map(item => item.category)).size);
+      document.getElementById("metricSite").textContent = String(entries.filter(item => item.status === "publicado").length);
+      var heading = document.getElementById("catalog-heading");
+      if (heading) heading.textContent = "As " + entries.length + " hipóteses, mapas e RNAs.";
+    }
+    bind();
+    fetch("assets/data/acervo_pesquisas.json", {cache:"no-store"})
+      .then(response => { if(!response.ok) throw new Error("HTTP " + response.status); return response.json(); })
+      .then(data => {
+        entries = data.entries || [];
+        updateMetrics();
+        const params = new URLSearchParams(location.search);
+        if (params.get("q")) { search.value = params.get("q"); state.query = params.get("q"); }
+        if (params.get("frente")) setCategory(params.get("frente"));
+        else render();
+      })
+      .catch(error => {
+        resultsMeta.textContent = "Não foi possível carregar o catálogo: " + String(error.message || error);
+      });
+  </script>
+</body>
+</html>

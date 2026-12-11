@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hierarquia hidrografica RS · influencia Taquari-Antas</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root { --ink:#1a303f; --muted:#5d7380; --line:#d7e4e8; --accent:#0a6f9c; --warn:#9a5b12; }
+    body { margin:0; color:var(--ink); font:16px/1.5 "Source Sans 3",Segoe UI,sans-serif; background:linear-gradient(165deg,#eef7f8,#fff9f2); }
+    main { max-width:1200px; margin:auto; padding:24px 16px 56px; }
+    header, section { background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px; margin-bottom:14px; box-shadow:0 10px 26px #1a303f12; }
+    h1 { margin:0 0 8px; font:700 clamp(26px,4vw,40px)/1.08 "Fraunces",Georgia,serif; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .notice { border-left:5px solid var(--warn); background:#fff7e8; color:#6d4810; padding:12px 14px; border-radius:10px; }
+    .bad { border-left-color:#a33b35; background:#fff1ef; color:#7a2d28; }
+    .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+    .stat { border:1px solid var(--line); border-radius:12px; padding:12px; background:#f7fcfc; }
+    .stat strong { display:block; font-size:24px; color:var(--accent); }
+    #map { height:560px; border-radius:14px; border:1px solid var(--line); }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:7px; border-bottom:1px solid var(--line); text-align:left; }
+    th { background:#eef6f7; } td.num { text-align:right; }
+    .muted { color:var(--muted); font-size:13px; }
+    a { color:#056999; font-weight:700; }
+    @media (max-width:900px) { .grid { grid-template-columns:1fr 1fr; } #map { height:400px; } }
+  </style>
+<link rel="stylesheet" href="../../../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../../../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../../../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../../../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../../../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../../../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../../../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../../../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<main>
+  <header>
+    <div class="eyebrow">Estudo · hierarquia RS</div>
+    <h1>Nao sao so 32. Sao varios niveis.</h1>
+    <p class="muted">2026-09-08T22:33:22.943789+00:00</p>
+    <div class="notice bad"><strong>Correcao:</strong> 32 e o nivel de ENQUADRAMENTO (qualidade da agua, codigo Q040 no IEDE). Abaixo/ao lado existem 7 UPG de gestao, ~33 mil ottobacias/trechos BHO6 na arvore 786, e mini-bacias SIOUT (ArcHydro/BC25) usadas em outorga. Acima: 25 BH e 3 RH.</div>
+  </header>
+  <section>
+    <div class="grid">
+      <div class="stat"><strong>25</strong><span>bacias do RS</span></div>
+      <div class="stat"><strong>175</strong><span>UPG / UBH publicadas</span></div>
+      <div class="stat"><strong>32</strong><span>enquadramentos G040 (qualidade)</span></div>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <div class="stat"><strong>~33,133</strong><span>ottobacias / mini-unidades arvore 786</span></div>
+      <div class="stat"><strong>7</strong><span>UPG dentro de G040</span></div>
+      <div class="stat"><strong>1</strong><span>bacia com escoamento para TA (G040)</span></div>
+      <div class="stat"><strong>0</strong><span>HEC neste pacote</span></div>
+    </div>
+  </section>
+  <section>
+    <h2>Pilha oficial</h2>
+    <ul><li><strong>L1</strong> — Regioes Hidrograficas: 3</li><li><strong>L2</strong> — Bacias Hidrograficas (Decreto 53.885/2018): 25</li><li><strong>L3</strong> — UPG / Unidades publicadas como UBH (SEMA zip 2024): 175</li><li><strong>L4</strong> — Sub-bacias de enquadramento (qualidade da agua): 32</li><li><strong>L5</strong> — Ottobacias / trechos BHO6 (mini-unidades hidrologicas): 33133</li><li><strong>L6</strong> — Mini-bacias SIOUT (ArcHydro sobre BC25): None</li></ul>
+    <div class="notice"><strong>Regra dura:</strong> So a chuva que cai DENTRO de G040 (e suas UPG/ottobacias internas) escoa para o Taquari-Antas. Bacias vizinhas NAO sao afluentes. Jusante (Jacui/Guaiba) pode afetar por remanso. Clima compartilhado != contribuicao hidrologica.</div>
+  </section>
+  <section>
+    <h2>Mapa das 25 bacias</h2>
+    <div id="map"></div>
+    <p class="muted">Azul = G040 (alvo). Âmbar = jusante hidraulica. Roxo = vizinha/divisor. Cinza = outras.</p>
+  </section>
+  <section>
+    <h2>As 25 bacias e a influencia sobre Taquari-Antas</h2>
+    <table>
+      <thead><tr><th>Cod</th><th>Nome</th><th>RH</th><th class="num">km²</th><th class="num">UPG</th><th>Papel</th><th>Escorre p/ TA?</th><th>Toca G040?</th></tr></thead>
+      <tbody><tr><td>G010</td><td>Gravataí</td><td>Guaíba</td><td class='num'>2015.0</td><td class='num'>4</td><td>mesma_rh</td><td>nao</td><td>nao</td></tr><tr><td>G020</td><td>Sinos</td><td>Guaíba</td><td class='num'>3694.0</td><td class='num'>16</td><td>vizinha_divisor</td><td>nao</td><td>sim</td></tr><tr><td>G030</td><td>Caí</td><td>Guaíba</td><td class='num'>4983.0</td><td class='num'>20</td><td>vizinha_divisor</td><td>nao</td><td>sim</td></tr><tr><td>G040</td><td>Taquari-Antas</td><td>Guaíba</td><td class='num'>26430.0</td><td class='num'>7</td><td>alvo</td><td>sim</td><td>sim</td></tr><tr><td>G050</td><td>Alto Jacuí</td><td>Guaíba</td><td class='num'>13064.0</td><td class='num'>5</td><td>vizinha_divisor</td><td>nao</td><td>sim</td></tr><tr><td>G060</td><td>Vacacaí-Vacacaí Mirim</td><td>Guaíba</td><td class='num'>11177.0</td><td class='num'>6</td><td>mesma_rh_jacui</td><td>nao</td><td>nao</td></tr><tr><td>G070</td><td>Baixo Jacuí</td><td>Guaíba</td><td class='num'>17359.0</td><td class='num'>3</td><td>jusante_hidraulica</td><td>nao</td><td>sim</td></tr><tr><td>G080</td><td>Lago Guaíba</td><td>Guaíba</td><td class='num'>2919.0</td><td class='num'>11</td><td>jusante_sistema</td><td>nao</td><td>nao</td></tr><tr><td>G090</td><td>Pardo</td><td>Guaíba</td><td class='num'>3638.0</td><td class='num'>14</td><td>vizinha_via_jacui</td><td>nao</td><td>sim</td></tr><tr><td>L010</td><td>Tramandaí</td><td>Litoral</td><td class='num'>2980.0</td><td class='num'>2</td><td>vizinha_divisor</td><td>nao</td><td>sim</td></tr><tr><td>L020</td><td>Litoral Médio</td><td>Litoral</td><td class='num'>6113.0</td><td class='num'>0</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>L030</td><td>Camaquã</td><td>Litoral</td><td class='num'>21657.0</td><td class='num'>5</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>L040</td><td>Mirim São Gonçalo</td><td>Litoral</td><td class='num'>28499.0</td><td class='num'>4</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>L050</td><td>Mampituba</td><td>Litoral</td><td class='num'>709.0</td><td class='num'>1</td><td>vizinha_divisor</td><td>nao</td><td>sim</td></tr><tr><td>U010</td><td>Apuaê-Inhandava</td><td>Uruguai</td><td class='num'>14508.0</td><td class='num'>9</td><td>vizinha_divisor</td><td>nao</td><td>sim</td></tr><tr><td>U020</td><td>Passo Fundo</td><td>Uruguai</td><td class='num'>4859.0</td><td class='num'>5</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U030</td><td>Turvo Santa Rosa Santo Cristo</td><td>Uruguai</td><td class='num'>10793.0</td><td class='num'>7</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U040</td><td>Piratinim</td><td>Uruguai</td><td class='num'>7656.0</td><td class='num'>21</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U050</td><td>Ibicuí</td><td>Uruguai</td><td class='num'>35131.0</td><td class='num'>6</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U060</td><td>Quaraí</td><td>Uruguai</td><td class='num'>6659.0</td><td class='num'>3</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U070</td><td>Santa Maria</td><td>Uruguai</td><td class='num'>15741.0</td><td class='num'>10</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U080</td><td>Negro</td><td>Uruguai</td><td class='num'>2969.0</td><td class='num'>1</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U090</td><td>Ijuí</td><td>Uruguai</td><td class='num'>10766.0</td><td class='num'>11</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U100</td><td>Várzea</td><td>Uruguai</td><td class='num'>9479.0</td><td class='num'>2</td><td>outra_rh</td><td>nao</td><td>nao</td></tr><tr><td>U110</td><td>Butuí-Icamaquã</td><td>Uruguai</td><td class='num'>8008.0</td><td class='num'>2</td><td>outra_rh</td><td>nao</td><td>nao</td></tr></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>Arquivos</h2>
+    <ul>
+      <li><a href="hierarquia_rs_latest.json">hierarquia_rs_latest.json</a></li>
+      <li><a href="bacias_rs_25.geojson">bacias_rs_25.geojson</a></li>
+      <li><a href="upgs_rs_175.geojson">upgs_rs_175.geojson</a></li>
+      <li><a href="mapa_subbacias.html">mapa 7 UPG + fozes</a></li>
+      <li><a href="index.html">estudo-base</a></li>
+    </ul>
+  </section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="../../generated/2e59f4e00c8ce70ca35af161.js"></script>
+</body>
+</html>

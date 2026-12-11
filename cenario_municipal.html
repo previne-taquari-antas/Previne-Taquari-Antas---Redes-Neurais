@@ -1,0 +1,1267 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Planejamento municipal de evacuação · PREVINE</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.css"
+    />
+    <style>
+      :root {
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+        color: #193b35;
+        background: #f2f5f3;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      header {
+        padding: 16px 24px;
+        background: #123e36;
+        color: white;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: center;
+      }
+      header p {
+        margin: 0;
+        color: #d2e4dd;
+        font-size: 13px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      a {
+        color: #106e55;
+      }
+      header a {
+        color: white;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 410px 1fr;
+        height: calc(100dvh - 87px);
+      }
+      aside {
+        overflow: auto;
+        padding: 16px;
+        background: #fff;
+      }
+      #map {
+        min-height: 380px;
+        height: 100%;
+        background: #dbe6e2;
+      }
+      fieldset {
+        border: 1px solid #c7d9d0;
+        border-radius: 10px;
+        margin: 0 0 16px;
+        padding: 12px;
+      }
+      legend {
+        font-weight: 700;
+        padding: 0 5px;
+      }
+      label {
+        display: block;
+        margin: 7px 0;
+      }
+      input:not([type="checkbox"]),
+      select {
+        width: 100%;
+        padding: 8px;
+        border: 1px solid #9db6ab;
+        border-radius: 6px;
+        font: inherit;
+      }
+      input[type="file"] {
+        font-size: 12px;
+      }
+      button,
+      .button {
+        display: inline-block;
+        border: 1px solid #7ca393;
+        border-radius: 7px;
+        padding: 9px 12px;
+        background: #edf6f0;
+        color: #164a38;
+        font: 600 14px system-ui;
+        cursor: pointer;
+        margin: 3px 0;
+      }
+      button.primary {
+        background: #14684f;
+        color: #fff;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      .point-option + .point-option {
+        border-top: 1px solid #c7d9d0;
+        padding-top: 8px;
+        margin-top: 8px;
+      }
+      .point-option p { margin: 5px 0; }
+      #pointTradeoffs button { width: 100%; text-align: left; }
+      #pointTradeoffs button[aria-pressed="true"] {
+        background: #14684f;
+        color: #fff;
+        opacity: 1;
+        cursor: default;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      .row > * {
+        flex: 1;
+        min-width: 0;
+      }
+      .muted,
+      small {
+        font-size: 12px;
+        color: #526c62;
+      }
+      .notice {
+        background: #fff4db;
+        border-left: 4px solid #bc7c12;
+        padding: 10px;
+        font-size: 13px;
+      }
+      .status {
+        padding: 10px;
+        border-radius: 7px;
+        background: #eaf4ee;
+        margin: 10px 0;
+        overflow-wrap: anywhere;
+      }
+      .error {
+        background: #ffe9e4;
+        color: #7a2419;
+      }
+      .status.aviso {
+        background: #fff3c4;
+        color: #5c4300;
+      }
+      #placeResults {
+        list-style: none;
+        padding: 0;
+        margin: 6px 0;
+      }
+      #placeResults li {
+        border: 1px solid #d9e6df;
+        border-radius: 7px;
+        padding: 6px 8px;
+        margin: 5px 0;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      #placeResults button {
+        font-size: 12px;
+        padding: 5px 8px;
+        margin-right: 6px;
+      }
+      #layers li {
+        font-size: 12px;
+        margin: 5px 0;
+        overflow-wrap: anywhere;
+      }
+      details {
+        margin: 8px 0;
+      }
+      summary {
+        font-weight: 600;
+        cursor: pointer;
+      }
+      #results {
+        border-top: 3px solid #14684f;
+        padding-top: 10px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 12px;
+      }
+      td,
+      th {
+        padding: 6px;
+        text-align: left;
+        border-bottom: 1px solid #d9e6df;
+      }
+      .destination-table .cell-label {
+        display: none;
+      }
+      .destination-table .cell-value {
+        overflow-wrap: anywhere;
+        word-break: normal;
+      }
+      .building-inspector {
+        border: 1px solid #c7d9d0;
+        border-radius: 10px;
+        padding: 12px;
+        margin: 14px 0;
+      }
+      .building-inspector label {
+        font-weight: 600;
+      }
+      .building-inspector select,
+      .building-inspector input {
+        margin-top: 4px;
+        font-weight: 400;
+      }
+      .building-inspector button {
+        max-width: 100%;
+        white-space: normal;
+      }
+      .filter-summary {
+        margin: 10px 0;
+        padding: 8px 10px;
+        border-radius: 7px;
+        background: #eaf4ee;
+      }
+      #terrainStartHelp {
+        margin: 6px 0;
+      }
+      #terrainSourceDetails {
+        font-size: 12px;
+        margin: 6px 0 0;
+      }
+      #terrainSourceDetails p {
+        margin: 6px 0 0;
+      }
+      #terrainInfo {
+        margin: 6px 0;
+      }
+      #destinationList input {
+        font-size: 12px;
+        padding: 4px;
+      }
+      .map-shell {
+        position: relative;
+      }
+      .map-note {
+        position: absolute;
+        z-index: 500;
+        left: 50px;
+        right: 10px;
+        bottom: 20px;
+        background: #fffef1ed;
+        padding: 6px 8px;
+        border-radius: 6px;
+        font-size: 12px;
+        line-height: 1.6;
+        pointer-events: none;
+      }
+      .como {
+        margin: 12px 0;
+        padding: 10px 12px 10px 30px;
+        background: #f1f7f4;
+        border-radius: 10px;
+        font-size: 14px;
+      }
+      .como li {
+        margin: 4px 0;
+      }
+      details.etapa {
+        border: 1px solid #c7d9d0;
+        border-radius: 10px;
+        margin: 0 0 16px;
+        padding: 10px 12px;
+      }
+      details.etapa > summary small {
+        font-weight: 400;
+      }
+      details.etapa fieldset {
+        border: 0;
+        padding: 0;
+        margin: 8px 0 0;
+      }
+      .big {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin: 4px 0;
+      }
+      .big b {
+        flex: none;
+        white-space: nowrap;
+        font-size: 26px;
+        line-height: 1;
+        color: #14684f;
+        font-variant-numeric: tabular-nums;
+      }
+      .barra {
+        height: 8px;
+        border-radius: 5px;
+        background: #e3ebe6;
+        overflow: hidden;
+        margin: 4px 0 10px;
+      }
+      .barra i {
+        display: block;
+        height: 100%;
+        background: #1f8a4c;
+      }
+      .alerta {
+        background: #ffe9e4;
+        border-left: 4px solid #b91c1c;
+        padding: 8px 10px;
+        font-size: 13px;
+        margin: 8px 0;
+      }
+      .dest-ic {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: #14532d;
+        color: #fff;
+        font: 700 12px/1 sans-serif;
+        border: 2px solid #fff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+      }
+      .dest-ic.sm {
+        display: inline-flex;
+        width: 20px;
+        height: 20px;
+        font-size: 11px;
+        box-shadow: none;
+        vertical-align: -4px;
+      }
+      .dest-ic.isolated { background: #9b5c08; }
+      .terrain-legend { background: #fff; padding: 6px 8px; border: 1px solid #9db6ab; border-radius: 5px; font-size: 11px; color: #164a38; }
+      .terrain-ramp { height: 8px; margin: 4px 0; background: linear-gradient(to right, rgb(250,243,189), rgb(82,42,110)); }
+      #results tr[data-i] {
+        cursor: pointer;
+      }
+      #results tr[data-i]:hover,
+      #results tr[data-i]:focus {
+        background: #eef7f2;
+      }
+      #results tr[data-i]:focus-visible {
+        outline: 3px solid #d39113;
+        outline-offset: 2px;
+      }
+      .map-note summary {
+        cursor: pointer;
+        font-weight: 600;
+        pointer-events: auto;
+        display: inline-block;
+        margin-right: 10px;
+      }
+      .map-note:not([open]) {
+        right: auto;
+      }
+      .map-note span {
+        display: inline-block;
+        margin-right: 10px;
+        white-space: nowrap;
+      }
+      .map-note i {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        margin-right: 4px;
+      }
+      .guia {
+        border: 2px solid #14684f;
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin: 0 0 14px;
+        background: #f7fbf9;
+      }
+      .idiomas {
+        display: flex;
+        gap: 4px;
+        justify-content: flex-end;
+        margin: -4px 0 4px;
+      }
+      .idiomas button {
+        font-size: 12px;
+        padding: 3px 8px;
+        margin: 0;
+        background: transparent;
+      }
+      .idiomas button[aria-pressed="true"] {
+        background: #14684f;
+        color: #fff;
+      }
+      .guia h2 {
+        margin: 0 0 4px;
+      }
+      .passos {
+        padding-left: 22px;
+        margin: 10px 0;
+      }
+      .passos > li {
+        margin: 0 0 14px;
+      }
+      .passos > li > b {
+        display: block;
+        margin-bottom: 4px;
+      }
+      .passos > li > .muted {
+        display: block;
+        margin-bottom: 6px;
+      }
+      .passos li.feito > b::after {
+        content: " ✓";
+        color: #14684f;
+      }
+      .linha {
+        display: flex;
+        gap: 6px;
+        align-items: flex-end;
+      }
+      .linha > input {
+        flex: 1;
+        min-width: 0;
+      }
+      .linha > button {
+        margin: 0;
+      }
+      .linha.dupla > label {
+        flex: 1;
+        margin: 0 0 6px;
+        font-size: 13px;
+      }
+      button.grande {
+        width: 100%;
+        font-size: 16px;
+        padding: 12px;
+      }
+      .ok {
+        display: block;
+        color: #14684f;
+        font-weight: 600;
+        font-size: 13px;
+        margin-top: 4px;
+      }
+      .exemplo button {
+        padding: 4px 8px;
+        font-size: 13px;
+      }
+      #avancado {
+        border: 1px solid #c7d9d0;
+        border-radius: 10px;
+        padding: 10px 12px;
+        margin: 14px 0;
+      }
+      #avancado > summary small {
+        display: block;
+        font-weight: 400;
+        color: #526c62;
+      }
+      details.confianca {
+        margin: 10px 0 0;
+        font-size: 13px;
+      }
+      details.confianca p {
+        margin: 6px 0;
+      }
+      .acoes {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin: 10px 0;
+      }
+      .acoes button {
+        margin: 0;
+      }
+      .block-modes button { display: block; width: 100%; text-align: left; margin: 8px 0; }
+      .block-modes small { display: block; font-weight: 400; }
+      .block-modes button[aria-pressed="true"] { background: #14684f; color: #fff; }
+      .block-modes button[aria-pressed="true"] small { color: #fff; }
+      #blockList { padding: 0; list-style: none; }
+      #blockList li { border-top: 1px solid #c7d9d0; padding: 10px 0; }
+      #blockList strong, #blockList small { display: block; }
+      #blockList button { margin-right: 6px; }
+      #blockEffect { padding: 10px; background: #edf6f0; border-radius: 7px; }
+      #drawingHelp { position: absolute; z-index: 800; top: 64px; left: 50%; transform: translateX(-50%); width: min(460px, 90%); padding: 12px 16px; background: #fff; color: #193b35; border: 2px solid #c3382c; border-radius: 9px; box-shadow: 0 3px 14px #0003; }
+      #drawingHelp p { margin: 5px 0; }
+      #drawingHelp[hidden], #drawingHelp [hidden] { display: none; }
+      #outsideFloodLegend[hidden], #isolatedDestinationLegend[hidden] { display: none; }
+      #blockedRoadLegend[hidden], #showBlockedRoads[hidden] { display: none; }
+      #blockedRoadLegend i { background: transparent; border-top: 3px dashed #c3382c; width: 18px; height: 0; border-radius: 0; }
+      .acoes .link {
+        flex-basis: 100%;
+        font-size: 12px;
+      }
+      .map-cta {
+        position: absolute;
+        z-index: 700;
+        top: 10px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #14684f;
+        color: #fff;
+        box-shadow: 0 2px 10px #0005;
+        font-size: 15px;
+        padding: 10px 16px;
+        white-space: nowrap;
+      }
+      .busy {
+        opacity: 0.65;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 3px solid #d39113;
+        outline-offset: 2px;
+      }
+      @media (max-width: 800px) {
+        main {
+          display: flex;
+          flex-direction: column;
+          height: auto;
+        }
+        /* todos os estados da legenda ficam visíveis também no celular */
+        .map-note {
+          left: 6px;
+          right: 6px;
+          bottom: 18px;
+          font-size: 11px;
+          padding: 4px 6px;
+          white-space: normal;
+          pointer-events: auto;
+        }
+        .map-note span {
+          white-space: normal;
+        }
+        /* celular: um botão só para marcar a área, o que fica em cima do mapa */
+        #passo2 #viewArea {
+          display: none;
+        }
+        /* celular: os passos, o mapa logo abaixo, depois o resultado e o resto */
+        .guia {
+          order: -3;
+          margin: 12px;
+        }
+        .map-shell {
+          order: -2;
+          height: 55dvh;
+        }
+        #results {
+          order: -1;
+        }
+        main {
+          background: #fff;
+        }
+        aside {
+          display: contents;
+        }
+        aside > * {
+          margin-left: 12px;
+          margin-right: 12px;
+        }
+        header {
+          padding: 12px;
+        }
+        h1 {
+          font-size: 18px;
+        }
+        .destination-table,
+        .destination-table tbody {
+          display: block;
+        }
+        .destination-table thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+        .destination-table tbody tr {
+          display: block;
+          margin: 10px 0;
+          padding: 6px 10px;
+          border: 1px solid #c7d9d0;
+          border-radius: 10px;
+        }
+        .destination-table td {
+          display: grid;
+          grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+          gap: 12px;
+          align-items: start;
+          padding: 7px 0;
+          border-bottom: 1px solid #e3ebe6;
+          font-size: 13px;
+        }
+        .destination-table td:last-child {
+          border-bottom: 0;
+        }
+        .destination-table .cell-label {
+          display: block;
+          font-weight: 600;
+        }
+        .destination-table .cell-value {
+          display: block;
+          min-width: 0;
+          white-space: normal;
+          hyphens: none;
+        }
+        .building-inspector > button {
+          width: 100%;
+        }
+      }
+      /* impressão / PDF: o mapa e o resultado, sem os formulários */
+      @media print {
+        header, .guia, #avancado, #viewAreaMap, #drawingHelp,
+        .leaflet-control-container, #results button, #results input,
+        #results select, #results .acoes, #results .filter-summary,
+        #results .building-inspector, .map-note summary {
+          display: none !important;
+        }
+        body, main, aside {
+          display: block !important;
+          height: auto !important;
+          overflow: visible !important;
+          background: #fff !important;
+        }
+        .map-shell {
+          height: 125mm;
+          break-inside: avoid;
+        }
+        #map {
+          height: 125mm !important;
+          min-height: 0 !important;
+        }
+        .map-note {
+          display: block !important;
+          font-size: 9px;
+        }
+        .map-note span {
+          display: inline-block !important;
+        }
+        #results {
+          border: 0;
+        }
+        #results table {
+          font-size: 10px;
+        }
+        #results tr {
+          break-inside: avoid;
+        }
+        main {
+          display: flex !important;
+          flex-direction: column;
+        }
+        .map-shell {
+          order: -1;
+        }
+      }
+    </style>
+  <link rel="stylesheet" href="assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+  <body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+    <header>
+      <div>
+        <p>PREVINE · APOIO À DECISÃO</p>
+        <h1>Planejamento municipal de evacuação</h1>
+      </div>
+      <a href="pontos_encontro.html">Ver o estudo pronto de Santa Tereza</a>
+    </header>
+    <main>
+      <aside>
+        <section class="guia" aria-labelledby="guiaTit">
+          <p class="idiomas" role="group" aria-label="Idioma / Language">
+            <button type="button" data-lang="pt" lang="pt">Português</button
+            ><button type="button" data-lang="en" lang="en">English</button
+            ><button type="button" data-lang="es" lang="es">Español</button>
+          </p>
+          <h2 id="guiaTit">Calcule em 3 passos</h2>
+          <p class="muted">
+            Para qualquer cidade do mundo. A página baixa o mapa das ruas e das
+            casas, o relevo e os rios, e mostra quantas pessoas chegam a pé a um
+            ponto de encontro sugerido no tempo escolhido.
+          </p>
+          <ol class="passos">
+            <li id="passo1">
+              <b>Onde fica?</b>
+              <div class="linha">
+                <input
+                  id="placeQuery"
+                  type="search"
+                  aria-label="Nome da cidade, bairro ou endereço"
+                  placeholder="Ex.: Lajeado, Brasil"
+                  maxlength="200"
+                /><button id="placeSearch" class="primary">Procurar</button>
+              </div>
+              <ul id="placeResults" aria-live="polite"></ul>
+            </li>
+            <li id="passo2">
+              <b>Qual parte da cidade?</b>
+              <span class="muted"
+                >Aproxime o mapa até ver só a parte que inunda (o centro, um
+                bairro perto do rio) e toque em “Usar esta parte do mapa”.</span
+              >
+              <button id="viewArea">Usar esta parte do mapa</button>
+              <span id="areaOk" class="ok" hidden></span>
+            </li>
+            <li id="passo3">
+              <b>Qual altura de inundação e quanto tempo a pé?</b>
+              <div class="linha dupla">
+                <label
+                  >Altura da água acima do rio (m)<input
+                    id="autoLevel"
+                    type="number"
+                    min="0"
+                    max="200"
+                    step="0.1"
+                    value="2"
+                /></label>
+                <label
+                  >Tempo a pé (min)<input
+                    id="minutes"
+                    type="number"
+                    min="1"
+                    max="240"
+                    value="20"
+                /></label>
+              </div>
+              <span class="muted"
+                >Medida a partir do leito do rio no modelo do terreno: não é a
+                leitura da régua. Na cheia de maio de 2024, no vale do Taquari,
+                de 16 a 24 m reproduziram a área atingida. Para outra cheia,
+                calibre com uma marca de cheia conhecida.</span
+              >
+              <p id="demandScopeHelp" class="muted">Só as edificações que interceptam a mancha entram na demanda.</p>
+              <button id="autoAll" class="primary grande" aria-describedby="demandScopeHelp">Calcular</button>
+              <button id="openBlocks" class="grande" type="button">Marcar ou revisar bloqueios</button>
+              <details class="confianca">
+                <summary>Quanto dá para confiar na mancha?</summary>
+                <p>
+                  A mancha HAND é experimental. Testada na cheia de maio de 2024
+                  em 9 cidades do vale do Taquari, contra a área atingida do
+                  Mapa Único do RS: com a água de 16 a 24 m acima do rio, a mancha
+                  pegou de 80% a 95% das casas atingidas.
+                </p>
+                <p>
+                  Das casas que ela marca, de 64% a 82% foram mesmo atingidas.
+                </p>
+                <p>
+                  Não prevê a água que vem da chuva longe do rio, de diques que
+                  rompem ou de enxurradas, e é menos precisa em planícies. Um
+                  modelo de terreno do município (MDT) melhora o resultado.
+                </p>
+              </details>
+            </li>
+          </ol>
+          <div id="status" class="status" role="status" aria-live="polite">
+            Comece pelo passo 1: escreva o nome da cidade e toque em Procurar.
+          </div>
+          <fieldset id="terrainStart">
+            <legend>Opcional: terreno do município (MDT)</legend>
+            <label
+              >Importar meu MDT / modelo de elevação (GeoTIFF)<input
+                id="terrainFile"
+                type="file"
+                accept=".tif,.tiff"
+            /></label>
+            <button id="copernicus">
+              Buscar o relevo da área (automático)
+            </button>
+            <button id="downloadTerrain">Salvar o relevo em arquivo</button>
+            <label><input id="showTerrain" type="checkbox" checked disabled /> Mostrar cotas do terreno no mapa</label>
+            <p id="terrainInfo" class="muted" role="status" aria-live="polite">
+              Nenhum terreno carregado.
+            </p>
+            <p id="terrainStartHelp" class="muted">Selecione a área do mapa antes de buscar ou salvar o relevo.</p>
+            <details id="terrainSourceDetails">
+              <summary>Fonte e precisão do relevo</summary>
+              <p class="muted">A fonte automática combina SRTM e outros modelos de elevação; pode incluir vegetação e construções. Use um MDT local validado quando precisar da cota do solo. Resolução da grade e casas decimais não garantem precisão vertical de 1 m.</p>
+            </details>
+          </fieldset>
+          <p class="muted exemplo">
+            Ou veja um exemplo pronto:
+            <button id="example">Santa Tereza (RS)</button>
+          </p>
+          <p class="notice">
+            Estudo técnico para planejar e comparar cenários, com bases abertas
+            que podem ter falhas. Não é instrução de evacuação à população.
+          </p>
+        </section>
+        <section id="results" hidden></section>
+        <details id="avancado">
+          <summary>
+            Opções avançadas
+            <small
+              >importar arquivos do município, relevo, bloqueios, pontos de
+              encontro e capacidade, salvar e relatórios</small
+            >
+          </summary>
+          <p class="muted">
+            Depois de calcular, dá para ajustar qualquer etapa aqui e tocar em
+            “Calcular cenário e rotas” no fim.
+          </p>
+          <button id="reset">Começar um município novo</button>
+          <fieldset>
+            <legend>1 · Município, área e terreno</legend>
+            <label
+              >Município / identificação do cenário<input
+                id="municipality"
+                placeholder="Ex.: Município · cenário de planejamento"
+                maxlength="140"
+            /></label>
+            <label
+              >Importar área de interesse (GeoJSON ou Shapefile ZIP)<input
+                id="areaUpload"
+                type="file"
+                accept=".geojson,.json,.zip"
+            /></label>
+            <p class="muted">
+              A poligonal define o recorte do terreno e a área do planejamento.
+              Arquivos vetoriais de área: até 25 MB; este limite não se aplica
+              ao MDT.
+            </p>
+            <div class="row">
+              <button id="drawArea">Desenhar área</button
+              ><button id="downloadArea">Baixar poligonal</button>
+            </div>
+            <h2>Terreno (modelo de elevação, MDT)</h2>
+            <p class="muted">
+              Opcional: só é preciso para gerar a mancha pelo terreno (etapa 5),
+              e a página busca sozinha quando precisa. Para baixar um modelo ou
+              ler somente o recorte de um arquivo grande, desenhe ou importe a
+              área de interesse primeiro.
+            </p>
+            <p id="terrainLimits" class="muted">
+              GeoTIFF sem limite fixo de 25 MB ou 100 MB. Leitura por partes,
+              com recorte pela área selecionada e uso de versões reduzidas
+              quando disponíveis. O tamanho suportado depende da memória do
+              navegador e da organização do arquivo. Use EPSG:4326 e alturas em
+              metros.
+            </p>
+            <p class="muted">
+              O relevo é carregado direto na página, sem baixar nem importar
+              arquivo. Vem de bases abertas que cobrem o mundo (cerca de 30 m
+              por ponto); se o município tem um MDT melhor, importe acima. Ao
+              gerar a mancha na etapa 5, o relevo também é buscado sozinho.
+            </p>
+          </fieldset>
+          <fieldset>
+            <legend>2 · Mapas do município (ruas, edificações, mancha)</legend>
+            <button id="osmDownload" class="primary">
+              Baixar ruas e edificações do OpenStreetMap
+            </button>
+            <p class="muted">
+              Funciona em qualquer lugar do mundo, para a área de interesse da
+              etapa 1 (até 20 km²). O OpenStreetMap é feito por voluntários:
+              pode faltar rua ou casa; confira no mapa. Se o município tem bases
+              próprias, importe abaixo; elas substituem as baixadas.
+            </p>
+            <h2>Ou importar os seus arquivos</h2>
+            <label
+              >Camada a importar<select id="layerKind">
+                <option value="aoi">Área de interesse</option>
+                <option value="roads">Vias</option>
+                <option value="buildings">Edificações</option>
+                <option value="flood">Mancha de inundação</option>
+                <option value="eligible">Áreas elegíveis para destinos</option>
+                <option value="destinations">
+                  Pontos de encontro e abrigos
+                </option>
+                <option value="blocks">Bloqueios</option>
+              </select></label
+            >
+            <label
+              >Arquivo GeoJSON ou Shapefile ZIP<input
+                id="upload"
+                type="file"
+                accept=".json,.geojson,.zip"
+            /></label>
+            <p class="muted">
+              O ZIP deve incluir .shp, .shx, .dbf e .prj. Cada importação
+              substitui apenas a camada selecionada. Coordenadas internas em
+              WGS84. Limite para estas camadas vetoriais: 25 MB. Esse limite não
+              se aplica ao GeoTIFF do MDT, importado na etapa 1.
+            </p>
+            <label
+              >Fonte / identificação da base<input
+                id="source"
+                placeholder="Órgão, levantamento e data"
+            /></label>
+            <ul id="layers"></ul>
+            <details>
+              <summary>Tipos de vias utilizados</summary>
+              <label
+                >Classes highway separadas por vírgula<input
+                  id="roadTypes"
+                  value="residential,unclassified,tertiary,secondary,primary,living_street,service,pedestrian,footway,path,steps,track,cycleway,sem_classificacao"
+              /></label>
+              <p class="muted">
+                Usa acesso a pé; exclui foot=no e access=no. Ciclovias só entram
+                com foot=yes, designated ou permissive. Retirar cycleway desta
+                lista exclui também essas ligações. Pontes e túneis em
+                níveis distintos não são conectados nos cruzamentos. A rede é
+                refeita ao calcular. Para ligar níveis diferentes em acessos de
+                pontes, forneça identificadores de nó compartilhados na base
+                (node_ids ou osm_node_ids no GeoJSON). Só a coincidência de
+                coordenadas não confirma uma ligação entre níveis.
+              </p>
+            </details>
+          </fieldset>
+          <fieldset>
+            <legend>3 · Tempo e população</legend>
+            <div class="row">
+              <label
+                >Velocidade (m/s)<input
+                  id="speed"
+                  type="number"
+                  min="0.1"
+                  max="3"
+                  step="0.1"
+                  value="0.9"
+              /></label>
+            </div>
+            <label
+              >Pessoas por edificação sem cadastro populacional<input
+                id="peoplePerBuilding"
+                type="number"
+                min="1"
+                max="10000"
+                step="1"
+                value="3"
+            /></label>
+            <p class="muted">
+              Tempo de deslocamento na rede, com velocidade constante. Não
+              estima quando a água chega nem ajusta a velocidade à declividade.
+              Reduzir a velocidade não verifica acessibilidade: escadas e outras
+              barreiras precisam de revisão para pessoas com mobilidade
+              reduzida. O cadastro pode informar pessoas/population/ocupantes
+              por edificação.
+            </p>
+            <label
+              ><input id="allBuildings" type="checkbox" aria-describedby="demandRuleNote" /> Sem mancha: simular todas as edificações</label
+            >
+            <p class="muted" id="demandRuleNote">Com uma mancha carregada, só entram no cálculo as edificações que a interceptam. O afastamento de segurança se aplica aos destinos, sem ampliar a demanda.</p>
+          </fieldset>
+          <details class="etapa" id="blockPanel">
+            <summary>
+              4 · Bloqueios de ruas <small>(opcional)</small>
+            </summary>
+            <fieldset>
+              <legend>1. Marque onde não há passagem</legend>
+              <p>Marque ruas ou áreas interditadas, como uma ponte fechada ou um trecho com escombros.</p>
+              <p class="notice">As rotas só mudam depois de recalcular. O ponto de encontro pode continuar no mesmo lugar.</p>
+              <div class="block-modes" aria-label="Como marcar o bloqueio">
+                <button type="button" data-block-draw="Marker" aria-pressed="false">Marcar um local<small>Um clique na rua. Bloqueia 15 m ao redor e pode atingir ruas próximas.</small></button>
+                <button type="button" data-block-draw="Polyline" aria-pressed="false">Traçar uma barreira<small>Desenhe uma linha atravessando a passagem.</small></button>
+                <button type="button" data-block-draw="Polygon" aria-pressed="false">Contornar uma área<small>Marque uma região inteira sem passagem.</small></button>
+              </div>
+              <h3>2. Confira o que foi registrado</h3>
+              <p id="blockCount" tabindex="-1" role="status" aria-live="polite">Nenhum bloqueio registrado.</p>
+              <ol id="blockList" aria-label="Bloqueios registrados"></ol>
+              <button id="clearBlocks" type="button" disabled>Remover todos os bloqueios</button>
+              <h3>3. Atualize as rotas</h3>
+              <p id="blockEffect" role="status" aria-live="polite">Carregue as ruas e edificações para calcular as rotas.</p>
+              <p id="blockImpact" class="muted" role="status" aria-live="polite"></p>
+              <button id="showBlockedRoads" type="button" hidden>Ver trechos bloqueados no mapa</button>
+              <button id="recalculateBlocks" type="button" class="primary" disabled>Recalcular rotas</button>
+              <p class="muted">Depois do cálculo, clique numa edificação para conferir o trajeto.</p>
+              <details class="etapa">
+                <summary>Outros desenhos e coordenadas</summary>
+              <label
+                >Desenhar no mapa<select id="drawKind">
+                  <option value="blockLine">Bloqueio por linha</option>
+                  <option value="blockPolygon">Área obstruída</option>
+                  <option value="blockPoint">
+                    Bloqueio pontual (raio de 15 m)
+                  </option>
+                  <option value="destination">Destino</option>
+                  <option value="eligible">Área elegível</option>
+                  <option value="flood">Mancha de inundação</option>
+                </select></label
+              >
+              <button id="draw">Iniciar desenho</button>
+              <fieldset>
+                <legend>
+                  Registrar ponto por coordenadas (também por teclado)
+                </legend>
+                <label
+                  >Tipo de ponto<select id="coordinateKind">
+                    <option value="blocks">
+                      Bloqueio pontual (raio de 15 m)
+                    </option>
+                    <option value="destinations">
+                      Ponto de encontro ou abrigo
+                    </option>
+                  </select></label
+                >
+                <div class="row">
+                  <label
+                    >Latitude<input
+                      id="pointLatitude"
+                      type="number"
+                      min="-90"
+                      max="90"
+                      step="any"
+                  /></label>
+                  <label
+                    >Longitude<input
+                      id="pointLongitude"
+                      type="number"
+                      min="-180"
+                      max="180"
+                      step="any"
+                  /></label>
+                </div>
+                <button id="pointFromCenter">
+                  Preencher com o centro do mapa
+                </button>
+                <button id="addCoordinatePoint">
+                  Registrar ponto por coordenadas
+                </button>
+              </fieldset>
+              <p class="muted">
+                Edite ou exclua os desenhos pelas ferramentas no mapa.
+                Alterações invalidam os resultados anteriores.
+              </p>
+              </details>
+            </fieldset>
+          </details>
+          <fieldset>
+            <legend>5 · Mancha de inundação</legend>
+            <p class="muted">
+              Importe a mancha na etapa 2 ou desenhe na etapa 4. Se não houver
+              nenhuma, baixe o relevo na etapa 1 e gere uma mancha aproximada
+              aqui embaixo.
+            </p>
+            <label
+              >Natureza da mancha<select id="floodType">
+                <option value="observada">Histórica observada</option>
+                <option value="modelada">Modelada / simulada</option>
+                <option value="hand">HAND experimental</option>
+              </select></label
+            >
+            <label
+              >Evento / referência<input
+                id="floodEvent"
+                placeholder="Data, nível de referência e fonte"
+            /></label>
+            <label
+              >Afastamento mínimo dos destinos (m)<input
+                id="margin"
+                type="number"
+                min="0"
+                max="5000"
+                value="100"
+            /></label>
+            <label
+              ><input id="excludeFlood" type="checkbox" /> Excluir também as
+              vias já inundadas</label
+            >
+            <p class="notice">
+              Sem essa opção, o cenário representa deslocamento antes da
+              inundação: as vias na mancha permanecem disponíveis. Bloqueios
+              manuais sempre são excluídos. Uma mancha histórica não é o limite
+              de uma cheia futura. A penalização de trajetos na mancha não
+              garante uma rota seca: marque a exclusão acima para impedir
+              passagem por vias inundadas.
+            </p>
+            <details>
+              <summary>
+                Não tenho a mancha: gerar pelo terreno (HAND, experimental)
+              </summary>
+              <p class="muted">
+                A página busca o relevo e os rios mapeados (OpenStreetMap) da
+                área e marca como inundado tudo o que fica até o nível escolhido
+                acima da drenagem a que o terreno escoa. Como os rios vêm do
+                mapa, não é preciso ter a bacia inteira para achar o rio. O que
+                o terreno não diz é a altura da cheia: a cota relativa ao
+                terreno do canal precisa de calibração local antes de ser
+                associada a uma régua.
+              </p>
+              <label
+                >Córregos sem nome no mapa: área mínima que drena para eles
+                (km²)<input
+                  id="drainArea"
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  value="10"
+              /></label>
+              <label
+                >Altura da água acima do rio (m)<input
+                  id="handLevel"
+                  type="number"
+                  min="0"
+                  max="200"
+                  step="0.1"
+                  value="2"
+              /></label>
+              <button id="generateHand" class="primary">
+                Gerar a mancha pelo terreno
+              </button>
+              <p class="notice">
+                Modelo experimental (HAND, fluxo D8), na grade do próprio relevo
+                (cerca de 15 a 30 m por ponto) sobre a área e uma margem em
+                volta. Rio que não está no OpenStreetMap só aparece se a área
+                que drena para ele estiver dentro do recorte. Não representa
+                propagação, velocidade ou horário de chegada da cheia e não usa
+                cotas de régua sem calibração.
+              </p>
+            </details>
+          </fieldset>
+          <fieldset>
+            <legend>6 · Pontos de encontro e capacidade</legend>
+            <input id="pointObjective" type="hidden" value="balanced" />
+            <input id="pointAlternative" type="hidden" value="0" />
+            <p>O cálculo busca atender mais pessoas no tempo escolhido, reduzir a quantidade de locais e diminuir o tempo médio por pessoa. Quando possível, mostra opções com mais locais e caminhadas menores.</p>
+            <label>Condição de altitude dos locais sugeridos<select id="destinationPriority">
+              <option value="higher">Exigir desnível em relação às origens</option>
+              <option value="coverage">Usar somente a cota mínima e a mancha</option>
+            </select></label>
+            <label>Cota mínima dos destinos no modelo (m, opcional)<input id="minElevation" type="number" step="0.1" placeholder="Sem limite mínimo" /></label>
+            <label>Diferença mínima de cota entre sugestão e origem (m)<input id="minElevationGain" type="number" min="0" step="0.1" value="1" /></label>
+            <p class="muted">A diferença mínima evita tratar variações de centímetros como terreno mais alto. Ajuste à qualidade do MDT. Não é uma margem de segurança validada contra a cheia.</p>
+            <p class="muted">A cota é um filtro de elegibilidade, no referencial do relevo carregado, e não a altura HAND. Locais automáticos são sugestões para vistoria. Reveja escadas, declividade, espaço e acesso real. Sem MDT, a altitude fica não verificada. Cota maior não comprova segurança.</p>
+            <label
+              >Seleção dos destinos<select id="mode">
+                <option value="misto">Destinos cadastrados + sugestões</option>
+                <option value="manual">Somente destinos cadastrados</option>
+                <option value="automatico">Somente sugestões</option>
+              </select></label
+            >
+            <p class="muted">
+              Clique em “Destino” na etapa 4 para cadastrar no mapa. Polígonos
+              de abrigos importados recebem um ponto representativo para ligação
+              à rede; revise o acesso real.
+            </p>
+            <div id="destinationList"></div>
+            <label
+              ><input id="enforceCapacity" type="checkbox" /> Exigir capacidade
+              e ocupação informadas em todos os destinos</label
+            >
+            <p class="muted">
+              Capacidade e ocupação definem as vagas disponíveis. Sem a
+              exigência acima, ocupação desconhecida é presumida zero com aviso;
+              destinos com capacidade desconhecida podem receber pessoas e ficam
+              destacados como pendentes de validação. Sugestões automáticas não
+              têm capacidade cadastrada. Grupos de uma edificação permanecem
+              juntos.
+            </p>
+          </fieldset>
+          <button id="calculate" class="primary">
+            Calcular cenário e rotas
+          </button>
+          <fieldset style="margin-top: 16px">
+            <legend>7 · Salvar o cenário e baixar relatórios</legend>
+            <button id="save">Salvar este cenário (arquivo)</button
+            ><label
+              >Reabrir cenário JSON<input
+                id="load"
+                type="file"
+                accept=".json" /></label
+            ><button id="csv">Baixar relatório CSV</button
+            ><button id="routes">Baixar rotas GeoJSON</button>
+            <p class="muted">
+              Os arquivos ficam no seu dispositivo. O cenário inclui bases,
+              fontes, parâmetros, bloqueios e o recorte do terreno carregado.
+              Um MDT grande recebido antes da área precisa ter o recorte carregado
+              para ser incluído; o arquivo original permanece no seu dispositivo.
+              Nenhum cadastro é enviado ao servidor.
+            </p>
+          </fieldset>
+        </details>
+      </aside>
+      <div class="map-shell">
+        <div
+          id="map"
+          aria-label="Mapa para configuração do cenário municipal"
+        ></div>
+        <button id="viewAreaMap" class="map-cta" type="button">
+          Usar esta parte do mapa
+        </button>
+        <section id="drawingHelp" hidden aria-label="Desenho em andamento">
+          <strong id="drawingTitle"></strong>
+          <p id="drawingInstructions" role="status" aria-live="polite"></p>
+          <button id="finishDrawing" type="button" class="primary" disabled>Concluir desenho</button>
+          <button id="cancelDrawing" type="button">Cancelar desenho</button>
+        </section>
+        <details class="map-note" id="mapLegend" open>
+          <summary>Legenda</summary>
+          <span id="unknownLegend" hidden><i style="background: #4b5563; border-radius: 2px; opacity: .6"></i>sem drenagem conhecida (não avaliado)</span>
+          <span id="blockedRoadLegend" hidden><i></i>trecho retirado da rede por bloqueio</span>
+          <span id="outsideFloodLegend" hidden><i style="background: #87958e"></i>sem cálculo de rota</span>
+          <span id="isolatedDestinationLegend" hidden><i style="background: #9b5c08"></i>ponto em trecho sem ligação com a rede principal</span>
+          <span
+            ><i style="background: #2479c7"></i
+            ><span id="legInund">inundação</span></span
+          >
+          <span><i style="background: #be731a"></i>edificação</span>
+          <span
+            ><i style="background: #126b47"></i>chega a um ponto no tempo</span
+          >
+          <span
+            ><i style="background: #ffd60a; border: 1px solid #5c4300"></i
+            >chega, mas a rota passa pela mancha</span
+          >
+          <span><i style="background: #b91c1c"></i>não chega no tempo</span>
+          <span><i style="background: #6b21a8"></i>exposição indeterminada</span>
+          <span
+            ><i
+              style="
+                background: #14532d;
+                border: 2px solid #fff;
+                outline: 1px solid #14532d;
+              "
+            ></i
+            >ponto de encontro</span
+          >
+          <span
+            ><i style="background: #c3382c; border-radius: 2px"></i
+            >bloqueio</span
+          >
+          <span
+            ><i style="background: #6c2a98; border-radius: 2px; height: 4px"></i
+            >caminho</span
+          >
+        </details>
+      </div>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/shpjs@6.1.0/dist/shp.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+    <script src="assets/js/cenario_idiomas.js?v=38d5b551ed19633e"></script>
+    <script src="assets/js/cenario_engine.js?v=8757dce6f01a40dc"></script>
+    <script src="assets/js/cenario_osm.js?v=9e63e40a520b22e4"></script>
+    <script src="assets/js/cenario_terreno.js?v=a0ccd55810100ec3"></script>
+    <script src="assets/js/cenario_municipal.js?v=72159efa944491e1"></script>
+  </body>
+</html>

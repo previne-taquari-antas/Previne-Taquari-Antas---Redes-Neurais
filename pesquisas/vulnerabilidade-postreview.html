@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Permissions-Policy" content="camera=(), geolocation=(), microphone=()">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https://unpkg.com https://cdn.jsdelivr.net https://tile.openstreetmap.org https://server.arcgisonline.com; connect-src 'self' https://raw.githubusercontent.com; font-src 'self' data:; worker-src 'self' blob:; frame-src 'none'">
+<title>PREVINE · Vulnerabilidade social — bacia Taquari-Antas</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous"
+      onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';this.integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';this.crossOrigin='anonymous'">
+<style>
+  :root{
+    --bg:#eef3f1;--panel:#fff;--ink:#132019;--muted:#5c6b63;--line:#e0e6e1;
+    --brand:#0f6b4a;--agora:#1e5fbf;
+    --shadow:0 1px 3px rgba(20,40,30,.07),0 8px 26px rgba(20,40,30,.06);
+    /* ICM: azul -> laranja -> vermelho, com luminâncias distintas para
+       leitura em daltonismo e em escala de cinza. */
+    --icmA:#2166ac;--icmB:#67a9cf;--icmC:#fdae61;--icmD:#d73027;
+  }
+  *{box-sizing:border-box}
+  *,svg text{font-family:Tahoma,Verdana,Geneva,sans-serif !important}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink)}
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line);position:relative;z-index:600}
+  header .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--agora));flex:0 0 auto}
+  header h1{font-size:16.5px;margin:0;font-weight:750;letter-spacing:-.01em;line-height:1.15}
+  header .loc{font-size:11.5px;color:var(--muted)}
+  header a.back{margin-left:auto;font-size:12px;color:var(--brand);font-weight:650;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 12px;background:var(--bg)}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 372px;height:calc(100vh - 55px)}
+  #map{position:relative;background:var(--bg)}
+  aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:15px 15px 40px}
+  .q{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:12px 0 5px}
+  .q:first-child{margin-top:0}
+  .ind{display:flex;flex-wrap:wrap;gap:5px}
+  .ind.grouped{display:block}
+  .ind-group{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+  .ind-group:last-child{margin-bottom:0}
+  .ind-group-title{width:100%;font-size:10.5px;color:var(--muted);font-weight:750;margin:2px 0 0}
+  .ind button{font-size:11.5px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:5px 9px;cursor:pointer;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .ind button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .ind button[data-parcial="1"]::after{content:"*";margin-left:2px}
+  .modes{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px;margin-top:8px}
+  .modes button{border:none;background:transparent;color:var(--muted);font-size:12px;font-weight:650;padding:5px 12px;border-radius:999px;cursor:pointer}
+  .modes button.on{background:var(--brand);color:#fff}
+  .modes button:disabled{opacity:.4;cursor:default}
+  .scope-help{font-size:10.5px;line-height:1.4;color:var(--muted);margin-top:5px}
+  .scope-switch{display:inline-flex;flex-wrap:wrap;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px;margin-top:1px}
+  .scope-switch button{border:none;background:transparent;color:var(--muted);font-size:11.5px;font-weight:650;padding:5px 10px;border-radius:999px;cursor:pointer}
+  .scope-switch button.on{background:var(--brand);color:#fff}
+  .scope-switch button:disabled{opacity:.45;cursor:not-allowed}
+  select{width:100%;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  .big{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.1;color:var(--brand)}
+  .big small{font-size:13px;font-weight:600;color:var(--muted)}
+  .volta{display:none;width:100%;margin-top:8px;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:650;cursor:pointer}
+  .volta.show{display:block}
+  .legend{margin-top:8px;font-size:11.5px;color:var(--muted)}
+  .legend .row2{display:flex;align-items:center;gap:8px;padding:2px 0}
+  .legend .sw{width:22px;height:12px;border-radius:3px;flex:0 0 auto;border:1px solid rgba(0,0,0,.12)}
+  .legend .sw-nodata{background:#aeb8b3!important;background-image:repeating-linear-gradient(135deg,rgba(19,32,25,.55) 0 2px,transparent 2px 5px)!important}
+  .legend .sw-border{background:#fff!important;border:2px dashed #a56a14!important}
+  .legend .sw-icm{height:14px;border-radius:3px;font-size:10px;line-height:12px;text-align:center;font-weight:800;color:#fff;text-shadow:0 1px 1px #0008}
+  .legend .sw-icm.icm-B,.legend .sw-icm.icm-C{color:#132019;text-shadow:none}
+  .svc-marker-wrap{background:transparent;border:0}
+  .svc-marker{display:flex;width:22px;height:22px;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 3px #0008;font:800 11px/1 Tahoma,Verdana,sans-serif;color:#fff;text-shadow:0 1px 1px #0008}
+  .svc-marker.svc-hospitais{background:#d73027;border-radius:50%}
+  .svc-marker.svc-ubs{background:#2166ac;border-radius:4px}
+  .svc-marker.svc-escolas{background:#fdae61;color:#132019;text-shadow:none;clip-path:polygon(50% 0,100% 100%,0 100%);border-radius:0}
+  .svc-marker.svc-bombeiros{background:#7b3294;transform:rotate(45deg);border-radius:3px}
+  .svc-marker.svc-bombeiros::first-letter{transform:rotate(-45deg)}
+  .svc-marker.svc-abrigos{background:#008c95;border-radius:3px;clip-path:polygon(50% 0,100% 35%,82% 100%,18% 100%,0 35%)}
+  .svc-key{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;margin-right:5px;border:1px solid #fff;box-shadow:0 0 0 1px #8a9a91;font:800 9px/1 Tahoma,Verdana,sans-serif;color:#fff}
+  .svc-key.svc-hospitais{background:#d73027;border-radius:50%}.svc-key.svc-ubs{background:#2166ac;border-radius:3px}
+  .svc-key.svc-escolas{background:#fdae61;color:#132019;clip-path:polygon(50% 0,100% 100%,0 100%)}.svc-key.svc-bombeiros{background:#7b3294;transform:rotate(45deg);border-radius:2px}
+  .svc-key.svc-abrigos{background:#008c95;border-radius:3px;clip-path:polygon(50% 0,100% 35%,82% 100%,18% 100%,0 35%)}
+  .coverage-badge{display:inline-block;margin-top:5px;padding:4px 6px;border:1px dashed #a56a14;border-radius:6px;color:#78520e;background:#fffaf0;font-size:10px;line-height:1.3}
+  .quantile-note{font-size:10px;line-height:1.35;color:#5c6b63;margin-top:6px}
+  .print-meta{display:none;font-size:10.5px;line-height:1.35;color:#132019;margin-top:8px;border-top:1px solid #e0e6e1;padding-top:6px}
+  #inset{position:absolute;left:10px;bottom:24px;width:172px;height:132px;z-index:650;
+    border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:var(--shadow);background:#fff}
+  .leg-btn{margin-top:8px;font-size:11.5px;font-weight:650;border:1px solid var(--line);
+    background:#fff;color:var(--muted);border-radius:8px;padding:4px 9px;cursor:pointer}
+  a.leg-btn{text-decoration:none;display:inline-block}
+  .leg-btn.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  #fxbox{margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #fxbox[hidden]{display:none}
+  #fxbox input{width:100%;font-size:12px;padding:5px 6px;border:1px solid var(--line);border-radius:7px}
+  #fxbox .acts{grid-column:1/-1;display:flex;gap:6px}
+  .baixar{width:100%;margin-top:14px;padding:9px;border:1px solid var(--line);border-radius:10px;
+    background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:650;cursor:pointer}
+  .baixar:hover{border-color:var(--brand);color:var(--brand)}
+  .baixar.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .baixar:disabled{opacity:.5;cursor:wait}
+  .tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .tool-grid .baixar{margin-top:0}
+  .tool-grid .wide{grid-column:1/-1}
+  .selection-box{margin-top:8px;border:1px solid var(--line);border-radius:10px;background:#f7faf8;padding:10px}
+  .selection-box[hidden]{display:none}
+  .selection-title{font-size:12px;font-weight:800;color:var(--brand);margin-bottom:4px}
+  .selection-summary{font-size:11.5px;line-height:1.45;color:var(--ink);font-variant-numeric:tabular-nums}
+  .selection-summary small{color:var(--muted)}
+  .selection-actions{margin-top:8px}
+  #map.selection-mode{cursor:crosshair}
+  .selection-rect{stroke:#0c2a22;stroke-width:2.5;stroke-dasharray:7 4;fill:#0f6b4a;fill-opacity:.08}
+  .download-center{margin-top:8px;border:1px solid var(--line);border-radius:10px;background:#f7faf8}
+  .download-center summary{cursor:pointer;padding:9px 10px;font-size:12px;font-weight:750;color:var(--brand)}
+  .download-links{display:grid;gap:5px;padding:0 10px 10px}
+  .download-links a{display:block;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:7px 8px;text-decoration:none;font-size:11.5px;font-weight:650}
+  .download-links a:hover{border-color:var(--brand);color:var(--brand)}
+  .download-meta{font-size:10.5px;color:var(--muted);line-height:1.4}
+  .range-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+  .range-row input{width:100%;accent-color:var(--brand)}
+  .range-row output{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .status{min-height:16px;margin-top:6px;font-size:10.5px;color:var(--muted)}
+  .scope-note{font-size:10.5px;line-height:1.4;color:var(--muted);background:#f7faf8;border:1px solid var(--line);
+    border-radius:8px;padding:7px 8px;margin:8px 0 2px}
+  .quality-note{font-size:10.5px;line-height:1.42;color:#5f541f;background:#fffaf0;border:1px solid #ead9a2;
+    border-radius:8px;padding:7px 8px;margin-top:7px}
+  .quality-note[hidden]{display:none}
+  .quality-note summary{cursor:pointer;font-weight:750;color:#78520e}
+  .quality-note p{margin:5px 0 0}
+  .quality-note button{margin-top:6px;border:1px solid #d8c58a;border-radius:7px;padding:5px 8px;background:#fff;color:#5f541f;
+    font:inherit;font-weight:700;cursor:pointer}
+  .concept-note{position:sticky;top:-15px;z-index:20;font-size:10.5px;line-height:1.35;color:#173d32;
+    background:#eef7f2;border:1px solid #b8d8c8;border-radius:9px;padding:8px 9px;margin:-2px 0 10px;box-shadow:0 2px 8px #173d3214}
+  .concept-note b{font-weight:850;color:var(--brand)}
+  .partial-note{color:#78520e;font-size:10.5px;font-weight:650}
+  .partial-mark{color:#78520e;font-weight:800}
+  .svc-note{font-size:10.5px;line-height:1.35;color:#78520e;margin-top:6px}
+  .haz-legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:10px;color:var(--muted)}
+  .haz-legend span{display:inline-flex;align-items:center;gap:4px}
+  .haz-legend i{width:11px;height:11px;border:1px solid rgba(0,0,0,.18);border-radius:2px}
+  .north-control{width:30px;height:30px;background:#fff;border:1px solid var(--line);border-radius:6px;box-shadow:0 1px 4px #0002;display:flex;align-items:center;justify-content:center;color:#1c352b;font:800 18px/1 Tahoma,Verdana,sans-serif}
+  .north-control span{display:block;transform:translateY(-1px)}
+  .provenance-list{margin:5px 0 0;padding-left:15px;color:var(--muted);font-size:10.5px;line-height:1.4}
+  .provenance-list a{color:var(--brand)}
+  .triage-box{margin-top:10px;border:1px solid var(--line);border-radius:10px;background:#f7faf8;padding:9px}
+  .triage-box summary{cursor:pointer;color:var(--brand);font-size:12px;font-weight:800}
+  .triage-intro{font-size:10.5px;line-height:1.4;color:var(--muted);margin:6px 0}
+  .triage-controls{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;margin-top:6px}
+  .triage-controls label{font-size:10.5px;color:var(--muted)}
+  .triage-controls select{font-size:11.5px;padding:6px;margin-top:3px}
+  .triage-controls button{border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);padding:6px 8px;font:700 11px inherit;cursor:pointer}
+  .triage-tablewrap{overflow:auto;max-height:260px;margin-top:7px;border:1px solid var(--line);border-radius:7px;background:#fff}
+  #triagemTable{width:100%;border-collapse:collapse;font-size:10.5px}
+  #triagemTable thead th{position:sticky;top:0;background:var(--bg);padding:5px;text-align:left;color:var(--muted);font-size:9.5px;text-transform:uppercase}
+  #triagemTable tbody th{padding:5px;border-top:1px solid var(--line);white-space:nowrap;text-align:left}
+  #triagemTable td{padding:5px;border-top:1px solid var(--line);white-space:nowrap}
+  #triagemMeta{font-size:10px;color:var(--muted);margin-top:5px}
+  button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid rgba(30,95,191,.35);outline-offset:2px}
+  /* rótulos com o nome do município no mapa (aparecem a partir de certo zoom) */
+  .leaflet-tooltip.mun-lbl{background:none;border:none;box-shadow:none;padding:0;
+    color:#15241c;font-weight:700;font-size:11px;white-space:nowrap;pointer-events:none;
+    text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 4px #fff,0 0 4px #fff}
+  #map.no-lbl .leaflet-tooltip.mun-lbl{display:none}
+  .disc{font-size:11px;color:var(--muted);background:#f7faf8;border:1px solid var(--line);border-radius:10px;padding:9px;line-height:1.45;margin-top:14px}
+  .disc a{color:var(--brand)}
+  .leaflet-container{font-size:12px}
+  #camadas button:disabled{opacity:.45;cursor:not-allowed}
+  #printDialog{border:1px solid var(--line);border-radius:14px;padding:22px;max-width:420px;color:var(--ink);box-shadow:0 12px 40px #0003}
+  #printDialog::backdrop{background:#12231dcc}
+  #printDialog h2{margin:0 0 6px;font-size:18px}
+  #printDialog p{margin:0 0 16px;color:var(--muted);font-size:12.5px;line-height:1.45}
+  .print-options{display:grid;gap:9px;margin:0 0 18px;border:0;padding:0}
+  .print-options legend{padding:0}
+  .print-options label{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:10px;cursor:pointer;font-size:13px}
+  .print-options label:has(input:checked){border-color:var(--brand);background:#eef7f2}
+  .print-actions{display:flex;justify-content:flex-end;gap:8px}
+  .print-actions button{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff;cursor:pointer;font-weight:650}
+  .print-actions .primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+  @media print{.print-hide{display:none!important}.selection-actions{display:none!important}}
+  .pop b{font-size:14px}
+  .pop table{font-size:12px;border-collapse:collapse;margin-top:4px}
+  .pop td{padding:1.5px 6px 1.5px 0;font-variant-numeric:tabular-nums}
+  .pop td:last-child{text-align:right;font-weight:650}
+  @media (max-width:900px){
+    main{grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;height:auto}
+    #map{height:58vh;min-height:340px}
+    aside{width:100%;max-width:100%;min-width:0;overflow-x:hidden;border-left:none;border-top:1px solid var(--line)}
+    #inset{width:120px;height:92px;bottom:18px}
+  }
+  @media (max-width:480px){
+    header{padding:10px 11px;gap:8px;align-items:flex-start}
+    header .mark{width:26px;height:26px;border-radius:7px}
+    header h1{font-size:14px;line-height:1.2}
+    header .loc{font-size:10px;line-height:1.25;margin-top:2px}
+    header a.back{font-size:10px;padding:5px 7px;white-space:nowrap}
+    main{height:auto}
+    #map{height:52vh;min-height:300px}
+    aside{padding:12px 10px 28px}
+    .modes,.scope-switch{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));padding:3px}
+    .modes button,.scope-switch button{min-height:40px;padding:7px 6px;font-size:11.5px}
+    .ind button{flex:1 1 calc(50% - 5px);min-height:40px;padding:7px 7px}
+    .tool-grid{grid-template-columns:1fr}
+    .tool-grid .wide{grid-column:auto}
+    .baixar,.leg-btn,.triage-controls button{min-height:40px}
+    select,.comparacao-controls input{min-height:40px}
+    .comparacao-controls{grid-template-columns:1fr!important}
+    .comparacao-controls label{white-space:normal}
+    #inset{left:7px;bottom:14px;width:106px;height:82px}
+    .leaflet-control-scale{margin-bottom:10px!important}
+  }
+  @media print{
+    @page{size:landscape;margin:8mm}
+    header .back,aside .tool-grid,.download-center,.volta{display:none!important}
+    .expl,.icm-wrap,.comparacao-wrap{display:none!important}
+    body.print-map-only aside{display:none!important}
+    body.print-map-only main{display:block}
+    body.print-map-legend aside > *,body.print-map-summary aside > *,body.print-map-selection aside > *{display:none!important}
+    body.print-map-legend #legendHeading,body.print-map-legend #legctx,body.print-map-legend #leg{display:block!important}
+    body.print-map-legend #printMeta,body.print-map-summary #printMeta,body.print-map-selection #printMeta{display:block!important}
+    body.print-map-summary #legendHeading,body.print-map-summary #legctx,body.print-map-summary #leg,
+    body.print-map-summary #totalHeading,body.print-map-summary #tot{display:block!important}
+    body.print-map-selection #legendHeading,body.print-map-selection #legctx,body.print-map-selection #leg,
+    body.print-map-selection #selectionPanel{display:block!important}
+    body.print-map-selection #selectionPanel{margin-top:8px}
+    body.print-map-table aside{display:none!important}
+    body.print-map-table main{grid-template-columns:1fr}
+    body.print-map-table #map{height:72vh}
+    body.print-map-table .comparacao-wrap{display:block!important;padding:10mm 0 0;border-top:0}
+    body.print-map-table .comparacao-wrap{break-before:page;page-break-before:always}
+    body.print-map-table .comparacao-inner{box-shadow:none;border:0;padding:0;max-width:none}
+    body.print-map-table .comparacao-controls,body.print-map-table .comparacao-table-note,
+    body.print-map-table .comparacao-pagination{display:none!important}
+    body.print-map-table .comparacao-meta{margin-bottom:8px}
+    body.print-map-table .comparacao-tablewrap{max-height:none;overflow:visible}
+    body.print-map-table #comparacaoTable thead th{position:static}
+    body.print-map-legend .concept-note,body.print-map-summary .concept-note,body.print-map-selection .concept-note,body.print-map-table .concept-note{display:none!important}
+    /* composição de uma prancha única: mapa ocupa a altura útil e a legenda
+       fica alinhada na coluna direita, sem sobrar um bloco vazio abaixo */
+    main{height:calc(100vh - 58px);min-height:0;grid-template-columns:minmax(0,1fr) 300px;align-items:stretch}
+    #map{height:100%;min-height:0}
+    aside{height:100%;min-height:0;overflow:hidden;padding:8px 12px}
+    .expl,.icm-wrap,.comparacao-wrap{break-inside:avoid}
+  }
+  .icm-wrap{background:var(--bg);padding:32px 18px 48px;border-top:1px solid var(--line)}
+  .icm-inner{max-width:980px;margin:0 auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;box-shadow:var(--shadow);padding:24px 26px}
+  .icm-inner h2{margin:0 0 4px;font-size:19px;letter-spacing:-.01em;font-weight:800}
+  .icm-sub{font-size:11.5px;color:var(--muted);margin:0 0 14px}
+  .icm-intro{font-size:13.5px;line-height:1.6;color:var(--ink);margin:0 0 16px}
+  .icm-intro a{color:var(--brand)}
+  .icm-legend{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  .icm-chip{font-size:11.5px;font-weight:700;padding:5px 12px;border-radius:999px;color:#fff;white-space:nowrap}
+  .icm-chip[data-f="A"]{background:var(--icmA)}
+  .icm-chip[data-f="B"]{background:var(--icmB);color:#2b2900}
+  .icm-chip[data-f="C"]{background:var(--icmC)}
+  .icm-chip[data-f="D"]{background:var(--icmD)}
+  .icm-tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;max-height:520px;overflow-y:auto}
+  #icmTable{width:100%;border-collapse:collapse;font-size:12.5px}
+  #icmTable thead th{text-align:left;background:var(--bg);padding:9px 11px;font-size:11px;text-transform:uppercase;
+    letter-spacing:.03em;color:var(--muted);position:sticky;top:0}
+  #icmTable td,#icmTable tbody th{padding:7px 11px;border-top:1px solid var(--line);white-space:nowrap;text-align:left}
+  #icmTable td.nome,#icmTable th.nome{white-space:normal}
+  .icm-badge{display:inline-block;min-width:20px;text-align:center;font-weight:800;color:#fff;
+    border-radius:6px;padding:2px 8px;font-size:11.5px}
+  .icm-badge.A{background:var(--icmA)}
+  .icm-badge.B{background:var(--icmB);color:#2b2900}
+  .icm-badge.C{background:var(--icmC)}
+  .icm-badge.D{background:var(--icmD)}
+  .icm-prior{color:var(--brand);font-weight:700}
+  .icm-foot{margin-top:14px}
+  .comparacao-wrap{background:var(--bg);padding:32px 18px 16px;border-top:1px solid var(--line)}
+  .comparacao-inner{max-width:1120px;margin:0 auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;box-shadow:var(--shadow);padding:24px 26px}
+  .comparacao-inner h2{margin:0 0 4px;font-size:19px;letter-spacing:-.01em;font-weight:800}
+  .comparacao-sub{font-size:11.5px;color:var(--muted);margin:0 0 14px}
+  .comparacao-controls{display:grid;grid-template-columns:minmax(180px,1fr) 180px auto auto;gap:8px;align-items:center;margin-bottom:10px}
+  .comparacao-controls input,.comparacao-controls select{width:100%;font-size:12px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  .comparacao-controls label{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .comparacao-controls input[type="checkbox"]{width:auto;accent-color:var(--brand)}
+  .comparacao-controls button{font-size:11.5px;font-weight:700;border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+  .comparacao-controls button:hover{border-color:var(--brand);color:var(--brand)}
+  .comparacao-controls button:disabled{opacity:.45;cursor:not-allowed}
+  .comparacao-meta{font-size:11px;color:var(--muted);margin:0 0 7px;font-variant-numeric:tabular-nums}
+  .comparacao-tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;max-height:520px;overflow-y:auto}
+  #comparacaoTable{width:100%;border-collapse:collapse;font-size:12.5px}
+  #comparacaoTable thead th{text-align:left;background:var(--bg);padding:9px 11px;font-size:11px;text-transform:uppercase;
+    letter-spacing:.03em;color:var(--muted);position:sticky;top:0;z-index:1}
+  #comparacaoTable td,#comparacaoTable tbody th{padding:7px 11px;border-top:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums;text-align:left}
+  #comparacaoTable td.nome,#comparacaoTable th.nome{white-space:normal;min-width:220px}
+  #comparacaoTable td.rank{color:var(--muted);width:44px;text-align:right}
+  #comparacaoTable td.sel{color:var(--brand);font-weight:750}
+  .comparacao-link{border:none;background:none;padding:0;color:var(--brand);font:inherit;font-weight:700;text-align:left;cursor:pointer}
+  .comparacao-link:hover{text-decoration:underline}
+  .comparacao-check{accent-color:var(--brand);width:15px;height:15px;vertical-align:middle}
+  #comparacaoTable td.acoes{white-space:nowrap;text-align:center}
+  .comparacao-table-note{font-size:10.5px;color:var(--muted);margin:0 0 8px}
+  .comparacao-pagination{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:9px;font-size:11px;color:var(--muted)}
+  .comparacao-pagination button{border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);padding:5px 8px;font:inherit;font-weight:700;cursor:pointer}
+  .comparacao-pagination button:disabled{opacity:.45;cursor:not-allowed}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  @media (max-width:760px){.comparacao-controls{grid-template-columns:1fr 1fr}.comparacao-controls label,.comparacao-controls button{grid-column:auto}}
+  @media (max-width:600px){
+    html,body{width:100vw;max-width:100vw;overflow-x:hidden}
+    main,aside,#map,.ind,.ind-group{min-width:0}
+    #ind{width:100%;max-width:100%}
+    header{padding:8px 10px;gap:7px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center}
+    header .mark{width:26px;height:26px;border-radius:8px}
+    header h1{font-size:14px}
+    header .loc{font-size:10px;white-space:normal;overflow:visible;text-overflow:clip;max-width:none;line-height:1.3}
+    header a.back{grid-column:1/-1;justify-self:start;font-size:10px;padding:5px 7px;max-width:none;margin-left:0;overflow:visible;text-overflow:clip;white-space:nowrap}
+    #map{height:52vh;min-height:330px}
+    aside{padding:12px 10px 32px}
+    .concept-note{position:relative;top:auto;margin:0 0 8px}
+    .tool-grid{grid-template-columns:1fr}
+    .ind-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;width:100%}
+    .ind-group-title{grid-column:1/-1}
+    .ind button{width:100%;min-width:0;max-width:none;padding:5px 6px;font-size:10.5px;overflow-wrap:anywhere}
+    .comparacao-wrap{padding:20px 8px 12px}
+    .comparacao-inner{padding:14px 10px;border-radius:10px}
+    .comparacao-inner h2{font-size:17px}
+    .comparacao-controls{grid-template-columns:1fr;gap:6px}
+    .comparacao-controls label,.comparacao-controls button{grid-column:1/-1}
+    .comparacao-controls button{width:100%}
+    .comparacao-tablewrap{max-height:430px}
+    #comparacaoTable{min-width:620px;font-size:11px}
+    #comparacaoTable td.nome,#comparacaoTable th.nome{min-width:150px}
+    #printDialog{max-width:calc(100vw - 20px);width:calc(100vw - 20px);padding:16px}
+    .print-options label{font-size:12px;padding:8px}
+    .scope-switch{width:100%;border-radius:9px}
+    .scope-switch button{flex:1;white-space:normal}
+    .triage-controls{grid-template-columns:1fr}
+  }
+  /* ---- explicador "como ler o mapa" ---- */
+  .expl{background:var(--panel);padding:34px 18px;border-top:1px solid var(--line)}
+  .expl-in{max-width:980px;margin:0 auto}
+  .expl h2{margin:0 0 6px;font-size:19px;letter-spacing:-.01em;font-weight:800}
+  .expl .lead{font-size:14px;line-height:1.62;color:var(--ink);margin:0 0 22px;max-width:74ch}
+  .expl .lead b{color:var(--brand)}
+  .expl-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .expl-card{border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:#f7faf8}
+  .expl-card h3{margin:0 0 9px;font-size:13.5px;font-weight:800;letter-spacing:.005em}
+  .expl-card p{margin:0 0 10px;font-size:12.5px;line-height:1.56;color:var(--muted)}
+  .expl-card p:last-child{margin-bottom:0}
+  .expl-card p b{color:var(--ink)}
+  .expl-ramp{display:flex;height:12px;border-radius:4px;overflow:hidden;margin:8px 0 4px}
+  .expl-ramp span{flex:1}
+  .expl-scale{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted)}
+  .expl-list{list-style:none;margin:0;padding:0}
+  .expl-list li{font-size:12.5px;line-height:1.5;padding:8px 0;border-top:1px solid var(--line)}
+  .expl-list li:first-child{border-top:none;padding-top:0}
+  .expl-list b{font-weight:800;color:var(--ink)}
+  .expl-list span{color:var(--muted)}
+  .expl .disc{margin-top:2px}
+  @media (max-width:760px){.expl-grid{grid-template-columns:1fr}}
+</style>
+<link rel="stylesheet" href="../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<header>
+  <div class="mark"></div>
+  <div>
+    <h1>Vulnerabilidade social — bacia Taquari-Antas</h1>
+    <div class="loc" id="subtit">Censo IBGE 2022 · municípios da bacia Taquari-Antas</div>
+  </div>
+  <a class="back" href="../index.html">← painel do projeto</a>
+</header>
+<main>
+  <div id="map" role="region" aria-label="Mapa temático de vulnerabilidade da bacia Taquari-Antas"><div id="inset" role="img" aria-label="Localização da bacia Taquari-Antas no Rio Grande do Sul" title="Onde a bacia fica no Rio Grande do Sul"></div></div>
+  <aside>
+    <div class="concept-note" role="note" aria-label="Diferença entre vulnerabilidade, perigo e risco">
+      <b>Vulnerabilidade social &ne; perigo &ne; risco.</b> Este mapa mostra pessoas, exposição e capacidade. O risco exige cruzar esses dados com uma ameaça de cheia validada.
+    </div>
+    <div class="q">Indicador</div>
+    <div class="ind grouped" id="ind" aria-label="Indicadores temáticos"></div>
+    <div class="modes" id="modes" role="group" aria-label="Modo de apresentação do indicador">
+      <button data-m="abs" class="on" aria-pressed="true">valores</button>
+      <button data-m="pct" aria-pressed="false">% da população</button>
+    </div>
+
+    <div class="q">Escopo dos valores municipais</div>
+    <div class="scope-switch" id="escopos" role="group" aria-label="Escopo dos valores municipais">
+      <button data-s="municipio" class="on" aria-pressed="true">município inteiro</button>
+      <button data-s="bacia" aria-pressed="false">somente na bacia</button>
+    </div>
+    <div class="scope-help" id="escopoAjuda">No modo bacia, os indicadores são somados apenas aos setores com ponto representativo dentro do limite; a completude fica indicada.</div>
+    <a class="leg-btn" id="atalhoTabela" href="#tabela">ver tabela comparativa ↓</a>
+
+    <div class="q">Camada <span style="text-transform:none;font-weight:400">(ao abrir um município)</span></div>
+    <div class="modes" id="camadas" role="group" aria-label="Unidade espacial do detalhamento">
+      <button data-c="setor" class="on" aria-pressed="true">setor censitário</button>
+      <button data-c="grade" aria-pressed="false">grade 200 m</button>
+    </div>
+
+    <div class="q">Escala das cores</div>
+    <div class="modes" id="escalas" role="group" aria-label="Escala de classificação das cores">
+      <button data-e="bacia" class="on" aria-pressed="true">comparável na bacia</button>
+      <button data-e="local" aria-pressed="false">relativa à área</button>
+    </div>
+
+    <div class="q"><label for="opacidade">Opacidade do tema</label></div>
+    <div class="range-row">
+      <input id="opacidade" type="range" min="25" max="100" step="5" value="75">
+      <output id="opacidadeValor" for="opacidade">75%</output>
+    </div>
+
+    <div class="q" id="totalHeading">Resumo da camada</div>
+    <div class="big" id="tot">—</div>
+    <div class="scope-note" id="escopoDados" role="status">Escopo: valores municipais representam o município inteiro; a população dentro da bacia é informada separadamente.</div>
+    <details class="quality-note" id="completudeAviso">
+      <summary>Qualidade e cobertura dos dados</summary>
+      <p>Campos do Censo que não foram publicados pelo IBGE não são tratados como zero. Pontos de serviços são cadastros consultados, não inventário completo.</p>
+      <p id="completudeMeta">Aguardando o catálogo de qualidade.</p>
+    </details>
+
+    <button class="volta" id="volta">← voltar aos municípios da bacia</button>
+
+    <div class="q" id="legendHeading">Legenda <span id="legctx" style="text-transform:none;font-weight:600"></span></div>
+    <div class="legend" id="leg" role="list" aria-live="polite" aria-label="Classes de cores do mapa"></div>
+    <div class="quantile-note" id="quantileNote" role="note">Faixas automáticas: 5 classes por quantis; zeros ficam em classe própria quando presentes. Os cortes da escala bacia são congelados no catálogo de dados.</div>
+    <div class="print-meta" id="printMeta">Fonte: IBGE Censo 2022; IEDE-RS; MIDR/ICM; SGB. Geometrias em EPSG:4326 (reprojete para medir área/distância).</div>
+    <button class="leg-btn" id="editfx">editar faixas</button>
+    <div id="fxbox" hidden>
+      <input type="number" step="any" id="fx0"><input type="number" step="any" id="fx1">
+      <input type="number" step="any" id="fx2"><input type="number" step="any" id="fx3">
+      <div class="acts">
+        <button class="leg-btn" id="fxok">aplicar</button>
+        <button class="leg-btn" id="fxauto">voltar ao automático</button>
+      </div>
+    </div>
+
+    <label class="q" for="busca">Buscar município</label>
+    <select id="busca"><option value="">— escolher —</option></select>
+
+    <div class="q">Seleção espacial</div>
+    <div class="tool-grid">
+      <button class="baixar" id="selecionarArea" type="button">▣ selecionar área</button>
+      <button class="baixar" id="limparSelecao" type="button" disabled>limpar seleção</button>
+    </div>
+    <div class="scope-help">Alternativa por teclado: use as caixas “seleção” na tabela comparativa abaixo; o botão “somente seleção” filtra os registros marcados.</div>
+    <div class="selection-box" id="selectionPanel" hidden>
+      <div class="selection-title">Seleção atual</div>
+      <div class="selection-summary" id="selectionSummary"></div>
+      <div class="tool-grid selection-actions">
+        <button class="baixar" id="baixarSelecao" type="button" disabled>↓ CSV selecionado</button>
+        <button class="baixar" id="baixarSelecaoGeo" type="button" disabled>↓ GeoJSON selecionado</button>
+        <button class="baixar wide" id="baixarFicha" type="button" disabled>▣ baixar ficha HTML</button>
+      </div>
+    </div>
+
+     <div class="q">Serviços públicos no mapa · pontos cadastrados</div>
+     <div class="ind" id="svc" role="group" aria-label="Camadas de serviços públicos cadastrados"></div>
+     <div class="svc-note" id="servicoNota">* Pontos cadastrados nas camadas consultadas do IEDE-RS (captura registrada no catálogo). A cobertura varia; ausência no mapa não prova ausência do serviço.</div>
+
+     <div class="q">Risco setorizado SGB <span style="text-transform:none;font-weight:400">(não é perigo regional)</span></div>
+    <div class="ind" id="perigo" role="group" aria-label="Camada de risco setorizado do SGB"></div>
+    <div class="haz-legend" id="perigoLeg" hidden>
+      <span><i style="background:#b91c1c"></i>risco muito alto</span>
+      <span><i style="background:#f59e0b"></i>risco alto</span>
+    </div>
+    <div class="svc-note">SGB, levantamento de 2025: 37 setores de risco setorizado somente em Santa Tereza. A camada mostra tipologia e grau do setor; não é mancha contínua nem inventário regional. Fora deles, ausência de polígono não significa ausência de perigo.</div>
+
+    <div class="q">Baixar e compartilhar</div>
+    <div class="tool-grid">
+      <button class="baixar" id="baixar" disabled>⬇ CSV da vista</button>
+      <button class="baixar" id="baixarGeo" disabled>⬇ GeoJSON da vista</button>
+      <button class="baixar wide" id="copiarLink">🔗 Copiar link deste mapa</button>
+      <button class="baixar wide" id="imprimir">▣ Imprimir mapa com legenda</button>
+    </div>
+    <details class="download-center">
+      <summary>Dados combinados da bacia</summary>
+      <div class="download-links">
+        <a href="../assets/data/vulnerabilidade/downloads/dados_combinados_taquari_antas.zip" download>Pacote completo · ZIP</a>
+        <a href="../assets/data/vulnerabilidade/downloads/shapefiles_arcgis_qgis.zip" download>Camadas para ArcGIS/QGIS · Shapefile ZIP</a>
+        <a href="../assets/data/vulnerabilidade/downloads/geopackage_arcgis_qgis.zip" download>Camadas para QGIS/ArcGIS Pro · GeoPackage ZIP (campos completos)</a>
+        <a href="../assets/data/vulnerabilidade/downloads/setores_na_bacia_combinados.csv" download>Setores dentro da bacia · CSV</a>
+        <a href="../assets/data/vulnerabilidade/downloads/setores_na_bacia_combinados.geojson" download>Setores dentro da bacia · GeoJSON</a>
+        <a href="../assets/data/vulnerabilidade/downloads/setores_municipios_intersectantes_combinados.csv" download>Todos os setores dos municípios intersectantes · CSV</a>
+        <a href="../assets/data/vulnerabilidade/downloads/setores_municipios_intersectantes_combinados.geojson" download>Todos os setores dos municípios intersectantes · GeoJSON (auditoria de borda)</a>
+        <a href="../assets/data/vulnerabilidade/downloads/grade_200m_na_bacia_combinada.csv" download>Grade 200 m dentro da bacia · CSV</a>
+        <span class="download-meta">A grade 200 m em GeoJSON está dentro do pacote completo ZIP.</span>
+        <a href="../assets/data/vulnerabilidade/downloads/municipios_combinados.csv" download>Municípios combinados · CSV</a>
+        <a href="../assets/data/vulnerabilidade/downloads/catalogo.json" target="_blank" rel="noopener">Catálogo e testes de qualidade · JSON</a>
+        <a href="#proveniencia">Metadados, dicionário e estilos QGIS/ArcGIS</a>
+        <div class="download-meta" id="downloadMeta">Carregando o catálogo dos arquivos…</div>
+      </div>
+    </details>
+    <details class="triage-box" id="triagem">
+      <summary>Triagem de revisão (não é nota de risco)</summary>
+      <p class="triage-intro">Gera uma lista transparente de municípios para revisão, combinando somente critérios explícitos. ICM é municipal; a camada SGB cobre 37 setores de Santa Tereza e não é usada como risco regional.</p>
+      <div class="triage-controls">
+        <label for="triagemCriterio">Critério<select id="triagemCriterio">
+          <option value="icm_cd">ICM nas faixas C ou D</option>
+          <option value="indicador_alto">indicador atual no quartil superior</option>
+          <option value="icm_cd_indicador">ICM C/D e indicador no quartil superior</option>
+        </select></label>
+        <button type="button" id="triagemGerar">gerar lista</button>
+      </div>
+      <div id="triagemMeta" aria-live="polite">Escolha um critério e gere a lista.</div>
+      <div class="triage-tablewrap">
+        <table id="triagemTable"><caption class="sr-only">Municípios selecionados para revisão</caption><thead><tr><th scope="col">Município</th><th scope="col">Pop. bacia</th><th scope="col">Indicador</th><th scope="col">ICM</th><th scope="col">Cobertura</th><th scope="col">Área %</th></tr></thead><tbody id="triagemBody"><tr><td colspan="6" style="color:var(--muted)">Nenhuma lista gerada.</td></tr></tbody></table>
+      </div>
+      <button class="leg-btn" type="button" id="triagemBaixar">↓ baixar lista CSV</button>
+    </details>
+    <details class="quality-note" id="proveniencia">
+      <summary>Fontes, datas e qualidade</summary>
+      <ul class="provenance-list" id="provenienciaLista">
+        <li>IBGE: Censo Demográfico 2022; indicadores domiciliares usam domicílios permanentes ocupados (V00001).</li>
+        <li>IEDE-RS: pontos cadastrados consultados; ausência não significa inexistência do serviço. A data de captura e a cobertura por tipo estão no catálogo.</li>
+        <li><a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fservicos%2FFONTES.md" target="_blank" rel="noopener">fontes e endpoints originais do IEDE-RS</a> (camadas consultadas, recorte e limitações).</li>
+        <li>ICM/MIDR: indicador municipal, atualizado em 28/04/2026.</li>
+        <li>SGB: setorização de risco em Santa Tereza, levantamento de 2025; não é mancha contínua.</li>
+        <li>GeoJSON/GeoPackage/Shapefile: EPSG:4326; para área/distância, reprojete no QGIS/ArcGIS (por exemplo EPSG:31982).</li>
+         <li><a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fmetadados%2FREADME_PRODUTO.md" target="_blank" rel="noopener">README do produto</a> · <a href="../assets/data/vulnerabilidade/metadados/DICIONARIO_CAMPOS.csv" download>dicionário de campos</a> · <a href="../assets/data/vulnerabilidade/metadados/INVENTARIO_CAMADAS.csv" download>inventário de camadas</a> · <a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fmetadados%2FESTILOS_QGIS_ARCGIS.md" target="_blank" rel="noopener">estilos</a> · <a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fmetadados%2FREADME_ESTILOS_QGIS.md" target="_blank" rel="noopener">guia QGIS/ArcGIS</a> · <a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fmetadados%2Festilo_icm_municipios.qml" download>QGIS ICM</a> · <a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fmetadados%2Festilo_risco_sgb.qml" download>QGIS SGB</a></li>
+         <li><a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fmetadados%2FESPECIFICACAO_FICHA_TRIAGEM_CENARIOS.md" target="_blank" rel="noopener">especificação de ficha, triagem e cenários</a> · <a href="../assets/data/vulnerabilidade/metadados/ESPECIFICACAO_FICHA_TRIAGEM_CENARIOS.json" target="_blank" rel="noopener">contrato JSON</a> · <a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fmetadados%2FREADME_PRODUTO.md" target="_blank" rel="noopener">citação pronta</a></li>
+      </ul>
+    </details>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="quality-note" id="dependenciaAviso" role="alert" hidden>
+      <span id="dependenciaTexto"></span>
+      <button id="tentarDependencias" type="button">tentar carregar novamente</button>
+    </div>
+
+    <div class="disc">
+      <b>Leitura honesta:</b> retrato da vulnerabilidade <b>social</b> pelo Censo 2022
+      (Agregados por Setores Censitários, IBGE). Municípios de borda entram com a
+      população inteira; o dado "na bacia" usa os setores dentro do limite da SEMA/DRH.
+      A família de perigo começa com os setores oficiais do SGB em Santa Tereza; a
+      cobertura hidrológica regional e as manchas por cota ainda vêm na próxima fase.
+      Dados brutos e fontes:
+<a href="../assets/data/vulnerabilidade/downloads/dados_combinados_taquari_antas.zip">pacote combinado</a> ·
+<a href="../assets/data/vulnerabilidade/brutos/setores_bacia_indicadores.csv">CSV censitário bruto</a> ·
+<a href="https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2Fassets%2Fdata%2Fvulnerabilidade%2Fbrutos%2FFONTES.md">FONTES.md</a>.
+    </div>
+  </aside>
+</main>
+
+<dialog id="printDialog" aria-labelledby="printTitle" aria-describedby="printDescription">
+  <h2 id="printTitle">Imprimir mapa</h2>
+  <p id="printDescription">Escolha o conteúdo da folha. O mapa usa a seleção atual de indicador, escala, município e camada.</p>
+  <fieldset class="print-options"><legend class="sr-only">Conteúdo da impressão</legend>
+    <label><input type="radio" name="printMode" value="map-legend" checked> <span><b>Mapa + legenda</b><br><small>Recomendado para relatório e reunião.</small></span></label>
+    <label><input type="radio" name="printMode" value="map-summary"> <span><b>Mapa + legenda + resumo</b><br><small>Inclui o total calculado para a área vista.</small></span></label>
+    <label><input type="radio" name="printMode" value="map-selection" disabled> <span><b>Mapa + legenda + seleção</b><br><small>Inclui o resumo da área selecionada no mapa.</small></span></label>
+    <label><input type="radio" name="printMode" value="map-table"> <span><b>Mapa + tabela filtrada</b><br><small>Mostra todos os registros da tabela atual em uma folha de relatório.</small></span></label>
+    <label><input type="radio" name="printMode" value="map-only"> <span><b>Somente o mapa</b><br><small>Sem painel, controles ou legenda.</small></span></label>
+  </fieldset>
+  <div class="print-actions"><button type="button" id="printCancel">Cancelar</button><button type="button" class="primary" id="printConfirm">Abrir impressão</button></div>
+</dialog>
+
+<section class="expl">
+  <div class="expl-in">
+    <h2>Como ler este mapa</h2>
+    <p class="lead">O mapa cruza duas perguntas: <b>quem está mais exposto</b> — a vulnerabilidade
+      social, pelo Censo IBGE 2022 — e <b>quanto o município está preparado</b> para gerir riscos e
+      desastres — a capacidade (ICM). São leituras complementares: um lugar pode concentrar grupos
+      sensíveis <i>e</i> ter baixa capacidade de resposta. Não existe uma nota única — cada indicador
+      é mapeado separadamente; escolha qual ver no seletor de <b>Indicador</b>.</p>
+    <p class="lead" style="font-size:12.5px;margin-top:-10px"><b>Seleção espacial:</b> use “selecionar área”
+      no painel para desenhar um retângulo; entram as geometrias que realmente intersectam a área, não apenas o seu retângulo envolvente. Municípios, setores ou células visíveis podem ser escolhidos. O dashboard
+      calcula o resumo e permite baixar a seleção em CSV, GeoJSON ou ficha HTML; o link compartilhado
+      preserva o retângulo.</p>
+
+    <div class="expl-grid">
+      <div class="expl-card">
+        <h3>A cor é relativa (quantis)</h3>
+        <p>Para os indicadores do Censo, cada cor mostra a <b>posição da área dentro da bacia</b>, e não
+          um limiar fixo: os municípios (ou setores) são ordenados e divididos em 5 grupos de tamanho
+          parecido. Quanto mais escuro, maior a concentração daquele indicador <i>em relação ao restante
+          da bacia</i>.</p>
+        <div class="expl-ramp">
+          <span style="background:#f3eef6"></span><span style="background:#d9c7e3"></span>
+          <span style="background:#b394c9"></span><span style="background:#8759a8"></span>
+          <span style="background:#4d2a6e"></span>
+        </div>
+        <div class="expl-scale"><span>menor</span><span>maior concentração</span></div>
+        <p style="margin-top:12px">Em <b>“valores”</b> a cor segue a contagem; em <b>“% da população”</b>,
+          a proporção dentro de cada área — melhor pra comparar lugares de tamanhos diferentes. Você pode
+          fixar seus próprios limites em <b>“editar faixas”</b>. Já a <b>Capacidade (ICM)</b> usa faixas
+          fixas A–D (não quantis).</p>
+      </div>
+
+      <div class="expl-card">
+        <h3>O que é levado em conta</h3>
+        <ul class="expl-list">
+          <li><b>Grupos sensíveis</b> <span>— mulheres, crianças 0–4 e 5–9, idosos 60–69 e 70+, e
+            população indígena: quem tende a sofrer mais numa enchente (mobilidade, dependência de
+            cuidado, exposição).</span></li>
+          <li><b>Exposição</b> <span>— população, domicílios e densidade demográfica: quantas pessoas e
+            casas há para serem atingidas.</span></li>
+          <li><b>Pontos de serviços /10 mil hab.</b> <span>— equipamentos presentes nas camadas
+            consultadas do IEDE-RS. A cobertura é parcial e desigual; serve para localizar cadastros,
+            não para concluir que um município sem ponto não possui o serviço.</span></li>
+          <li><b>Capacidade (ICM)</b> <span>— faixas A–D do MIDR, detalhadas na tabela abaixo: o preparo
+            do município para a gestão de risco e desastres.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="disc" style="max-width:none">
+      <b>Importante:</b> este é um retrato da vulnerabilidade <b>social</b> — ainda não sobrepõe o perigo
+      hidrológico (a mancha de inundação), que entra na próxima fase do PREVINE. Municípios de borda
+      aparecem com a população inteira; o recorte “na bacia” usa apenas os setores dentro do limite da
+      SEMA/DRH. Um lugar bem colorido não é, sozinho, “o mais em risco”: é onde há mais gente ou mais
+      sensibilidade — o risco final cruza isso com a ameaça de cheia.
+    </div>
+  </div>
+</section>
+
+<section class="comparacao-wrap" id="tabela" aria-labelledby="comparacaoTitulo">
+  <div class="comparacao-inner">
+    <h2 id="comparacaoTitulo">Tabela comparativa</h2>
+    <p class="comparacao-sub" id="comparacaoSub">A tabela acompanha o indicador, a escala e a camada que estão ativos no mapa. <a href="#tabela">ver tabela completa</a></p>
+    <div class="comparacao-controls">
+      <label><span class="sr-only">Filtrar tabela</span><input id="comparacaoBusca" type="search" placeholder="filtrar por nome ou código…" autocomplete="off"></label>
+      <label><span class="sr-only">Ordenar tabela</span><select id="comparacaoOrdem">
+        <option value="desc">maior valor primeiro</option>
+        <option value="asc">menor valor primeiro</option>
+        <option value="nome">ordem alfabética</option>
+      </select></label>
+      <label><input id="comparacaoSomenteSelecao" type="checkbox" disabled> somente seleção</label>
+      <button id="comparacaoBaixar" type="button">↓ baixar tabela</button>
+    </div>
+    <div class="comparacao-meta" id="comparacaoMeta" aria-live="polite">carregando dados…</div>
+    <p class="comparacao-table-note" id="comparacaoTableNote">Ações por teclado: use Tab até a caixa “seleção” para incluir ou remover um local.</p>
+    <div class="comparacao-tablewrap">
+      <table id="comparacaoTable">
+        <caption class="sr-only">Comparação dos locais na camada ativa, ordenável e filtrável.</caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Local</th><th scope="col">Código</th><th scope="col" id="comparacaoColValor">Valor</th><th scope="col" id="comparacaoColPop">População</th><th scope="col">Seleção</th><th scope="col">Ação</th></tr></thead>
+        <tbody id="comparacaoBody"><tr><td colspan="7" style="color:var(--muted)">carregando dados…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="comparacao-pagination" id="comparacaoPaginacao" hidden aria-label="Paginação da tabela">
+      <button id="comparacaoAnterior" type="button">← anterior</button>
+      <span id="comparacaoPaginaTexto" aria-live="polite"></span>
+      <button id="comparacaoProxima" type="button">próxima →</button>
+    </div>
+  </fieldset>
+</section>
+
+<section class="icm-wrap">
+  <div class="icm-inner">
+    <h2>Capacidade Municipal — ICM</h2>
+    <div class="icm-sub" id="icmSub">MIDR · Proteção e Defesa Civil</div>
+    <p class="icm-intro">
+      O <b>Indicador de Capacidade Municipal (ICM)</b> classifica os municípios brasileiros em quatro
+      faixas — A (Alta), B (Intermediária Avançada), C (Intermediária Inicial) e D (Inicial) — conforme
+      sua capacidade de gestão de riscos e desastres, medida por 20 variáveis em três dimensões:
+      I. Planejamento, II. Coordenação e III. Políticas Públicas.
+    </p>
+    <div class="icm-legend">
+      <span class="icm-chip" data-f="A">A · Alta</span>
+      <span class="icm-chip" data-f="B">B · Intermediária Avançada</span>
+      <span class="icm-chip" data-f="C">C · Intermediária Inicial</span>
+      <span class="icm-chip" data-f="D">D · Inicial</span>
+    </div>
+    <div class="icm-tablewrap">
+      <table id="icmTable">
+        <caption class="sr-only">Indicador de Capacidade Municipal por município.</caption>
+        <thead>
+          <tr><th scope="col">Município</th><th scope="col">Faixa</th><th scope="col">Pontuação (0–20)</th><th scope="col">Perfil</th></tr>
+        </thead>
+        <tbody id="icmBody"><tr><td colspan="4" style="color:var(--muted)">carregando…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="disc icm-foot">
+      Fonte: <a href="https://www.gov.br/mdr/pt-br/assuntos/protecao-e-defesa-civil/icm" target="_blank" rel="noopener">
+       MIDR — Ministério da Integração e do Desenvolvimento Regional, Proteção e Defesa Civil (ICM)</a>. Dados atualizados em 28/04/2026.
+      Município "prioritário" é aquele com maior risco/vulnerabilidade a desastres apontado pela Sedec.
+    </div>
+  </div>
+</section>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"
+        onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';this.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';this.crossOrigin='anonymous'"></script>
+<script src="../assets/generated/00a2988e3f24130bd3309c02.js"></script>
+</body>
+</html>

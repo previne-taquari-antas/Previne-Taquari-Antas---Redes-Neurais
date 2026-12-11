@@ -1,0 +1,1543 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PREVINE Taquari-Antas — Redes Neurais</title>
+<!-- auditável integrado nesta página; guards de injeção: assets/css/audit_charts.css?v=20260705-pers-positive-v1 assets/js/audit_charts.js?v=20260705-pers-positive-v1 -->
+
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/site_chrome.css?v=ddf50ad97233e48d">
+<style>
+  :root{
+    --page:#f5f3ec; --surface:#ffffff; --surface-2:#f2efe6;
+    --ink:#16241f; --ink-2:#4a5b53; --muted:#8b968f;
+    --grid:#e3e6e0; --baseline:#c3cbc3; --border:rgba(16,59,48,.10);
+    --accent:#2a78d6; --accent-soft:rgba(42,120,214,.10); --amber:#e8a317;
+    --chrome:#1b7a5a; --chrome-soft:rgba(27,122,90,.10);
+    --hero:linear-gradient(140deg,#0c2a22 0%,#103b30 45%,#155c47 100%); --hero-solid:#0c2a22;
+    --hero-ink:#ffffff; --hero-muted:#cfe0d2; --hero-eyebrow:#8dbf74;
+    --s-2h:#2532e4; --s-4h:#1f8d49; --s-8h:#c78d00; --s-12h:#d4271e; --s-2h-soft:#99a0f2; --s-4h-soft:#8fc9a6; --s-8h-soft:#e6c878; --s-12h-soft:#efa39c;
+    --good:#0ca30c; --warn:#fab219; --off:#898781;
+    --good-bg:rgba(12,163,12,.12); --warn-bg:rgba(250,178,25,.16); --off-bg:rgba(137,135,129,.16);
+    --bad:#c23a3a; --err-mae:#2a78d6; --err-e95:#4a3aa7;
+    --shadow:0 10px 30px rgba(16,59,48,.08);
+  }
+  :root[data-theme="light"]{
+    --page:#f5f3ec; --surface:#ffffff; --surface-2:#f2efe6;
+    --ink:#16241f; --ink-2:#4a5b53; --muted:#8b968f;
+    --grid:#e3e6e0; --baseline:#c3cbc3; --border:rgba(16,59,48,.10);
+    --accent:#2a78d6; --accent-soft:rgba(42,120,214,.10); --amber:#e8a317;
+    --chrome:#1b7a5a; --chrome-soft:rgba(27,122,90,.10);
+    --hero:linear-gradient(140deg,#0c2a22 0%,#103b30 45%,#155c47 100%); --hero-solid:#0c2a22;
+    --hero-ink:#ffffff; --hero-muted:#cfe0d2; --hero-eyebrow:#8dbf74;
+    --s-2h:#2532e4; --s-4h:#1f8d49; --s-8h:#c78d00; --s-12h:#d4271e; --s-2h-soft:#99a0f2; --s-4h-soft:#8fc9a6; --s-8h-soft:#e6c878; --s-12h-soft:#efa39c;
+    --good:#0ca30c; --warn:#fab219; --off:#898781;
+    --good-bg:rgba(12,163,12,.12); --warn-bg:rgba(250,178,25,.16); --off-bg:rgba(137,135,129,.16);
+    --bad:#c23a3a; --err-mae:#2a78d6; --err-e95:#4a3aa7;
+    --shadow:0 10px 30px rgba(16,59,48,.08);
+  }
+    *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--page); color:var(--ink);
+    font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    font-size:15px; line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1240px;margin:0 auto;padding:32px 24px 80px}
+  a{color:var(--chrome)}
+
+  /* ---------- header (hero MapBiomas) ---------- */
+  .hero{
+    background:var(--hero);color:var(--hero-ink);border-radius:20px;
+    padding:26px 30px;box-shadow:var(--shadow);
+  }
+  .brandbar{height:6px;border-radius:999px;margin:0 0 20px;
+    background:linear-gradient(90deg,#8dbf74 0%,#f5c76b 52%,#ef7a68 100%)}
+  .hero-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:26px;align-items:start}
+  @media (max-width:760px){ .hero-grid{grid-template-columns:1fr} .hero-logo{justify-self:center} }
+  .hero-logo{background:#fff;border-radius:16px;padding:16px 20px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+  .hero-logo img{display:block;width:min(250px,60vw);height:auto}
+  .eyebrow{
+    font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--hero-eyebrow);margin:0 0 6px;
+  }
+  h1,.sec>h2,.k-value,.champ .big,.find .f-stat{font-family:"Sora","Inter",system-ui,sans-serif}
+  h1{font-size:clamp(26px,3.6vw,38px);font-weight:800;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
+  h1 .hl{color:var(--amber)}
+  .sub{color:var(--hero-muted);margin:0;max-width:72ch}
+  .sub strong{color:var(--hero-ink)}
+  .stamp{color:var(--hero-muted);opacity:.85;font-size:12px;margin:13px 0 0;line-height:1.45}
+
+  /* ---------- leitura rápida do acervo ---------- */
+  .hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .hero-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:6px 10px;background:rgba(255,255,255,.08);color:var(--hero-muted);font-size:11.5px;line-height:1.2}
+  .hero-chip b{color:var(--hero-ink);font-weight:700}
+  .hero-chip .chip-dot{width:7px;height:7px;border-radius:50%;background:#8dbf74;box-shadow:0 0 0 3px rgba(141,191,116,.16)}
+  .hero-card-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+  .hero-card{padding:14px 15px;border:1px solid rgba(228,201,142,.72);border-radius:14px;background:linear-gradient(135deg,#fffaf0 0%,#fff3d8 100%);color:#684d16;box-shadow:0 7px 22px rgba(40,28,6,.12)}
+  .hero-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
+  .hero-card-label{font-size:10.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#8c6a22}
+  .hero-card-badge{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:999px;background:#e8f4ed;color:#126546;white-space:nowrap}
+  .hero-card strong{display:block;color:#3f3117;font-size:14px;line-height:1.25}
+  .hero-card p{margin:6px 0 0;font-size:12px;line-height:1.45}
+  .hero-card p strong{display:inline;color:#3f3117;font-size:inherit}
+  .hero-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+  .hero-actions a{display:inline-flex;align-items:center;min-height:29px;border:1px solid rgba(15,107,74,.24);border-radius:999px;padding:5px 10px;color:#0f6b4a;background:rgba(255,255,255,.5);font-size:11px;font-weight:800;text-decoration:none}
+  .hero-actions a:hover,.hero-actions a:focus-visible{background:#fff;border-color:#0f6b4a;outline:none}
+  .hero-actions a.primary{background:#0f6b4a;color:#fff;border-color:#0f6b4a}
+  .hero-actions a.primary:hover,.hero-actions a.primary:focus-visible{background:#0b533a}
+
+  /* ---------- KPI row ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:26px 0 8px}
+  .kpi{
+    background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:16px 18px;box-shadow:var(--shadow);
+  }
+  .kpi .k-label{font-size:12.5px;color:var(--ink-2);margin-bottom:2px}
+  .kpi .k-value{font-size:30px;font-weight:650;letter-spacing:-.01em;line-height:1.15}
+  .kpi .k-note{font-size:12.5px;color:var(--muted);margin-top:2px}
+
+  /* ---------- sections ---------- */
+  .sec{margin-top:52px}
+  .kicker{
+    display:table;margin:0 auto 12px;background:var(--chrome-soft);color:var(--chrome);
+    font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
+    border-radius:999px;padding:6px 16px;
+  }
+  .sec>h2{font-size:21px;font-weight:700;letter-spacing:-.01em;margin:0 0 6px;text-align:center}
+  .sec>.sec-sub{color:var(--ink-2);font-size:13.5px;margin:0 auto 20px;max-width:78ch;text-align:center}
+
+  /* ---------- champion cards ---------- */
+  .champs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+  .champ{
+    background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:18px;box-shadow:var(--shadow);position:relative;
+  }
+  .champ .horizon{display:flex;align-items:center;gap:8px;font-weight:650;font-size:15px}
+  .champ .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .champ .badge{
+    margin-left:auto;font-size:11px;font-weight:600;letter-spacing:.04em;
+    padding:2px 8px;border-radius:999px;white-space:nowrap;flex:none;
+  }
+  .badge.ok{background:var(--good-bg);color:var(--good)}
+  .badge.rev{background:var(--warn-bg);color:#8a6100}
+  :root[data-theme="light"] .badge.rev{color:#8a6100}
+  .champ .model{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:11.5px;color:var(--muted);margin:6px 0 10px;word-break:break-all;
+  }
+  .champ .big{font-size:34px;font-weight:650;letter-spacing:-.01em;line-height:1.1}
+  .champ .big-label{font-size:12px;color:var(--ink-2)}
+  .champ .mrow{display:flex;gap:16px;margin-top:12px;padding-top:10px;border-top:1px solid var(--grid)}
+  .champ .m .v{font-weight:600;font-size:14.5px;font-variant-numeric:tabular-nums}
+  .champ .m .l{font-size:11.5px;color:var(--muted)}
+  .champ-runners{margin-top:12px;border-top:1px solid var(--grid);padding-top:8px;display:flex;flex-direction:column;gap:2px}
+  .champ-runner{
+    display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;width:100%;
+    background:transparent;border:1px solid transparent;border-radius:7px;padding:5px 6px;
+    font:inherit;color:inherit;cursor:pointer;text-align:left;
+  }
+  .champ-runner:hover{border-color:var(--chrome);background:var(--chrome-soft)}
+  .champ-runner .cr-rank{font-size:12px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+  .champ-runner .cr-name{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .champ-runner .cr-val{font-size:12.5px;font-weight:650;font-variant-numeric:tabular-nums}
+
+  /* ---------- filter bar ---------- */
+  .filters{
+    display:flex;flex-wrap:wrap;gap:16px;align-items:center;
+    background:var(--surface);border:1px solid var(--border);border-radius:10px;
+    padding:12px 16px;margin:0 0 20px;box-shadow:var(--shadow);
+    position:sticky;top:8px;z-index:20;
+  }
+  body.has-site-chrome .filters{ top:72px; }
+  .fgroup{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .fgroup .flabel{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .chip{
+    border:1px solid var(--border);background:transparent;color:var(--ink-2);
+    font:inherit;font-size:13px;font-weight:550;border-radius:999px;padding:4px 12px;cursor:pointer;
+  }
+  .chip:hover{background:var(--surface-2)}
+  .chip[aria-pressed="true"]{background:var(--chrome-soft);border-color:var(--chrome);color:var(--chrome);font-weight:650}
+  .chip:focus-visible,button:focus-visible,input:focus-visible,th.sortable:focus-visible{outline:2px solid var(--chrome);outline-offset:2px}
+  .fcount{margin-left:auto;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* ---------- chart cards ---------- */
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px}
+  @media (max-width:560px){ .grid2{grid-template-columns:1fr} }
+  figure.card{
+    margin:0;background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:18px 18px 12px;box-shadow:var(--shadow);min-width:0;
+  }
+  figure.card figcaption{margin-bottom:2px}
+  figure.card .c-title{font-size:15.5px;font-weight:650}
+  figure.card .c-sub{font-size:12.5px;color:var(--muted);margin-top:1px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0 4px;font-size:12.5px;color:var(--ink-2)}
+  .legend .li{display:flex;align-items:center;gap:6px}
+  .legend .sw{width:10px;height:10px;border-radius:3px;flex:none}
+  .legend .sw.round{border-radius:50%}
+  .chart{width:100%;min-width:0}
+  .chart-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .chart-row .facet{min-width:0}
+  .facet .f-head{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:650;margin:6px 0 2px;justify-content:center}
+  .facet .f-head .hdot{margin:0}
+  .facet svg{display:block;width:100%;height:auto}
+  .chart svg{display:block;width:100%;height:auto}
+  .empty{color:var(--muted);font-size:13.5px;padding:34px 0;text-align:center}
+
+  svg text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .axis-t{fill:var(--muted);font-size:11.5px;font-variant-numeric:tabular-nums}
+  .lab-t{fill:var(--ink-2);font-size:12px}
+  .val-t{fill:var(--ink);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums}
+  .val-in{fill:#fff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+  .gridline{stroke:var(--grid);stroke-width:1}
+  .baseline{stroke:var(--baseline);stroke-width:1}
+  .zone{fill:var(--accent);opacity:.07}
+  .zone-t{fill:var(--accent);font-size:11px;font-weight:600}
+
+  /* ---------- entenda a pesquisa ---------- */
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px}
+  .step{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .step .s-num{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--chrome)}
+  .step .s-title{font-weight:650;font-size:15px;margin:4px 0 6px}
+  .step .s-text{font-size:13px;color:var(--ink-2);line-height:1.55}
+  .step .s-text strong{color:var(--ink)}
+  .step.soon{border-style:dashed;background:transparent}
+  .net-diagram{margin:10px 0 2px}
+  .net-diagram svg{display:block;width:100%;height:auto;max-width:340px}
+  .m-soon{border:1.5px dashed var(--baseline);border-radius:8px;padding:10px 14px;color:var(--muted);font-size:12.5px;margin-top:18px;line-height:1.5}
+
+  /* ---------- mapa das estações ---------- */
+  .map-grid{display:grid;grid-template-columns:minmax(0,2.15fr) minmax(310px,.85fr);gap:18px;align-items:start}
+  @media (max-width:1120px){ .map-grid{grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr)} }
+  @media (max-width:820px){ .map-grid{grid-template-columns:1fr;gap:12px} }
+  .map-stage{min-width:0}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  #mapa{height:min(72vh,720px);min-height:590px;border-radius:16px;border:1px solid var(--border);box-shadow:var(--shadow);background:var(--surface-2);overflow:hidden}
+  @media (max-width:820px){#mapa{height:62vh;min-height:470px;max-height:620px;border-radius:14px}}
+  @media (max-width:520px){#mapa{height:58vh;min-height:440px}}
+  .map-fallback{display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);font-size:13px;padding:24px;min-height:100%}
+  .map-status{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px;align-items:start;margin:0 0 9px;font-size:11px;color:var(--muted);line-height:1.4}
+  .map-status strong{color:var(--ink);font-weight:750}
+  .map-status-main{display:flex;flex-wrap:wrap;align-items:center;gap:5px 7px}
+  .map-status-chip{display:inline-flex;align-items:center;white-space:nowrap;padding:3px 7px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--ink-2);font-size:10px;font-weight:650}
+  .map-status-chip.muted{color:var(--muted);font-weight:550}
+  .map-status-chip.fresh{color:#087a55;border-color:#acd9c7;background:#eef9f4}
+  .map-status-chip.stale{color:#9a3412;border-color:#f3c3a5;background:#fff1e8}
+  .map-status .map-status-right{text-align:right;max-width:300px}
+  .map-status .map-status-right.is-late{color:#9a3412;font-weight:650}
+  .map-legend{display:flex;flex-wrap:wrap;align-items:center;gap:7px 14px;margin:8px 2px 0;color:var(--muted);font-size:11px}
+  .map-legend-item{display:inline-flex;align-items:center;gap:5px}
+  .map-legend-dot{width:9px;height:9px;border-radius:50%;display:inline-block;border:1px solid rgba(255,255,255,.75)}
+  .map-legend-dot.flow{background:#1b7a5a}.map-legend-dot.rain{background:#2878c8}.map-legend-dot.hydro{background:#7c3aed}
+  .map-legend-boundary{width:18px;height:10px;display:inline-block;border:1.5px solid #597b75;border-radius:2px;background:rgba(89,123,117,.08)}
+  .map-legend-dash{width:13px;height:13px;border-radius:50%;display:inline-block;border:2px dashed #7f8b84;background:rgba(127,139,132,.12)}
+  .map-legend-cluster{min-width:21px;height:21px;padding:0 5px;border-radius:999px;display:inline-grid;place-items:center;background:#17324d;color:#fff;font-style:normal;font-size:9px;font-weight:800;box-shadow:0 0 0 3px rgba(255,255,255,.84)}
+  .basin-cluster-icon{background:transparent!important;border:0!important}
+  .basin-cluster-bubble{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#17324d;color:#fff;font-size:12px;font-weight:850;border:3px solid rgba(255,255,255,.92);box-shadow:0 4px 15px rgba(23,50,77,.22)}
+  .basin-cluster-bubble.large{width:48px;height:48px;font-size:13px}
+  .leaflet-tooltip.basin-station-tip{border:1px solid rgba(23,50,77,.14);border-radius:8px;box-shadow:0 6px 18px rgba(23,50,77,.12);font:600 11px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#172433}
+  .basin-popup{min-width:190px;line-height:1.35}
+  .basin-popup strong{display:block;font-size:13px;margin-bottom:3px}
+  .basin-popup span{display:block;color:#5f6f67;font-size:10.5px;margin-top:2px}
+  .basin-popup .basin-popup-state{color:#263a31;font-weight:650;margin-top:5px}
+  .map-inline-help{background:rgba(255,255,255,.90);backdrop-filter:blur(5px);border:1px solid rgba(23,50,77,.12);border-radius:7px;padding:5px 7px;color:#5f6f67;font:600 9.5px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 3px 12px rgba(23,50,77,.08);max-width:230px}
+  .leaflet-control-layers{border-radius:9px!important;border:1px solid rgba(23,50,77,.14)!important;box-shadow:0 4px 14px rgba(23,50,77,.12)!important}
+  @media (max-width:520px){.map-inline-help{display:none}}
+  .station-side{display:flex;flex-direction:column;gap:10px;min-width:0}
+  @media (min-width:821px){.station-side{position:sticky;top:82px;max-height:calc(100vh - 96px)}.stations{max-height:calc(100vh - 275px)!important}}
+  @media (max-width:820px){
+    .map-grid{display:grid}
+    .station-side{display:contents}
+    .station-toolbar{order:-3}
+    .map-stage{order:-2}
+    .stations{order:-1;max-height:310px!important}
+    .map-status{grid-template-columns:1fr}
+    .map-status .map-status-right{text-align:left;max-width:none}
+    .map-legend{gap:7px 11px}
+    .station-toolbar{padding:10px 11px}
+    .station-search{margin-top:7px}
+    .station-search input{min-height:42px;font-size:13px}
+    .station-filters{flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+    .station-filter{flex:0 0 auto;min-height:34px;padding:6px 10px}
+  }
+  .station-toolbar{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:11px 12px;box-shadow:var(--shadow)}
+  .station-toolbar-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+  .station-toolbar-title{font-size:13px;font-weight:750;color:var(--ink)}
+  .station-count{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+  .station-search{display:block;margin-top:9px}
+  .station-search input{box-sizing:border-box;width:100%;font:inherit;font-size:12px;color:var(--ink);background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
+  .station-search input::placeholder{color:var(--muted)}
+  .station-filters{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .station-filter{border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:10.5px;font-weight:700;padding:5px 8px;cursor:pointer}
+  .station-filter:hover{color:var(--ink);border-color:var(--chrome)}
+  .station-filter.on{background:var(--hero);border-color:var(--hero);color:#fff}
+  .stations{display:flex;flex-direction:column;gap:8px;max-height:500px;overflow:auto;padding:1px 2px 2px 0}
+  .station{
+    appearance:none;font:inherit;color:var(--ink);text-align:left;width:100%;
+    background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:10px 12px;box-shadow:var(--shadow);display:grid;grid-template-columns:14px 1fr;gap:9px;align-items:start;
+    cursor:pointer;transition:border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .station:hover{border-color:var(--chrome);transform:translateY(-1px)}
+  .station.sel{border-color:var(--chrome);box-shadow:0 0 0 2px color-mix(in srgb, var(--chrome) 35%, transparent), var(--shadow)}
+  .station .st-dot{width:11px;height:11px;border-radius:50%;margin-top:4px;border:2px solid var(--surface)}
+  .station .st-name{font-weight:650;font-size:13px;display:flex;align-items:center;gap:6px}
+  .station .st-name .st-caret{margin-left:auto;color:var(--muted);font-size:11px;transition:transform .15s}
+  .station.sel .st-name .st-caret{transform:rotate(90deg)}
+  .station .st-meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.45}
+  .station .st-state{font-size:10.5px;color:var(--ink-2);margin-top:4px;line-height:1.35}
+  .station .st-quality{font-size:10px;color:var(--muted);margin-top:3px;line-height:1.35}
+  .station .st-detail{margin-top:8px;padding-top:8px;border-top:1px dashed var(--grid);display:none;font-size:11px;color:var(--ink)}
+  .station.sel .st-detail{display:block}
+  .station .st-detail dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0}
+  .station .st-detail dt{color:var(--muted)}
+  .station .st-detail dd{margin:0;font-variant-numeric:tabular-nums}
+  .station .st-detail .st-hint{margin-top:6px;color:var(--muted);font-size:10.5px}
+  .station-detail-source-link{margin:8px 0 0;font-size:12px}
+  .station-detail-source-link a{color:var(--chrome);font-weight:700}
+  .station-empty{padding:20px 12px;text-align:center;color:var(--muted);font-size:12px;background:var(--surface);border:1px dashed var(--border);border-radius:12px}
+  .station-detail-panel{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .station-detail-panel[hidden]{display:none}
+  .station-detail-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+  .station-detail-title{margin:0;font-size:19px;line-height:1.2;color:var(--ink)}
+  .station-detail-subtitle{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+  .station-detail-badges{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .station-detail-badge{display:inline-flex;align-items:center;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);padding:4px 8px;color:var(--muted);font-size:10.5px;font-weight:700}
+  .station-detail-badge.research{color:#8a6100;background:var(--warn-bg);border-color:transparent}
+  .station-detail-badge.stale{color:#9a3412;background:#fff1e8;border-color:#f3c3a5}
+  .station-detail-update{text-align:right;color:var(--muted);font-size:10.5px;line-height:1.45;white-space:nowrap}
+  .station-detail-controls{display:grid;grid-template-columns:minmax(230px,1fr) minmax(260px,1.4fr);gap:12px;margin-top:16px}
+  .station-control-group{min-width:0}
+  .station-control-label{display:block;margin-bottom:6px;color:var(--muted);font-size:10.5px;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
+  .station-model-toggle,.station-metric-tabs{display:flex;flex-wrap:wrap;gap:6px}
+  .station-model,.station-metric-tab{border:1px solid var(--border);border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:10.5px;font-weight:700;padding:6px 8px;cursor:pointer}
+  .station-model:hover,.station-metric-tab:hover{border-color:var(--chrome);color:var(--ink)}
+  .station-model.on,.station-metric-tab.on{color:var(--ink);border-color:var(--chrome);background:var(--surface-2);box-shadow:inset 0 -2px 0 var(--model-color,var(--chrome))}
+  .station-metric-tab.on{background:var(--hero);border-color:var(--hero);color:#fff;box-shadow:none}
+  .station-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:16px}
+  .station-metric{min-width:0;border:1px solid var(--border);border-radius:11px;background:var(--surface-2);padding:10px 11px}
+  .station-metric-label{display:block;color:var(--muted);font-size:10.5px;line-height:1.35}
+  .station-metric-value{display:block;color:var(--ink);font-size:17px;font-weight:750;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .station-metric-note{display:block;color:var(--muted);font-size:10px;margin-top:3px;line-height:1.35}
+  .station-metric-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px}
+  .station-metric-status{flex:0 0 auto;border-radius:999px;padding:2px 6px;font-size:8.5px;font-weight:800;letter-spacing:.035em;line-height:1.35}
+  .station-metric-status.complete{background:var(--good-bg);color:#087a08}
+  .station-metric-status.partial{background:var(--warn-bg);color:#8a6100}
+  .station-metric-status.na{background:var(--off-bg);color:var(--off)}
+  .station-metric-status.unavailable{background:rgba(194,58,58,.10);color:var(--bad)}
+  .station-metric.status-na .station-metric-value{color:var(--muted)}
+  .station-metric.status-unavailable .station-metric-value{color:var(--bad)}
+  .station-chart-wrap{margin-top:16px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2);padding:12px}
+  .station-chart-title{display:flex;justify-content:space-between;gap:10px;align-items:baseline;color:var(--ink);font-size:12px;font-weight:750}
+  .station-chart-title small{color:var(--muted);font-size:10.5px;font-weight:400;text-align:right}
+  .station-chart{height:265px;margin-top:5px;min-width:0}
+  .station-chart svg{display:block;width:100%;height:100%;overflow:visible}
+  .station-chart text{font-family:inherit;fill:var(--muted);font-size:12px}
+  .station-chart .grid-line{stroke:var(--border);stroke-width:1}
+  .station-chart .axis-line{stroke:var(--muted);stroke-width:1}
+  .station-chart .forecast-boundary{stroke:var(--chrome);stroke-width:1.25;stroke-dasharray:4 4;opacity:.8}
+  .station-chart-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:3px;color:var(--muted);font-size:10.5px}
+  .station-chart-key{display:inline-flex;align-items:center;gap:5px}
+  .station-chart-key i{display:inline-block;width:18px;height:3px;border-radius:2px;background:var(--key-color);vertical-align:middle}
+  .station-chart-key i.observed{height:8px;opacity:.45}
+  .station-timeline{margin-top:16px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2);padding:12px}
+  .station-timeline-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px;color:var(--ink);font-size:12px;font-weight:750}
+  .station-timeline-heading small{color:var(--muted);font-size:10.5px;font-weight:400;text-align:right}
+  .station-timeline-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  .station-timeline-card{min-width:0;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:9px 10px}
+  .station-timeline-card.observed{border-left:4px solid #5b8f86}
+  .station-timeline-card.forecast{border-left:4px solid var(--chrome)}
+  .station-timeline-card-label{display:block;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+  .station-timeline-card-value{display:block;margin-top:3px;color:var(--ink);font-size:15px;font-weight:750;font-variant-numeric:tabular-nums}
+  .station-timeline-card-note{display:block;margin-top:3px;color:var(--muted);font-size:10px;line-height:1.4}
+  .station-timeline-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+  .station-timeline-table{width:100%;border-collapse:collapse;font-size:10.5px;line-height:1.35}
+  .station-timeline-table th,.station-timeline-table td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;white-space:nowrap}
+  .station-timeline-table th{background:var(--surface-2);color:var(--muted);font-size:9.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+  .station-timeline-table tr:last-child td{border-bottom:0}
+  .station-timeline-table td:first-child{font-variant-numeric:tabular-nums;color:var(--ink-2)}
+  .station-timeline-table td:nth-child(3){font-variant-numeric:tabular-nums;font-weight:750;color:var(--ink)}
+  .station-timeline-type{display:inline-flex;align-items:center;border-radius:999px;padding:3px 6px;font-size:9px;font-weight:800;letter-spacing:.03em}
+  .station-timeline-type.observed{background:#e5f1ee;color:#216758}
+  .station-timeline-type.partial{background:var(--warn-bg);color:#8a6100}
+  .station-timeline-type.forecast{background:#e8eef8;color:#245886}
+  .station-timeline-empty{padding:11px;color:var(--muted);font-size:10.5px;line-height:1.45}
+  .station-timeline-note{margin:8px 0 0;color:var(--muted);font-size:10px;line-height:1.45}
+  .station-detail-note{margin:10px 0 0;color:var(--muted);font-size:11px;line-height:1.5}
+  .station-detail-note strong{color:var(--ink-2)}
+  .station-coverage-note{margin:10px 0 0;padding:9px 10px;border:1px dashed var(--border);border-radius:10px;background:var(--surface-2);color:var(--muted);font-size:10.5px;line-height:1.45}
+  .station-coverage-note strong{color:var(--ink)}
+  .station-source-observations{margin-top:16px;border:1px solid var(--border);border-radius:13px;background:var(--surface-2);padding:12px}
+  .station-source-observations h4{margin:0;font-size:12px;color:var(--ink)}
+  .station-source-observations p{margin:3px 0 10px;color:var(--muted);font-size:10.5px;line-height:1.45}
+  .station-source-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+  .station-source-table{width:100%;border-collapse:collapse;font-size:10.5px;line-height:1.35}
+  .station-source-table th,.station-source-table td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  .station-source-table th{background:var(--surface-2);color:var(--muted);font-size:9.5px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+  .station-source-table tr:last-child td{border-bottom:0}
+  .station-source-table td.value{font-variant-numeric:tabular-nums;font-weight:750;color:var(--ink)}
+  .station-source-status{display:inline-flex;align-items:center;border-radius:999px;padding:2px 6px;font-size:9px;font-weight:800;background:var(--good-bg);color:#087a08}
+  .station-source-status.off{background:var(--off-bg);color:var(--off)}
+
+  @media (max-width:820px){
+    #mapa{height:500px}
+    .stations{max-height:350px}
+    .map-status{align-items:flex-start;flex-direction:column}
+    .map-status .map-status-right{text-align:left}
+    .station-detail-header{flex-direction:column}
+    .station-detail-update{text-align:left;white-space:normal}
+    .station-detail-controls{grid-template-columns:1fr}
+    .station-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .station-timeline-summary{grid-template-columns:1fr}
+    .station-chart{height:230px}
+  }
+  @media (max-width:480px){
+    .station-summary{grid-template-columns:minmax(0,1fr)}
+    .station-metric{padding:11px 12px}
+    .station-metric-label{font-size:11.5px}
+    .station-metric-value{white-space:normal;overflow:visible;text-overflow:clip}
+    .station-metric-note{font-size:10.5px}
+    .station-chart-title{flex-direction:column;align-items:flex-start;gap:5px}
+    .station-chart-title small{text-align:left}
+  }
+  .map-note{font-size:12px;color:var(--muted);margin-top:10px;text-align:center;line-height:1.5}
+  .mancha-link{display:flex;align-items:center;gap:12px;max-width:520px;margin:14px auto 0;
+    padding:11px 15px;background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    box-shadow:var(--shadow);text-decoration:none;color:var(--ink);transition:border-color .15s, transform .15s}
+  .mancha-link:hover{border-color:var(--chrome);transform:translateY(-1px)}
+  .mancha-link .ml-ico{font-size:20px;line-height:1}
+  .mancha-link .ml-txt{display:flex;flex-direction:column;gap:1px;flex:1;font-size:13.5px}
+  .mancha-link .ml-sub{font-size:11.5px;color:var(--muted);font-weight:400}
+  .mancha-link .ml-arw{color:var(--chrome);font-weight:700;font-size:16px}
+  /* ===== seletor de cidade-alvo (painel multi-cidade) ===== */
+  .city-switch-sec{padding-top:6px;padding-bottom:6px}
+  .city-switch{display:inline-flex;gap:6px;background:var(--surface);border:1px solid var(--border);
+    border-radius:999px;padding:5px;margin-top:4px;box-shadow:var(--shadow)}
+  .city-btn{border:none;background:transparent;color:var(--muted);font-weight:700;font-size:14px;
+    padding:8px 18px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+  .city-btn:hover{color:var(--ink)}
+  .city-btn.on{background:var(--hero);color:#fff}
+  .city-tag{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;
+    background:var(--amber);color:#3a2a00;border-radius:999px;padding:1px 7px}
+  .city-btn.on .city-tag{background:rgba(255,255,255,.28);color:#fff}
+  .city-links{display:flex;flex-direction:column;align-items:center}
+  .mucum-roadmap{max-width:640px;margin:8px auto 0;display:grid;gap:10px}
+  .mrow{display:flex;align-items:flex-start;gap:10px;text-align:left;font-size:13.5px;
+    border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface)}
+  .mstate.done{background:var(--chrome)}
+  .mstate{flex:0 0 auto;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;
+    border-radius:999px;padding:3px 9px;color:#fff;white-space:nowrap}
+  .mstate.doing{background:var(--chrome)} .mstate.wait{background:#8a8f98}
+
+  /* ---------- achados ---------- */
+  .finds-h{font-size:13.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:30px 0 12px;font-weight:700;text-align:center;display:flex;align-items:center;gap:10px;justify-content:center}
+  .finds-h::before,.finds-h::after{content:"";height:1px;background:var(--grid);flex:1;max-width:180px}
+  .finds-h .hdot{width:9px;height:9px}
+  .finds{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+  .find{
+    background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    padding:18px;box-shadow:var(--shadow);border-top:3px solid var(--chrome);
+  }
+  .find .f-stat{font-size:26px;font-weight:700;letter-spacing:-.01em;color:var(--chrome);font-variant-numeric:tabular-nums}
+  .find .f-title{font-weight:650;font-size:14.5px;margin-top:2px}
+  .find .f-text{font-size:13px;color:var(--ink-2);margin-top:6px;line-height:1.5}
+  .find.down{border-top-color:var(--off)}
+  .find.down .f-stat{color:var(--ink-2)}
+  .limits{margin:0;padding-left:20px;color:var(--ink-2);font-size:13.5px;line-height:1.7;max-width:90ch}
+  .refs{margin:0;padding:0;list-style:none;font-size:13px;color:var(--ink-2);line-height:1.55;display:grid;gap:8px;max-width:100ch}
+  .refs li{padding-left:14px;border-left:2px solid var(--grid)}
+  .refs .r-note{color:var(--muted);font-size:12px}
+
+  /* ---------- leaderboard ---------- */
+  .tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+  .tab{
+    border:1px solid var(--border);background:var(--surface);color:var(--ink-2);
+    font:inherit;font-size:13.5px;font-weight:600;border-radius:8px;padding:7px 14px;cursor:pointer;
+  }
+  .tab:hover{background:var(--surface-2)}
+  .tab[aria-pressed="true"]{background:var(--chrome);border-color:var(--chrome);color:#fff}
+  .lb-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .lb-group{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
+  .lb-group .g-head{display:flex;align-items:center;gap:8px;font-weight:650;font-size:15px;margin-bottom:10px}
+  .lb-group .g-head .dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .lb-group .g-head .g-n{margin-left:auto;font-size:12px;font-weight:500;color:var(--muted)}
+  .lb{display:flex;flex-direction:column;gap:6px;list-style:none;margin:0;padding:0}
+  .lb-item{
+    display:grid;grid-template-columns:26px 1fr auto;gap:3px 10px;align-items:center;
+    background:transparent;border:1px solid transparent;border-radius:8px;
+    padding:7px 8px;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%;
+  }
+  .lb-item:hover{border-color:var(--chrome);background:var(--chrome-soft)}
+  .lb-rank{font-size:16px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;grid-row:span 2;align-self:center}
+  .lb-item:first-child .lb-rank{color:var(--chrome)}
+  .lb-name{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;
+    color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+    position:relative;padding-right:38px;
+  }
+  .lb-name .novo-tag{position:absolute;right:0;top:50%;margin:0;transform:translateY(-50%)}
+  .lb-meta{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted)}
+  .lb-track{grid-column:2;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+  .lb-fill{display:block;height:100%;border-radius:4px}
+  .lb-val{font-size:15px;font-weight:650;font-variant-numeric:tabular-nums;grid-row:span 2;align-self:center}
+  @media (prefers-reduced-motion: no-preference){
+    .lb-fill{animation:growW .55s cubic-bezier(.2,.7,.3,1) both}
+    @keyframes growW{from{width:0}}
+  }
+  .lb-note{font-size:12px;color:var(--muted);margin-top:10px}
+  .clickable{cursor:pointer}
+
+  /* ---------- model detail (modal) ---------- */
+  .modal{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px}
+  .modal[hidden]{display:none}
+  .m-backdrop{position:absolute;inset:0;background:rgba(8,12,16,.55);backdrop-filter:blur(2px)}
+  .m-card{
+    position:relative;background:var(--surface);border:1px solid var(--border);border-radius:14px;
+    box-shadow:0 18px 60px rgba(0,0,0,.35);width:min(1020px,100%);max-height:92vh;overflow:auto;
+    padding:24px 26px 26px;
+  }
+  @media (prefers-reduced-motion: no-preference){
+    .m-card{animation:pop .28s cubic-bezier(.2,.8,.3,1) both}
+    @keyframes pop{from{opacity:0;transform:translateY(14px) scale(.985)}}
+    .m-card svg .anim-x{transform-box:fill-box;transform-origin:left center;animation:growX .6s cubic-bezier(.2,.7,.3,1) both}
+    .m-card svg .anim-xr{transform-box:fill-box;transform-origin:right center;animation:growX .6s cubic-bezier(.2,.7,.3,1) both}
+    .m-card svg .anim-y{transform-box:fill-box;transform-origin:center bottom;animation:growY .6s cubic-bezier(.2,.7,.3,1) both}
+    @keyframes growX{from{transform:scaleX(0)}}
+    @keyframes growY{from{transform:scaleY(0)}}
+  }
+  .m-close{
+    position:sticky;top:0;float:right;margin:-6px -6px 0 12px;
+    border:1px solid var(--border);background:var(--surface);color:var(--ink-2);
+    width:32px;height:32px;border-radius:50%;font-size:15px;cursor:pointer;z-index:2;
+  }
+  .m-close:hover{background:var(--surface-2);color:var(--ink)}
+  .m-head .m-name{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:17px;font-weight:600;word-break:break-all;
+  }
+  .m-pills{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+  .m-pill{font-size:11.5px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--surface-2);color:var(--ink-2);display:inline-flex;align-items:center;gap:6px}
+  .m-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:18px}
+  .m-block h4{font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 8px;font-weight:600}
+  .m-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+  .m-stat{background:var(--surface-2);border-radius:8px;padding:9px 11px}
+  .m-stat .v{font-weight:650;font-size:15.5px;font-variant-numeric:tabular-nums}
+  .m-stat .l{font-size:11px;color:var(--muted);margin-top:1px}
+  .m-inputs{display:flex;flex-wrap:wrap;gap:6px}
+  .m-input{font-size:11px;font-weight:550;background:var(--surface-2);border-radius:999px;padding:3px 10px;color:var(--ink-2)}
+  .ev-chips{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 12px}
+  .ev-chip{
+    border:1px solid var(--border);background:transparent;color:var(--ink-2);
+    font:inherit;font-size:12px;font-weight:600;border-radius:999px;padding:4px 11px;cursor:pointer;
+  }
+  .ev-chip:hover{background:var(--surface-2)}
+  .ev-chip[aria-pressed="true"]{background:var(--chrome-soft);border-color:var(--chrome);color:var(--chrome)}
+  .ev-chip .ev-set{font-weight:500;opacity:.75}
+  .m-files{display:grid;gap:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;color:var(--ink-2);word-break:break-all}
+  .m-files a{font-family:inherit}
+  .m-load{color:var(--muted);font-size:12.5px;padding:14px 0;text-align:center}
+  .m-det{margin-top:10px;border:1px solid var(--grid);border-radius:10px;overflow:hidden}
+  .m-det summary{
+    cursor:pointer;padding:9px 14px;font-size:12.5px;font-weight:650;color:var(--chrome);
+    background:var(--surface-2);user-select:none;
+  }
+  .m-det[open] summary{border-bottom:1px solid var(--grid)}
+  .m-det .det-wrap{max-height:340px;overflow:auto}
+  .m-det table{border-collapse:collapse;width:100%;font-size:11.5px;min-width:0}
+  .m-det td,.m-det th{padding:5px 12px;border-bottom:1px solid var(--grid);text-align:left;vertical-align:top}
+  .m-det th{position:sticky;top:0;background:var(--surface-2);color:var(--muted);font-size:10.5px;letter-spacing:.05em;text-transform:uppercase}
+  .m-det td:first-child{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;white-space:nowrap;color:var(--ink)}
+  .m-det td:not(:first-child){font-variant-numeric:tabular-nums;color:var(--ink-2);word-break:break-all}
+  .m-note{margin-top:6px;font-size:11.5px;color:var(--muted)}
+  .m-rankline{margin-top:14px;font-size:12.5px;color:var(--muted)}
+
+  /* ---------- tooltip ---------- */
+  #tip{
+    position:fixed;z-index:99;pointer-events:none;display:none;
+    background:var(--surface);border:1px solid var(--border);border-radius:8px;
+    padding:9px 12px;box-shadow:0 6px 22px rgba(0,0,0,.18);
+    font-size:12.5px;max-width:300px;
+  }
+  #tip .t-name{font-weight:650;margin-bottom:4px;word-break:break-all}
+  #tip .t-row{display:flex;justify-content:space-between;gap:16px}
+  #tip .t-row .t-v{font-weight:600;font-variant-numeric:tabular-nums}
+  #tip .t-row .t-l{color:var(--ink-2)}
+  #tip .t-key{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+
+  /* ---------- table ---------- */
+  .tablebar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
+  .search{
+    flex:1;min-width:220px;max-width:380px;
+    background:var(--surface);border:1px solid var(--border);border-radius:8px;
+    color:var(--ink);font:inherit;font-size:13.5px;padding:8px 12px;
+  }
+  .search::placeholder{color:var(--muted)}
+  .twrap{
+    background:var(--surface);border:1px solid var(--border);border-radius:16px;
+    box-shadow:var(--shadow);overflow:auto;max-height:560px;
+  }
+  table{border-collapse:collapse;width:100%;min-width:980px;font-size:13px}
+  thead th{
+    position:sticky;top:0;background:var(--surface-2);color:var(--ink-2);
+    font-size:11.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
+    text-align:left;padding:10px 12px;border-bottom:1px solid var(--border);
+    white-space:nowrap;z-index:2;
+  }
+  th.num,td.num{text-align:right;font-variant-numeric:tabular-nums}
+  th.sortable{cursor:pointer;user-select:none}
+  th.sortable:hover{color:var(--ink)}
+  th .arr{font-size:10px;margin-left:3px}
+  tbody td{padding:8px 12px;border-bottom:1px solid var(--grid);white-space:nowrap}
+  tbody tr:hover{background:var(--surface-2)}
+  td.model{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+  .novo-tag{display:inline-block;margin-left:6px;font-size:9.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--chrome);background:var(--chrome-soft);border-radius:999px;padding:1px 6px;vertical-align:middle}
+  .dl-btn{
+    border:1px solid var(--border);background:transparent;color:var(--chrome);
+    font:inherit;font-size:11.5px;font-weight:650;border-radius:999px;padding:3px 10px;cursor:pointer;
+  }
+  .dl-btn:hover{background:var(--chrome-soft);border-color:var(--chrome)}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;border-radius:999px;padding:2px 9px}
+  .pill.sim{background:var(--good-bg);color:var(--good)}
+  .pill.rev{background:var(--warn-bg);color:#8a6100}
+  :root[data-theme="light"] .pill.rev{color:#8a6100}
+  .pill.nao{background:var(--off-bg);color:var(--off)}
+  .pill.candidate{background:var(--good-bg);color:var(--good)}
+  .pill.diag{background:var(--off-bg);color:var(--off)}
+  .hdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+  .neg{color:#c23a3a}
+  :root[data-theme="light"] .neg{color:#c23a3a}
+
+  /* ---------- notes ---------- */
+  .notes{margin-top:40px;border-top:1px solid var(--grid);padding-top:18px;color:var(--ink-2);font-size:13px}
+  .notes h3{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+  .notes dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:0}
+  .notes dt{font-weight:600;font-variant-numeric:tabular-nums}
+  .notes dd{margin:0}
+  @media (max-width:640px){ .notes dl{grid-template-columns:1fr} .notes dd{margin-bottom:6px} }
+  .src{color:var(--muted);font-size:12px;margin-top:16px;overflow-wrap:anywhere;word-break:break-word}
+  .footer{
+    background:var(--hero);color:var(--hero-muted);border-radius:20px;
+    padding:26px 30px;margin-top:40px;box-shadow:var(--shadow);
+    display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+    font-size:13px;line-height:1.6;
+  }
+  .footer h4{margin:0 0 4px;font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--hero-eyebrow)}
+  .footer strong{color:var(--hero-ink);font-weight:600}
+
+  /* estado atual da pesquisa: separa o acervo histórico do produto operacional */
+  .research-disclaimer{margin-top:16px;padding:13px 15px;border:1px solid #e4c98e;border-radius:12px;background:#fff8e8;color:#684d16;font-size:12px;line-height:1.5;box-shadow:0 5px 18px rgba(85,65,20,.08)}
+  .research-disclaimer strong{color:#4e3a12}
+  .research-disclaimer a{display:inline-block;margin-top:8px;color:#0f6b4a;font-weight:750;text-decoration:none;border-bottom:1px solid currentColor}
+
+  @media (max-width:760px){
+    .hero{padding:22px 18px}
+    .hero-card-grid{grid-template-columns:1fr}
+    .hero-logo{justify-self:center}
+  }
+
+  @media (prefers-reduced-motion: no-preference){
+    .kpi,.champ,figure.card{transition:border-color .15s ease}
+  }
+</style>
+<link rel="stylesheet" href="assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<div class="wrap">
+  <header class="hero">
+    <div class="brandbar" aria-hidden="true"></div>
+    <div class="hero-grid">
+    <div>
+    <p class="eyebrow">Previne · Bacia Taquari-Antas</p>
+    <h1>Redes neurais de <span class="hl">previsão de nível</span></h1>
+    <p class="sub">Base de pesquisa para os modelos RNA (MLP) de <strong>Santa Tereza e Muçum</strong>, com horizontes de 2h, 4h, 8h e 12h. A bacia de referência tem ≈26.400&nbsp;km²; o recorte publicado é organizado por estação, cidade e evento, com planilha auditável, arquivo <span style="font-variant-numeric:tabular-nums">.mat</span> e métricas rastreáveis.</p>
+    <div class="hero-meta" aria-label="Escopo rápido da pesquisa">
+      <span class="hero-chip"><span class="chip-dot" aria-hidden="true"></span><b>Escopo</b> Santa Tereza + Muçum</span>
+      <span class="hero-chip"><b>Horizontes</b> 2h · 4h · 8h · 12h</span>
+      <span class="hero-chip"><b>Natureza</b> replay de pesquisa</span>
+    </div>
+    <div class="hero-card-grid">
+      <article class="hero-card" role="status" aria-labelledby="estado-pesquisa-title">
+        <div class="hero-card-top"><span class="hero-card-label">Estado do acervo</span><span class="hero-card-badge">pesquisa</span></div>
+        <strong id="estado-pesquisa-title">Números rastreáveis para estudar o próximo avanço</strong>
+        <p><span id="hero-model-breakdown" aria-live="polite">Carregando modelos do recorte…</span>. <span id="hero-rounds-breakdown" aria-live="polite">Carregando o histórico de rodadas…</span> Esse histórico inclui rotação, cascata, regras hidrológicas, melhorias dirigidas e exploração — não apenas ALT e CONV. <strong>Os resultados não são alerta oficial, ordem de evacuação nem capacidade operacional.</strong></p>
+        <div class="hero-actions"><a class="primary" href="dashboard_bacia.html">Abrir dashboard integrado&nbsp;→</a><a href="pesquisa_status.html">Ver painel técnico</a></div>
+      </article>
+      <article class="hero-card" role="region" aria-labelledby="arquivo-pesquisas-title">
+        <div class="hero-card-top"><span class="hero-card-label">Memória do projeto</span><span class="hero-card-badge">acervo</span></div>
+        <strong id="arquivo-pesquisas-title">Arquivo vivo de pesquisas</strong>
+        <p><span id="hero-archive-count">Mapas, RNAs, vulnerabilidade, SACE, resposta e agenda</span> reunidos para retomar hipóteses e escolher o próximo aprimoramento.</p>
+        <div class="hero-actions"><a class="primary" href="pesquisas.html">Abrir catálogo dinâmico&nbsp;→</a><a href="projeto.html">O projeto</a><a href="pesquisas/estudo-caso-territorio.html">Estudo de caso</a><a href="pesquisas/sala-integrada-eventos.html">Sala de replay</a></div>
+      </article>
+    </div>
+    <p class="stamp" id="stamp"></p>
+    </div>
+    <div class="hero-logo"><img src="data:image/png;base64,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" alt="Logotipo do PREVINE Taquari-Antas — Bacia Protegida, Comunidade Segura" width="440" height="227"></div>
+    </div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section class="sec">
+    <span class="kicker">o método</span>
+    <h2>Entenda a pesquisa</h2>
+    <p class="sec-sub">O caminho completo, do problema ao resultado — para quem chega agora no projeto.</p>
+    <div class="steps">
+      <div class="step">
+        <div class="s-num">Passo 1 · O problema</div>
+        <div class="s-title">Antecipar o nível do rio</div>
+        <div class="s-text">As grandes inundações de <strong>2023 e 2024</strong> atingiram Muçum, Roca Sales,
+          Encantado, Lajeado e Santa Tereza — e mostraram a necessidade de ampliar o tempo de antecedência
+          dos alertas. Queremos prever o nível do rio nos <strong>municípios da bacia do Taquari-Antas</strong> com
+          <strong>2h a 12h de antecedência</strong>, usando só o que os sensores já mediram: níveis de estações da
+          bacia e chuva acumulada. Santa Tereza foi o primeiro município com modelos publicados; Muçum já entrou
+          na varredura, e outros municípios da bacia seguem a caminho.</div>
+      </div>
+      <div class="step">
+        <div class="s-num">Passo 2 · O método</div>
+        <div class="s-title">Como a rede neural aprende</div>
+        <div class="net-diagram" id="net-diagram" role="img" aria-label="Diagrama de rede neural: inputs, camada oculta e saída"></div>
+        <div class="s-text">Perceptron multicamadas (MLP) de três camadas: cada modelo recebe de
+          <strong>3 a 15 inputs</strong>, combina tudo numa camada oculta de <strong>10 a 30 neurônios</strong> (ativação
+          sigmóide; saída linear) e produz o nível daqui a N horas. O treino por <strong>retropropagação com gradiente
+          descendente adaptativo</strong> (MATLAB) roda até <strong>100 mil ciclos</strong>, retendo o melhor ciclo pelo erro
+          quadrático médio na validação.</div>
+      </div>
+      <div class="step">
+        <div class="s-num">Passo 3 · A varredura dos cenários</div>
+        <div class="s-title">Cenários, inputs e rotações</div>
+        <div class="s-text">A pesquisa não compara <strong>ALT</strong> e <strong>CONV</strong> como se fossem duas equações de
+          saída diferentes. Cada rodada precisa ser lida pela própria ficha auditável: horizonte de antecedência,
+          conjunto de inputs, defasagens, número de neurônios, rotação dos eventos de cheia, planilha, arquivo
+          <span style="font-variant-numeric:tabular-nums">.mat</span>, logs e métricas calculadas. Assim, o resultado
+          não é só o nome da família; é o pacote completo que acompanha aquele modelo.</div>
+      </div>
+      <div class="step">
+        <div class="s-num">Passo 4 · A avaliação</div>
+        <div class="s-title">Como medimos o acerto</div>
+        <div class="s-text">Os dados são divididos por <strong>eventos de cheia</strong> em treino, validação e teste — e a
+          <strong>rotação de eventos</strong> troca esses papéis entre rodadas para o resultado não depender da sorte da
+          divisão. A régua principal é a <strong>persistência (PERS)</strong>: quanto o modelo ganha da previsão ingênua
+          “daqui a N horas o nível será o de agora”. O erro em centímetros (MAE, E95) e o NASH completam a leitura.</div>
+      </div>
+      <div class="step">
+        <div class="s-num">Passo 5 · A auditoria</div>
+        <div class="s-title">Cada modelo abre por inteiro</div>
+        <div class="s-text"><strong>Clique em qualquer modelo</strong> do site: além das métricas, aparecem as
+          <strong>dispersões observado × RNA</strong> da validação e do teste, as <strong>ondas e subidas de cada evento</strong>
+          (com data), os inputs usados e os arquivos de rastreio (planilha auditável e .mat) — tudo daquele
+          modelo, e só dele.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <span class="kicker">a bacia</span>
+    <h2>Onde ficam as estações</h2>
+    <p class="sec-sub">A estação-alvo em Santa Tereza, a estação de montante e as estações/municípios de apoio usados nas rodadas de modelagem. Quando a identificação ou a coordenada ainda precisa ser confirmada, o cartão indica isso e abre o HidroWeb para conferência.</p>
+    <a class="mancha-link" href="webgis_bacia.html" style="margin-bottom:16px">
+      <span class="ml-ico" aria-hidden="true">🌧️</span>
+      <span class="ml-txt"><strong>Abrir o WebGIS da bacia em tela cheia</strong>
+        <span class="ml-sub">Mapa com todos os postos · chuva que aconteceu, chuva prevista pelos 5 modelos, nível e tempo de cada ponto numa só página</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <div class="map-grid">
+      <div class="map-stage">
+        <div class="map-status" id="map-status" role="status">
+          <span><strong>Rede completa da G040</strong> · carregando ANA, SGB, CEMADEN e INMET…</span>
+          <span class="map-status-right">Todas as estações · pesquisa</span>
+        </div>
+        <div id="mapa"><div class="map-fallback">Carregando o mapa…</div></div>
+        <div class="map-legend" aria-label="Legenda do mapa">
+          <span class="map-legend-item"><i class="map-legend-dot flow"></i> fluviométrica / nível</span>
+          <span class="map-legend-item"><i class="map-legend-dot rain"></i> pluviométrica</span>
+          <span class="map-legend-item"><i class="map-legend-dot hydro"></i> hidrológica CEMADEN</span>
+          <span class="map-legend-item"><i class="map-legend-boundary"></i> sub-bacias G040</span>
+          <span class="map-legend-item"><i class="map-legend-dash"></i> sem observado atual</span>
+          <span class="map-legend-item"><i class="map-legend-cluster">12</i> grupo de estações — aproxime para separar</span>
+        </div>
+      </div>
+      <div class="station-side">
+        <div class="station-toolbar">
+          <div class="station-toolbar-top">
+            <span class="station-toolbar-title">Todas as estações da G040</span>
+            <span class="station-count" id="station-count">carregando…</span>
+          </div>
+          <label class="station-search"><span class="sr-only">Buscar estação</span>
+            <input id="station-search" type="search" placeholder="Buscar nome, código ou UPG…" autocomplete="off">
+          </label>
+          <div class="station-filters" id="station-filters" role="group" aria-label="Filtrar estações">
+            <button class="station-filter on" type="button" aria-pressed="true" data-filter="all">Todas</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="ana">ANA/HidroWeb</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="sgb">SGB/SACE</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="cemaden">CEMADEN</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="inmet">INMET</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="telemetry">Hidrotelemetria</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="forecast">Com previsão</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="observed">Chuva observada (série ou 24h)</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="level">Nível observado</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="flow">Tipo: nível</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="rain">Tipo: chuva</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="observed-any">Algum observado</button>
+            <button class="station-filter" type="button" aria-pressed="false" data-filter="observed-missing">Sem observado atual</button>
+          </div>
+        </div>
+        <div class="stations" id="stations"></div>
+      </div>
+    </div>
+    <div class="station-detail-panel" id="station-detail" hidden aria-live="polite"></div>
+    <p class="map-note">O inventário reúne as estações catalogadas na bacia Taquari–Antas (G040): ANA/HidroWeb, hidrotelemetria SGB/SACE, CEMADEN e INMET. Observação, telemetria e previsão
+      aparecem separadas; <strong>indisponível</strong> não significa zero. O ciclo é automático e encadeado: a nova publicação ocorre quando a rodada completa da rede termina, por isso o intervalo real pode ser maior que cinco minutos.
+      Esta interface é de pesquisa — <strong>não é alerta oficial</strong>, ordem de evacuação ou confirmação de inundação.</p>
+    <a class="mancha-link" href="vulnerabilidade.html">
+      <span class="ml-ico" aria-hidden="true">👥</span>
+      <span class="ml-txt"><strong>Vulnerabilidade social da bacia <span style="font-size:11px;font-weight:600;color:#8a5a12">(beta)</span></strong>
+        <span class="ml-sub">Censo IBGE 2022 por município e setor censitário — da bacia inteira (não é de uma cidade só)</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <a class="mancha-link" href="plataforma_bacia.html">
+      <span class="ml-ico" aria-hidden="true">🗺️</span>
+      <span class="ml-txt"><strong>Plataforma da bacia Taquari–Antas (G040)</strong>
+        <span class="ml-sub">Bacia inteira · 7 UGs · inventário da rede — pesquisa HEC/REC (não é só Muçum)</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+  </section>
+
+  <!-- ===== Seletor de cidade-alvo (painel multi-cidade) ===== -->
+  <section class="sec city-switch-sec">
+    <span class="kicker">resultados por cidade</span>
+    <h2>Resultados por cidade</h2>
+    <p class="sec-sub">A previsão por redes neurais é feita por <strong>cidade-alvo</strong>. Escolha a cidade para ver o simulador, o desempenho dos modelos, os achados e a tabela. <em>A vulnerabilidade social acima é da bacia inteira.</em></p>
+    <div class="city-switch" id="city-switch" role="tablist" aria-label="Cidade-alvo">
+      <button class="city-btn on" data-city="santa-tereza" role="tab" aria-selected="true">Santa Tereza</button>
+      <button class="city-btn" data-city="mucum" role="tab" aria-selected="false">Muçum <span class="city-tag">novo</span></button>
+    </div>
+  </section>
+
+  <div class="city-panel" data-city="santa-tereza">
+    <div class="city-links">
+    <a class="mancha-link" href="santa_tereza_previsao_inundacao.html">
+      <span class="ml-ico" aria-hidden="true">🔴</span>
+      <span class="ml-txt"><strong>Previsão de inundação AO VIVO — Santa Tereza</strong>
+        <span class="ml-sub">RNA espacializada no mosaico 2&nbsp;m — nível previsto e mancha</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <a class="mancha-link" href="santa_tereza_estudo_caso.html">
+      <span class="ml-ico" aria-hidden="true">▶️</span>
+      <span class="ml-txt"><strong>Estudo de caso — a água chega em 4h</strong>
+        <span class="ml-sub">previsão, caminhada até o abrigo e margem de fuga numa casa da parte baixa</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <a class="mancha-link" href="santa_tereza_painel_casas.html#rotas">
+      <span class="ml-ico" aria-hidden="true">🏠</span>
+      <span class="ml-txt"><strong>Evacuação casa a casa: para onde ir e quando sair</strong>
+        <span class="ml-sub">toque na sua casa; pontos altos fora da água de set/2023, a maior cheia registrada, e o nível do rio agora</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <a class="mancha-link" href="santa_tereza_painel_casas.html#impacto">
+      <span class="ml-ico" aria-hidden="true">👥</span>
+      <span class="ml-txt"><strong>Quem precisa sair em cada nível do rio</strong>
+        <span class="ml-sub">pessoas e casas por situação, quem fica ilhado e a margem de tempo de cada rua (painel casa a casa)</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <a class="mancha-link" href="santa_tereza_painel_evacuacao.html">
+      <span class="ml-ico" aria-hidden="true">📋</span>
+      <span class="ml-txt"><strong>Simulação da cheia</strong>
+        <span class="ml-sub">a mancha subindo nível a nível e a rota de fuga até o terreno alto pelo MDT (estudo, mancha em revisão)</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <a class="mancha-link" href="pontos_encontro.html?cidade=santa_tereza&amp;mancha=hand">
+      <span class="ml-ico" aria-hidden="true">📍</span>
+      <span class="ml-txt"><strong>Pontos de encontro (provisório)</strong>
+        <span class="ml-sub">trechos de rua a mais de 100 m da mancha: do Mapa Único do Plano Rio Grande (2024) ou do modelo do projeto (set/2023)</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    <a class="mancha-link" href="santa_tereza_inundacao.html">
+      <span class="ml-ico" aria-hidden="true">🗺️</span>
+      <span class="ml-txt"><strong>Mancha preliminar de inundação de Santa Tereza</strong>
+        <span class="ml-sub">cheias validadas · abre em página própria</span></span>
+      <span class="ml-arw" aria-hidden="true">→</span>
+    </a>
+    </div>
+
+  <section class="sec">
+    <span class="kicker">os melhores</span>
+    <h2>Desempenho por família</h2>
+    <p class="sec-sub">Todos os modelos de cada família com a métrica escolhida <strong>acima de 0,500</strong> (até dez por quadro). Use como leitura comparativa por horizonte e rodada; a conferência final fica na ficha auditável de cada modelo. <strong>Clique em qualquer modelo</strong> para abrir tudo dele.</p>
+    <div class="tabs" id="lb-tabs" role="tablist"></div>
+    <div class="lb-groups" id="lb"></div>
+    <p class="lb-note">A barra mostra o valor da métrica selecionada em relação ao melhor da família.</p>
+  </section>
+
+
+  <section class="sec">
+    <span class="kicker">achados</span>
+    <h2>Principais achados</h2>
+    <p class="sec-sub">O que a varredura completa (282 modelos com PERS positivos em 9 rodadas) ensinou, horizonte por horizonte —
+      e o que não funcionou. Os números citam a varredura toda; o painel interativo mostra apenas os modelos
+      com persistência positiva em todos os recortes.</p>
+    <div id="finds-root"></div>
+    <h3 class="finds-h">Limitações desta leitura</h3>
+    <ul class="limits" id="limits"></ul>
+  </section>
+
+  <section class="sec">
+    <span class="kicker">explore os dados</span>
+    <h2>Exploração dos modelos</h2>
+    <p class="sec-sub">Os filtros abaixo recortam todos os gráficos e a tabela ao mesmo tempo.</p>
+
+    <div class="filters" id="filters">
+      <div class="fgroup" data-filter="h">
+        <span class="flabel">Horizonte</span>
+        <button class="chip" data-v="all" aria-pressed="true">Todos</button>
+        <button class="chip" data-v="2h">2h</button>
+        <button class="chip" data-v="4h">4h</button><button class="chip" data-v="8h">8h</button>
+        <button class="chip" data-v="12h">12h</button>
+      </div>
+      <div class="fgroup" data-filter="tipo">
+        <span class="flabel">Arquitetura</span>
+        <button class="chip" data-v="all" aria-pressed="true">Todas</button>
+        <button class="chip" data-v="alt">ALT</button>
+        <button class="chip" data-v="conv">CONV</button>
+      </div>
+      <span class="fcount" id="fcount"></span>
+    </div>
+
+    <div class="grid2">
+      <figure class="card">
+        <figcaption>
+          <div class="c-title">Inputs mais usados pelos melhores modelos</div>
+          <div class="c-sub">% de modelos que usam cada input — os 25% melhores do recorte (por equilíbrio) contra todos do recorte</div>
+        </figcaption>
+        <div class="legend" id="leg-inputs"></div>
+        <div class="chart" id="ch-inputs"></div>
+      </figure>
+
+      <figure class="card">
+        <figcaption>
+          <div class="c-title">Persistência geral por família</div>
+          <div class="c-sub">Cada ponto é um modelo · o traço vertical escuro marca a mediana da família</div>
+        </figcaption>
+        <div class="legend" id="leg-strip"></div>
+        <div class="chart" id="ch-strip"></div>
+      </figure>
+
+      <figure class="card" style="grid-column:1/-1">
+        <figcaption>
+          <div class="c-title">Equilíbrio validação × teste — um painel por horizonte</div>
+          <div class="c-sub">Persistência no teste (x) contra a validação (y) · a zona sombreada é onde o modelo generaliza nos dois recortes · círculo cheio = ALT, claro = CONV</div>
+        </figcaption>
+        <div class="chart-row" id="ch-scatter"></div>
+      </figure>
+
+      <figure class="card">
+        <figcaption>
+          <div class="c-title">Erro absoluto no teste — por horizonte e montagem</div>
+          <div class="c-sub">MAE mediano em centímetros, ALT e CONV lado a lado — o erro cresce naturalmente com a antecedência</div>
+        </figcaption>
+        <div class="chart" id="ch-mae"></div>
+      </figure>
+    </div>
+
+
+  </section>
+
+  <section class="sec">
+    <span class="kicker">tabela completa</span>
+    <h2>Todos os modelos</h2>
+    <p class="sec-sub">Tabela completa do recorte atual — clique nos cabeçalhos para ordenar e em qualquer linha para abrir o detalhe do modelo.</p>
+    <div class="tablebar">
+      <input class="search" id="search" type="search" placeholder="Buscar por nome do modelo, família, rotação…" aria-label="Buscar modelo">
+      <span class="fcount" id="tcount"></span>
+    </div>
+    <div class="twrap">
+      <table id="tbl" aria-label="Tabela de modelos">
+        <thead><tr id="thead-row"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec" id="sec-eventos">
+    <h2>Eventos sob a lupa</h2>
+    <p class="sec-sub">Todos os eventos de cheia usados nas rodadas — dificuldade objetiva (o quanto a <strong>persistência</strong> sozinha acerta), desempenho das redes quando o evento foi <strong>teste</strong> ou <strong>validação</strong>, As séries observado × RNA de cada evento estão na <strong>ficha individual</strong> de cada modelo (clique num modelo do ranking ou da tabela).</p>
+    <div id="ev-curios" style="max-width:860px;margin:0 auto 18px;display:grid;gap:8px"></div>
+    <div style="overflow-x:auto"><table id="ev-tab" style="margin:0 auto;border-collapse:collapse;font-size:12.5px;min-width:640px">
+      <thead><tr style="text-align:right"><th style="text-align:left;padding:6px 10px">Evento (pico)</th><th style="padding:6px 10px">Pico</th><th style="padding:6px 10px">Dificuldade — NSE persistência</th><th style="padding:6px 10px">NSE teste (n)</th><th style="padding:6px 10px">NSE validação (n)</th><th style="text-align:left;padding:6px 10px">Leitura</th></tr></thead>
+      <tbody></tbody></table></div>
+    
+  </section>
+
+  <script>
+  (function(){
+    fetch('assets/data/eventos_analise.json',{cache:'no-store'}).then(r=>r.json()).then(D=>{
+      var f2=v=>v==null?'—':v.toFixed(2), mes=d=>{var p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0];};
+      document.getElementById('ev-curios').innerHTML=D.curiosidades.map(c=>'<div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--ink-2)">'+c+'</div>').join('');
+      var tb=document.querySelector('#ev-tab tbody');
+      tb.innerHTML=D.eventos.map(e=>{
+        var dif=e.dificuldade_nse_pers, tag=dif==null?'—':(dif>=0.85?'<b style="color:var(--warn)">evento fácil — ler teste com cautela</b>':(dif<=0.55?'<b style="color:var(--bad)">evento difícil</b>':'intermediário'));
+        return '<tr style="border-top:1px solid var(--grid);text-align:right"><td style="text-align:left;padding:6px 10px"><b>'+mes(e.pico_data)+'</b></td><td style="padding:6px 10px">'+(e.pico_cm/100).toFixed(1)+' m</td><td style="padding:6px 10px">'+f2(dif)+'</td><td style="padding:6px 10px">'+f2(e.nse_teste)+(e.n_teste?' ('+e.n_teste+')':'')+'</td><td style="padding:6px 10px">'+f2(e.nse_validacao)+(e.n_validacao?' ('+e.n_validacao+')':'')+'</td><td style="text-align:left;padding:6px 10px">'+tag+'</td></tr>';
+      }).join('');
+      
+    }).catch(e=>{ document.getElementById('sec-eventos').insertAdjacentHTML('beforeend','<p class="sec-sub">Não foi possível carregar eventos_analise.json ('+e.message+').</p>'); });
+  })();
+  </script>
+  </div><!-- /city-panel santa-tereza -->
+
+  <!-- ===== Painel do Muçum (novos resultados; entra por partes) ===== -->
+  <div class="city-panel" data-city="mucum" hidden>
+    <section class="sec">
+      <span class="kicker">nova cidade-alvo</span>
+      <h2>Muçum — pacote q83 corrigido e auditado</h2>
+      <p class="sec-sub">Este pacote substitui o recorte público q79/q80 por 20 modelos q83 reconstruídos com alvo exato em t+H no mesmo evento, partições por evento inteiro e reconciliação MAT–Excel. A área é pesquisa: não altera o robô ao vivo.</p>
+      <div class="city-links" style="margin-bottom:14px">
+        <a class="mancha-link" href="mucum_previsao_inundacao.html">
+          <span class="ml-ico" aria-hidden="true">🔴</span>
+          <span class="ml-txt"><strong>Previsão de inundação AO VIVO — Muçum</strong>
+            <span class="ml-sub">RNA espacializada no mosaico 2&nbsp;m — nível previsto e mancha</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="estrela_previsao_ao_vivo.html">
+          <span class="ml-ico" aria-hidden="true">🔴</span>
+          <span class="ml-txt"><strong>Previsão de nível AO VIVO — Estrela (4&nbsp;h)</strong>
+            <span class="ml-sub">RNA da régua ANA 86879300 com reserva Encantado → Muçum → só Estrela</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="mucum_estudo_caso_slides.html">
+          <span class="ml-ico" aria-hidden="true">▶️</span>
+          <span class="ml-txt"><strong>Estudo de caso — fila e rota na cheia de mai/2024</strong>
+            <span class="ml-sub">a RNA sobe, a fila muda e a rota desvia ou fica cortada pela água</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="mucum_painel_casas.html#rotas">
+          <span class="ml-ico" aria-hidden="true">🚪</span>
+          <span class="ml-txt"><strong>Rotas de fuga no cenário de inundação (18&nbsp;m)</strong>
+            <span class="ml-sub">rota a pé de cada casa até os pontos de encontro do Plano de Contingência; em vermelho, os trechos que inundam</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="pontos_encontro.html?cidade=mucum">
+          <span class="ml-ico" aria-hidden="true">📍</span>
+          <span class="ml-txt"><strong>Pontos de encontro (provisório)</strong>
+            <span class="ml-sub">trechos de rua a mais de 100 m da mancha: do Mapa Único do Plano Rio Grande (2024) ou do modelo do projeto (mai/2024)</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="mucum_painel_evacuacao.html">
+          <span class="ml-ico" aria-hidden="true">📋</span>
+          <span class="ml-txt"><strong>Painel de evacuação</strong>
+            <span class="ml-sub">quem precisa sair, rotas e margem — o encadeamento da RNA até as pessoas</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="mucum_painel_casas.html">
+          <span class="ml-ico" aria-hidden="true">🏠</span>
+          <span class="ml-txt"><strong>Painel de evacuação casa a casa</strong>
+            <span class="ml-sub">cada casa do mapa com sua rota a pé, quem fica ilhado e locais candidatos a ponto de encontro (cenário régua 18&nbsp;m)</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="mucum_inundacao.html">
+          <span class="ml-ico" aria-hidden="true">🗺️</span>
+          <span class="ml-txt"><strong>Cheias anteriores — até onde a água chegou em Muçum</strong>
+            <span class="ml-sub">cheias validadas espacializadas no mosaico 2&nbsp;m (drone + ANADEM) · abre em página própria</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+        <a class="mancha-link" href="pesquisa_status_mucum.html">
+          <span class="ml-ico" aria-hidden="true">🔬</span>
+          <span class="ml-txt"><strong>Pesquisa de transbordamento — Muçum</strong>
+            <span class="ml-sub">probabilidades experimentais de 24 a 168 h, eventos candidatos e qualidade da estação</span></span>
+          <span class="ml-arw" aria-hidden="true">→</span>
+        </a>
+      </div>
+      <div class="mucum-roadmap">
+        <div class="mrow"><span class="mstate done">no ar</span> <span><strong>Previsão ao vivo</strong> — a RNA de Muçum espacializa o nível previsto; abaixo de 5&nbsp;m na régua não há mancha. Quem precisa sair fica no painel de evacuação.</span></div>
+        <div class="mrow"><span class="mstate done">no ar</span> <span><strong>Rotas e estudo de caso</strong> — cenário 18&nbsp;m, slides da cheia de mai/2024 e painel de evacuação já ligados nesta aba.</span></div>
+        <div class="mrow"><span class="mstate done">q83 corrigida e auditada</span> <span><strong>20 modelos completos</strong> — cinco de 2h, cinco de 4h, cinco de 8h e cinco de 12h, todos com séries ponto a ponto, dispersão, hidrograma, PERS por evento, MAT e Excel auditável. Esta área é pesquisa; não altera o robô ao vivo.</span></div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <span class="kicker">redes corrigidas — Muçum</span>
+      <h2>Desempenho por família</h2>
+      <p class="sec-sub">O catálogo completo mantém as 20 variantes q83 para auditoria. Os cartões abaixo destacam apenas candidatas com <strong>score de equilíbrio ≥ 0,75</strong>; variantes abaixo do corte permanecem na tabela completa como diagnóstico, não como recomendação. Elas têm alvo temporal exato, separação por evento inteiro e ficha com <strong>PERS de teste</strong>, downloads, dispersão e eventos.</p>
+      <div class="tabs" id="mucum-lb-tabs" role="tablist"></div>
+      <div class="lb-groups" id="mucum-lb"></div>
+      <p class="lb-note">A barra mostra o valor da métrica selecionada em relação ao melhor da família. Nos cartões, só aparecem candidatas com score de equilíbrio ≥ 0,75; as 20 variantes continuam disponíveis na tabela auditável.</p>
+    </section>
+
+    <section class="sec">
+      <span class="kicker">achados — Muçum</span>
+      <h2>Principais achados</h2>
+      <p class="sec-sub">Os achados abaixo descrevem exclusivamente a fila q83 corrigida. A tabela e cada ficha têm auditoria linha a linha, eventos completos, dispersão, downloads e comparação com persistência.</p>
+      <div id="mucum-finds-root"></div>
+      <h3 class="finds-h">Limitações desta leitura</h3>
+      <ul class="limits" id="mucum-limits"></ul>
+    </section>
+
+    <section class="sec">
+      <span class="kicker">20 auditados — Muçum</span>
+      <h2>Modelos auditados e candidatos — Muçum</h2>
+      <p class="sec-sub">Este recorte substitui o pacote q79/q80 por vinte modelos q83 reconstruídos. Cada linha tem alvo exato t+H no mesmo evento, proveniência do alvo, MAT, Excel auditável, PERS por evento e séries ponto a ponto reconciliadas. Nenhum é promovido ao robô ao vivo. Clique nos cabeçalhos ou em uma linha para abrir o detalhe.</p>
+<p class="sec-sub" style="margin-top:10px">Artefatos q83: <a href="assets/data/mucum_q83/mucum_q83_metricas_completas.csv">métricas completas</a> · <a href="assets/data/mucum_q83/mucum_q83_event_metrics.csv">PERS por evento</a> · <a href="assets/data/mucum_q83/mucum_q83_manifesto.csv">manifesto</a> · <a href="assets/data/mucum_q83/mucum_q83_auditoria.json">auditoria temporal e de proveniência</a>.</p>
+      <div class="tablebar">
+        <input class="search" id="mucum-search" type="search" placeholder="Buscar por nome do modelo, família, rotação…" aria-label="Buscar modelo de Muçum">
+        <span class="fcount" id="mucum-tcount"></span>
+      </div>
+      <div class="twrap">
+        <table id="mucum-tbl" aria-label="Tabela de modelos de Muçum">
+          <thead><tr id="mucum-thead-row"></tr></thead>
+          <tbody id="mucum-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="sec" id="mucum-sec-eventos">
+      <h2>Eventos sob a lupa — Muçum</h2>
+      <p class="sec-sub">Todos os eventos de cheia usados nas rodadas auditadas de Muçum — dificuldade objetiva (o quanto a <strong>persistência</strong> sozinha acerta) e desempenho das redes quando o evento foi <strong>teste</strong> ou <strong>validação</strong>. As séries observado × RNA de cada evento estão na <strong>ficha individual</strong> de cada modelo (clique num modelo do ranking ou da tabela).</p>
+      <div id="mucum-ev-curios" style="max-width:860px;margin:0 auto 18px;display:grid;gap:8px"></div>
+      <div style="overflow-x:auto"><table id="mucum-ev-tab" style="margin:0 auto;border-collapse:collapse;font-size:12.5px;min-width:640px">
+        <thead><tr style="text-align:right"><th style="text-align:left;padding:6px 10px">Evento (pico)</th><th style="padding:6px 10px">Pico</th><th style="padding:6px 10px">Dificuldade — NSE persistência</th><th style="padding:6px 10px">NSE teste (n)</th><th style="padding:6px 10px">NSE validação (n)</th><th style="text-align:left;padding:6px 10px">Leitura</th></tr></thead>
+        <tbody></tbody></table></div>
+    </section>
+  </div><!-- /city-panel mucum -->
+
+  <section class="sec">
+    <span class="kicker">bibliografia</span>
+    <h2>Referências</h2>
+    <p class="sec-sub">Base clássica de redes neurais aplicadas à previsão hidrológica que fundamenta as escolhas da varredura.</p>
+    <ul class="refs">
+      <li>NASH, J. E.; SUTCLIFFE, J. V. River flow forecasting through conceptual models — Part I: A discussion of principles. <em>Journal of Hydrology</em>, v. 10, n. 3, p. 282–290, 1970. <span class="r-note">origem do coeficiente NASH usado na varredura</span></li>
+      <li>KITANIDIS, P. K.; BRAS, R. L. Real-time forecasting with a conceptual hydrologic model — 2: Applications and results. <em>Water Resources Research</em>, v. 16, n. 6, p. 1034–1044, 1980. <span class="r-note">índice de persistência, base do PERS</span></li>
+      <li>RUMELHART, D. E.; HINTON, G. E.; WILLIAMS, R. J. Learning representations by back-propagating errors. <em>Nature</em>, v. 323, p. 533–536, 1986. <span class="r-note">retropropagação, o algoritmo de treino das RNA</span></li>
+      <li>HORNIK, K.; STINCHCOMBE, M.; WHITE, H. Multilayer feedforward networks are universal approximators. <em>Neural Networks</em>, v. 2, n. 5, p. 359–366, 1989. <span class="r-note">por que uma camada oculta basta em princípio</span></li>
+      <li>ASCE TASK COMMITTEE ON APPLICATION OF ARTIFICIAL NEURAL NETWORKS IN HYDROLOGY. Artificial neural networks in hydrology I: Preliminary concepts; II: Hydrologic applications. <em>Journal of Hydrologic Engineering</em>, v. 5, n. 2, p. 115–137, 2000.</li>
+      <li>MAIER, H. R.; DANDY, G. C. Neural networks for the prediction and forecasting of water resources variables: a review of modelling issues and applications. <em>Environmental Modelling &amp; Software</em>, v. 15, n. 1, p. 101–124, 2000. <span class="r-note">guia para escolha de inputs e arquitetura</span></li>
+      <li>OLIVEIRA, G. G.; PEDROLLO, O. C.; CASTRO, N. M. R. O desempenho das redes neurais artificiais (RNAs) para simulação hidrológica mensal. <em>RBRH — Revista Brasileira de Recursos Hídricos</em>, v. 19, n. 2, p. 251–265, 2014. <span class="r-note">RNA em hidrologia no contexto gaúcho, base do grupo de pesquisa</span></li>
+      <li>DAWSON, C. W.; WILBY, R. L. Hydrological modelling using artificial neural networks. <em>Progress in Physical Geography</em>, v. 25, n. 1, p. 80–108, 2001. <span class="r-note">protocolo de avaliação com múltiplas métricas, como o desta varredura</span></li>
+    </ul>
+  </section>
+
+  <section class="notes">
+    <h3>Como ler as métricas</h3>
+    <dl>
+      <dt>PERS (persistência)</dt><dd>Ganho do modelo sobre a previsão ingênua “o nível daqui a N horas será o nível de agora”. 1 = perfeito; 0 = igual à ingênua; negativo = pior que não ter modelo.</dd>
+      <dt>PERS geral / validação / teste</dt><dd>A mesma métrica calculada em todas as linhas auditáveis, só nas linhas de validação e só nas de teste.</dd>
+      <dt>Score de equilíbrio</dt><dd>O menor valor entre PERS geral, validação e teste — modelo bom de verdade precisa ir bem nos três.</dd>
+      <dt>MAE / E95</dt><dd>Erro absoluto médio e percentil 95 do erro absoluto, em centímetros de nível.</dd>
+      <dt>CONV / ALT</dt><dd>Siglas de famílias/rodadas no planilhão. Elas não devem ser lidas isoladamente como equações de saída diferentes; a interpretação correta vem da ficha auditável de cada modelo: inputs, defasagens, horizonte, eventos, planilha, .mat, logs e métricas.</dd>
+      <dt>D-n / A-n</dt><dd>Variantes defasadas/derivadas do nível da estação (ex.: D-1h, A-12h), conforme a montagem de inputs de cada rodada.</dd>
+    </dl>
+    <p class="src" id="src"></p>
+  </section>
+
+  <footer class="footer">
+    <div class="brandbar" style="grid-column:1/-1;margin:0" aria-hidden="true"></div>
+    <div>
+      <h4>Previne · Bacia Taquari-Antas</h4>
+      <em>Bacia Protegida, Comunidade Segura.</em><br>
+      Previsão de níveis do rio Taquari em <strong>Santa Tereza, RS</strong> por redes neurais artificiais,
+      nos horizontes de 2h, 4h, 8h e 12h.
+    </div>
+    <div>
+      <h4>Equipe</h4>
+      <strong>Juliana Carolino Reis</strong> · Guilherme Garcia de Oliveira · Fernanda Vier
+    </div>
+    <div>
+      <h4>Financiamento</h4>
+      FAPERGS — processo nº <strong>24/2551-0002124-8</strong>. Pesquisa em desenvolvimento;
+      resultados para discussão técnica.
+    </div>
+  </footer>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="m-backdrop" id="m-backdrop"></div>
+  <div class="m-card" role="dialog" aria-modal="true" aria-label="Detalhe do modelo">
+    <button class="m-close" id="m-close" aria-label="Fechar">✕</button>
+    <div id="m-body"></div>
+  </div>
+</div>
+
+<div id="tip" role="tooltip"></div>
+
+<script id="data" type="application/json"></script>
+<script src="assets/generated/3b2e55a6d67e2e83ca72598f.js"></script>
+<script id="data-mucum" type="application/json"></script>
+<script src="assets/generated/a0b67a808b8104a5fad3d9ac.js"></script>
+<script src="assets/generated/a6cf03fbd3806bcac3496e45.js"></script>
+
+<script>
+/* ---------------- painel de Muçum — mesmo motor do Santa Tereza, dados próprios ---------------- */
+(function(){
+  "use strict";
+  const S = window.PREVINE_SHARED;
+  const dataEl = document.getElementById('data-mucum');
+  if(!S || !dataEl) return;
+  const {el, fmt, fmt1, nf, HCOLOR, FAMLABEL, FAMFULL, openModal} = S;
+
+  const PAYLOAD = JSON.parse(dataEl.textContent);
+  const posOK = m => ['PERS_geral','PERS_treino','PERS_validacao','PERS_teste'].every(k=> m[k]==null || m[k]>0) && m.PERS_teste!=null && m.PERS_teste>0;
+  const MODELS = PAYLOAD.models;
+  if(!MODELS.length) return;
+  const isAlt = m => /ALT/i.test(m.familia||'');
+  const nAlt = MODELS.filter(isAlt).length;
+  const nConv = MODELS.length - nAlt;
+  if(S.registrarModelosCidade) S.registrarModelosCidade(MODELS.length,'mucum');   // soma no card "Redes apresentadas" do topo
+  if(S.registrarAbordagensCidade) S.registrarAbordagensCidade(nAlt,nConv);
+  if(S.registrarHorizontesCidade) S.registrarHorizontesCidade(Array.from(new Set(MODELS.map(m=>m.horizonte).filter(Boolean))));
+
+  const FAMS = ['2H_ALT','2H_CONV','4H_ALT','4H_CONV','8H_ALT','8H_CONV','12H_ALT','12H_CONV'];
+
+  /* ---------------- base auditável — q79 + cinco candidatos q80 H4 ---------------- */
+  const AUDIT_URL='assets/data/mucum_auditaveis_series.json';
+  let AUDIT=null, AUDIT_ERR=null, AUDIT_LOADING=null, AUDIT_IDX=null;
+  function loadAudit(){
+    if(AUDIT||AUDIT_ERR) return Promise.resolve();
+    if(!AUDIT_LOADING){
+      AUDIT_LOADING = fetch(AUDIT_URL).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+        .then(d=>{
+          AUDIT=d; AUDIT_IDX=new Map();
+          (d.models||[]).forEach(m=>{ if(m.name) AUDIT_IDX.set(String(m.name).toUpperCase(), m); });
+        })
+        .catch(e=>{ AUDIT_ERR=e; });
+    }
+    return AUDIT_LOADING;
+  }
+  setTimeout(loadAudit, 1500);
+  const CONJ_LABEL={'Treino':'Treino','Validacao':'Validação','Teste':'Teste','Outro':'Outro'};
+  function adaptAudit(raw){
+    if(!raw || !raw.series) return null;
+    const series=raw.series, scatterBySet={'1':[],'2':[]}, events=[];
+    Object.keys(series).forEach(key=>{
+      const rows=series[key]||[]; if(!rows.length) return;
+      const parts=key.split('|'), evNum=parts[0], conjunto=CONJ_LABEL[parts[1]]||parts[1]||'';
+      if(conjunto==='Validação') rows.forEach(r=>scatterBySet['1'].push([r[1],r[2]]));
+      else if(conjunto==='Teste') rows.forEach(r=>scatterBySet['2'].push([r[1],r[2]]));
+      const obsVals=rows.map(r=>r[1]).filter(Number.isFinite), rnaVals=rows.map(r=>r[2]).filter(Number.isFinite);
+      events.push({
+        key, evento: parseInt(evNum)||evNum, conjunto, n:rows.length,
+        start: rows[0][0], end: rows[rows.length-1][0],
+        obsPeak: obsVals.length?Math.max(...obsVals):null,
+        rnaPeak: rnaVals.length?Math.max(...rnaVals):null,
+        riseObs: obsVals.length?Math.max(...obsVals)-rows[0][1]:null,
+        riseRna: rnaVals.length?Math.max(...rnaVals)-rows[0][2]:null
+      });
+    });
+    events.sort((a,b)=>(parseInt(a.evento)||0)-(parseInt(b.evento)||0));
+    return {scatterBySet, events, series};
+  }
+  function auditFor(m){
+    if(!AUDIT_IDX) return null;
+    const hit=AUDIT_IDX.get(String(m.modelo).toUpperCase());
+    return hit ? adaptAudit(hit) : null;
+  }
+  const MUCUM_CTX = {
+    pool: MODELS,
+    inputsList: PAYLOAD.inputs,
+    ready: () => AUDIT||AUDIT_ERR,
+    load: () => loadAudit(),
+    hasError: () => !!AUDIT_ERR,
+    auditCount: PAYLOAD.models.length,
+    getAudit: auditFor
+  };
+
+  /* ---------------- leaderboard ---------------- */
+  const EQUILIBRIUM_CUTOFF=0.75;
+  const equilibriumStatus=m=>{
+    const v=Number(m.score_equilibrio);
+    if(!Number.isFinite(v)) return {label:'sem score', ok:false};
+    return v>=EQUILIBRIUM_CUTOFF
+      ? {label:'candidata ≥ 0,75', ok:true}
+      : {label:'abaixo do corte — diagnóstico', ok:false};
+  };
+  const METRICS=[
+    {k:'PERS_geral', tab:'Geral'}, {k:'PERS_treino', tab:'Treino'},
+    {k:'PERS_validacao', tab:'Validação'}, {k:'PERS_teste', tab:'Teste'},
+    {k:'score_equilibrio', tab:'Equilíbrio'}
+  ];
+  let lbMetric='score_equilibrio';
+  const tabsRoot=document.getElementById('mucum-lb-tabs');
+  METRICS.forEach(mt=>{
+    const b=document.createElement('button'); b.className='tab'; b.textContent=mt.tab;
+    b.setAttribute('aria-pressed', mt.k===lbMetric?'true':'false');
+    b.addEventListener('click',()=>{
+      lbMetric=mt.k;
+      tabsRoot.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-pressed', t===b?'true':'false'));
+      renderLb();
+    });
+    tabsRoot.appendChild(b);
+  });
+  function renderLb(){
+    const root=document.getElementById('mucum-lb'); root.replaceChildren();
+    const mLabel=METRICS.find(x=>x.k===lbMetric).tab;
+    FAMS.forEach(f=>{
+      const pool=MODELS.filter(m=>m.familia===f && m[lbMetric]!=null);
+      if(!pool.length) return;
+      const h=pool[0].horizonte;
+      const eligible=pool.filter(m=>Number(m.score_equilibrio)>=EQUILIBRIUM_CUTOFF);
+      const rankingPool=eligible.length?eligible:pool;
+      const sorted=[...rankingPool].sort((a,b)=>b[lbMetric]-a[lbMetric]);
+      const top=sorted.slice(0,5);
+      if(!top.length) return;
+      const max=Math.max(top[0][lbMetric], 0.0001);
+      const group=document.createElement('div'); group.className='lb-group';
+      const gh=document.createElement('div'); gh.className='g-head';
+      const dot=document.createElement('span'); dot.className='dot'; dot.style.background=HCOLOR[h];
+      const gn=document.createElement('span'); gn.className='g-n';
+      gn.textContent=eligible.length
+        ? top.length+' candidatas de '+pool.length+' auditadas'
+        : '0 candidatas · '+pool.length+' auditadas';
+      gh.append(dot, document.createTextNode(FAMFULL(f)), gn);
+      const list=document.createElement('ol'); list.className='lb';
+      top.forEach((m,i)=>{
+        const li=document.createElement('li'); li.style.display='contents';
+        const btn=document.createElement('button'); btn.className='lb-item';
+        const rk=document.createElement('span'); rk.className='lb-rank'; rk.textContent=String(i+1);
+        const nm=document.createElement('span'); nm.className='lb-name'; nm.textContent=m.modelo; nm.title=m.modelo;
+        const val=document.createElement('span'); val.className='lb-val'; val.textContent=fmt(m[lbMetric]);
+        const track=document.createElement('span'); track.className='lb-track';
+        const fill=document.createElement('span'); fill.className='lb-fill';
+        fill.style.width=Math.max(0, m[lbMetric]/max*100)+'%';
+        fill.style.background=HCOLOR[m.horizonte];
+        track.appendChild(fill);
+        const meta=document.createElement('span'); meta.className='lb-meta'; meta.style.gridColumn='2';
+        meta.append(document.createTextNode(mLabel+' · MAE teste '+fmt1(m.MAE_teste_cm)+' cm · '+equilibriumStatus(m).label));
+        btn.append(rk,nm,val,track,meta);
+        btn.addEventListener('click',()=>openModal(m, MUCUM_CTX));
+        li.appendChild(btn); list.appendChild(li);
+      });
+      group.append(gh,list); root.appendChild(group);
+    });
+  }
+  renderLb();
+
+  /* ---------------- achados — Muçum ---------------- */
+  (function renderMucumFinds(){
+    const GROUPS=[
+      {title:'Achados gerais', color:'var(--chrome)', items:[
+        {stat:'9,3 → 42,8 cm', title:'O erro cresce com a antecedência',
+         text:'O MAE mediano no teste vai de 9,3 cm no 2h para 11,4 no 4h, 23,9 no 8h e 42,8 no 12h. Cada horizonte precisa da sua própria tolerância operacional.'},
+        {stat:'100% / 90%', title:'Quase todo mundo olha a própria estação e Santa Tereza',
+         text:'O nível de Muçum está em 100% dos 237 modelos com persistência positiva em todos os recortes; o nível de Santa Tereza (montante, ~16h de defasagem) aparece em 90% deles.'},
+        {stat:'2 neurônios/input', title:'Mesma regra de tamanho de rede que Santa Tereza',
+         text:'A mediana da varredura de Muçum também é de 2 neurônios por input — a mesma proporção encontrada na varredura de Santa Tereza, em pesquisas de arquitetura separadas.'},
+        {stat:'0,846 → −1,84', title:'Recorde geral não é garantia',
+         text:'MUC_H12_CONV_STC029_R2M062 tem PERS geral de 0,846, mas despenca para −1,84 no teste — muito pior que a previsão ingênua. O score de equilíbrio existe exatamente para pegar esse tipo de caso.'}]},
+      {title:'O que o 2h ensinou · 128 modelos', h:'2h', items:[
+        {stat:'0,809 vs 0,717', title:'ALT vence no topo, CONV não cruza a linha',
+         text:'O melhor 2h ALT chega a 0,809 de equilíbrio; o melhor 2h CONV para em 0,717 — nenhum modelo CONV de 2h passa do corte de 0,75.'},
+        {stat:'−0,54 a 0,39', title:'Testar chuva não ajudou em Muçum (ao contrário de Santa Tereza)',
+         text:'Os únicos 6 modelos que incluíram uma feature ligada a chuva tiveram equilíbrio entre −0,54 e 0,39 — nenhum perto do corte. Diferente de Santa Tereza, onde chuva acumulada é um dos inputs mais fortes.'},
+        {stat:'39 de 58', title:'A maior parte dos erros graves é do 2h',
+         text:'39 dos 58 modelos da varredura toda com persistência negativa em algum recorte são de 2h — quase todos de rodadas iniciais (Rotação Inicial/Dirigida), antes da curadoria por equilíbrio existir.'}]},
+      {title:'O que o 4h ensinou · 80 modelos', h:'4h', items:[
+        {stat:'0,811', title:'4h é o horizonte mais equilibrado da varredura',
+         text:'O equilíbrio mediano do 4h ALT é 0,811 — o mais alto entre os quatro horizontes, folgado até do 2h.'},
+        {stat:'0,904 e 0,849', title:'Tirar uma estação da receita pode ajudar',
+         text:'Os dois melhores modelos da rodada mais recente excluem deliberadamente a estação de Santa Tereza (NOST_HIDRO) ou do rio das Antas (NOST_ANTAS) da receita padrão — e ainda assim alcançam 0,904 e 0,849 de equilíbrio, os dois maiores da varredura de Muçum.'},
+        {stat:'0,595 vs 0,811', title:'CONV fica atrás no 4h',
+         text:'O equilíbrio mediano do 4h CONV (0,595) fica bem abaixo do ALT (0,811) — inverso do padrão do 12h, onde é a CONV que se sai melhor.'}]},
+      {title:'O que o 8h ensinou · 44 modelos', h:'8h', items:[
+        {stat:'0,754 vs 0,602', title:'ALT também lidera no 8h',
+         text:'Equilíbrio mediano de 0,754 no ALT contra 0,602 no CONV — mas os dois têm candidato acima do corte (0,818 e 0,822).'},
+        {stat:'21,7 vs 25,4 cm', title:'ALT erra menos e é mais estável nos extremos',
+         text:'MAE mediano de teste 21,7 cm (ALT) contra 25,4 cm (CONV); no E95, 74 cm contra 92 cm — ALT vence nas duas métricas no 8h.'}]},
+      {title:'O que o 12h ensinou · 46 modelos', h:'12h', items:[
+        {stat:'0,734', title:'12h ainda abaixo de 0,75 — mas auditado',
+         text:'O melhor equilíbrio publicado no 12h q79 foi 0,734 (ALT): entrou na galeria como o melhor modelo auditado do horizonte, embora ainda abaixo da linha de 0,75.'},
+        {stat:'0,504 vs 0,464', title:'Aqui é a CONV que se sai melhor',
+         text:'Equilíbrio mediano 0,504 (CONV) contra 0,464 (ALT) — e no E95 a diferença é ainda maior: 114 cm contra 154 cm. Padrão oposto ao do 8h.'}]},
+      {title:'O que não funcionou — e também é achado', color:'var(--off)', down:true, items:[
+        {stat:'58 de 298', title:'Quase 1 em cada 5 modelos piora sobre a previsão ingênua',
+         text:'58 dos 298 modelos da varredura completa têm persistência negativa em algum recorte — concentrados no 2h (39) e no 12h (13); 4h e 8h quase não têm esse problema (3 cada).'},
+        {stat:'0 de 6', title:'Chuva não emplacou em nenhuma tentativa',
+         text:'Nenhum dos 6 modelos que testaram uma feature de chuva chegou perto do corte de equilíbrio — diferente do padrão visto em Santa Tereza.'}]}
+    ];
+    const limits=[
+      'Os horizontes têm quantidades bem diferentes de modelos treinados (de 44 no 8h a 128 no 2h) — a comparação entre horizontes é indicativa, não um teste controlado.',
+      '12h ainda não cruzou a linha de 0,75 na q79; o melhor auditado (0,734) foi publicado para avaliação, sem promoção ao vivo.',
+      'Os números citam a varredura consolidada (298 modelos, 9 rodadas, até a Rodada 7); uma rodada adicional pode estar em andamento no momento da leitura.',
+      'As comparações com/sem chuva usam só 6 modelos com chuva — leia como indício, não como experimento controlado.'
+    ];
+    // The historical q79/q80 narrative above is retained in source only for
+    // provenance. The rendered page uses the fail-closed q83 results below.
+    const SAFE_GROUPS=[
+      {title:'O que foi corrigido', color:'var(--chrome)', items:[
+        {stat:'20/20', title:'Contrato temporal passou', text:'Cada linha publicada tem alvo exatamente em t+H e no mesmo evento. Linhas sem alvo válido foram removidas na reconstrução; nenhum alvo foi preenchido por outro evento.'},
+        {stat:'20/20', title:'MAT, Excel e série reconciliados', text:'RNA_FINAL do Excel coincide com Tctot1 do MAT, e NIVEL_FUTURO fecha com nível atual + OUTxxH_DIF. A ficha mantém MAT, Excel, dispersão, hidrograma e PERS por evento.'},
+        {stat:'5 + 5 + 5 + 5', title:'Cinco variantes por horizonte', text:'O catálogo q83 mostra cinco redes de 2h, cinco de 4h, cinco de 8h e cinco de 12h. Elas são candidatas de pesquisa, não modelos promovidos ao robô ao vivo.'}]},
+      {title:'Resultados q83 por horizonte', h:'2h', items:[
+        {stat:'0,9146', title:'Melhor equilíbrio: 003 · níveis/diferenças', text:'PERS de teste 0,9487 e MAE de teste 11,1 cm. A variante sem Santa Tereza foi a mais fraca do grupo, com equilíbrio 0,3877; isso é resultado comparativo, não prova causal isolada.'}]},
+      {title:'Resultados q83 por horizonte', h:'4h', items:[
+        {stat:'0,8295', title:'Melhor equilíbrio: 006 · controle', text:'PERS de teste 0,9011 e MAE de teste 35,7 cm. O pior equilíbrio do grupo foi 0,2775; por isso a tabela mostra todos os cinco e não apenas o vencedor.'}]},
+      {title:'Resultados q83 por horizonte', h:'8h', items:[
+        {stat:'0,9053', title:'Melhor equilíbrio: 014 · janelas de chuva', text:'PERS de teste 0,9053 e MAE de teste 61,8 cm. A janela de chuva foi a melhor variante nesta rodada, mas isso ainda precisa ser confirmado em novos eventos.'}]},
+      {title:'Resultados q83 por horizonte', h:'12h', items:[
+        {stat:'0,8924', title:'Melhor equilíbrio: 017 · sem Santa Tereza', text:'PERS de teste 0,8924 e MAE de teste 114,5 cm. O modelo 020 teve PERS de teste 0,9399, mas equilíbrio 0,8324; a seleção precisa considerar treino, validação e teste juntos.'}]},
+      {title:'Limites que continuam explícitos', color:'var(--off)', down:true, items:[
+        {stat:'pesquisa', title:'Não é promoção operacional', text:'Os resultados não alteram os robôs ao vivo, não são alerta e não significam que a rede acertará qualquer cheia futura.'},
+        {stat:'evento inteiro', title:'Amostras não são independentes por hora', text:'As partições foram feitas por evento inteiro: H02 468/28/127, H04 482/24/121, H08 156/18/46 e H12 113/14/35 em treino/validação/teste.'}]}
+    ];
+    const SAFE_LIMITS=[
+      'PERS geral, validação e teste devem ser lidos juntos; um bom PERS de teste isolado não aprova o modelo.',
+      'H08 e H12 têm poucos eventos e menos linhas que H02/H04; a incerteza de generalização é maior.',
+      'A correção temporal elimina o erro confirmado nas planilhas antigas, mas não transforma o pacote em validação operacional independente.',
+      'Nenhum modelo q83 foi ligado ao robô ao vivo; a próxima rodada deve usar novos eventos e repetir exatamente este gate.'
+    ];
+    const root=document.getElementById('mucum-finds-root');
+    if(!root) return;
+    root.replaceChildren();
+    SAFE_GROUPS.forEach(g=>{
+      const h3=document.createElement('h3'); h3.className='finds-h';
+      if(g.h){ const d=document.createElement('span'); d.className='hdot'; d.style.background=HCOLOR[g.h]; h3.appendChild(d); }
+      h3.appendChild(document.createTextNode(g.title));
+      const grid=document.createElement('div'); grid.className='finds';
+      g.items.forEach(it=>{
+        const c=document.createElement('div'); c.className='find'+(g.down?' down':'');
+        const st=document.createElement('div'); st.className='f-stat'; st.textContent=it.stat; if(g.color) st.style.color=g.color;
+        const ti=document.createElement('div'); ti.className='f-title'; ti.textContent=it.title;
+        const tx=document.createElement('div'); tx.className='f-text'; tx.textContent=it.text;
+        c.append(st,ti,tx); grid.appendChild(c);
+      });
+      root.append(h3,grid);
+    });
+    const limitsRoot=document.getElementById('mucum-limits');
+    limitsRoot.replaceChildren();
+    SAFE_LIMITS.forEach(l=>{ const li=document.createElement('li'); li.textContent=l; limitsRoot.appendChild(li); });
+  })();
+
+  /* ---------------- tabela completa ---------------- */
+  const COLS=[
+    {k:'modelo', label:'Modelo'},
+    {k:'familia', label:'Família'},
+    {k:'_status', label:'Situação', sort:false},
+    {k:'PERS_geral', label:'PERS geral', num:true, f:fmt},
+    {k:'PERS_validacao', label:'PERS val.', num:true, f:fmt},
+    {k:'PERS_teste', label:'PERS teste', num:true, f:fmt},
+    {k:'score_equilibrio', label:'Equilíbrio', num:true, f:fmt},
+    {k:'MAE_teste_cm', label:'MAE teste (cm)', num:true, f:fmt1},
+    {k:'E95_teste_cm', label:'E95 teste (cm)', num:true, f:fmt1},
+    {k:'neuronios', label:'Neur.', num:true, f:v=>nf.format(v)},
+    {k:'n_inputs', label:'Inputs', num:true, f:v=>nf.format(v)}
+  ];
+  const state={sortKey:'score_equilibrio', sortDir:-1, search:''};
+  const theadRow=document.getElementById('mucum-thead-row');
+  COLS.forEach(c=>{
+    const th=document.createElement('th');
+    th.className=(c.sort===false?'':'sortable')+(c.num?' num':''); th.tabIndex=c.sort===false?-1:0;
+    th.setAttribute('role','columnheader');
+    const s=document.createElement('span'); s.textContent=c.label; th.appendChild(s);
+    const a=document.createElement('span'); a.className='arr'; th.appendChild(a);
+    if(c.sort!==false){
+      const act=()=>{ if(state.sortKey===c.k) state.sortDir*=-1; else {state.sortKey=c.k; state.sortDir=c.num?-1:1;} renderTable(); };
+      th.addEventListener('click',act);
+      th.addEventListener('keydown',ev=>{ if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();act();} });
+    }
+    theadRow.appendChild(th);
+  });
+  function renderTable(){
+    const rows=MODELS.filter(m=>{
+      if(!state.search) return true;
+      const q=state.search.toLowerCase();
+      return (m.modelo+' '+m.familia+' '+(m.rotacao||'')+' '+(m.combo_id||'')).toLowerCase().includes(q);
+    });
+    const k=state.sortKey, dir=state.sortDir;
+    rows.sort((a,b)=>{
+      const va=a[k], vb=b[k];
+      if(va==null&&vb==null) return 0; if(va==null) return 1; if(vb==null) return -1;
+      return (typeof va==='number' ? va-vb : String(va).localeCompare(String(vb)))*dir;
+    });
+    document.querySelectorAll('#mucum-thead-row th').forEach((th,i)=>{
+      const arr=th.querySelector('.arr'); if(!arr) return;
+      arr.textContent = COLS[i].k===k ? (dir>0?'▲':'▼') : '';
+      th.setAttribute('aria-sort', COLS[i].k===k ? (dir>0?'ascending':'descending') : 'none');
+    });
+    const tb=document.getElementById('mucum-tbody'); tb.replaceChildren();
+    const frag=document.createDocumentFragment();
+    rows.forEach(m=>{
+      const tr=document.createElement('tr');
+      tr.className='clickable'; tr.tabIndex=0;
+      tr.addEventListener('click',()=>openModal(m, MUCUM_CTX));
+      tr.addEventListener('keydown',ev=>{ if(ev.key==='Enter'){ev.preventDefault();openModal(m, MUCUM_CTX);} });
+      COLS.forEach(c=>{
+        const td=document.createElement('td');
+        if(c.num) td.className='num';
+        if(c.k==='modelo'){
+          td.className='model'; td.title=m.modelo; td.textContent=m.modelo;
+        } else if(c.k==='familia'){
+          const d=document.createElement('span'); d.className='hdot'; d.style.background=HCOLOR[m.horizonte];
+          td.append(d, document.createTextNode(FAMLABEL(m.familia)));
+        } else if(c.k==='_status'){
+          const status=equilibriumStatus(m);
+          const badge=document.createElement('span'); badge.className='pill '+(status.ok?'candidate':'diag'); badge.textContent=status.ok?'Candidata':'Diagnóstica';
+          badge.title=status.ok?'Score de equilíbrio ≥ 0,75':'Score de equilíbrio abaixo de 0,75; mantida para auditoria';
+          td.appendChild(badge);
+        } else {
+          const v=m[c.k];
+          td.textContent=c.f?c.f(v):v;
+          if((c.k.startsWith('PERS')||c.k==='score_equilibrio') && typeof v==='number' && v<0) td.classList.add('neg');
+        }
+        tr.appendChild(td);
+      });
+      frag.appendChild(tr);
+    });
+    tb.appendChild(frag);
+    document.getElementById('mucum-tcount').textContent =
+      nf.format(rows.length)+' de '+nf.format(MODELS.length)+' modelos';
+  }
+  renderTable();
+  let searchT;
+  document.getElementById('mucum-search').addEventListener('input',ev=>{
+    clearTimeout(searchT);
+    searchT=setTimeout(()=>{ state.search=ev.target.value.trim(); renderTable(); },140);
+  });
+
+  /* ---------------- eventos sob a lupa ---------------- */
+  fetch('assets/data/mucum_eventos_analise.json',{cache:'no-store'}).then(r=>r.json()).then(D=>{
+    var f2=v=>v==null?'—':v.toFixed(2), mes=d=>{var p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0];};
+    document.getElementById('mucum-ev-curios').innerHTML=(D.curiosidades||[]).map(c=>'<div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--ink-2)">'+c+'</div>').join('');
+    var tb=document.querySelector('#mucum-ev-tab tbody');
+    tb.innerHTML=(D.eventos||[]).map(e=>{
+      var dif=e.dificuldade_nse_pers, tag=dif==null?'—':(dif>=0.85?'<b style="color:var(--warn)">evento fácil — ler teste com cautela</b>':(dif<=0.55?'<b style="color:var(--bad)">evento difícil</b>':'intermediário'));
+      return '<tr style="border-top:1px solid var(--grid);text-align:right"><td style="text-align:left;padding:6px 10px"><b>'+mes(e.pico_data)+'</b></td><td style="padding:6px 10px">'+(e.pico_cm/100).toFixed(1)+' m</td><td style="padding:6px 10px">'+f2(dif)+'</td><td style="padding:6px 10px">'+f2(e.nse_teste)+(e.n_teste?' ('+e.n_teste+')':'')+'</td><td style="padding:6px 10px">'+f2(e.nse_validacao)+(e.n_validacao?' ('+e.n_validacao+')':'')+'</td><td style="text-align:left;padding:6px 10px">'+tag+'</td></tr>';
+    }).join('');
+  }).catch(e=>{ document.getElementById('mucum-sec-eventos').insertAdjacentHTML('beforeend','<p class="sec-sub">Não foi possível carregar mucum_eventos_analise.json ('+e.message+').</p>'); });
+})();
+</script>
+
+<script>
+/* Seletor de cidade-alvo (painel multi-cidade). A vulnerabilidade da bacia,
+   a metodologia e o mapa das estações ficam fora dos painéis (valem p/ todas). */
+(function(){
+  const sw = document.getElementById('city-switch');
+  if(!sw) return;
+  const panels = Array.prototype.slice.call(document.querySelectorAll('.city-panel'));
+  sw.addEventListener('click', function(e){
+    const b = e.target.closest('.city-btn'); if(!b) return;
+    const city = b.getAttribute('data-city');
+    sw.querySelectorAll('.city-btn').forEach(function(x){
+      const on = x===b; x.classList.toggle('on', on); x.setAttribute('aria-selected', on?'true':'false');
+    });
+    panels.forEach(function(p){ p.hidden = p.getAttribute('data-city') !== city; });
+    // mapas/gráficos que renderizaram escondidos recalculam ao reaparecer
+    window.dispatchEvent(new Event('resize'));
+    if (location.hash !== '#'+city) history.replaceState(null,'','#'+city);
+  });
+  // abre na cidade do #hash, se houver
+  const h = (location.hash||'').replace('#','');
+  if (h){ const b = sw.querySelector('.city-btn[data-city="'+h+'"]'); if(b) b.click(); }
+})();
+</script>
+<script src="assets/js/site_chrome.js?v=8d7385379095f4a5" data-page="rna"></script>
+</body>
+</html>

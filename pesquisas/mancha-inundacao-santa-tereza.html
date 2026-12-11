@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PREVINE - Mancha Santa Tereza</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root{--bg:#f4f6f2;--panel:#fff;--ink:#17201b;--muted:#667069;--line:#d8ded5;--blue:#1f6fbf}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+    header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--line)}
+    h1{font-size:20px;margin:0}
+    .tag{font-size:12px;color:var(--muted)}
+    main{display:grid;grid-template-columns:minmax(0,1fr) 360px;height:calc(100vh - 58px)}
+    #map{min-height:520px}
+    aside{background:var(--panel);border-left:1px solid var(--line);padding:14px;overflow:auto}
+    h2{font-size:14px;margin:16px 0 8px}
+    h2:first-child{margin-top:0}
+    p{font-size:13px;line-height:1.45;color:var(--muted);margin:0 0 10px}
+    .metric{display:grid;grid-template-columns:1fr auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+    .metric b{font-weight:700}
+    .legend{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin:8px 0}
+    .sw{width:22px;height:12px;border-radius:2px;background:linear-gradient(90deg,rgba(20,92,230,.45),rgba(250,92,185,.65));border:1px solid rgba(0,0,0,.15)}
+    .link{display:block;margin-top:8px;color:var(--blue);font-size:13px;text-decoration:none}
+    @media(max-width:900px){main{grid-template-columns:1fr;height:auto}#map{height:70vh}aside{border-left:0;border-top:1px solid var(--line)}}
+  </style>
+<link rel="stylesheet" href="../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<header>
+  <h1>PREVINE - mancha preliminar Santa Tereza</h1>
+  <span class="tag">arquivo histórico · não é a camada LiDAR atual</span>
+</header>
+<main>
+  <div id="map"></div>
+  <aside>
+    <h2>Camada</h2>
+    <p>Arquivo histórico, preservado para rastreabilidade. Esta mancha não usa a calibração de campo atual (régua 1,60 m = HAND 0) nem o HAND hidráulico LiDAR. Não substitui produto oficial nem modelagem hidrodinâmica.</p>
+    <a class="link" href="../santa_tereza_previsao_inundacao.html">Abrir o mapa atual: LiDAR + régua 1,60 m = HAND 0</a>
+    <div class="legend"><span class="sw"></span><span>pixels positivos do raster recortado</span></div>
+    <div id="metrics"></div>
+    <h2>Controle hidraulico</h2>
+    <p>Ponte Santa Barbara / ERS-431, junto a confluencia Rio das Antas + Rio Carreiro e inicio do Rio Taquari.</p>
+    <h2>Arquivos</h2>
+<a class="link" href="../assets/data/santa_tereza_inundacao/mancha_preliminar_santa_tereza.geojson">GeoJSON - raster local</a>
+<a class="link" href="../assets/data/santa_tereza_inundacao/cenario_dem_na9765_santa_tereza.geojson">GeoJSON - cenario DEM NA 97,65</a>
+<a class="link" href="../assets/data/santa_tereza_inundacao/mancha_preliminar_santa_tereza.json">Metadados</a>
+<a class="link" href="../assets/data/santa_tereza_inundacao/protocolo_leave_one_event_out_estrangulamento.json">Protocolo leave-one-event-out</a>
+  </aside>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+async function main(){
+const cfg = await fetch('../assets/data/santa_tereza_inundacao/mancha_preliminar_santa_tereza.json').then(r=>r.json());
+  const map = L.map('map',{scrollWheelZoom:true}).setView([-29.14,-51.725],12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+  const overlays = {};
+  const fitBounds = [];
+  for(const layer of cfg.layers){
+    const b = layer.overlay_bounds;
+    const bounds = [[b.south,b.west],[b.north,b.east]];
+    fitBounds.push(bounds[0], bounds[1]);
+const item = L.imageOverlay('../assets/data/santa_tereza_inundacao/'+layer.overlay_png, bounds, {opacity:layer.opacity ?? .72});
+    overlays[layer.label] = item;
+    item.addTo(map);
+fetch('../assets/data/santa_tereza_inundacao/'+layer.geojson).then(r=>r.json()).then(g=>{
+      L.geoJSON(g,{style:{color:layer.outline || '#064b8f',weight:1,fillOpacity:0}}).addTo(map);
+    });
+  }
+  L.control.layers(null, overlays, {collapsed:false}).addTo(map);
+  map.fitBounds(fitBounds);
+  for(const p of cfg.points){
+    L.circleMarker([p.lat,p.lon],{radius:p.kind==='controle_hidraulico'?8:6,color:'#fff',weight:2,fillColor:p.kind==='estacao'?'#276fbf':'#b04538',fillOpacity:.95}).addTo(map).bindPopup(`<b>${p.label}</b><br>${p.id}`);
+  }
+  const metrics = document.getElementById('metrics');
+  const rows = cfg.layers.flatMap(layer => [
+    [layer.label, ''],
+    ['Area aprox.', layer.stats.area_ha_aprox + ' ha'],
+    ['Pixels', layer.stats.positive_pixels],
+    ['Fonte', layer.source_label]
+  ]);
+  metrics.innerHTML = rows.map(([k,v])=>`<div class="metric"><span>${k}</span><b>${v}</b></div>`).join('');
+}
+main().catch(err=>{document.getElementById('map').textContent='Erro ao carregar camada: '+err.message});
+</script>
+</body>
+</html>

@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>PREVINE · Estudo de caso de resposta · Santa Tereza</title>
+  <style>
+    :root{
+      --bg:#edf2f7;
+      --panel:#ffffff;
+      --panel-soft:#f7f9fc;
+      --ink:#152334;
+      --muted:#586b7d;
+      --line:#dbe3ec;
+      --navy:#102334;
+      --navy-2:#19364c;
+      --cyan:#36b9d8;
+      --blue:#2e72dd;
+      --red:#d94d5c;
+      --orange:#e98f36;
+      --yellow:#cfa42e;
+      --green:#278d6f;
+      --purple:#7764d6;
+      --shadow:0 16px 36px rgba(21,44,68,.09);
+      --radius:14px;
+      --radius-sm:9px;
+      --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    }
+    *{box-sizing:border-box}
+    html{background:var(--bg)}
+    body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.45}
+    .skip-link{position:fixed;z-index:20;left:12px;top:8px;transform:translateY(-160%);padding:9px 11px;border-radius:8px;background:#fff;color:var(--navy);box-shadow:var(--shadow);font-size:12px;font-weight:850;text-decoration:none}
+    .skip-link:focus{transform:translateY(0);outline:3px solid var(--cyan);outline-offset:2px}
+    button,input{font:inherit}
+    button{cursor:pointer}
+    button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid rgba(46,114,221,.35);outline-offset:2px}
+    #decisionPanel:focus{outline:3px solid var(--cyan);outline-offset:5px}
+    .app{max-width:1480px;margin:0 auto;padding:0 20px 36px}
+    .topbar{min-height:68px;display:flex;align-items:center;gap:12px;color:#eaf5fb;background:var(--navy);margin:0 -20px;padding:0 24px;box-shadow:0 4px 18px rgba(12,29,45,.18)}
+    .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.03em}
+    .brand-mark{width:30px;height:30px;display:grid;place-items:center;color:var(--navy);background:var(--cyan);border-radius:8px;font-size:17px}
+    .brand-sub{font-size:11px;letter-spacing:.12em;font-weight:600;color:#9db5c8;margin-left:3px}
+    .top-spacer{flex:1}
+    .top-status{display:inline-flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.11em;color:#b7cad8}
+    .top-status-dot{width:8px;height:8px;border-radius:50%;background:#e9a43c;box-shadow:0 0 0 4px rgba(233,164,60,.14)}
+    .crumb{color:#9db5c8;font-size:12px;padding-left:17px;border-left:1px solid rgba(255,255,255,.18)}
+    .safety-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px;padding:11px 13px;background:#fff3d8;border:1px solid #efd39a;border-left:4px solid var(--orange);border-radius:10px;color:#744f1d}
+    .safety-copy{min-width:0;display:grid;grid-template-columns:auto auto;align-items:center;gap:2px 9px}
+    .safety-label{font-size:10px;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#9c5c1a}
+    .safety-copy strong{font-size:11px;letter-spacing:.04em}
+    .safety-copy>span:last-child{grid-column:1/-1;color:#8a6b3d;font-size:10px}
+    .mode-switch{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;flex:0 0 auto}
+    .mode-button{border:1px solid #e5c77e;border-radius:7px;padding:7px 9px;background:rgba(255,255,255,.55);color:#8b6a35;font-size:10px;font-weight:800}
+    .mode-button[aria-pressed="true"]{background:#8f5f1e;border-color:#8f5f1e;color:#fff}
+    .mode-button.locked{border-style:dashed;color:#735f3b}
+    .intro{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;padding:31px 0 22px}
+    .eyebrow,.kicker{color:var(--blue);font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+    h1,h2,h3,p{margin-top:0}
+    h1{font-size:30px;line-height:1.1;letter-spacing:-.035em;margin:6px 0 9px;color:var(--navy)}
+    h2{font-size:18px;line-height:1.2;letter-spacing:-.02em;margin:4px 0 0;color:var(--navy)}
+    h3{font-size:14px;line-height:1.25;margin:0;color:var(--navy)}
+    .intro p{max-width:750px;margin:0;color:var(--muted);font-size:15px}
+    .mode-badge{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;padding:8px 11px;border:1px solid #d4e0e9;background:rgba(255,255,255,.62);border-radius:999px;color:#516577;font-size:11px;font-weight:700;letter-spacing:.04em;white-space:nowrap}
+    .mode-badge i{width:7px;height:7px;border-radius:50%;background:var(--orange)}
+    .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+    .model-strip{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;margin-bottom:16px}
+    .model-panel,.decision-teaser{min-width:0}
+    .model-panel{padding:17px 18px 14px}
+    .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:14px}
+    .panel-head p{margin:5px 0 0;color:var(--muted);font-size:12px}
+    .snapshot{color:var(--muted);font-size:11px;white-space:normal;min-width:0;overflow-wrap:anywhere}
+    .model-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+    .model-card{border:1px solid var(--line);background:var(--panel-soft);border-radius:11px;padding:13px}
+    .model-card.reference{border-color:#b8d8e6;background:#f2fbfd}
+    .model-card.shadow{border-color:#d8d1f2;background:#f8f7fe}
+    .model-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
+    .model-name{font-weight:800;color:var(--navy)}
+    .model-pill,.status-pill,.tag{display:inline-flex;align-items:center;border-radius:999px;padding:4px 7px;font-size:10px;line-height:1;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+    .model-pill{background:#d8eef4;color:#1c7185}
+    .model-card.shadow .model-pill{background:#e5e1f7;color:#6655b4}
+    .status-pill.attention{color:#955b12;background:#fff1d8}
+    .status-pill.normal{color:#24745d;background:#e1f4ec}
+    .model-level{display:flex;align-items:baseline;gap:6px;margin:0 0 7px}
+    .model-level strong{font-family:var(--mono);font-size:24px;letter-spacing:-.07em;color:var(--navy)}
+    .model-level span{font-size:11px;color:var(--muted)}
+    .model-meta{display:flex;flex-wrap:wrap;gap:10px;color:var(--muted);font-size:11px}
+    .model-meta b{color:var(--ink);font-family:var(--mono);font-weight:700}
+    .model-foot{margin:13px 0 0;padding-top:11px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:11px}
+    .model-foot strong{color:var(--ink)}
+    .model-foot span{overflow-wrap:anywhere}
+    .coverage-note{display:flex;align-items:flex-start;gap:9px;margin-top:11px;padding:9px 10px;background:#f3fbfd;border-left:3px solid var(--cyan);border-radius:0 8px 8px 0;color:var(--muted);font-size:11px}
+    .coverage-label{color:#1c7185;font-size:10px;font-weight:850;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+    .decision-teaser{padding:18px;color:#eaf4f8;background:linear-gradient(145deg,#17354a,#0f2638);border:0;position:relative;overflow:hidden}
+    .decision-teaser:after{content:"";position:absolute;width:155px;height:155px;border:1px solid rgba(54,185,216,.18);border-radius:50%;right:-53px;bottom:-74px}
+    .teaser-kicker{color:#8ac9d7;font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+    .decision-teaser strong{display:block;font-size:18px;line-height:1.22;margin:11px 0 9px;max-width:270px}
+    .decision-teaser p{color:#b4c8d3;font-size:12px;margin:0;max-width:275px}
+    .teaser-command{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:10px 12px;margin-top:15px}
+    .teaser-command div{min-width:0}
+    .teaser-command span{display:block;color:#8da9b8;font-size:9px;text-transform:uppercase;letter-spacing:.08em}
+    .teaser-command b{display:block;margin-top:3px;color:#f0fbfe;font-size:11px;line-height:1.22;overflow-wrap:anywhere}
+    .teaser-metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.14)}
+    .teaser-metric span{display:block;color:#8da9b8;font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+    .teaser-metric b{display:block;margin-top:3px;font-family:var(--mono);font-size:15px;color:#f0fbfe}
+    .teaser-action{width:100%;margin-top:15px;padding:9px 10px;border:0;border-radius:8px;background:var(--cyan);color:var(--navy);font-size:11px;font-weight:850;text-align:left}
+    .teaser-gate{display:block;margin-top:10px;color:#f3c47e;font-size:10px;line-height:1.3}
+    .event-brief{margin-bottom:16px;padding:16px 18px;background:linear-gradient(135deg,#ffffff 0%,#f5fbfd 68%,#f8f7fe 100%)}
+    .event-brief .panel-head{margin-bottom:11px}
+    .event-brief .panel-head p{max-width:760px}
+    .brief-badge{flex:0 0 auto;padding:6px 8px;border-radius:999px;background:#e5e1f7;color:#6655b4;font-family:var(--mono);font-size:9px;font-weight:850;letter-spacing:.06em;text-transform:uppercase}
+    .brief-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+    .brief-item{min-width:0;padding:9px 10px;background:rgba(255,255,255,.78);border:1px solid #dce9ef;border-radius:9px}
+    .brief-item span{display:block;color:var(--muted);font-size:9px;letter-spacing:.06em;text-transform:uppercase}
+    .brief-item strong{display:block;margin-top:4px;color:var(--navy);font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+    .brief-item small{display:block;margin-top:3px;color:#6c7d8b;font-size:9px;line-height:1.25}
+    .freshness-state{letter-spacing:.04em}
+    .freshness-state.stale{color:#ad3548}
+    .freshness-state.unknown{color:#7b687c}
+    .freshness-state.atencao{color:#9b661a}
+    .brief-alert{margin-top:10px;padding:9px 10px;border-left:3px solid var(--orange);border-radius:0 8px 8px 0;background:#fff8e9;color:#745520;font-size:11px;line-height:1.4}
+    .brief-alert strong{color:#9c5c1a}
+    .validation-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:13px;padding-top:12px;border-top:1px solid #dfe8ee}
+    .validation-head h3{font-size:12px}
+    .validation-progress{color:#24745d;font-family:var(--mono);font-size:10px;font-weight:850;white-space:nowrap}
+    .validation-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:9px}
+    .validation-item{display:flex;align-items:flex-start;gap:7px;min-width:0;min-height:54px;padding:8px 9px;border:1px solid #dbe5ec;border-radius:9px;background:rgba(255,255,255,.75);color:#526779;font-size:10px;line-height:1.3;cursor:pointer}
+    .validation-item input{width:15px;height:15px;flex:0 0 auto;margin:0;accent-color:var(--green)}
+    .validation-item:has(input:checked){border-color:#aad8c9;background:#eff9f5;color:#286750}
+    .validation-note{margin:9px 0 0;color:var(--muted);font-size:10px;line-height:1.35}
+    .status-legend{display:flex;flex-wrap:wrap;gap:6px 9px;margin-top:11px;color:var(--muted);font-size:9px}
+    .status-token{display:inline-flex;align-items:center;gap:4px}
+    .status-token i{width:7px;height:7px;border-radius:50%;display:inline-block;background:#c5ced7}
+    .status-token.confirmed i{background:var(--green)}
+    .status-token.pending i{background:var(--orange)}
+    .status-token.unknown i{background:#8a98a7}
+    .status-token.stale i{background:var(--red)}
+    .status-token.blocked i{background:var(--navy)}
+    .workspace{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+    .rail{display:flex;flex-direction:column;gap:13px}
+    .rail{grid-column:2;grid-row:1}
+    .rail>#decisionPanel{order:1}
+    .rail>.event-panel{order:2}
+    .rail>.people-panel{order:3}
+    .rail>.priority-panel{order:4}
+    .rail>.shelter-panel{order:5}
+    .rail .panel{padding:15px}
+    .rail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+    .rail-head small{color:var(--muted);font-size:11px}
+    .phase{color:#9c5c1a;background:#fff0d7;padding:5px 7px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+    .event-clock{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:10px 0 13px}
+    .clock-label{display:block;color:var(--muted);font-size:10px;text-transform:uppercase;letter-spacing:.1em}
+    .clock-value{display:block;color:var(--navy);font-family:var(--mono);font-size:25px;letter-spacing:-.07em;margin-top:2px}
+    .level-value{display:block;color:var(--blue);font-family:var(--mono);font-size:19px;letter-spacing:-.06em;margin-top:4px}
+    .command-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:8px 9px;background:#f7f9fc;border-left:3px solid var(--blue);border-radius:0 8px 8px 0}
+    .command-strip div{min-width:0}
+    .command-strip span{display:block;color:var(--muted);font-size:9px;text-transform:uppercase;letter-spacing:.08em}
+    .command-strip strong{display:block;margin-top:2px;color:var(--navy);font-family:var(--mono);font-size:12px}
+    .command-strip>span:last-child{color:var(--muted);font-size:10px;text-align:right}
+    .step-track{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:3px;margin:4px 0 14px}
+    .step-button{appearance:none;border:0;background:transparent;color:var(--muted);padding:0 2px;min-width:0;text-align:center}
+    .step-button .step-dot{display:block;width:10px;height:10px;margin:0 auto 5px;border-radius:50%;background:#cbd6e0;box-shadow:0 0 0 3px transparent}
+    .step-button .step-name{display:block;font-size:10px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .step-button.done .step-dot{background:#84bdad}
+    .step-button.current{color:var(--navy);font-weight:800}
+    .step-button.current .step-dot{background:var(--orange);box-shadow:0 0 0 3px #ffead0}
+    .time-scrubber{padding:0 2px 9px}
+    .scrubber-label{display:flex;justify-content:space-between;gap:8px;color:var(--muted);font-size:10px;margin-bottom:3px}
+    .time-scrubber input{display:block;width:100%;height:18px;accent-color:var(--orange);cursor:pointer}
+    .transport{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:7px}
+    .icon-button,.primary-button,.secondary-button{border:1px solid var(--line);border-radius:9px;min-height:38px;padding:7px 10px;font-weight:750}
+    .icon-button{background:var(--panel-soft);color:var(--navy);font-size:17px}
+    .primary-button{background:var(--navy);border-color:var(--navy);color:#fff}
+    .secondary-button{background:#f8fafc;color:var(--navy)}
+    button:disabled{cursor:not-allowed;opacity:.56;filter:saturate(.55)}
+    .transport .primary-button{font-size:12px}
+    .state-tools{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:10px}
+    .state-tools button{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#f8fafc;color:var(--navy);font-size:10px;font-weight:800}
+    .state-tools button:last-of-type{color:#8f3342;border-color:#efc3c8;background:#fff7f7}
+    .state-status{color:var(--muted);font-size:9px;line-height:1.3}
+    .panel-note{color:var(--muted);font-size:11px;line-height:1.45;margin:11px 0 0}
+    .decision-panel{position:relative;overflow:hidden}
+    .decision-panel.tone-danger{border-color:#efc3c8}
+    .decision-panel.tone-warning{border-color:#edd7aa}
+    .decision-panel.tone-ready{border-color:#b9ded2}
+    .decision-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+    .decision-top .kicker{color:var(--muted)}
+    .decision-tag{font-size:10px;font-weight:850;letter-spacing:.05em;text-transform:uppercase}
+    .decision-tag.danger{color:#ad3548}
+    .decision-tag.warning{color:#9b661a}
+    .decision-tag.ready{color:#24745d}
+    .decision-title{font-size:18px;line-height:1.18;letter-spacing:-.025em;color:var(--navy);margin-bottom:8px}
+    .decision-body{font-size:12px;color:var(--muted);margin:0 0 12px}
+    .decision-facts{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:0 0 11px}
+    .fact{padding:8px;background:var(--panel-soft);border-radius:8px}
+    .fact span{display:block;color:var(--muted);font-size:10px}
+    .fact b{display:block;color:var(--ink);font-family:var(--mono);font-size:13px;margin-top:2px}
+    .route-compare{margin:0 0 11px;padding:9px 10px 0;background:var(--panel-soft);border:1px solid var(--line);border-radius:9px}
+    .route-compare-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--navy);font-size:10px;font-weight:850;letter-spacing:.06em;text-transform:uppercase}
+    .route-compare-head span:last-child{color:var(--muted);font-size:9px;font-weight:700;letter-spacing:.02em;text-transform:none}
+    .route-option{padding:8px 0 9px;border-top:1px solid var(--line)}
+    .route-option:first-of-type{margin-top:8px}
+    .route-option.closed{opacity:.65}
+    .route-option.unreconciled{border-top-color:#efc3c8;background:#fff8f7}
+    .route-option-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .route-name{display:inline-flex;align-items:center;gap:6px;color:var(--navy);font-size:11px}
+    .route-name strong{font-weight:800}
+    .route-swatch{width:9px;height:3px;border-radius:99px;background:#b27b2b}
+    .route-swatch.short{background:var(--orange)}
+    .route-state{color:#96621b;font-family:var(--mono);font-size:9px;font-weight:850;text-transform:uppercase}
+    .route-state.unvalidated{color:#96621b}
+    .route-state.unreconciled{color:#ad3548}
+    .route-state.closed{color:var(--red)}
+    .route-option-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:6px}
+    .route-option-meta b{display:block;color:var(--navy);font-family:var(--mono);font-size:12px}
+    .route-option-meta small{display:block;color:var(--muted);font-size:9px;line-height:1.2;margin-top:2px}
+    .route-compare-note{padding:8px 0 10px;border-top:1px solid var(--line);color:var(--muted);font-size:10px;line-height:1.35}
+    .safety-gate{margin:0 0 11px;padding:9px 10px;background:#fff8e9;border:1px solid #f0d6a0;border-radius:9px}
+    .safety-gate-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#6d4e1d;font-size:10px;font-weight:850;letter-spacing:.06em;text-transform:uppercase}
+    .safety-gate-head strong{font-family:var(--mono);font-size:9px}
+    .safety-gate.ready{background:#eff9f5;border-color:#b9ded2}
+    .safety-gate.ready .safety-gate-head{color:#24745d}
+    .gate-checks{display:grid;gap:5px;margin-top:8px}
+    .check-line{display:flex;align-items:flex-start;gap:7px;color:#6f5b37;font-size:10px;line-height:1.3;cursor:pointer}
+    .check-line input{width:14px;height:14px;flex:0 0 auto;margin:0;accent-color:var(--blue)}
+    .confirmation-context{margin-top:8px;padding:7px 8px;background:#fff3d8;border-radius:7px;color:#7c5a24;font-family:var(--mono);font-size:9px;line-height:1.35}
+    .confirmation-details{margin-top:9px;border-top:1px solid rgba(180,133,54,.24);padding-top:8px}
+    .confirmation-details summary{list-style:none;color:#775921;font-size:10px;font-weight:800;cursor:pointer}
+    .confirmation-details summary::-webkit-details-marker{display:none}
+    .confirmation-details summary:after{content:"−";float:right;color:#a97824;font-size:15px;font-weight:400}
+    .confirmation-details:not([open]) summary:after{content:"+"}
+    .confirmation-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+    .confirmation-grid .field label{color:#806b46}
+    .confirmation-grid .field input{font-size:11px;background:#fffdf8;border-color:#ead8b2}
+    .safety-gate p{margin:7px 0 0;color:#624c2c;font-size:10px;line-height:1.35}
+    .safety-gate.ready p{color:#397661}
+    .decision-callout{padding:9px 10px;background:#f4f7fb;border-left:3px solid var(--blue);border-radius:0 8px 8px 0;color:#41546a;font-size:11px;margin-bottom:11px}
+    .decision-panel.tone-danger .decision-callout{border-left-color:var(--red);background:#fff6f6;color:#8b3d4a}
+    .decision-panel.tone-warning .decision-callout{border-left-color:var(--orange);background:#fffaf0;color:#7a5b26}
+    .action-stack{display:grid;gap:7px}
+    .action-stack button{width:100%;text-align:left;font-size:11px}
+    .message-draft{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
+    .message-draft summary,.contingency-panel summary,.mission-details summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--navy);font-size:10px;font-weight:850;cursor:pointer}
+    .message-draft summary::-webkit-details-marker,.contingency-panel summary::-webkit-details-marker,.mission-details summary::-webkit-details-marker{display:none}
+    .message-draft summary:after,.contingency-panel summary:after,.mission-details summary:after{content:"+";color:var(--blue);font-size:16px;font-weight:400}
+    .message-draft[open] summary:after,.contingency-panel[open] summary:after,.mission-details[open] summary:after{content:"−"}
+    .message-draft p{margin:8px 0;color:var(--muted);font-size:10px;line-height:1.4}
+    .message-draft .secondary-button{width:100%;text-align:left;font-size:10px}
+    .message-meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:9px}
+    .message-meta-grid .field input{font-size:11px}
+    .people-note{margin-top:-3px}
+    .people-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+    .people-count{display:flex;flex-direction:column;justify-content:center;min-height:42px;padding:7px 8px;background:#edf7fa;border-radius:8px}
+    .people-count span{color:#4b7481;font-size:9px;line-height:1.15}
+    .people-count b{margin-top:3px;color:var(--navy);font-family:var(--mono);font-size:15px}
+    .people-count small{display:block;margin-top:3px;color:#5d7481;font-size:8px;line-height:1.2}
+    .people-status{margin-top:9px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:10px;line-height:1.35}
+    .people-status.alert{color:#a33b4c}
+    .people-status.warn{color:#96621b}
+    .needs-details{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+    .needs-details summary{list-style:none;color:var(--navy);font-size:10px;font-weight:850;cursor:pointer}
+    .needs-details summary::-webkit-details-marker{display:none}
+    .needs-details summary:after{content:"+";float:right;color:var(--blue);font-size:16px;font-weight:400}
+    .needs-details[open] summary:after{content:"−"}
+    .needs-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+    .contingency-panel{margin:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:9px 0}
+    .contingency-panel .field{margin-top:9px}
+    .contingency-panel p{margin:8px 0 0;color:var(--muted);font-size:10px;line-height:1.4}
+    .contingency-panel .secondary-button{width:100%;margin-top:8px;text-align:left;font-size:10px}
+    .contingency-status{display:block;margin-top:7px;color:#96621b;font-family:var(--mono);font-size:9px;line-height:1.35}
+    .mission-details{margin:0 0 13px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:9px 0}
+    .mission-details .panel-note{margin:8px 0 0;font-size:10px}
+    .mission-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+    .mission-grid .field input{font-size:11px}
+    .mission-trigger{margin:8px 0 9px;padding:8px 9px;background:#f7f9fc;border-left:3px solid var(--blue);border-radius:0 8px 8px 0}
+    .mission-trigger span{display:block;color:var(--muted);font-size:9px;letter-spacing:.07em;text-transform:uppercase}
+    .mission-trigger strong{display:block;margin-top:3px;color:var(--navy);font-size:11px;line-height:1.3}
+    .mission-trigger small{display:block;margin-top:2px;color:var(--muted);font-size:9px;line-height:1.3}
+    .mission-state{margin:8px 0 0;color:var(--muted);font-size:10px;line-height:1.35}
+    .measurement-panel{margin:0 0 13px;border-bottom:1px solid var(--line);padding:0 0 10px}
+    .measurement-panel summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--navy);font-size:10px;font-weight:850;cursor:pointer}
+    .measurement-panel summary::-webkit-details-marker{display:none}
+    .measurement-panel summary:after{content:"+";color:var(--blue);font-size:16px;font-weight:400}
+    .measurement-panel[open] summary:after{content:"−"}
+    .measurement-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+    .measurement-grid .field input,.measurement-grid .field select{font-size:11px}
+    .measurement-note{margin:8px 0 0;color:var(--muted);font-size:10px;line-height:1.35}
+    .export-button{border:0;background:transparent;color:var(--blue);font-size:10px;font-weight:800;padding:3px 0;cursor:pointer}
+    .zone-list{display:grid;gap:7px}
+    .zone-button{width:100%;text-align:left;border:1px solid var(--line);background:var(--panel-soft);border-radius:9px;padding:9px 10px;color:var(--ink)}
+    .zone-button[aria-pressed="true"]{border-color:#6ebbd0;background:#effafd;box-shadow:inset 3px 0 0 var(--cyan)}
+    .zone-row-top,.zone-row-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    .zone-title-line{display:flex;align-items:center;gap:7px;min-width:0}
+    .zone-title-line>span:last-child{min-width:0}
+    .zone-rank{display:inline-grid;place-items:center;flex:0 0 24px;width:24px;height:24px;border-radius:7px;background:#eaf0f5;color:var(--navy);font-family:var(--mono);font-size:10px;font-weight:850}
+    .zone-rank.first{background:#fff0d7;color:#9c5c1a}
+    .zone-row-top strong{font-size:12px;color:var(--navy)}
+    .zone-code{font-family:var(--mono);font-size:10px;color:var(--blue);font-weight:800}
+    .zone-state{font-size:9px;font-weight:850;text-transform:uppercase;letter-spacing:.05em}
+    .zone-state.danger{color:#ad3548}
+    .zone-state.warning{color:#9b661a}
+    .zone-state.ready{color:#24745d}
+    .zone-row-bottom{margin-top:4px;color:var(--muted);font-size:10px}
+    .input-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+    .field label{display:block;color:var(--muted);font-size:10px;line-height:1.2;margin-bottom:5px}
+    .field input,.field select{width:100%;border:1px solid var(--line);background:#fbfcfe;border-radius:8px;padding:8px 8px;color:var(--navy);font-family:var(--mono);font-size:14px}
+    .field select{font-family:inherit;font-size:11px}
+    .capacity-line{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 0 3px}
+    .capacity-line span{color:var(--muted);font-size:11px}
+    .capacity-line b{color:var(--navy);font-family:var(--mono);font-size:16px}
+    .capacity-track{height:7px;overflow:hidden;border-radius:999px;background:#e7edf3;margin:8px 0}
+    .capacity-fill{height:100%;width:0;background:var(--cyan);border-radius:inherit;transition:width .25s ease}
+    .capacity-note{font-size:11px;color:var(--muted);margin:7px 0 0}
+    .capacity-note.alert{color:#a33b4c}
+    .shelter-spatial-note{margin:8px 0 0;padding:8px 9px;border-left:3px solid var(--red);border-radius:0 8px 8px 0;background:#fff4f4;color:#8f3342;font-size:10px;line-height:1.4}
+    .municipal-context{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:10px}
+    .municipal-context div{padding:8px 6px;background:var(--panel-soft);border-radius:8px;text-align:center}
+    .municipal-context b{display:block;color:var(--navy);font-family:var(--mono);font-size:14px}
+    .municipal-context span{display:block;color:var(--muted);font-size:9px;line-height:1.15;margin-top:3px}
+    .shelter-validation{display:grid;gap:7px;margin-top:10px;padding:9px 10px;background:#f7f9fc;border-radius:8px}
+    .shelter-validation .field{margin-top:1px}
+    .map-column{min-width:0;grid-column:1;grid-row:1}
+    .map-panel{overflow:hidden}
+    .map-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:17px 18px 12px}
+    .map-head p{color:var(--muted);font-size:12px;margin:5px 0 0}
+    .map-head>div:first-child{min-width:0}
+    .map-legend{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px 11px;max-width:365px;color:var(--muted);font-size:10px;padding-top:3px}
+    .legend-item{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+    .legend-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+    .legend-dot.flood{background:var(--blue)}
+    .legend-dot.urgent{background:var(--red)}
+    .legend-dot.soon{background:var(--orange)}
+    .legend-dot.open{background:#a6d6c6}
+    .legend-dot.shelter{background:var(--cyan);border-radius:3px}
+    .legend-dot.nodata{background:#b8c3cc;border:1px dashed #8d9aa5}
+    .map-reading-strip{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr) 24px minmax(0,1fr);align-items:stretch;gap:6px;margin:0 18px 11px;padding:9px;background:#f8fbfd;border:1px solid #d8e5ec;border-radius:11px}
+    .reading-step{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:7px;min-width:0;padding:7px 8px;border-radius:8px;background:#eef5f8}
+    .reading-step.route{background:#fff6e7}
+    .reading-step.destination{background:#fff1f3}
+    .reading-index{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--navy);color:#fff;font-family:var(--mono);font-size:11px;font-weight:900}
+    .reading-step.route .reading-index{background:#c27b20}
+    .reading-step.destination .reading-index{background:#bf4a59}
+    .reading-copy{min-width:0}
+    .reading-copy span{display:block;color:var(--muted);font-size:9px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
+    .reading-copy strong{display:block;margin-top:2px;color:var(--navy);font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+    .reading-copy em{display:block;margin-top:2px;color:#647889;font-size:9px;font-style:normal;line-height:1.25;overflow-wrap:anywhere}
+    .reading-arrow{display:grid;place-items:center;color:#8da0af;font-size:17px;font-weight:800}
+    .map-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 18px 11px;padding:8px 9px;background:var(--panel-soft);border:1px solid var(--line);border-radius:9px}
+    .map-modes{display:flex;gap:4px;flex-wrap:wrap}
+    .map-mode-button{border:1px solid transparent;background:transparent;border-radius:7px;padding:7px 9px;color:var(--muted);font-size:11px;font-weight:800}
+    .map-mode-button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+    .map-alt-button{border:1px dashed #c9d6e1;background:var(--panel);border-radius:7px;padding:7px 9px;color:var(--muted);font-size:10px;font-weight:800;white-space:nowrap}
+    .map-alt-button[aria-pressed="true"]{border-color:#d59a4d;background:#fff7e9;color:#8d6020}
+    .map-mode-hint{color:var(--muted);font-size:10px;text-align:right}
+    .map-wrap{position:relative;margin:0 12px;border:1px solid #dfe7ee;border-radius:11px;overflow:hidden;background:#f5f8fb}
+    #eventMap{display:block;width:100%;height:auto;min-height:330px}
+    .map-stamp{position:absolute;top:11px;left:12px;max-width:72%;padding:6px 8px;background:rgba(255,255,255,.92);border:1px solid rgba(216,226,235,.95);border-radius:7px;color:#5d7082;font-size:10px;font-weight:700;letter-spacing:.04em;line-height:1.3}
+    .map-stamp b{color:var(--navy)}
+    .map-focus-card{position:absolute;top:58px;right:12px;display:grid;gap:1px;min-width:145px;max-width:190px;padding:9px 10px;background:rgba(16,35,52,.95);border-radius:9px;color:#eaf4f8;box-shadow:0 8px 18px rgba(16,35,52,.15)}
+    .map-focus-card span{color:#a5c6d3;font-size:9px;letter-spacing:.1em;text-transform:uppercase}
+    .map-focus-card strong{font-family:var(--mono);font-size:16px;line-height:1.15}
+    .map-focus-card em{color:#f2c27b;font-size:9px;font-style:normal}
+    .map-readable-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:9px 12px 0}
+    .map-readable-summary>div{min-width:0;padding:9px 10px;border:1px solid #dce7ee;border-radius:9px;background:#f9fbfd}
+    .map-readable-summary span{display:block;color:var(--muted);font-size:9px;letter-spacing:.06em;text-transform:uppercase}
+    .map-readable-summary strong{display:block;margin-top:4px;color:var(--navy);font-size:12px;overflow-wrap:anywhere}
+    .map-readable-summary small{display:block;margin-top:3px;color:#6f8190;font-size:10px;line-height:1.3;overflow-wrap:anywhere}
+    .map-caption{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:11px 18px 14px;color:var(--muted);font-size:11px}
+    .map-caption strong{color:var(--navy)}
+    .map-caption .caption-limit{max-width:610px;text-align:right}
+    .scoreboard-panel{margin-top:14px;padding:16px;background:linear-gradient(135deg,#ffffff,#f8fbfd)}
+    .scoreboard-panel .panel-head{margin-bottom:10px}
+    .scoreboard-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+    .score-item{min-width:0;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft)}
+    .score-item span{display:block;color:var(--muted);font-size:9px;line-height:1.2;text-transform:uppercase;letter-spacing:.05em}
+    .score-item strong{display:block;margin-top:6px;color:var(--navy);font-family:var(--mono);font-size:17px;letter-spacing:-.04em;overflow-wrap:anywhere}
+    .score-item small{display:block;margin-top:4px;color:#748493;font-size:9px;line-height:1.25}
+    .scoreboard-note{margin:10px 0 0;color:var(--muted);font-size:10px;line-height:1.35}
+    .lower-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,.75fr);gap:14px;margin-top:14px}
+    .chart-panel,.ops-panel{padding:16px}
+    .chart-panel .panel-head,.ops-panel .panel-head{margin-bottom:8px}
+    #levelChart{display:block;width:100%;height:auto;margin-top:2px}
+    .chart-foot{display:flex;justify-content:space-between;gap:10px;color:var(--muted);font-size:10px;margin-top:5px}
+    .chart-foot strong{color:var(--ink)}
+    .ops-list{display:grid;gap:7px;margin:5px 0 14px}
+    .ops-item{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #edf1f5}
+    .ops-icon{width:25px;height:25px;display:grid;place-items:center;border-radius:7px;background:#eaf7fa;color:#227e92;font-size:12px;font-weight:850}
+    .ops-icon.fire{background:#f9e8eb;color:#a63c4c}
+    .ops-icon.route{background:#fff2dc;color:#96621b}
+    .ops-item strong{display:block;color:var(--navy);font-size:11px}
+    .ops-item span{display:block;color:var(--muted);font-size:10px;margin-top:2px}
+    .ops-status{font-family:var(--mono);font-size:9px;font-weight:850;text-align:right;color:#526274}
+    .ops-status.active{color:#24745d}
+    .ops-status.priority{color:#ad3548}
+    .log-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 7px}
+    .log-title span{color:var(--muted);font-size:10px}
+    .log-list{display:grid;gap:5px;max-height:147px;overflow:auto}
+    .log-row{display:grid;grid-template-columns:53px minmax(0,1fr);gap:7px;padding:6px 0;border-bottom:1px solid #edf1f5;font-size:10px}
+    .log-row time{color:var(--blue);font-family:var(--mono);font-weight:700}
+    .log-row span{color:var(--muted)}
+    .provenance{margin-top:14px;overflow:hidden}
+    .provenance summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 18px;color:var(--navy);font-weight:800;cursor:pointer}
+    .provenance summary::-webkit-details-marker{display:none}
+    .provenance summary:after{content:"+";color:var(--blue);font-size:18px;font-weight:400}
+    .provenance[open] summary:after{content:"−"}
+    .provenance-body{border-top:1px solid var(--line);padding:15px 18px 18px}
+    .provenance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .source-box{padding:11px 12px;background:var(--panel-soft);border-radius:9px}
+    .source-box h3{font-size:12px;margin-bottom:5px}
+    .source-box p{color:var(--muted);font-size:11px;margin:0}
+    .source-box code{font-family:var(--mono);font-size:10px;overflow-wrap:anywhere;color:#4a5f75}
+    .limitation{margin-top:13px;padding:11px 12px;background:#fff9ed;border-left:3px solid var(--orange);border-radius:0 8px 8px 0;color:#715b2c;font-size:11px}
+    .footer{padding:18px 2px 0;color:#7b8a99;font-size:10px;display:flex;justify-content:space-between;gap:12px}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    @keyframes mapFocusPulse{0%,100%{opacity:.95}50%{opacity:.42}}
+    #eventMap .zone-marker.selected .zone-ring{animation:mapFocusPulse 2.4s ease-in-out infinite}
+    @media (pointer:coarse){
+      .teaser-action,.mode-button,.map-mode-button,.map-alt-button,.icon-button,.primary-button,.secondary-button,.state-tools button{min-height:44px}
+      .zone-button{min-height:44px}
+      .step-button{min-height:44px}
+      .check-line{min-height:44px;align-items:center}
+      .field input,.field select{min-height:44px}
+    }
+    @media (prefers-reduced-motion:reduce){#eventMap .zone-marker.selected .zone-ring{animation:none}}
+    @media (max-width:1080px){
+      .workspace{grid-template-columns:minmax(0,1fr) 320px}
+      .map-head{display:block}
+      .map-legend{justify-content:flex-start;margin-top:11px;max-width:none}
+      .map-reading-strip{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+      .reading-arrow{display:none}
+      .validation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .scoreboard-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .lower-grid{grid-template-columns:1fr}
+    }
+    @media (max-width:780px){
+      .app{padding:0 12px 28px}
+      .topbar{margin:0 -12px;padding:0 15px;min-height:60px}
+      .crumb{display:none}
+      .safety-bar{display:block}
+      .mode-switch{justify-content:flex-start;margin-top:9px}
+      .intro{display:block;padding-top:24px}
+      h1{font-size:27px}
+      .mode-badge{margin-top:15px}
+      .model-strip,.workspace{grid-template-columns:1fr}
+      .model-strip{display:flex;flex-direction:column}
+      .decision-teaser{order:1}
+      .model-panel{order:2}
+      .decision-teaser{min-height:0}
+      .brief-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .workspace{gap:13px;display:flex;flex-direction:column}
+      .step-button{min-height:44px}
+      .time-scrubber input{height:44px}
+      .rail{display:contents}
+      .rail>.event-panel{order:1}
+      .map-column{order:2;width:100%}
+      .rail>#decisionPanel{order:3}
+      .rail>.people-panel{order:4}
+      .rail>.priority-panel{order:5}
+      .rail>.shelter-panel{order:6}
+      .map-wrap{margin:0 8px}
+      #eventMap{min-height:300px}
+      #eventMap.map-focus-mode .zone-map-code{font-size:24px !important;font-weight:900 !important}
+      #eventMap.map-focus-mode .zone-map-text{display:none !important}
+      #eventMap.map-focus-mode .service-label{font-size:18px !important;font-weight:900 !important}
+      #eventMap.map-focus-mode .route-label{font-size:16px !important;font-weight:900 !important}
+      .map-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+      .map-mode-hint{grid-column:1/-1;text-align:left}
+      .map-caption{display:block}
+      .map-caption .caption-limit{text-align:left;margin-top:5px}
+      .provenance-grid{grid-template-columns:1fr}
+    }
+    @media (max-width:780px) and (pointer:coarse){.time-scrubber input{height:44px}.step-button{min-height:44px}}
+    @media (max-width:500px){
+      .brand-sub{display:none}
+      .safety-copy{grid-template-columns:1fr;gap:3px}
+      .safety-copy strong{grid-column:auto}
+      .mode-switch{display:grid;grid-template-columns:1fr;gap:5px}
+      .mode-button{text-align:left}
+      .model-cards{grid-template-columns:1fr}
+      .model-panel .panel-head{display:block}
+      .model-panel .snapshot{display:block;margin-top:7px;text-align:left}
+      .model-foot{display:block}
+      .model-foot span{display:block;margin-top:5px}
+      .coverage-note{display:block}
+      .coverage-label{display:block;margin-bottom:3px}
+      .lower-grid{margin-top:12px}
+      .chart-panel,.ops-panel{padding:13px}
+      .scoreboard-panel{padding:13px}
+      .scoreboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+      .map-toolbar{display:block}
+      .map-modes{margin-bottom:6px}
+      .map-alt-button{width:100%;text-align:left}
+      .map-mode-hint{display:block;margin-top:6px;text-align:left}
+      .map-reading-strip{grid-template-columns:1fr;gap:5px;margin:0 12px 9px}
+      .reading-arrow{display:none}
+      .reading-step{min-height:46px}
+      .map-readable-summary{grid-template-columns:1fr;margin:8px 8px 0}
+      #eventMap.map-focus-mode .route-label{display:none !important}
+      .map-head{padding:14px 14px 9px}
+      .map-caption{padding:9px 14px 13px}
+      .step-track{gap:1px}
+      .step-button .step-name{font-size:10px}
+      .event-clock{padding-top:7px}
+      .event-brief{padding:13px}
+      .event-brief .panel-head{display:flex}
+      .event-brief .panel-head .brief-badge{margin-top:0}
+      .brief-grid,.validation-grid{grid-template-columns:1fr}
+      .validation-head{align-items:flex-start;flex-direction:column;gap:4px}
+      .measurement-grid{grid-template-columns:1fr}
+    }
+  </style>
+  <link rel="stylesheet" href="../assets/css/gestor_chrome.css?v=47f4576efcd337b3">
+<link rel="stylesheet" href="../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+  <a class="skip-link" href="#decisionPanel">Pular para a decisão atual</a>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">P</span>
+        <span>PREVINE</span>
+        <span class="brand-sub">SALA DE DECISÃO</span>
+      </div>
+      <div class="top-spacer"></div>
+      <div class="crumb">Santa Tereza · <a href="estudo-caso-territorio.html">estudo territorial</a></div>
+      <div class="top-status"><i class="top-status-dot"></i><span>SIMULAÇÃO LOCAL</span></div>
+    </header>
+
+    <section class="safety-bar" aria-label="Estado de uso da plataforma">
+      <div class="safety-copy">
+        <span class="safety-label">EXERCÍCIO DE MESA</span>
+        <strong>NÃO USAR PARA ORIENTAR EVACUAÇÃO REAL</strong>
+        <span id="modeStatus" role="status" aria-live="polite">Dados incorporados; as ações ficam somente neste navegador.</span>
+      </div>
+      <div class="mode-switch" role="group" aria-label="Modo de uso">
+        <button type="button" class="mode-button active" data-operating-mode="exercise" aria-pressed="true">Exercício</button>
+        <button type="button" class="mode-button locked" data-operating-mode="live" aria-pressed="false">Ao vivo · bloqueado</button>
+        <button type="button" class="mode-button locked" data-operating-mode="public" aria-pressed="false">Mensagem pública · bloqueado</button>
+      </div>
+    </section>
+
+    <section class="intro">
+      <div>
+        <div class="eyebrow">Estudo de caso · resposta à inundação</div>
+        <h1>Quando a previsão vira resposta</h1>
+        <p>Uma Defesa Civil recebe uma janela de antecedência e precisa escolher: quem sai primeiro, qual corredor ainda fecha, quantas pessoas cabem no abrigo e onde posicionar o primeiro reconhecimento.</p>
+      </div>
+      <div class="mode-badge"><i></i>ações registradas apenas no exercício</div>
+    </section>
+
+    <section class="model-strip" aria-label="Sinal da rede neural e pergunta do plantão">
+      <div class="panel model-panel">
+        <div class="panel-head">
+          <div>
+            <div class="kicker">Sinal da RNA · estação 86472600</div>
+            <h2>Janela de 8 horas</h2>
+            <p>O modelo prevê a cota na estação. A conversão para cada rua ainda precisa de validação espacial.</p>
+          </div>
+          <div class="snapshot">rodada 28/08/2026 20:00 · última telemetria 28/08/2026 20:45 −03:00 = 2,76 m · idade na consulta 48 min · fonte sem offset declarado · não é feed ao vivo</div>
+        </div>
+        <div class="model-cards">
+          <article class="model-card reference">
+            <div class="model-card-top"><span class="model-name" id="v001Label">8h V001</span><span class="model-pill">menor MAE · experimental</span></div>
+            <div class="model-level"><strong id="v001Level">—</strong><span>snapshot · horizonte 8h</span></div>
+            <div class="model-meta"><span>base da rodada <b id="v001Now">—</b></span><span>últ. observado <b id="v001Observed">—</b></span><span>MAE 24h <b id="v001Mae">—</b></span><span id="v001Status" class="status-pill attention">—</span></div>
+          </article>
+          <article class="model-card shadow">
+            <div class="model-card-top"><span class="model-name" id="v002Label">8h V002</span><span class="model-pill">sombra · comparativo</span></div>
+            <div class="model-level"><strong id="v002Level">—</strong><span>snapshot · horizonte 8h</span></div>
+            <div class="model-meta"><span>base da rodada <b id="v002Now">—</b></span><span>últ. observado <b id="v002Observed">—</b></span><span>MAE 24h <b id="v002Mae">—</b></span><span id="v002Status" class="status-pill normal">—</span></div>
+          </article>
+        </div>
+        <div class="model-foot">
+          <span>contrato de entrada: <strong id="inputContract">hourly_exact_v1</strong> · sem interpolação · grade 22/07 independente</span>
+          <span>cota de referência do feed: <strong id="bankfull">—</strong></span>
+        </div>
+        <div class="coverage-note"><span class="coverage-label">limite de interpretação</span><span>V001 e V002 informam a estação em 8h. A grade espacial começa em 4,24 m e sobe 40 cm/h como hipótese didática independente; não é uma conversão da RNA nem uma previsão adicional para T+12h.</span></div>
+      </div>
+      <aside class="panel decision-teaser">
+        <div class="teaser-kicker">exercício · próximo passo pré-preparado</div>
+        <strong id="teaserTitle">Qual área precisa de decisão agora?</strong>
+        <p id="teaserText">Avance o cenário e observe quando a hipótese perde a janela e exige replanejamento.</p>
+        <div class="teaser-command" aria-label="Resumo da resposta">
+          <div><span>papel a ensaiar</span><b id="teaserOwner">—</b></div>
+          <div><span>prazo</span><b id="teaserDeadline">—</b></div>
+          <div><span>destino</span><b id="teaserDestination">—</b></div>
+          <div><span>próximo passo no exercício</span><b id="teaserNext">—</b></div>
+        </div>
+        <div class="teaser-metrics">
+          <div class="teaser-metric"><span>estimativa no recorte</span><b id="teaserPeople">—</b></div>
+          <div class="teaser-metric"><span>vagas livres</span><b id="teaserShelter">—</b></div>
+        </div>
+        <span id="teaserGate" class="teaser-gate">bloqueado até confirmar rota, abrigo e comunicação</span>
+        <button id="teaserAction" class="teaser-action" type="button" disabled>Confirmar requisitos antes de registrar</button>
+      </aside>
+    </section>
+
+    <section class="panel event-brief" aria-labelledby="eventBriefTitle">
+      <div class="panel-head">
+        <div>
+          <div class="kicker">Briefing do evento · antes de agir</div>
+          <h2 id="eventBriefTitle">Quando “vai inundar tudo” deixa de ser uma frase e vira uma sequência</h2>
+          <p>Este quadro reúne o mínimo que a equipe precisa enxergar sob pressão: qual cenário está sendo ensaiado, o que ainda é desconhecido e qual confirmação precisa acontecer antes de orientar pessoas.</p>
+        </div>
+        <span class="brief-badge">V002 · exercício</span>
+      </div>
+      <div class="brief-grid">
+        <div class="brief-item"><span>identificador</span><strong>stz-22jul-scenario</strong><small>fixture controlado · não é evento em curso</small></div>
+        <div class="brief-item"><span>frescor do snapshot</span><strong id="freshnessStatus">UNKNOWN</strong><small id="freshnessNote">checando idade da última observação...</small></div>
+        <div class="brief-item"><span>cobertura espacial</span><strong>T+00:00 → T+05:54</strong><small>258 células · linha reta · CRS desconhecido</small></div>
+        <div class="brief-item"><span>destino cadastrado</span><strong>capacidade —</strong><small>Ginásio · abrir, lotação e acesso pendentes</small></div>
+      </div>
+      <div class="brief-alert" role="status"><strong>Regra de ouro:</strong> a previsão pode priorizar uma área, mas não autoriza evacuação. Primeiro confirme tempo, rua/ponte, abrigo, pessoas, comunicação e recurso. Se o dado estiver <strong>UNKNOWN</strong> ou <strong>STALE</strong>, a ação fica bloqueada.</div>
+      <div class="validation-head">
+        <h3>Pré-checagem do exercício · marque apenas o que foi conferido</h3>
+        <span id="validationProgress" class="validation-progress" role="status" aria-live="polite">0/7 confirmadas no exercício</span>
+      </div>
+      <div id="validationChecklist" class="validation-grid" aria-label="Checklist de pré-validação">
+        <label class="validation-item"><input type="checkbox" data-validation="forecast"> <span>Fonte, horário, fuso, validade e qualidade do sinal</span></label>
+        <label class="validation-item"><input type="checkbox" data-validation="spatial"> <span>Cota, datum/CRS, mancha e limite de cobertura</span></label>
+        <label class="validation-item"><input type="checkbox" data-validation="routes"> <span>Rua, ponte, bloqueio, declividade e acessibilidade</span></label>
+        <label class="validation-item"><input type="checkbox" data-validation="shelter"> <span>Abertura, capacidade, ocupação, acesso e alternativa</span></label>
+        <label class="validation-item"><input type="checkbox" data-validation="people"> <span>Cobertura comunitária e necessidades sem expor dados pessoais</span></label>
+        <label class="validation-item"><input type="checkbox" data-validation="comms"> <span>Mensagem, canal, recebimento e alternativa</span></label>
+        <label class="validation-item"><input type="checkbox" data-validation="resources"> <span>Equipe, veículo, ETA, iluminação e combustível</span></label>
+      </div>
+      <p id="validationNote" class="validation-note">Nenhuma confirmação registrada. Este checklist prepara a conversa; não libera alerta, despacho ou navegação.</p>
+      <div class="status-legend" aria-label="Legenda de estados">
+        <span class="status-token confirmed"><i></i>CONFIRMADO · responsável + evidência</span>
+        <span class="status-token pending"><i></i>PENDENTE · falta conferência</span>
+        <span class="status-token unknown"><i></i>UNKNOWN · não tratar como zero/seguro</span>
+        <span class="status-token stale"><i></i>STALE · fora da validade</span>
+        <span class="status-token blocked"><i></i>BLOQUEADO · não executar</span>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <aside class="rail" aria-label="Controles do estudo de caso">
+        <section class="panel event-panel">
+          <div class="rail-head">
+            <div>
+              <div class="kicker">Plano preparado</div>
+              <h3>Quando o evento começa</h3>
+            </div>
+            <span id="phaseBadge" class="phase">recebimento</span>
+          </div>
+          <div class="event-clock">
+            <div><span class="clock-label">tempo do evento</span><strong id="eventClock" class="clock-value" role="status" aria-live="polite">T+00:00</strong></div>
+            <div style="text-align:right"><span class="clock-label">cota do cenário</span><strong id="eventLevel" class="level-value">4,24 m</strong></div>
+          </div>
+          <div class="command-strip"><div><span>nível do exercício</span><strong id="commandStatus">observação</strong></div><span id="commandRule">sem despacho real</span></div>
+          <div id="stepTrack" class="step-track" aria-label="Etapas do evento"></div>
+          <div class="time-scrubber"><div id="timeScrubberHelp" class="scrubber-label"><span>arraste para avançar</span><span>0 → 12 h · inclui o limite T+05:54</span></div><input id="timeScrubber" type="range" min="0" max="8" step="1" value="0" aria-label="Avançar o tempo do evento" aria-describedby="timeScrubberHelp eventClock phaseBadge"></div>
+          <div class="transport">
+            <button id="prevStep" class="icon-button" type="button" aria-label="Voltar uma etapa">‹</button>
+            <button id="playStep" class="primary-button" type="button">Iniciar avanço automático</button>
+            <button id="nextStep" class="icon-button" type="button" aria-label="Avançar uma etapa">›</button>
+          </div>
+          <div class="state-tools" role="group" aria-label="Registro local do exercício">
+            <button id="saveState" type="button">Salvar neste navegador</button>
+            <button id="resetState" type="button">Reiniciar registro</button>
+            <span id="saveStateStatus" class="state-status" role="status" aria-live="polite">sem salvamento local</span>
+          </div>
+          <p class="panel-note">A sequência já foi organizada antes da crise: identificar, acionar, retirar e reavaliar. Avance devagar ou clique direto na etapa.</p>
+        </section>
+
+        <section id="decisionPanel" class="panel decision-panel" tabindex="-1" aria-labelledby="decisionTitle">
+          <div class="decision-top"><span class="kicker">Decisão a ensaiar</span><span id="decisionTag" class="decision-tag warning">—</span></div>
+          <div id="decisionTitle" class="decision-title">—</div>
+          <p id="decisionBody" class="decision-body">—</p>
+          <div class="decision-facts">
+            <div class="fact"><span>janela até a água</span><b id="decisionDeadline">—</b></div>
+            <div class="fact"><span>tempo de segurança · hipótese</span><b id="decisionMargin">—</b></div>
+          </div>
+          <div class="route-compare" aria-label="Comparação dos corredores preliminares">
+            <div class="route-compare-head"><span>comparação de corredores</span><span>estimativas do exercício</span></div>
+            <div id="safeRouteOption" class="route-option">
+              <div class="route-option-top"><span class="route-name"><i class="route-swatch"></i><strong>corredor A · maior cota (hipótese)</strong></span><span id="safeRouteState" class="route-state">—</span></div>
+              <div class="route-option-meta"><span><b id="safeRouteDistance">—</b><small>distância geométrica</small></span><span><b id="safeRouteWalk">—</b><small>tempo didático</small></span><span><b id="safeRouteMargin">—</b><small>tempo de segurança · hipótese</small></span></div>
+            </div>
+            <div id="shortRouteOption" class="route-option">
+              <div class="route-option-top"><span class="route-name"><i class="route-swatch short"></i><strong>corredor B · trajeto curto (hipótese)</strong></span><span id="shortRouteState" class="route-state">—</span></div>
+              <div class="route-option-meta"><span><b id="shortRouteDistance">—</b><small>distância geométrica</small></span><span><b id="shortRouteWalk">—</b><small>tempo didático</small></span><span><b id="shortRouteMargin">—</b><small>tempo de segurança · hipótese</small></span></div>
+            </div>
+            <div class="route-compare-note">Leitura do exercício: “maior cota” representa menor exposição relativa. A margem usa 54 m/min para um perfil didático único; não separa caminhada, transporte assistido e resgate, e não é distância viária validada.</div>
+          </div>
+          <div id="safetyGate" class="safety-gate" aria-label="Confirmações antes da ação">
+            <div class="safety-gate-head"><span>confirmações antes da ação</span><strong id="gateStatus">bloqueado</strong></div>
+            <div id="routeCheckContext" class="confirmation-context">Z-01 · corredor preliminar · confirmação por fazer</div>
+            <div class="gate-checks">
+              <label class="check-line"><input id="routeFieldCheck" type="checkbox"> rua/ponte confirmadas em campo</label>
+              <label class="check-line"><input id="communicationReady" type="checkbox"> canal e mensagem preparados</label>
+              <label class="check-line"><input id="alternativeRouteFieldCheck" type="checkbox"> corredor alternativo confirmado se o principal fechar</label>
+            </div>
+            <details class="confirmation-details" open>
+              <summary>Responsável, canal e evidência</summary>
+              <div class="confirmation-grid">
+                <div class="field"><label for="routeVerifier">quem confirmou a rota?</label><input id="routeVerifier" type="text" placeholder="função / equipe"></div>
+                <div class="field"><label for="routeEvidence">referência da rota</label><input id="routeEvidence" type="text" placeholder="vistoria / chamado"></div>
+                <div class="field"><label for="alternativeRouteVerifier">quem confirmou a alternativa?</label><input id="alternativeRouteVerifier" type="text" placeholder="função / equipe"></div>
+                <div class="field"><label for="alternativeRouteEvidence">referência da alternativa</label><input id="alternativeRouteEvidence" type="text" placeholder="vistoria / chamado"></div>
+                <div class="field"><label for="communicationResponsible">quem prepara a mensagem?</label><input id="communicationResponsible" type="text" placeholder="função / equipe"></div>
+                <div class="field"><label for="communicationChannel">canal de comunicação</label><input id="communicationChannel" type="text" placeholder="rádio / telefone / outro"></div>
+                <div class="field"><label for="communicationAlternate">canal alternativo (se necessário)</label><input id="communicationAlternate" type="text" placeholder="ponto de encontro / rádio reserva"></div>
+                <div class="field"><label for="confirmationWhen">quando foi conferido?</label><input id="confirmationWhen" type="text" placeholder="28/08 · 14:20 BRT"></div>
+                <div class="field"><label for="confirmationSource">fonte / observação</label><input id="confirmationSource" type="text" placeholder="sem dados pessoais"></div>
+              </div>
+            </details>
+            <p id="gateNote">O plano continua bloqueado até confirmar rota, abrigo e comunicação. As marcações são apenas do exercício.</p>
+          </div>
+          <div id="decisionCallout" class="decision-callout">—</div>
+          <div class="action-stack">
+            <button id="evacAction" class="primary-button" type="button">Registrar decisão</button>
+            <button id="dispatchAction" class="secondary-button" type="button">Registrar tarefa local · exercício</button>
+            <button id="shelterAction" class="secondary-button" type="button" aria-describedby="shelterSpatialNote capacityNote" disabled>Abrigo bloqueado · falta evidência</button>
+          </div>
+          <details class="message-draft">
+            <summary>Mensagem preparada · rascunho para aprovação</summary>
+            <p id="messageDraft">—</p>
+            <div class="message-meta-grid">
+              <div class="field"><label for="messageAudience">público / destinatário</label><input id="messageAudience" type="text" placeholder="liderança / comunidade"></div>
+              <div class="field"><label for="messageApprover">aprovador no exercício</label><input id="messageApprover" type="text" placeholder="função responsável"></div>
+              <div class="field"><label for="messageValidity">validade do rascunho</label><input id="messageValidity" type="text" placeholder="até reavaliar"></div>
+              <div class="field"><label for="messageVersion">versão da mensagem</label><input id="messageVersion" type="text" placeholder="v1 · exercício"></div>
+            </div>
+            <p>Preencha os metadados antes de copiar. O texto copiado recebe o prefixo “RASCUNHO DO EXERCÍCIO”; continua sendo rascunho até aprovação formal e confirmação de entrega.</p>
+            <button id="copyMessage" class="secondary-button" type="button">Copiar texto do exercício</button>
+          </details>
+          <div id="liveRegion" class="sr-only" role="status" aria-live="polite"></div>
+        </section>
+
+        <section class="panel people-panel">
+          <div class="rail-head">
+            <div>
+              <div class="kicker">Pessoas</div>
+              <h3>Quem precisa de apoio?</h3>
+            </div>
+            <span class="status-pill attention">sem nomes/endereço</span>
+          </div>
+          <p class="panel-note people-note">A estimativa territorial não é uma lista de famílias. Atualize apenas contagens confirmadas no exercício; dados individuais devem ficar em cadastro protegido. Campo vazio = ainda não informado.</p>
+          <div class="people-grid">
+          <div class="people-count"><span>estimadas no recorte</span><b id="peopleEstimated">—</b><small id="peopleEstimatedMeta">estimativa de apoio · IBGE 2022 · raio de 900 m</small></div>
+            <div class="field"><label for="peopleToShelter">demanda prevista para este abrigo</label><input id="peopleToShelter" aria-describedby="peopleStatus peopleEstimatedMeta" type="number" min="0" step="1" value="" placeholder="—" inputmode="numeric"></div>
+            <div class="field"><label for="peopleContacted">contatadas</label><input id="peopleContacted" aria-describedby="peopleStatus peopleEstimatedMeta" type="number" min="0" step="1" value="" placeholder="—" inputmode="numeric"></div>
+            <div class="field"><label for="peopleDeparted">saíram</label><input id="peopleDeparted" aria-describedby="peopleStatus peopleEstimatedMeta" type="number" min="0" step="1" value="" placeholder="—" inputmode="numeric"></div>
+            <div class="field"><label for="peopleArrived">chegaram</label><input id="peopleArrived" aria-describedby="peopleStatus peopleEstimatedMeta" type="number" min="0" step="1" value="" placeholder="—" inputmode="numeric"></div>
+            <div class="field"><label for="peopleUnlocated">não localizadas</label><input id="peopleUnlocated" aria-describedby="peopleStatus peopleEstimatedMeta" type="number" min="0" step="1" value="" placeholder="—" inputmode="numeric"></div>
+          </div>
+          <div id="peopleStatus" class="people-status" role="status" aria-live="polite">sem contagem operacional confirmada · contatadas: — · saíram: — · chegaram: — · não localizadas: —</div>
+          <details class="needs-details">
+            <summary>Necessidades a confirmar</summary>
+            <div class="needs-grid">
+              <label class="check-line"><input type="checkbox" data-need="transport"> transporte assistido</label>
+              <label class="check-line"><input type="checkbox" data-need="health"> saúde / medicação</label>
+              <label class="check-line"><input type="checkbox" data-need="care"> crianças / idosos</label>
+              <label class="check-line"><input type="checkbox" data-need="animals"> animais</label>
+              <label class="check-line"><input type="checkbox" data-need="mobility"> mobilidade reduzida / equipamento</label>
+              <label class="check-line"><input type="checkbox" data-need="communication"> comunicação alternativa</label>
+            </div>
+          </details>
+        </section>
+
+        <section class="panel priority-panel">
+          <div class="rail-head">
+            <div>
+              <div class="kicker">Prioridade</div>
+                <h3>Fila de resposta</h3>
+              </div>
+            <small>ordem indicativa · clique para abrir</small>
+          </div>
+          <div id="zoneList" class="zone-list"></div>
+          <p class="panel-note">A ordem é uma sugestão do exercício, baseada na janela e na rota. As populações são recortes de apoio em raio de 900 m sobre a Grade Estatística IBGE 2022; podem se sobrepor e não devem ser somadas.</p>
+        </section>
+
+        <section class="panel shelter-panel">
+          <div class="rail-head">
+            <div>
+              <div class="kicker">Abrigo</div>
+              <h3 id="shelterName">Ginásio de Esportes</h3>
+            </div>
+            <span id="shelterState" class="status-pill attention">capacidade não confirmada</span>
+          </div>
+          <div class="input-grid">
+            <div class="field"><label for="shelterCapacity">capacidade informada · confirmar</label><input id="shelterCapacity" type="number" min="0" step="1" value="" placeholder="ex.: 180"></div>
+            <div class="field"><label for="shelterOccupied">ocupação informada · confirmar</label><input id="shelterOccupied" type="number" min="0" step="1" value="" placeholder="ex.: 40"></div>
+          </div>
+          <div class="shelter-validation">
+            <label class="check-line"><input id="shelterVerified" type="checkbox"> capacidade e abertura confirmadas no exercício</label>
+            <label class="check-line"><input id="shelterAccessible" type="checkbox"> acessibilidade e recursos confirmados</label>
+            <div class="input-grid">
+              <div class="field"><label for="shelterVerifier">quem conferiu?</label><input id="shelterVerifier" type="text" placeholder="função / equipe"></div>
+              <div class="field"><label for="shelterEvidence">referência da vistoria</label><input id="shelterEvidence" type="text" placeholder="registro / chamada"></div>
+            </div>
+            <div class="field"><label for="shelterOverflow">ponto de transbordo · se necessário</label><input id="shelterOverflow" type="text" placeholder="não cadastrado"></div>
+            <div class="input-grid">
+              <div class="field"><label for="shelterOverflowCapacity">capacidade do transbordo</label><input id="shelterOverflowCapacity" type="number" min="0" step="1" placeholder="—"></div>
+              <div class="field"><label for="shelterOverflowLocation">local / referência</label><input id="shelterOverflowLocation" type="text" placeholder="não cadastrado"></div>
+              <div class="field"><label for="shelterOverflowResponsible">responsável local</label><input id="shelterOverflowResponsible" type="text" placeholder="a confirmar"></div>
+              <label class="check-line"><input id="shelterOverflowAccessible" type="checkbox"> acesso do transbordo confirmado</label>
+              <label class="check-line"><input id="shelterOverflowPlanConfirmed" type="checkbox"> destino alternativo e transporte confirmados no exercício</label>
+            </div>
+          </div>
+          <div class="capacity-line"><span>demanda registrada no destino</span><b id="shelterDemand">—</b></div>
+          <div class="capacity-line"><span>vagas livres · só após confirmação</span><b id="shelterAvailable">—</b></div>
+          <div id="capacityMeter" class="capacity-track" role="progressbar" aria-label="Ocupação inicial do abrigo" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="disponibilidade não confirmada"><div id="capacityFill" class="capacity-fill" style="width:0%"></div></div>
+          <p id="capacityNote" class="capacity-note">Os números iniciais são didáticos. Sem confirmação, a disponibilidade não entra na decisão.</p>
+          <p id="shelterSpatialNote" class="shelter-spatial-note" role="alert">Destino espacial pendente: o contrato usa a coordenada do Ginásio, mas o arquivo de rota ainda traz outro ponto placeholder. Não tratar este destino como reconciliado.</p>
+          <p class="panel-note">Fonte do ponto: Defesa Civil de Santa Tereza · capacidade publicada: não identificada no protótipo · coordenada e acesso precisam de conferência.</p>
+          <div class="municipal-context">
+            <div><b id="munPopulation">1.505</b><span>população municipal</span></div>
+            <div><b id="munOlder">553</b><span>pessoas 60+</span></div>
+            <div><b id="munPcd">128</b><span>PcD · 2 anos+</span></div>
+          </div>
+        </section>
+      </aside>
+
+      <section class="map-column" aria-label="Mapa e acompanhamento do evento">
+        <section class="panel map-panel">
+          <div class="map-head">
+            <div>
+              <div class="kicker">Mapa de decisão · leitura rápida</div>
+              <h2>Leia o mapa em três passos</h2>
+              <p id="mapSubhead">Comece pela área, passe pela hipótese de corredor e pare no destino até existir evidência de campo.</p>
+            </div>
+            <div class="map-legend" aria-label="Legenda do mapa">
+              <span class="legend-item"><i class="legend-dot urgent"></i>até 30 min</span>
+              <span class="legend-item"><i class="legend-dot soon"></i>31–60 min</span>
+              <span class="legend-item"><i class="legend-dot open"></i>mais de 60 min</span>
+              <span class="legend-item"><i class="route-swatch"></i>hipótese · não confirmada</span>
+            </div>
+          </div>
+          <div class="map-reading-strip" aria-label="Ordem de leitura da decisão">
+            <div class="reading-step area"><span class="reading-index">1</span><div class="reading-copy"><span>área em foco</span><strong id="mapOrderZone">Z-01</strong><em id="mapOrderTime">água em 54 min</em></div></div>
+            <span class="reading-arrow" aria-hidden="true">→</span>
+            <div class="reading-step route"><span class="reading-index">2</span><div class="reading-copy"><span>corredor</span><strong id="mapOrderRoute">A · hipótese</strong><em id="mapOrderRouteState">confirmar rua, ponte e acesso</em></div></div>
+            <span class="reading-arrow" aria-hidden="true">→</span>
+            <div class="reading-step destination"><span class="reading-index">3</span><div class="reading-copy"><span>destino</span><strong id="mapOrderDestination">Ginásio de Esportes</strong><em id="mapOrderDestinationState">capacidade e coordenada pendentes</em></div></div>
+          </div>
+          <div class="map-toolbar">
+            <div class="map-modes" role="group" aria-label="Modo de leitura do mapa">
+              <button type="button" class="map-mode-button active" data-map-mode="focus" aria-pressed="true">Foco · área + destino</button>
+              <button type="button" class="map-mode-button" data-map-mode="context" aria-pressed="false">Contexto · ver grade</button>
+            </div>
+            <button id="altRouteToggle" class="map-alt-button" type="button" aria-pressed="false">Mostrar hipótese B</button>
+            <span id="mapModeHint" class="map-mode-hint">Foco: só área, hipótese e destino. A grade fica em Contexto.</span>
+          </div>
+          <div class="map-wrap">
+            <svg id="eventMap" viewBox="0 0 860 410" role="group" aria-label="Mapa esquemático e interativo da grade preliminar de resposta em Santa Tereza">
+              <title>Mapa esquemático do evento</title>
+              <desc>No foco, o mapa mostra somente a área selecionada, as hipóteses de corredor e o destino. O contexto completo da grade pode ser aberto pelo botão acima.</desc>
+              <g id="mapBase"></g>
+              <g id="mapGrid"></g>
+              <g id="mapRoutes"></g>
+              <g id="mapZones"></g>
+              <g id="mapServices"></g>
+            </svg>
+            <div class="map-stamp"><b>GRADE 30 m</b> · cenário 22/07 · coordenadas lat/lon · CRS/EPSG não informado · abrigo e rota não reconciliados</div>
+            <div class="map-focus-card"><span>área em foco</span><strong id="mapFocusZone">—</strong><em id="mapFocusState">—</em></div>
+          </div>
+          <div id="mapReadableSummary" class="map-readable-summary" aria-live="polite">
+            <div><span>área selecionada</span><strong id="mapReadableZone">—</strong><small id="mapReadableZoneMeta">—</small></div>
+            <div><span>destino / corredor</span><strong id="mapReadableDestination">—</strong><small id="mapReadableRoute">—</small></div>
+          </div>
+          <div class="map-caption">
+            <span id="mapSummary"><strong>—</strong></span>
+            <span id="mapLimit" class="caption-limit">O mapa combina a grade da prova de conceito com pontos cadastrados. O ponto do abrigo foi recebido como referência e ainda precisa ser reconciliado com o destino seguro. As linhas são corredores sintéticos: confirme rua, ponte, acessibilidade e nível observado antes de orientar deslocamentos.</span>
+          </div>
+        </section>
+
+        <section class="panel scoreboard-panel" aria-labelledby="scoreboardTitle">
+          <div class="panel-head">
+            <div>
+              <div class="kicker">Aprendizado do exercício</div>
+              <h2 id="scoreboardTitle">O que a equipe precisa conseguir fazer sob pressão?</h2>
+              <p>Os indicadores ficam em branco até alguém registrar a evidência. “—” significa não coletado, não significa zero.</p>
+            </div>
+          </div>
+          <div id="scoreboard" class="scoreboard-grid" aria-live="polite">
+            <div class="score-item"><span>primeira decisão</span><strong id="metricFirstDecision">—</strong><small>minutos desde T+00:00</small></div>
+            <div class="score-item"><span>rota principal confirmada</span><strong id="metricRouteConfirmation">—</strong><small>responsável + evidência</small></div>
+            <div class="score-item"><span>não localizadas</span><strong id="metricUnlocated">—</strong><small>zona selecionada · confirmar</small></div>
+            <div class="score-item"><span>lacuna do abrigo</span><strong id="metricShelterGap">—</strong><small>recorte estimado − vagas livres · positivo = déficit</small></div>
+            <div class="score-item"><span>falhas críticas</span><strong id="metricCriticalFailures">—</strong><small>preenchido pelo observador</small></div>
+            <div class="score-item"><span>compreensão</span><strong id="metricMessageComprehension">—</strong><small>observação da mensagem</small></div>
+            <div class="score-item"><span>comunicação</span><strong id="metricCommunicationReady">—</strong><small>canal + responsável + alternativa</small></div>
+            <div class="score-item"><span>tarefa de recurso</span><strong id="metricResourceReady">—</strong><small>equipe + ETA + recebimento</small></div>
+            <div class="score-item"><span>contingência</span><strong id="metricContingencyResult">—</strong><small>aplicada e observada</small></div>
+          </div>
+          <p id="scoreboardNote" class="scoreboard-note">Ainda não há medição suficiente para julgar o método. Registre decisões, contagens confirmadas e observações do exercício.</p>
+        </section>
+
+        <div class="lower-grid">
+          <section class="panel chart-panel">
+            <div class="panel-head">
+              <div>
+                <div class="kicker">Perfil do evento</div>
+                <h2>Cota assumida ao longo do exercício</h2>
+                <p>Hipótese didática de aproximadamente 40 cm/h; não é continuação da previsão da RNA.</p>
+              </div>
+              <span id="chartCurrentLabel" class="snapshot">T+00:00</span>
+            </div>
+            <svg id="levelChart" viewBox="0 0 800 270" role="img" aria-label="Perfil da cota do cenário"></svg>
+            <div class="chart-foot"><span><strong>linha tracejada:</strong> cota de referência do feed RNA</span><span><strong id="chartForecastNote">—</strong></span></div>
+          </section>
+
+          <section class="panel ops-panel">
+            <div class="panel-head">
+              <div>
+                <div class="kicker">Quadro operacional</div>
+                <h2>Quem se move primeiro?</h2>
+                <p>Estado dos recursos no exercício para a área selecionada.</p>
+              </div>
+          </div>
+          <div id="opsList" class="ops-list"></div>
+            <details class="mission-details">
+              <summary>Detalhar tarefa local do exercício</summary>
+              <div class="mission-trigger"><span>gatilho do ensaio</span><strong id="missionTrigger">—</strong><small>condição didática para preparar reconhecimento; não é um chamado externo.</small></div>
+              <div class="mission-grid">
+                <div class="field"><label for="missionTeam">equipe / função a considerar</label><input id="missionTeam" type="text" placeholder="ex.: reconhecimento local"></div>
+                <div class="field"><label for="missionVehicle">recurso / viatura</label><input id="missionVehicle" type="text" placeholder="a confirmar"></div>
+                <div class="field"><label for="missionChannel">canal de contato</label><input id="missionChannel" type="text" placeholder="rádio / telefone"></div>
+                <div class="field"><label for="missionEta">ETA informada no exercício</label><input id="missionEta" type="text" placeholder="ex.: 20 min"></div>
+              </div>
+              <label class="check-line"><input id="missionReceived" type="checkbox"> recebimento simulado confirmado pela equipe</label>
+              <p id="missionStatus" class="mission-state">Nenhuma tarefa foi criada.</p>
+            </details>
+            <details class="measurement-panel">
+              <summary>Medir o exercício · observador</summary>
+              <div class="measurement-grid">
+                <div class="field"><label for="observer">observador / função</label><input id="observer" type="text" placeholder="sem dado pessoal desnecessário"></div>
+                <div class="field"><label for="messageComprehension">compreensão da mensagem</label><select id="messageComprehension"><option value="not_collected">não coletado</option><option value="understood">compreendida</option><option value="partial">parcial</option><option value="not_understood">não compreendida</option></select></div>
+                <div class="field"><label for="criticalFailures">falhas críticas observadas</label><input id="criticalFailures" type="number" min="0" step="1" placeholder="—" inputmode="numeric"></div>
+                <div class="field"><label for="measurementNote">nota curta do observador</label><input id="measurementNote" type="text" placeholder="o que travou ou ajudou?"></div>
+              </div>
+              <p id="measurementStatus" class="measurement-note">Primeira decisão e confirmação de rota serão marcadas pelos registros da página. Não registrar nomes, endereços ou dados sensíveis.</p>
+            </details>
+            <details class="contingency-panel">
+              <summary>Se o plano falhar</summary>
+              <div class="field"><label for="contingencySelect">situação para ensaiar</label><select id="contingencySelect"><option value="route">rota principal fechada</option><option value="shelter">abrigo lotado</option><option value="comms">sem comunicação</option><option value="night">noite / baixa visibilidade</option></select></div>
+              <p id="contingencyText">Acionar reconhecimento, bloquear a orientação a pé e mudar para o plano alternativo validado.</p>
+              <button id="contingencyApply" class="secondary-button" type="button">Aplicar cenário ao exercício</button>
+              <div class="field"><label for="contingencyOutcome">resultado observado · após aplicar</label><input id="contingencyOutcome" type="text" placeholder="o que resolveu ou travou?" /></div>
+              <span id="contingencyStatus" class="contingency-status">Nenhuma contingência aplicada.</span>
+            </details>
+            <div class="log-title"><h3>Registro do exercício</h3><button id="exportLog" class="export-button" type="button">Exportar registro local</button></div>
+            <div id="logList" class="log-list" aria-live="polite"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <details class="panel provenance">
+      <summary>Proveniência, hipóteses e limites do V002</summary>
+      <div class="provenance-body">
+        <div class="provenance-grid">
+          <div class="source-box">
+            <h3>Sinal da rede neural</h3>
+            <p>Snapshot local de <code>previsao_ao_vivo.json</code>: 8h V001 publicado como experimental e 8h V002 em sombra/comparativo. O V002 tem menor MAE recente no snapshot, e permanece em acompanhamento experimental.</p>
+          </div>
+          <div class="source-box">
+            <h3>Evento espacial</h3>
+            <p>Grade de 30 m do protótipo <code>rota_fuga_santa_tereza_cenario.json</code>. A chegada da água e a margem vêm do cenário de cheia com subida aproximada de 40 cm/h, referência 22/07.</p>
+          </div>
+          <div class="source-box">
+            <h3>Moradores e vulnerabilidade</h3>
+            <p>População municipal e pessoas 60+/PcD vêm do Censo 2022. Os valores das zonas são agregações de apoio da Grade Estatística de 200 m em raio de 900 m; não são contagem de domicílios ameaçados nem substituem cadastro local.</p>
+          </div>
+          <div class="source-box">
+            <h3>Resposta e recursos</h3>
+            <p>O Ginásio de Esportes é um ponto cadastrado/adotado como encontro em Santa Tereza, mas sua capacidade não foi publicada. Não há ponto de bombeiros publicado no município; o quadro mostra a unidade catalogada mais próxima, em Muçum.</p>
+          </div>
+          <div class="source-box">
+            <h3>Contrato do exercício</h3>
+            <p><a href="../assets/data/estudo_caso_resposta_v002.json">Abrir o contrato V002</a>: evento, horizonte, estados UNKNOWN/STALE, checklist, métricas, contingências, fontes e critérios de parada.</p>
+          </div>
+        </div>
+        <div class="limitation"><strong>Regra de segurança:</strong> esta página é um estudo de caso. A “rota mais segura” ainda é um corredor preliminar baseado em grade e heurística de tempo — não uma rota viária validada. Antes de usar em campo, incorporar ruas/declividades, pontes e bloqueios observados, acessibilidade, capacidade vistoriada do abrigo e confirmação da Defesa Civil.</div>
+      </div>
+    </details>
+
+    <footer class="footer">
+      <span>PREVINE · estudo de caso de resposta · V002 · versão 0.3</span>
+      <span>arquivo autônomo · dados incorporados · sem conexão externa</span>
+    </footer>
+  </div>
+
+  <script src="../assets/generated/587cfe93950ea372f8a4c296.js"></script>
+  <script src="../assets/js/gestor_chrome.js?v=4cbcb731905fd8f1" data-page="resposta" data-place="santa"></script>
+</body>
+</html>

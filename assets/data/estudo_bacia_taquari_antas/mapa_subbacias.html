@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sub-bacias e fozes · Taquari-Antas</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root { --ink:#1a303f; --muted:#5d7380; --line:#d7e4e8; --accent:#0a6f9c; --warn:#9a5b12; --car:#c45c16; }
+    body { margin:0; color:var(--ink); font:16px/1.5 "Source Sans 3",Segoe UI,sans-serif; background:linear-gradient(165deg,#eef7f8,#fff9f2); }
+    main { max-width:1180px; margin:auto; padding:24px 16px 56px; }
+    header, section { background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px; margin-bottom:14px; box-shadow:0 10px 26px #1a303f12; }
+    h1 { margin:0 0 8px; font:700 clamp(26px,4vw,40px)/1.08 "Fraunces",Georgia,serif; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .notice { border-left:5px solid var(--warn); background:#fff7e8; color:#6d4810; padding:12px 14px; border-radius:10px; }
+    .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+    .stat { border:1px solid var(--line); border-radius:12px; padding:12px; background:#f7fcfc; }
+    .stat strong { display:block; font-size:26px; color:var(--accent); }
+    #map { height:540px; border-radius:14px; border:1px solid var(--line); }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th,td { padding:8px; border-bottom:1px solid var(--line); text-align:left; }
+    th { background:#eef6f7; } td.num { text-align:right; }
+    .ugs { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+    .ug { border:1px solid var(--line); border-radius:12px; padding:12px; background:#f8fcfc; }
+    .ug h3 { margin:0 0 6px; font-size:1rem; }
+    .ug ul { margin:0; padding-left:18px; }
+    .muted { color:var(--muted); font-size:12px; }
+    a { color:#056999; font-weight:700; }
+    @media (max-width:800px) { .grid,.ugs { grid-template-columns:1fr; } #map { height:380px; } }
+  </style>
+<link rel="stylesheet" href="../../../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../../../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../../../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../../../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../../../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../../../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../../../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../../../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<main>
+  <header>
+    <div class="eyebrow">Estudo · sub-bacias oficiais + fozes</div>
+    <h1>32 sub-bacias no mapa, sem inventar HEC</h1>
+    <p class="muted">2026-09-08T22:22:59.281987+00:00</p>
+    <div class="notice"><strong>Leitura:</strong> O PREVINE em Mucum nao ve Guapore nem Forqueta. Modelar so o corredor Ate Mucum nao e modelar a bacia Taquari-Antas.</div>
+  </header>
+  <section>
+    <div class="grid">
+      <div class="stat"><strong>32</strong><span>sub-bacias IEDE (Q040)</span></div>
+      <div class="stat"><strong>7</strong><span>UGs (G040)</span></div>
+      <div class="stat"><strong>26,526</strong><span>km² approx soma das 7 UGs</span></div>
+    </div>
+  </section>
+  <section>
+    <h2>Mapa</h2>
+    <div id="map"></div>
+    <p class="muted">Poligonos = 7 UGs. Pontos azuis = controles PREVINE. Pontos âmbar = fozes BHO6 (Prata-sistema, Carreiro, Guapore, Forqueta).</p>
+  </section>
+  <section>
+    <h2>Fozes no tronco vs Muçum</h2>
+    <table>
+      <thead><tr><th>Sistema</th><th class="num">Area na foz</th><th class="num">Area tronco na foz</th><th>Posicao</th><th class="num">Δ vs Muçum</th></tr></thead>
+      <tbody><tr><td>sistema Prata / Turvo-Humatã (BHO6 7868)</td><td class='num'>3,776</td><td class='num'>12,042</td><td>upstream_or_at_antas</td><td class='num'>-3,924</td></tr><tr><td>Rio Carreiro (BHO6 7866)</td><td class='num'>2,564</td><td class='num'>15,486</td><td>between_antas_and_santa_tereza</td><td class='num'>-480</td></tr><tr><td>Rio Guaporé (BHO6 7864)</td><td class='num'>2,487</td><td class='num'>18,460</td><td>downstream_of_mucum</td><td class='num'>+2,495</td></tr><tr><td>sistema Forqueta (BHO6 7862)</td><td class='num'>2,846</td><td class='num'>22,505</td><td>downstream_of_mucum</td><td class='num'>+6,540</td></tr></tbody>
+    </table>
+  </section>
+  <section>
+    <h2>7 UGs (areas approx)</h2>
+    <table><thead><tr><th>UG</th><th class="num">km² approx</th></tr></thead><tbody><tr><td>Alto Taquari-Antas</td><td class='num'>5,192</td></tr><tr><td>Baixo Taquari-Antas</td><td class='num'>5,141</td></tr><tr><td>Médio Taquari-Antas</td><td class='num'>4,498</td></tr><tr><td>Prata</td><td class='num'>3,780</td></tr><tr><td>Forqueta</td><td class='num'>2,864</td></tr><tr><td>Carreiro</td><td class='num'>2,564</td></tr><tr><td>Guaporé</td><td class='num'>2,488</td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>32 sub-bacias por UG</h2>
+    <div class="ugs"><div class='ug'><h3>Alto Taquari-Antas</h3><ul><li>Rio Tainhas <span class='muted'>(1,462 km²)</span></li><li>Lajeado Grande <span class='muted'>(951 km²)</span></li><li>Rio Camisas <span class='muted'>(850 km²)</span></li><li>Arroio São Tomé/Bagual <span class='muted'>(743 km²)</span></li><li>Arroio Pinheiro Alto <span class='muted'>(677 km²)</span></li><li>Alto Rio das Antas <span class='muted'>(506 km²)</span></li></ul></div><div class='ug'><h3>Baixo Taquari-Antas</h3><ul><li>Baixo Taquari <span class='muted'>(1,060 km²)</span></li><li>Rio Taquari-Mirim <span class='muted'>(847 km²)</span></li><li>Arroio Jacaré/Augusta <span class='muted'>(714 km²)</span></li><li>Arroio Castelhano <span class='muted'>(706 km²)</span></li><li>Arroio Sampaio/Estrela <span class='muted'>(702 km²)</span></li><li>Arroio Boa Vista <span class='muted'>(583 km²)</span></li><li>Arroio Seca <span class='muted'>(528 km²)</span></li></ul></div><div class='ug'><h3>Carreiro</h3><ul><li>Alto Rio Carreiro <span class='muted'>(1,246 km²)</span></li><li>Baixo Rio Carreiro <span class='muted'>(685 km²)</span></li><li>Médio Rio Carreiro <span class='muted'>(632 km²)</span></li></ul></div><div class='ug'><h3>Forqueta</h3><ul><li>Rio Fão <span class='muted'>(1,262 km²)</span></li><li>Rio Forqueta <span class='muted'>(805 km²)</span></li><li>Alto Rio Forqueta <span class='muted'>(796 km²)</span></li></ul></div><div class='ug'><h3>Guaporé</h3><ul><li>Alto Rio Guaporé <span class='muted'>(1,538 km²)</span></li><li>Médio Rio Guaporé <span class='muted'>(561 km²)</span></li><li>Baixo Rio Guaporé <span class='muted'>(390 km²)</span></li></ul></div><div class='ug'><h3>Médio Taquari-Antas</h3><ul><li>Rio Quebra-dentes/Arroio Mulada <span class='muted'>(1,378 km²)</span></li><li>Rio Burati/Arroio Retiro <span class='muted'>(882 km²)</span></li><li>Arroio do Inferno <span class='muted'>(590 km²)</span></li><li>Rio São Marcos <span class='muted'>(514 km²)</span></li><li>Arroio Marrecão <span class='muted'>(496 km²)</span></li><li>Rio Tega <span class='muted'>(432 km²)</span></li><li>Arroio Biazus <span class='muted'>(204 km²)</span></li></ul></div><div class='ug'><h3>Prata</h3><ul><li>Alto Rio Turvo <span class='muted'>(2,480 km²)</span></li><li>Rio da Prata <span class='muted'>(731 km²)</span></li><li>Baixo Rio Turvo <span class='muted'>(567 km²)</span></li></ul></div></div>
+  </section>
+  <section>
+    <h2>Arquivos</h2>
+    <ul>
+      <li><a href="subbacias_e_fozes_latest.json">subbacias_e_fozes_latest.json</a></li>
+      <li><a href="sub_bacias_q040_enquadramento.geojson">32 sub-bacias GeoJSON</a></li>
+      <li><a href="ugs_g040.geojson">7 UGs GeoJSON</a></li>
+      <li><a href="fozes_principais_bho6.geojson">fozes BHO6</a></li>
+      <li><a href="index.html">estudo-base</a></li>
+    </ul>
+  </section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="../../generated/26eb652fcbd95efccc77cea2.js"></script>
+</body>
+</html>

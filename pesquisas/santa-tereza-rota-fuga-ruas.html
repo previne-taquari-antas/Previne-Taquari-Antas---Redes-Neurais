@@ -1,0 +1,173 @@
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rota de fuga por ruas — Etapa 2</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+ html,body{height:100%;margin:0}
+  *,*::before,*::after{box-sizing:border-box}
+  body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#12211b}
+ #map{position:fixed;top:0;left:0;width:100vw;height:100vh}
+ .hud{position:absolute;z-index:500;top:10px;left:10px;background:#fff;border-radius:14px;
+      box-shadow:0 8px 30px rgba(10,35,49,.23);padding:13px 14px;max-width:350px;width:calc(100vw - 48px)}
+ .hud h1{font:600 16px Georgia,serif;margin:0 0 4px}
+ .hud .sub{color:#5b6b62;font-size:12.5px;margin:2px 0}
+  .aviso{background:#fff4e8;border:1px solid #f2c795;color:#824b15;border-radius:10px;padding:9px 10px;font-size:12px;margin-top:9px}
+  .safety-gate{display:grid;gap:3px;background:#fff0ed;border:2px solid #d95d4d;color:#713027;border-radius:11px;padding:9px 10px;font-size:11px;line-height:1.35;margin-top:8px}
+  .safety-gate strong{color:#a8382a;font-size:11px;letter-spacing:.02em}
+  .decision-board{background:#102f32;color:#f7fffb;border-radius:12px;padding:10px;margin-top:9px;box-shadow:0 7px 16px rgba(16,47,50,.17)}
+  .decision-kicker{color:#8de5c8;font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+  .decision-board strong{display:block;font-size:13px;line-height:1.25;margin-top:3px}
+  .decision-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px}
+  .decision-step{background:rgba(255,255,255,.1);border:1px solid rgba(141,229,200,.35);border-radius:8px;padding:6px 5px;color:#dff8ef;font-size:10px;font-weight:800;text-align:center}
+  .decision-step.active{background:#8de5c8;color:#102f32;border-color:#8de5c8}
+  .decision-copy{font-size:11px;line-height:1.35;color:#dff8ef;margin:8px 0 0}
+ .location{background:linear-gradient(135deg,#e9fbf4,#f2f7ff);border:1px solid #b5ded2;border-radius:11px;padding:10px;margin-top:10px}
+ .location-kicker{color:#0b716b;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+ .location-title{display:block;color:#102f32;font-size:14px;margin-top:2px}
+ .location-copy{color:#48635f;font-size:11px;line-height:1.35;margin:4px 0 8px}
+ .location-actions{display:flex;gap:7px;flex-wrap:wrap}
+ .location button{border:0;border-radius:999px;min-height:40px;padding:0 12px;background:#087f73;color:#fff;font:700 12px inherit;cursor:pointer;box-shadow:0 4px 10px rgba(8,127,115,.2)}
+ .location button.secondary{background:#fff;color:#12655f;border:1px solid #b5ded2;box-shadow:none}
+ .location button.map-toggle{background:#123b58}
+ .location button:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}
+ .location-result{background:#fff;border-radius:9px;margin-top:9px;padding:9px 10px;color:#163536;font-size:12px;line-height:1.4}
+ .location-result strong{font-size:13px}
+ .location-result .result-warning{color:#9a3f2d;font-weight:700;margin-top:5px}
+  .location-result .result-note{color:#5b6b62;font-size:11px;margin-top:5px}
+  .location-workflow{margin-top:9px;border-top:1px solid rgba(18,59,88,.14);padding-top:8px}
+  .location-workflow summary,.study-notes summary{cursor:pointer;color:#123b58;font-weight:800;font-size:12px;list-style-position:inside}
+  .workflow-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px}
+  .workflow-step{background:#fff;border:1px solid #cfe5df;border-radius:8px;padding:6px;color:#12655f;font-size:10px;font-weight:800;text-align:center}
+  .workflow-copy{color:#48635f;font-size:11px;line-height:1.35;margin:7px 0}
+  .group-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+  .group-grid label{color:#37635e;font-size:10px;font-weight:800}
+  .group-grid input,.group-grid select{display:block;width:100%;min-height:35px;margin-top:3px;border:1px solid #b5ded2;border-radius:7px;background:#fff;color:#163536;padding:0 7px;font:700 12px inherit}
+  .group-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+  .group-actions button{min-height:35px!important;flex:1}
+  .group-plan-result{background:#fff;border-radius:9px;margin-top:8px;padding:8px 9px;color:#163536;font-size:11.5px;line-height:1.4}
+  .group-plan-result .result-warning{color:#9a3f2d;font-weight:700;margin-top:4px}
+  .map-layers{background:#123b58;color:#f7fffb;border-radius:11px;padding:9px 10px;margin-top:9px}
+  .map-layers strong{display:block;font-size:12px}
+  .map-layers .mini{color:#d9edf1;font-size:10.5px;line-height:1.35;margin-top:2px}
+  .layer-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+  .layer-actions button{border:1px solid rgba(255,255,255,.5);border-radius:999px;min-height:35px;padding:0 10px;background:transparent;color:#fff;font:700 11px inherit;cursor:pointer;flex:1}
+  .layer-actions button[aria-pressed=true]{background:#ffcf5a;color:#392c08;border-color:#ffcf5a}
+  .layer-actions button:focus-visible{outline:3px solid #ffcf5a;outline-offset:2px}
+  .layer-range{display:grid;grid-template-columns:auto 1fr auto;gap:7px;align-items:center;margin-top:8px;color:#dff8ef;font-size:10px;font-weight:800}
+  .layer-range input{width:100%;accent-color:#ffcf5a}
+  .layer-range output{min-width:45px;text-align:right;color:#ffcf5a}
+  .data-quality{background:#e7f4ee;border:1px solid #b5ded2;border-radius:9px;color:#163536;padding:8px 9px;margin-top:9px;font-size:11px;line-height:1.35}
+  .data-quality strong{display:block;color:#102f32;font-size:12px}
+  .scenario-board{background:linear-gradient(145deg,#f5fbff,#eef8f4);border:1px solid #afd8d2;border-radius:11px;padding:10px;margin-top:9px;color:#163536}
+  .scenario-kicker{color:#087f73;font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+  .scenario-board h2{font-size:14px;margin:3px 0 3px;color:#102f32}.scenario-board p{font-size:11px;line-height:1.4;margin:0;color:#48635f}
+  .scenario-switch{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:5px;margin-top:8px}
+  .scenario-switch button{border:1px solid #b5ded2;border-radius:8px;min-height:38px;padding:5px 7px;background:#fff;color:#12655f;font:800 10px inherit;cursor:pointer}
+  .scenario-switch button.active{background:#087f73;color:#fff;border-color:#087f73;box-shadow:0 3px 9px rgba(8,127,115,.18)}
+  .scenario-switch button:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}
+  .layer-actions button:disabled{opacity:.55;cursor:not-allowed;background:rgba(255,255,255,.08);color:#d9edf1}
+  .scenario-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:8px}
+  .scenario-metric{background:#fff;border-radius:8px;padding:7px 6px;border-top:3px solid #087f73}.scenario-metric b{display:block;font-size:16px;line-height:1.05;color:#102f32}.scenario-metric span{display:block;font-size:9px;color:#48635f;margin-top:3px;line-height:1.25}
+  .scenario-status{background:#fff;border-radius:8px;padding:8px 9px;margin-top:8px;font-size:11px;line-height:1.4;color:#244a4b}.scenario-status strong{color:#102f32}
+  .scenario-window{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;color:#37635e;font-size:10px;font-weight:800}.scenario-window select{min-height:32px;border:1px solid #b5ded2;border-radius:7px;background:#fff;color:#163536;padding:0 7px;font:800 11px inherit}.scenario-window select:disabled{opacity:.6}
+  .priority-list{display:grid;gap:5px;margin-top:8px}.priority-row{display:grid;grid-template-columns:24px 1fr auto;gap:7px;align-items:center;background:#fff;border-radius:8px;padding:6px 7px;border-left:4px solid #f97316;font-size:10.5px}.priority-row b{font-size:12px;color:#102f32}.priority-row small{display:block;color:#48635f;line-height:1.25}.priority-row button{border:0;border-radius:999px;background:#e8f4f1;color:#087f73;font:800 10px inherit;padding:6px 8px;cursor:pointer}.priority-row button:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}
+  .study-notes{background:#fff7df;border:1px solid #f0c66c;border-radius:10px;padding:8px 9px;margin-top:9px;color:#4b3510;font-size:11px;line-height:1.35}
+  .study-notes ul{margin:7px 0 0;padding-left:17px}.study-notes li+li{margin-top:4px}
+  .validation-form{background:#e7f4ee;border-radius:9px;padding:9px;margin-top:8px;color:#163536;font-size:11px;line-height:1.35}
+  .validation-form h3{font-size:12px;color:#102f32;margin:0 0 3px}.validation-form p{margin:0 0 8px;color:#48635f}
+  .validation-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}.validation-grid label{color:#37635e;font-size:10px;font-weight:800}
+  .validation-grid input,.validation-grid select,.validation-grid textarea{display:block;width:100%;min-height:35px;margin-top:3px;border:1px solid #b5ded2;border-radius:7px;background:#fff;color:#163536;padding:6px 7px;font:700 12px inherit}.validation-grid textarea{min-height:58px;resize:vertical}.validation-grid .wide{grid-column:1/-1}
+  .validation-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.validation-actions button{border:0;border-radius:999px;min-height:35px;padding:0 10px;background:#087f73;color:#fff;font:700 11px inherit;cursor:pointer;flex:1}.validation-actions button.secondary{background:#fff;color:#12655f;border:1px solid #b5ded2}
+  .validation-actions button:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}.validation-notice{background:#fff3d9;border:1px solid #f0c66c;color:#8a4a13;border-radius:7px;padding:6px 7px;margin-top:7px;font-weight:800}.validation-log{display:grid;gap:6px;margin-top:8px}.validation-entry{background:#fff;border-radius:8px;padding:7px 8px;border-left:4px solid #087f73;font-size:11px}.validation-entry .mini{color:#48635f;margin-top:2px}
+ .rota{background:#eaf5ef;border:1px solid #bfe0cd;border-radius:10px;padding:9px 10px;font-size:13px;margin-top:9px}
+  .leg{position:absolute;z-index:500;bottom:14px;right:14px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.15);padding:10px 12px;font-size:12.5px}
+ .leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+ @media(max-width:600px){
+    .hud{top:8px;left:8px;right:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow:auto;padding:11px 12px}
+    .leg{display:none}
+    .hud h1{font-size:15px}.hud .sub{font-size:11.5px}.location button{flex:1;min-width:122px}.decision-grid{grid-template-columns:1fr 1fr}.decision-step:last-child{grid-column:1/-1}.group-grid{grid-template-columns:1fr 1fr}.group-grid label:last-child{grid-column:1/-1}.layer-range{grid-template-columns:1fr auto}.layer-range span{grid-column:1/-1}.layer-range output{grid-column:2;grid-row:1}
+   .scenario-switch{grid-template-columns:1fr 1fr}.scenario-switch button:first-child{grid-column:1/-1}.scenario-summary{grid-template-columns:1fr 1fr}.priority-row{grid-template-columns:22px 1fr auto}.priority-row button{padding:6px 7px}
+   .leg{left:8px;right:8px;bottom:8px;font-size:11px;padding:8px 10px}
+ }
+</style><link rel="stylesheet" href="../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head><body data-previne-map-signature="v1">
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions previne-institutions--map" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<div id="map"></div>
+<div class="hud">
+  <h1>Rota de fuga · <span id="cid"></span></h1>
+  <div class="aviso-versao" style="background:#fdecea;border:1px solid #f2b8b2;color:#8f2a20;border-radius:8px;padding:7px 10px;font-size:13px;margin:6px 0"><b>Versão antiga:</b> os números do cenário de 22/07 usam a calibração da régua já abandonada (zero 4,0 m). As rotas atuais estão no <a href="../santa_tereza_painel_casas.html#rotas">painel casa a casa</a>.</div>
+  <div class="canais-oficiais" style="font-size:12px;color:#4a5a52;padding:0 0 6px">Em emergência: <b>193</b> (Bombeiros) · <b>199</b> (Defesa Civil) · alertas por SMS: envie seu CEP para <b>40199</b>.</div>
+   <div class="sub">Imagem aérea · ruas do OpenStreetMap · hipótese de caminho</div>
+   <div class="sub" id="meta"></div>
+   <div class="safety-gate" id="safetyGate" role="status" aria-live="polite"><strong><span id="freshnessBadge">STALE · SNAPSHOT</span> · PESQUISA / EXERCÍCIO</strong><span id="freshnessNote">Registro histórico · confira a data dos dados e as condições de acesso.</span></div>
+   <section class="decision-board" aria-label="Sequência do estudo de resposta">
+     <div class="decision-kicker">Painel de resposta · antes do evento</div>
+     <strong>Organizar antes para decidir melhor quando a água subir.</strong>
+     <div class="decision-grid"><span class="decision-step active" id="stepLocate">1 · localizar</span><span class="decision-step" id="stepGroup">2 · dimensionar grupo</span><span class="decision-step" id="stepField">3 · conferir em campo</span></div>
+     <p class="decision-copy" id="decisionCopy">Comece por localizar uma pessoa ou clique em um ponto do mapa. O sistema mostra uma hipótese de referência, nunca uma ordem de deslocamento.</p>
+   </section>
+  <div class="location">
+    <span class="location-kicker">No celular · consentimento</span>
+    <strong class="location-title">Encontrar ponto de referência próximo</strong>
+    <p class="location-copy" id="locationStatus">A localização fica somente neste navegador. Nenhuma coordenada é enviada ou salva.</p>
+    <div class="location-actions">
+      <button id="locateMe" type="button">Usar minha localização</button>
+      <button id="clearLocation" class="secondary" type="button" hidden>Limpar</button>
+      <button id="basemapToggle" class="map-toggle" type="button" aria-pressed="false">Ver ruas</button>
+    </div>
+     <div class="location-result" id="locationResult" role="status" aria-live="polite" hidden></div>
+     <details class="location-workflow">
+       <summary>Preparar um grupo · exercício</summary>
+       <div class="workflow-steps" aria-label="Sequência de preparação"><span class="workflow-step">1 · localizar</span><span class="workflow-step">2 · declarar necessidade</span><span class="workflow-step">3 · confirmar em campo</span></div>
+       <p class="workflow-copy">Registre uma hipótese local para estudar transporte e acolhimento. Estes campos ficam somente nesta abertura, não reservam vaga e não são enviados.</p>
+       <div class="group-grid">
+         <label for="groupPeople">Pessoas no grupo<input id="groupPeople" type="number" min="1" inputmode="numeric" placeholder="não informado"></label>
+         <label for="groupTransport">Precisa de transporte<select id="groupTransport"><option value="unknown">não informado</option><option value="yes">sim</option><option value="no">não</option></select></label>
+         <label for="groupAnimals">Animais no grupo<input id="groupAnimals" type="number" min="0" inputmode="numeric" placeholder="0"></label>
+       </div>
+       <div class="group-actions"><button id="prepareGroup" type="button">Atualizar estudo</button><button id="clearGroup" class="secondary" type="button">Limpar dados</button></div>
+       <div class="group-plan-result" id="groupPlanResult" role="status" aria-live="polite">Informe as pessoas do grupo e, se desejar, use a localização para comparar a referência cadastrada.</div>
+     </details>
+   </div>
+   <section class="scenario-board" aria-label="Cenário e prioridade do estudo">
+     <div class="scenario-kicker">Escolha o que está sendo estudado</div>
+     <h2>Primeiro organizar, depois responder</h2>
+     <p>A RNA informa horizonte temporal. A camada espacial só é desenhada quando existe ligação documentada com o terreno.</p>
+     <div class="scenario-switch" role="tablist" aria-label="Cenários da pesquisa"><button id="scenarioKnown" class="active" type="button" aria-selected="true">22/07 · cenário espacial</button><button id="scenarioRna8" type="button" aria-selected="false">RNA · 8h</button><button id="scenarioRna12" type="button" aria-selected="false">RNA · 12h</button></div>
+     <div class="scenario-summary" id="scenarioSummary"><div class="scenario-metric"><b>64</b><span>quadras inundadas no exercício</span></div><div class="scenario-metric"><b>42</b><span>quadras críticas</span></div><div class="scenario-metric"><b>14</b><span>com margem apertada</span></div><div class="scenario-metric"><b>258</b><span>quadras na grade de 30 m</span></div></div>
+     <div class="scenario-status" id="scenarioStatus"><strong>Cenário conhecido · 22/07</strong><br>Referência de cheia com subida aproximada de 40 cm/h, nível registrado no arquivo: 4,24 m. A lista abaixo organiza a ordem de conferência do exercício.</div>
+     <label class="scenario-window" for="scenarioWindow">Janela para ordenar a conferência<select id="scenarioWindow"><option value="0">agora · cenário completo</option><option value="8">próximas 8 horas</option><option value="12">próximas 12 horas</option></select></label>
+     <div class="priority-list" id="priorityList" aria-live="polite"></div>
+   </section>
+   <section class="map-layers" aria-label="Camadas visuais do estudo">
+     <strong>Mapa legível por camadas</strong><div class="mini">Fundo: imagem aérea. Azul-turquesa: proxy relativo ao HAND/MDT. Laranja: pontos prioritários do cenário conhecido.</div>
+     <div class="layer-actions"><button id="cityFocus" type="button" aria-pressed="true">Focar cidade</button><button id="wideFocus" type="button" aria-pressed="false">Ver área ampla</button><button id="handToggle" type="button" aria-pressed="true">Ocultar relevo HAND</button><button id="priorityToggle" type="button" aria-pressed="true">Ocultar prioridades</button><button id="routeToggle" type="button" aria-pressed="false">Mostrar rede do estudo</button></div>
+     <label class="layer-range"><span>nível relativo acima do HAND</span><input id="handLevel" type="range" min="0.1" max="15" step="0.1" value="2"><output id="handLevelValue">2,0 m</output></label>
+     <div class="mini" id="handStatus">Carregando proxy HAND do mosaico de terreno…</div>
+   </section>
+   <div class="data-quality" id="dataQuality" role="status" aria-live="polite"><strong>Qualidade e limites</strong>Conferindo os arquivos desta pesquisa…</div>
+   <details class="study-notes">
+     <summary>Pendências que impedem uso operacional</summary>
+     <ul><li><b>Abrigo:</b> há um ponto de encontro cadastrado, mas capacidade, vagas, abertura e responsável do evento ainda não estão informados.</li><li><b>Ponte e rota:</b> imagem aérea e OSM ajudam a localizar; não certificam estrutura, passagem, bloqueio, altura livre ou segurança atual.</li><li><b>HAND/MDT e RNA:</b> o HAND é um proxy relativo do terreno; as RNAs de 8h/12h estão documentadas como séries temporais e ainda não têm espacialização validada por quadra.</li><li><b>Pessoas:</b> população, mobilidade, animais e necessidades específicas precisam ser conferidos com o município e a comunidade; não são inferidos pelo mapa.</li></ul>
+   </details>
+   <details class="study-notes">
+     <summary>Registrar conferência local · somente nesta sessão</summary>
+   <div class="validation-form"><h3>Documentar uma evidência</h3><p>Registrar não libera rota nem abrigo. Baixe a ficha se quiser compartilhar o exercício.</p><div class="validation-grid"><label class="wide" for="validationTarget">Item<select id="validationTarget"><option value="ponto">Ponto de encontro / abrigo cadastrado</option><option value="ponte">Ponte Santa Bárbara</option><option value="rota">Rota hipotética da rede</option><option value="hand">Proxy HAND / terreno</option></select></label><label for="validationStatus">Resultado<select id="validationStatus"><option value="aguardando">aguardando</option><option value="confirmado_no_campo">confirmado no campo</option><option value="bloqueado">bloqueado</option><option value="nao_localizado">não localizado</option></select></label><label for="validationWhen">Data e hora<input id="validationWhen" type="datetime-local"></label><label for="validationResponsible">Responsável<input id="validationResponsible" type="text" placeholder="equipe / função"></label><label for="validationEvidence">Evidência<input id="validationEvidence" type="text" placeholder="foto / vistoria / chamado"></label><label class="wide" for="validationNote">Observação<textarea id="validationNote" placeholder="o que foi observado, sem concluir além da evidência"></textarea></label></div><div class="validation-actions"><button id="validationSave" type="button">Registrar nesta sessão</button><button id="validationExport" class="secondary" type="button">Baixar ficha JSON</button><button id="validationClear" class="secondary" type="button">Limpar registros</button></div><div id="validationNotice" class="validation-notice" hidden></div><div id="validationLog" class="validation-log" aria-live="polite"><div class="mini">Nenhum registro local nesta abertura.</div></div></div>
+   </details>
+   <div class="aviso"><b>Pesquisa / exercício.</b> A linha no mapa é uma hipótese calculada com dados de captura. Não é rota segura confirmada, navegação nem ordem de evacuação.</div>
+  <div class="rota" id="rota">Clique em qualquer ponto do mapa para ver a rota até o abrigo mais próximo.</div>
+</div>
+ <div class="leg" id="leg"><b>Mapa</b><br><i style="background:#ffd166"></i>hipótese de rota<br><i style="background:#22b8cf"></i>proxy relativo ao HAND<br><i style="background:#f97316"></i>prioridade do exercício<br><i style="background:#0b8f83"></i>sua localização</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="../assets/generated/9275c7e338a58ddcfaa112a5.js"></script></body></html>

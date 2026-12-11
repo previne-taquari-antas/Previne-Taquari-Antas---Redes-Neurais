@@ -1,0 +1,110 @@
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Evacuação casa a casa</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'">
+<style>
+ html,body{height:100%;margin:0}
+ body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#12211b}
+ #map{position:fixed;top:0;left:0;width:100vw;height:100vh}
+ .hud{position:absolute;z-index:500;top:10px;left:10px;width:330px;max-width:calc(100vw - 24px);max-height:calc(100vh - 40px);overflow:auto;
+      background:#fff;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:0 0 12px}
+ .hud h1{font:600 17px Georgia,serif;margin:0;padding:12px 14px 8px}
+ /* cabeçalho fixo na folha: o botão de esconder não some quando o cartão rola para o alto */
+ .topo{position:sticky;top:0;z-index:2;background:#fff;border-radius:12px 12px 0 0}
+ .hud.semmapa{position:static;width:auto;max-width:720px;max-height:none!important;margin:0 auto;box-shadow:none}
+ .bt-local{border:1px solid #9cc5ae;background:#eaf5ef;border-radius:8px;padding:8px 12px;min-height:40px;font:600 14px inherit;font-family:inherit;color:#075d40;cursor:pointer;margin:2px 0 6px}
+ .leaflet-container:focus-visible::after{content:'';position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-13px 0 0 -13px;
+   border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px #12211b;z-index:1000;pointer-events:none}
+ @media (forced-colors:active){.sw,.leg-rota i{forced-color-adjust:none}}
+ .dobra{float:right;margin:8px 8px 0 0;border:0;background:#eef3f0;border-radius:8px;padding:8px 12px;min-height:40px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer}
+ .hud.min .corpo{display:none}
+ .tabs{display:flex;border-bottom:1px solid #e6ece9;margin:0 0 8px}
+ .tabs button{flex:1;border:0;background:none;padding:10px 4px;min-height:44px;font-weight:600;font-size:14px;font-family:inherit;color:#4a5a52;cursor:pointer;border-bottom:3px solid transparent}
+ .tabs button.on{color:#0f6b4a;border-bottom-color:#0f8b46}
+ .bd{padding:0 14px}
+ .sub{color:#4a5a52;font-size:13.5px;margin:3px 0}
+ .lv{font-variant-numeric:tabular-nums;font-weight:700;color:#0f6b4a}
+ input[type=range]{width:100%;margin:6px 0 2px;height:28px}
+ .row{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin:3px 0}
+ .row b{font-variant-numeric:tabular-nums;font-size:15px}
+ .sw{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:7px;vertical-align:-2px;border:1px solid rgba(0,0,0,.35)}
+ .rota{background:#eaf5ef;border:1px solid #bfe0cd;border-radius:8px;padding:8px 10px;font-size:14px;margin-top:6px}
+ .aviso{background:#fdecea;border:1px solid #f2b8b2;color:#8f2a20;border-radius:8px;padding:7px 10px;font-size:13px;margin-top:6px}
+ .big{font-size:14px;color:#5c4300;margin-top:8px}
+ .nota{font-size:12.5px;color:#5c4300;margin-top:6px}
+ .hide{display:none}
+ .leg-rota{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:#4a5a52;margin:6px 0 2px}
+ .leg-mais summary{cursor:pointer;font-size:13px;color:#0f6b4a;font-weight:600;margin-top:4px}
+ .leg-rota i{display:inline-block;width:18px;height:5px;margin-right:5px;vertical-align:middle;border-radius:2px}
+ .leg-rota i.tr{background:repeating-linear-gradient(90deg,#b3241b 0 10px,transparent 10px 16px)}
+ .canais{font-size:13px;color:#4a5a52;padding:0 14px 8px}
+ .rio{font-size:14px;color:#12211b;padding:0 14px 8px}
+ .cheias{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:2px 0 6px;font-size:12px;color:#4a5a52}
+ .cheias button{border:1px solid #c9d6cf;background:#f4f7f5;border-radius:12px;padding:6px 10px;font-weight:600;font-size:13px;font-family:inherit;cursor:pointer;min-height:36px}
+ #selPrep{font:inherit;font-size:14px;margin-top:2px;min-height:36px}
+ .lista{margin:0 14px 8px;font-size:14px}
+ .lista summary{cursor:pointer;font-weight:600;color:#0f6b4a}
+ .lista li{margin:4px 0}
+ .cartao p{margin:5px 0}
+ .cartao .nota,.rota details{color:#4a5a52;font-size:12.5px}
+ .rota details{margin-top:8px}
+ .rota summary{cursor:pointer;font-weight:600;color:#0f6b4a}
+ .extra{margin:0 14px 8px;padding:8px 10px;border:1px solid #bbd4c6;border-radius:9px;background:#f3faf6;font-size:13px;line-height:1.4}
+ .extra a{color:#075d40;font-weight:600}
+ .alto-ic{filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+ .alto-ic i{position:absolute;inset:0;background:#14532d;clip-path:polygon(50% 0,100% 100%,0 100%)}
+ .alto-ic b{position:absolute;left:0;right:0;bottom:3px;text-align:center;color:#fff;font:700 13px/1 sans-serif}
+ /* celular: o painel vira uma folha na parte de baixo; recolhida, fica só o título */
+ @media (max-width:700px){
+  .hud{top:auto;bottom:0;left:0;right:0;width:auto;max-width:none;max-height:58vh;border-radius:14px 14px 0 0;padding-bottom:14px}
+  /* no Pages, o CSS dos logos põe o painel a 84 px do topo e com 100% da altura: no celular ele cobria o mapa */
+  body[data-previne-map-signature]>.hud.hud{margin-top:0;max-height:58vh;max-height:58dvh}
+  .hud h1{font-size:16px}
+ }
+ .leg-rota i.tri{width:12px;height:11px;background:#14532d;clip-path:polygon(50% 0,100% 100%,0 100%);border-radius:0}
+ .leg-rota i.c23{background:repeating-linear-gradient(90deg,#0b3d91 0 6px,transparent 6px 10px)}
+</style><link rel="stylesheet" href="assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head><body data-previne-map-signature="v1">
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions previne-institutions--map" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<div class="hud" id="hud">
+  <div class="topo" id="topo"><button class="dobra" id="dobra" type="button" aria-expanded="true" aria-controls="corpo" onclick="dobra()">Esconder ▼</button>
+  <h1><span id="tit"></span> · <span id="cid"></span></h1></div>
+  <div class="canais">Em emergência: <b>193</b> (Bombeiros) · <b>199</b> (Defesa Civil) · alertas por SMS: envie seu CEP para <b>40199</b>.</div>
+  <div class="rio hide" id="rioAgora" aria-live="polite"></div>
+  <div class="aviso hide" id="avisoEstudo" role="note" style="margin:0 14px 8px"></div>
+  <div class="aviso hide" id="semMapa" role="alert" style="margin:0 14px 8px"></div>
+  <div class="corpo" id="corpo">
+  <div class="extra hide" id="extra"></div>
+  <details class="lista hide" id="listaPontos"><summary>Lista dos pontos altos</summary><ol id="listaOl"></ol></details>
+  <div class="tabs" id="tabs"></div>
+  <div class="bd" id="painelAba" role="tabpanel">
+    <div id="sliders" class="hide">
+      <div class="sub">Nível do rio: <span class="lv" id="nvtxt"></span></div>
+      <input type="range" id="sld" min="0" max="250" value="0" aria-label="nível do rio">
+      <div class="cheias" id="cheias"></div>
+      <div class="sub">Velocidade de subida: <span class="lv" id="taxatxt"></span> cm/h <span id="taxacen" style="color:#5c4300;font-size:12px"></span></div>
+      <input type="range" id="sldTaxa" min="10" max="200" value="90" step="5" aria-label="velocidade de subida do rio, em centímetros por hora">
+      <div class="sub"><label for="selPrep">Tempo para se preparar antes de sair:</label>
+        <select id="selPrep"><option value="0">0 min</option><option value="30" selected>30 min (de dia)</option><option value="60">60 min (à noite)</option><option value="120">120 min (mobilidade reduzida)</option></select></div>
+    </div>
+    <div id="painel"></div>
+    <div class="aviso hide" id="alertas"></div>
+  </div>
+  </div>
+</div>
+<div id="map"></div>
+<script src="assets/js/live_feed.js?v=8a21920b78c967b7"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>window.L||document.write('<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
+<script src="assets/generated/ec67084f9f3dbd03f538e2d6.js"></script></body></html>

@@ -1,0 +1,192 @@
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rota de fuga por ruas — Etapa 2</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+ html,body{height:100%;margin:0}
+ *,*::before,*::after{box-sizing:border-box}
+ body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#12211b}
+ #map{position:fixed;top:0;left:0;width:100vw;height:100vh}
+ .hud{position:absolute;z-index:500;top:10px;left:10px;background:#fff;border-radius:14px;
+      box-shadow:0 8px 30px rgba(10,35,49,.23);padding:13px 14px;max-width:350px;width:calc(100vw - 48px);max-height:calc(100vh - 20px);overflow:auto}
+ .hud h1{font:600 16px Georgia,serif;margin:0 0 4px}
+ .hud .sub{color:#5b6b62;font-size:12.5px;margin:2px 0}
+ .safety-gate{display:grid;gap:3px;background:#fff0ed;border:2px solid #d95d4d;color:#713027;border-radius:11px;padding:9px 10px;font-size:11px;line-height:1.35;margin-top:8px}
+ .safety-gate strong{color:#a8382a;font-size:11px;letter-spacing:.02em}
+ .aviso{background:#fff4e8;border:1px solid #f2c795;color:#824b15;border-radius:10px;padding:9px 10px;font-size:12px;margin-top:9px}
+ .location{background:linear-gradient(135deg,#e9fbf4,#f2f7ff);border:1px solid #b5ded2;border-radius:11px;padding:10px;margin-top:10px}
+ .location-kicker{color:#0b716b;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+ .location-title{display:block;color:#102f32;font-size:14px;margin-top:2px}
+ .location-copy{color:#48635f;font-size:11px;line-height:1.35;margin:4px 0 8px}
+ .location-actions{display:flex;gap:7px;flex-wrap:wrap}
+ .location button{border:0;border-radius:999px;min-height:40px;padding:0 12px;background:#087f73;color:#fff;font:700 12px inherit;cursor:pointer;box-shadow:0 4px 10px rgba(8,127,115,.2)}
+ .location button.secondary{background:#fff;color:#12655f;border:1px solid #b5ded2;box-shadow:none}
+ .location button.map-toggle{background:#123b58}
+ .location button:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}
+ .location-result{background:#fff;border-radius:9px;margin-top:9px;padding:9px 10px;color:#163536;font-size:12px;line-height:1.4}
+ .location-result strong{font-size:13px}
+ .location-result .result-warning{color:#9a3f2d;font-weight:700;margin-top:5px}
+ .location-result .result-note{color:#5b6b62;font-size:11px;margin-top:5px}
+ .location-workflow{margin-top:9px;border-top:1px solid rgba(18,59,88,.14);padding-top:8px}
+ .location-workflow summary{cursor:pointer;color:#123b58;font-weight:800;font-size:12px;list-style-position:inside}
+ .workflow-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px}
+ .workflow-step{background:#fff;border:1px solid #cfe5df;border-radius:8px;padding:6px;color:#12655f;font-size:10px;font-weight:800;text-align:center}
+ .workflow-copy{color:#48635f;font-size:11px;line-height:1.35;margin:7px 0}
+ .group-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+ .group-grid label{color:#37635e;font-size:10px;font-weight:800}
+ .group-grid input,.group-grid select{display:block;width:100%;min-height:35px;margin-top:3px;border:1px solid #b5ded2;border-radius:7px;background:#fff;color:#163536;padding:0 7px;font:700 12px inherit}
+ .group-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+ .group-actions button{min-height:35px!important;flex:1}
+ .group-plan-result{background:#fff;border-radius:9px;margin-top:8px;padding:8px 9px;color:#163536;font-size:11.5px;line-height:1.4}
+ .group-plan-result .result-warning{color:#9a3f2d;font-weight:700;margin-top:4px}
+ .nearby-ref{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #e2eee9;padding-top:5px;margin-top:5px}
+ .nearby-ref span{color:#48635f;text-align:right}
+ .data-quality{background:rgba(141,229,200,.14);color:#dff8ef;border:1px solid rgba(141,229,200,.45);border-radius:8px;padding:7px 8px;margin-top:8px;font-size:10px;line-height:1.35}
+ .field-check-card{background:#fff3d9;color:#4b3510;border:1px solid #f0c66c;border-radius:9px;padding:8px 9px;font-size:11px;line-height:1.35}
+ .field-check-card strong{color:#4b3510}
+ .field-checks{display:grid;gap:5px;margin-top:6px}
+ .field-check{display:flex;gap:6px;align-items:flex-start;font-weight:700}
+ .field-check input{width:16px;height:16px;accent-color:#087f73;flex:0 0 auto}
+ .field-status{font-weight:800;color:#8a4a13;margin-top:7px}
+ .pending-list{display:grid;gap:7px}
+ .pending-item{background:#fff3d9;color:#4b3510;border:1px solid #f0c66c;border-radius:9px;padding:8px 9px;font-size:11px;line-height:1.35}
+ .pending-item b{display:inline-block;background:#b3382c;color:#fff;border-radius:999px;padding:2px 6px;font-size:9px;margin-right:5px}
+ .pending-item strong{color:#4b3510}
+ .validation-form{background:#e7f4ee;color:#163536;border-radius:9px;padding:9px;font-size:11px;line-height:1.35}
+ .validation-form h3{font-size:12px;color:#102f32;margin:0 0 3px}
+ .validation-form p{margin:0 0 8px;color:#48635f}
+ .validation-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .validation-grid label{color:#37635e;font-size:10px;font-weight:800}
+ .validation-grid input,.validation-grid select,.validation-grid textarea{display:block;width:100%;min-height:35px;margin-top:3px;border:1px solid #b5ded2;border-radius:7px;background:#fff;color:#163536;padding:6px 7px;font:700 12px inherit}
+ .validation-grid textarea{min-height:58px;resize:vertical}
+ .validation-grid .wide{grid-column:1/-1}
+ .validation-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+ .validation-actions button{min-height:35px!important;flex:1}
+ .validation-notice{background:#fff3d9;border:1px solid #f0c66c;color:#8a4a13;border-radius:7px;padding:6px 7px;margin-top:7px;font-weight:800}
+ .validation-log{display:grid;gap:6px;margin-top:8px}
+ .validation-entry{background:#fff;color:#163536;border-radius:8px;padding:7px 8px;border-left:4px solid #087f73;font-size:11px}
+ .validation-entry .mini{color:#48635f;margin-top:2px}
+ .rota{background:#eaf5ef;border:1px solid #bfe0cd;border-radius:10px;padding:9px 10px;font-size:13px;margin-top:9px}
+ .route-unknown{display:block;color:#9a3f2d;font-weight:800;margin-top:4px}
+ .rota .ok{display:block;color:#087f73;font-weight:800;margin-top:4px}
+ .municipal-panel{background:#102f32;color:#f7fffb;border-radius:12px;padding:11px;margin-top:10px;box-shadow:0 8px 18px rgba(16,47,50,.18)}
+ .municipal-head{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}
+ .municipal-head>div:last-child{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-wrap:wrap;min-width:0}
+ .municipal-head strong{display:block;font-size:14px;line-height:1.2;margin-top:2px}
+ .panel-kicker{color:#8de5c8;font-size:9px;font-weight:800;letter-spacing:.045em;text-transform:uppercase;white-space:nowrap}
+ .panel-badge,.status-chip{display:inline-flex;align-items:center;border-radius:999px;padding:4px 7px;background:#f0ae3d;color:#322208;font-size:10px;font-weight:800;white-space:normal;text-align:center}
+ .panel-toggle{border:1px solid rgba(141,229,200,.65);border-radius:999px;min-height:32px;padding:0 9px;background:transparent;color:#dff8ef;font:700 10px inherit;cursor:pointer;white-space:nowrap}
+ .panel-toggle:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}
+ .municipal-strip{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:9px}
+ .municipal-strip div{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:7px 8px;color:#dff8ef;font-size:10px;line-height:1.25}
+ .municipal-strip b{display:block;color:#fff;font-size:15px}
+ .municipal-tabs{display:flex;gap:5px;margin-top:10px}
+ .municipal-tabs button,.map-switch button{border:1px solid rgba(141,229,200,.5);border-radius:999px;min-height:36px;padding:0 9px;background:transparent;color:#dff8ef;font:700 11px inherit;cursor:pointer}
+ .municipal-tabs button[aria-selected=true],.map-switch button[aria-pressed=true]{background:#8de5c8;color:#102f32;border-color:#8de5c8}
+ .municipal-tabs button:focus-visible,.map-switch button:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}
+ .municipal-list{display:grid;gap:7px;margin-top:9px;padding-right:2px}
+ .data-card{background:#f7fffb;color:#163536;border-radius:9px;padding:8px 9px;font-size:11.5px;line-height:1.35}
+ .data-card strong{font-size:12px;color:#102f32}
+ .data-card .mini{color:#48635f;margin-top:2px}
+ .data-card .warn{color:#9a3f2d;font-weight:700;margin-top:4px}
+ .data-card .ok{color:#087f73;font-weight:700;margin-top:4px}
+ .data-card .meta-line{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+ .data-card .meta-line span{background:#e7f4ee;border-radius:999px;padding:3px 6px;color:#17665d;font-size:10px;font-weight:700}
+ .map-card-action{border:1px solid #b5ded2;border-radius:999px;background:#fff;color:#12655f;padding:3px 7px;font:700 10px inherit;cursor:pointer}
+ .map-card-action:focus-visible{outline:3px solid #f0ae3d;outline-offset:2px}
+ .municipal-footer{color:#b9d8ce;font-size:10.5px;line-height:1.35;margin-top:8px}
+ .municipal-footer a{color:#8de5c8}
+ .stage-control{background:#e7f4ee;border-radius:9px;color:#163536;padding:8px 9px;font-size:11px}
+ .stage-control label{display:block;font-size:10px;font-weight:800;color:#17665d;text-transform:uppercase;letter-spacing:.05em}
+ .stage-control select{width:100%;margin-top:5px;border:1px solid #b5ded2;border-radius:7px;min-height:35px;padding:0 7px;background:#fff;color:#163536;font:700 12px inherit}
+ .map-switch{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+ .map-switch button{flex:1;min-width:120px}
+ .legend-inline{display:flex;flex-wrap:wrap;gap:5px 9px;margin-top:9px;color:#dff8ef;font-size:10px;line-height:1.3}
+ .legend-inline span{display:inline-flex;align-items:center;gap:4px}
+ .legend-inline i{display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid rgba(255,255,255,.8)}
+ .leg{display:none}
+ .leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+ @media(max-width:600px){
+   .hud{top:8px;left:8px;right:8px;width:auto;max-width:none;max-height:calc(100vh - 16px);overflow:auto;padding:11px 12px}
+   .hud h1{font-size:15px}.hud .sub{font-size:11.5px}.location button{flex:1;min-width:122px}.municipal-head>div:first-child{min-width:0;flex:1 1 170px}
+    .municipal-tabs button{flex:1;padding:0 5px;font-size:10.5px}.municipal-list{max-height:none;overflow:visible}
+    .group-grid{grid-template-columns:1fr 1fr}.group-grid label:last-child{grid-column:1/-1}.nearby-ref{display:block}.nearby-ref span{display:block;text-align:left;margin-top:2px}
+    .leg{display:none}
+  }
+</style><link rel="stylesheet" href="../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head><body data-previne-map-signature="v1">
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions previne-institutions--map" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<div id="map" role="application" aria-label="Mapa de imagem de satélite e camadas do estudo de rotas de Muçum"></div>
+<div class="hud">
+  <h1>Rota de fuga · <span id="cid"></span></h1>
+  <div class="aviso-versao" style="background:#fdecea;border:1px solid #f2b8b2;color:#8f2a20;border-radius:8px;padding:7px 10px;font-size:13px;margin:6px 0"><b>Retrato de 10/08/2026:</b> não é ao vivo e usa uma versão anterior do método. As rotas atuais estão no <a href="../mucum_painel_casas.html#rotas">painel casa a casa</a>.</div>
+  <div class="canais-oficiais" style="font-size:12px;color:#4a5a52;padding:0 0 6px">Em emergência: <b>193</b> (Bombeiros) · <b>199</b> (Defesa Civil) · alertas por SMS: envie seu CEP para <b>40199</b>.</div>
+  <div class="sub">Imagem de satélite · ruas do OpenStreetMap · hipótese de caminho</div>
+  <div class="sub" id="meta"></div>
+  <div class="safety-gate" id="safetyGate" role="status" aria-live="polite"><strong><span id="freshnessBadge">STALE · SNAPSHOT</span> · PESQUISA / EXERCÍCIO</strong><span id="freshnessNote">Registro histórico · confira os horários dos dados e as condições de acesso.</span></div>
+  <div class="location">
+    <span class="location-kicker">No celular · consentimento</span>
+    <strong class="location-title">Encontrar ponto de referência próximo</strong>
+    <p class="location-copy" id="locationStatus">A localização fica somente neste navegador. Nenhuma coordenada é enviada ou salva.</p>
+    <div class="location-actions">
+      <button id="locateMe" type="button">Usar minha localização</button>
+      <button id="clearLocation" class="secondary" type="button" hidden>Limpar</button>
+      <button id="basemapToggle" class="map-toggle" type="button" aria-pressed="false">Ver ruas</button>
+     </div>
+     <div class="location-result" id="locationResult" role="status" aria-live="polite" hidden></div>
+     <details class="location-workflow">
+       <summary>Preparar um grupo · exercício</summary>
+       <div class="workflow-steps" aria-label="Sequência de preparação"><span class="workflow-step">1 · localizar</span><span class="workflow-step">2 · declarar necessidade</span><span class="workflow-step">3 · confirmar em campo</span></div>
+       <p class="workflow-copy">Registre apenas uma hipótese local para estudar transporte e abrigo. Esses campos não são enviados, não ficam salvos e não reservam vaga.</p>
+       <div class="group-grid">
+         <label for="groupPeople">Pessoas no grupo<input id="groupPeople" type="number" min="1" inputmode="numeric" placeholder="não informado"></label>
+         <label for="groupTransport">Precisa de transporte<select id="groupTransport"><option value="unknown">não informado</option><option value="yes">sim</option><option value="no">não</option></select></label>
+         <label for="groupAnimals">Animais no grupo<input id="groupAnimals" type="number" min="0" inputmode="numeric" placeholder="0"></label>
+       </div>
+       <div class="group-actions"><button id="prepareGroup" type="button">Atualizar estudo</button><button id="clearGroup" class="secondary" type="button">Limpar dados</button></div>
+       <div class="group-plan-result" id="groupPlanResult" role="status" aria-live="polite">Informe as pessoas do grupo e, se desejar, use a localização para comparar referências do plano.</div>
+     </details>
+   </div>
+  <section class="municipal-panel" id="municipalPanel" aria-label="Dados do Plano de Contingência de Muçum">
+    <div class="municipal-head">
+      <div><span class="panel-kicker">Plano municipal · julho de 2026</span><strong>O que conferir antes de mover pessoas</strong></div>
+      <div><span class="panel-badge" id="municipalState">carregando</span><button id="municipalToggle" class="panel-toggle" type="button" aria-expanded="true" aria-controls="municipalBody">recolher</button></div>
+    </div>
+     <div class="legend-inline" aria-label="Legenda dos símbolos"><span><i style="background:#f0ae3d"></i>abrigo planejado</span><span><i style="background:#2d8ad6"></i>ponto de encontro / apoio</span><span><i style="background:#8b5cf6"></i>ponte · geometria observada</span><span><i style="background:#ffd166"></i>hipótese de rota</span><span><i style="background:#0b8f83"></i>sua localização</span></div>
+     <div class="data-quality" id="municipalQuality" role="status" aria-live="polite">Conferindo integridade documental…</div>
+    <div id="municipalBody">
+    <div class="municipal-strip">
+      <div><b id="shelterCount">—</b>locais no Quadro 13</div>
+      <div><b id="capacityCount">—</b>capacidade planejada · não disponível para despacho</div>
+    </div>
+    <div class="municipal-tabs" role="tablist" aria-label="Camadas do plano">
+      <button type="button" role="tab" aria-controls="municipalList" data-view="shelters" aria-selected="true">Abrigos</button>
+      <button type="button" role="tab" aria-controls="municipalList" data-view="bridges" aria-selected="false">Pontes</button>
+      <button type="button" role="tab" aria-controls="municipalList" data-view="routes" aria-selected="false">Rotas / cota</button>
+      <button type="button" role="tab" aria-controls="municipalList" data-view="pending" aria-selected="false">Pendências</button>
+    </div>
+    <div class="map-switch">
+      <button id="roadsToggle" type="button" aria-pressed="false">Mostrar rede viária</button>
+      <button id="bridgesToggle" type="button" aria-pressed="true">Ocultar pontes</button>
+    </div>
+    <div class="municipal-list" id="municipalList" role="tabpanel" tabindex="0" aria-label="Conteúdo selecionado do plano"><div class="data-card">Lendo a fonte municipal local do projeto…</div></div>
+    <div class="municipal-footer" id="municipalFoot">A página é um estudo de pesquisa. Ocupação, abertura, interdição e autorização de deslocamento não são inferidas automaticamente.</div>
+    </div>
+  </section>
+  <div class="aviso"><b>Pesquisa / exercício.</b> A linha no mapa é uma hipótese calculada com dados de captura. Segurança só pode ser classificada com mancha válida, acesso e vistoria local.</div>
+  <div class="rota" id="rota" role="status" aria-live="polite">Clique no mapa para estudar uma hipótese; segurança não classificável enquanto a mancha não estiver carregada.</div>
+</div>
+<div class="leg" id="leg"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="../assets/generated/9243e62250685b0a512aa2f6.js"></script></body></html>

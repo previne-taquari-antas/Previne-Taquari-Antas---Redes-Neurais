@@ -1,0 +1,43 @@
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rota de fuga por ruas — Etapa 2</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+ html,body{height:100%;margin:0}
+ body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#12211b}
+ #map{position:fixed;top:0;left:0;width:100vw;height:100vh}
+ .hud{position:absolute;z-index:500;top:10px;left:10px;background:#fff;border-radius:10px;
+      box-shadow:0 2px 12px rgba(0,0,0,.15);padding:12px 14px;max-width:320px}
+ .hud h1{font:600 16px Georgia,serif;margin:0 0 4px}
+ .hud .sub{color:#5b6b62;font-size:12.5px;margin:2px 0}
+ .aviso{background:#fdecea;border:1px solid #f2b8b2;color:#b3382c;border-radius:8px;padding:8px 10px;font-size:12px;margin-top:8px}
+ .rota{background:#eaf5ef;border:1px solid #bfe0cd;border-radius:8px;padding:8px 10px;font-size:13px;margin-top:8px}
+ .leg{position:absolute;z-index:500;bottom:14px;left:10px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.15);padding:10px 12px;font-size:12.5px}
+ .leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+</style><link rel="stylesheet" href="assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head><body data-previne-map-signature="v1">
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions previne-institutions--map" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<div id="map"></div>
+<div class="hud">
+  <h1>Rota de fuga · <span id="cid"></span></h1>
+  <div class="aviso-versao" style="background:#fdecea;border:1px solid #f2b8b2;color:#8f2a20;border-radius:8px;padding:7px 10px;font-size:13px;margin:6px 0"><b>Versão antiga (14/08/2026):</b> rotas sem as casas e sem os trechos que inundam destacados. As rotas atuais estão no <a href="mucum_painel_casas.html#rotas">painel casa a casa</a>.</div>
+  <div class="canais-oficiais" style="font-size:12px;color:#4a5a52;padding:0 0 6px">Em emergência: <b>193</b> (Bombeiros) · <b>199</b> (Defesa Civil) · alertas por SMS: envie seu CEP para <b>40199</b>.</div>
+  <div class="sub">Ruas do OpenStreetMap · caminho mínimo evitando a mancha</div>
+  <div class="sub" id="meta"></div>
+  <div class="aviso">Cenário de roteamento em estudo · confira condições e pontos de encontro com a Defesa Civil.</div>
+  <div class="rota" id="rota">Clique em qualquer ponto do mapa para ver a rota até o abrigo mais próximo.</div>
+</div>
+<div class="leg" id="leg"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/generated/d4cda5faaf5388ea7bfc5d39.js"></script></body></html>

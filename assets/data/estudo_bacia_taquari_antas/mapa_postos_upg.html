@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Postos por UPG · Taquari-Antas</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root { --ink:#1a303f; --muted:#5d7380; --line:#d7e4e8; --accent:#0a6f9c; --warn:#9a5b12; }
+    body { margin:0; color:var(--ink); font:16px/1.5 "Source Sans 3",Segoe UI,sans-serif; background:linear-gradient(165deg,#eef7f8,#fff9f2); }
+    main { max-width:1180px; margin:auto; padding:24px 16px 56px; }
+    header, section { background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px; margin-bottom:14px; box-shadow:0 10px 26px #1a303f12; }
+    h1 { margin:0 0 8px; font:700 clamp(26px,4vw,40px)/1.08 "Fraunces",Georgia,serif; }
+    .eyebrow { color:var(--accent); font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+    .notice { border-left:5px solid var(--warn); background:#fff7e8; color:#6d4810; padding:12px 14px; border-radius:10px; }
+    .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+    .stat { border:1px solid var(--line); border-radius:12px; padding:12px; background:#f7fcfc; }
+    .stat strong { display:block; font-size:24px; color:var(--accent); }
+    #map { height:540px; border-radius:14px; border:1px solid var(--line); }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:7px; border-bottom:1px solid var(--line); text-align:left; }
+    th { background:#eef6f7; } td.num { text-align:right; }
+    .muted { color:var(--muted); font-size:13px; }
+    a { color:#056999; font-weight:700; }
+    @media (max-width:900px) { .grid { grid-template-columns:1fr 1fr; } }
+  </style>
+<link rel="stylesheet" href="../../../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../../../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../../../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../../../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../../../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../../../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../../../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../../../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<main>
+  <header>
+    <div class="eyebrow">Estudo · postos por UPG</div>
+    <h1>Quem observa cada pedaco da bacia?</h1>
+    <p class="muted">2026-09-08T23:25:30.328028+00:00</p>
+    <div class="notice"><strong>Ainda sem HEC.</strong> Inventario por UPG e o passo antes de escolher o recorte de modelo. Ainda nao e estrutura HEC.</div>
+  </header>
+  <section>
+    <div class="grid">
+      <div class="stat"><strong>260</strong><span>postos dentro de G040</span></div>
+      <div class="stat"><strong>258</strong><span>fluviometricos</span></div>
+      <div class="stat"><strong>2</strong><span>pluviometricos</span></div>
+      <div class="stat"><strong>17</strong><span>seeds PREVINE no inventario</span></div>
+    </div>
+  </section>
+  <section>
+    <h2>Mapa</h2>
+    <div id="map"></div>
+    <p class="muted">Poligonos = 7 UPG. Pontos coloridos por familia BHO6 (azul tronco, verde Prata, laranja Carreiro, roxo Guapore, âmbar Forqueta).</p>
+  </section>
+  <section>
+    <h2>Por UPG</h2>
+    <div class="notice">UPGs sem posto neste inventario: <strong>nenhuma</strong></div>
+    <table><thead><tr><th>UPG</th><th class="num">n</th><th>codigos (amostra)</th></tr></thead><tbody><tr><td>Alto Taquari-Antas</td><td class='num'>39</td><td>86060000, 86060010, 86070000, 86080000, 86095000, 86095100, 86099000, 86100000…</td></tr><tr><td>Baixo Taquari-Antas</td><td class='num'>49</td><td>86581000, 86697000, 86700000, 86700005, 86710000, 86718000, 86720000, 86720001…</td></tr><tr><td>Carreiro</td><td class='num'>37</td><td>2851044, 2851072, 86476000, 86478000, 86479000, 86480000, 86487000, 86488000…</td></tr><tr><td>Forqueta</td><td class='num'>20</td><td>86878700, 86743700, 86743800, 86743900, 86743950, 86744000, 86744110, 86744650…</td></tr><tr><td>Guaporé</td><td class='num'>28</td><td>86580000, 86580001, 86518300, 86518500, 86519500, 86519550, 86519700, 86519730…</td></tr><tr><td>Médio Taquari-Antas</td><td class='num'>42</td><td>86220600, 86250000, 86296000, 86297965, 86297995, 86298000, 86300000, 86304000…</td></tr><tr><td>Prata</td><td class='num'>45</td><td>86125000, 86125050, 86125100, 86125120, 86125130, 86125160, 86125165, 86125200…</td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>Por familia BHO6</h2>
+    <table><thead><tr><th>Familia</th><th>Label</th><th class="num">n</th></tr></thead><tbody><tr><td>786</td><td>tronco Antas/Taquari (786)</td><td class='num'>96</td></tr><tr><td>7861</td><td>7861</td><td class='num'>6</td></tr><tr><td>7862</td><td>sistema Forqueta (7862)</td><td class='num'>20</td></tr><tr><td>7863</td><td>7863</td><td class='num'>1</td></tr><tr><td>7864</td><td>Rio Guaporé (7864)</td><td class='num'>26</td></tr><tr><td>7866</td><td>Rio Carreiro (7866)</td><td class='num'>37</td></tr><tr><td>7867</td><td>7867</td><td class='num'>1</td></tr><tr><td>7868</td><td>sistema Prata / Turvo-Humatã (7868)</td><td class='num'>46</td></tr><tr><td>7869</td><td>7869</td><td class='num'>27</td></tr></tbody></table>
+  </section>
+  <section>
+    <h2>Arquivos</h2>
+    <ul>
+      <li><a href="postos_por_upg_latest.json">postos_por_upg_latest.json</a></li>
+      <li><a href="postos_g040.geojson">postos_g040.geojson</a></li>
+      <li><a href="mapa_hierarquia_rs.html">hierarquia RS</a></li>
+      <li><a href="index.html">estudo-base</a></li>
+    </ul>
+  </section>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="../../generated/599087202e84ce6824cf530a.js"></script>
+</body>
+</html>

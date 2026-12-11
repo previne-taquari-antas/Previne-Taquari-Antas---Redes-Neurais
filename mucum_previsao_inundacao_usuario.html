@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PREVINE · Previsão de inundação ao vivo — Muçum</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{
+    --bg:#eef3f1;--panel:#fff;--ink:#132019;--muted:#5c6b63;--line:#e0e6e1;
+    --brand:#0f6b4a;--agora:#1e5fbf;--prev:#e8730c;--crit:#c0392b;
+    --shadow:0 1px 3px rgba(20,40,30,.07),0 8px 26px rgba(20,40,30,.06);
+  }
+  *{box-sizing:border-box}
+  /* fonte única: Tahoma em tudo */
+  *,svg text{font-family:Tahoma,Verdana,Geneva,sans-serif !important}
+  html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  /* header */
+  header{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line);position:relative;z-index:600}
+  header .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--brand),var(--agora));flex:0 0 auto}
+  header h1{font-size:16.5px;margin:0;font-weight:750;letter-spacing:-.01em;line-height:1.15}
+  header .loc{font-size:11.5px;color:var(--muted)}
+  .modes{margin-left:auto;display:flex;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px}
+  .modes button{border:none;background:transparent;color:var(--muted);font-size:12.5px;font-weight:650;padding:6px 13px;border-radius:999px;cursor:pointer}
+  .modes button.on{background:var(--brand);color:#fff}
+  .modes button:focus-visible,.play:focus-visible,.method .step:focus-visible,.live-btn:focus-visible,.live-hz button:focus-visible,.card summary:focus-visible,input:focus-visible,.leaflet-control a:focus-visible{outline:3px solid #f0a33a;outline-offset:2px}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  /* layout */
+  main{display:grid;grid-template-columns:minmax(0,1fr) 372px;height:calc(100vh - 55px)}
+  #map{position:relative;background:var(--bg)}
+  aside{background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:15px 15px 40px}
+  /* cenario compacto */
+  .scn{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+  .scn button{font-size:11.5px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:5px 9px;cursor:pointer}
+  .scn button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .scn .grp{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);width:100%;margin:6px 0 0;font-weight:700}
+  /* perguntas / resumo (modo simples) */
+  .q{font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:14px 0 3px}
+  .q #s-hz{text-transform:none;letter-spacing:0}
+  .big{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.05}
+  .big.agora{color:var(--agora)} .big.prev{color:var(--prev)}
+  .big small{font-size:14px;font-weight:600;color:var(--muted)}
+  .cota-card{border:1px solid var(--line);background:#fff;border-radius:10px;padding:10px 12px;margin:12px 0 8px;box-shadow:0 1px 2px rgba(20,40,30,.04)}
+  .cota-card .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:11.5px;color:var(--muted);font-weight:750;text-transform:uppercase;letter-spacing:.04em}
+  .cota-card .top b{font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cota-chart{width:100%;height:96px;display:block;margin:8px 0 7px}
+  .cota-lines{display:grid;gap:4px;font-size:12px;color:var(--muted);line-height:1.25}
+  .cota-lines span{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #edf1ee;padding-top:4px}
+  .cota-lines b{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right}
+  .cota-lines b.alert{color:var(--crit)}
+  .muda{background:linear-gradient(180deg,#fff,#fbf7f1);border:1px solid #f0e2cf;border-radius:14px;padding:13px 15px;margin-top:8px;box-shadow:var(--shadow)}
+  .muda h3{margin:0 0 8px;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:#a8650f}
+  .muda .row{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;padding:5px 0;border-bottom:1px dashed #efe0cb}
+  .muda .row:last-child{border-bottom:0}
+  .muda .row b{font-size:17px;font-variant-numeric:tabular-nums}
+  .muda .row b.prev{color:var(--prev)}
+  .conf{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-top:8px}
+  .conf .dot{width:9px;height:9px;border-radius:50%}
+  /* timeline */
+  .tl{margin:16px 0 6px}
+  .tl .head{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+  .tl .play{width:40px;height:40px;border-radius:50%;border:none;background:var(--agora);color:#fff;font-size:15px;cursor:pointer;flex:0 0 auto}
+  .tl .tlab{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .tl input[type=range]{width:100%}
+  .tl .hint{font-size:11px;color:var(--muted);margin-top:3px}
+  /* card recolhivel */
+  .card{border:1px solid var(--line);border-radius:12px;margin-top:10px;overflow:hidden;background:#fff}
+  .card>summary{list-style:none;cursor:pointer;padding:11px 14px;font-size:13px;font-weight:650;display:flex;align-items:center;gap:8px}
+  .card>summary::-webkit-details-marker{display:none}
+  .card>summary::after{content:"▸";margin-left:auto;color:var(--muted);transition:transform .15s}
+  .card[open]>summary::after{transform:rotate(90deg)}
+  .card .body{padding:0 14px 13px}
+  /* leituras tecnicas */
+  .read{display:grid;grid-template-columns:1fr auto;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .read:last-child{border-bottom:0}
+  .read b{font-variant-numeric:tabular-nums}
+  .read .now{color:var(--agora)} .read .fore{color:var(--prev)} .read .add{color:#b06a12}
+  h4{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:12px 0 5px;font-weight:700}
+  .info{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:var(--line);color:var(--muted);font-size:10px;font-weight:700;cursor:help;margin-left:5px}
+  /* metodologia */
+  .method{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+  .method .step{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+  .method .step:hover{border-color:var(--agora)}
+  .method .step b{font-weight:650}
+  .method .arw{text-align:center;color:var(--muted);font-size:11px;line-height:.6}
+  .method .exp{font-size:11.5px;color:var(--muted);padding:4px 2px 0}
+  /* legenda */
+  .legend{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);margin-top:6px}
+  .legend .row2{display:flex;align-items:center;gap:8px}
+  .legend .sw{width:22px;height:12px;border-radius:3px;flex:0 0 auto}
+  .legend .sw.a{background:linear-gradient(90deg,#8fc0ff,#123f9e)}
+  .legend .sw.b{background:rgba(255,138,0,.45);border:1px solid #f07b00}
+  .legend .sw.u{background:repeating-linear-gradient(45deg,rgba(232,115,12,.25),rgba(232,115,12,.25) 3px,transparent 3px,transparent 6px);border:1px dashed #d98a3a}
+  .disc{font-size:11px;color:var(--muted);background:#f7faf8;border:1px solid var(--line);border-radius:10px;padding:9px;line-height:1.45;margin-top:10px}
+  .banner{position:absolute;z-index:500;left:10px;top:10px;background:#fff4e5;color:#8a5a12;border:1px solid #f0d9b5;border-radius:8px;padding:7px 11px;font-size:12px;max-width:66%}
+  .flood-ov{image-rendering:auto}
+  .live-btn{width:100%;margin-bottom:12px;padding:12px;border:none;border-radius:12px;background:linear-gradient(135deg,#c0392b,#e8730c);color:#fff;font-size:13.5px;font-weight:750;cursor:pointer;box-shadow:var(--shadow)}
+  .live-bar{display:flex;align-items:flex-start;gap:8px;background:#fdecea;border:1px solid #f3c0b8;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:13px;font-weight:700;color:#a5281c}
+  .live-bar .ldot{width:10px;height:10px;border-radius:50%;background:#c0392b;animation:pulse 1.2s infinite;flex:0 0 auto;margin-top:5px}
+  .live-bar-copy{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;line-height:1.35}
+  .live-bar-kicker{font-size:11px;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+  #live-when{white-space:pre-line;font-weight:700}
+  .live-bar.stale{background:#fff4e0;border-color:#f0c98a;color:#8a5a12}
+  .live-bar.stale .ldot{background:#e08a1e;animation:none}
+  .live-bar a{margin-left:auto;color:inherit;cursor:pointer;text-decoration:underline;font-weight:600}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  .live-note{font-size:11px;color:#a5281c;background:#fff6f5;border:1px solid #f3d3cd;border-radius:9px;padding:7px 10px;margin-bottom:10px;line-height:1.4}
+  .live-status-note{font-size:11px;color:#6f4a12;background:#fff8e8;border:1px solid #efd49a;border-radius:9px;padding:7px 10px;margin:8px 0;line-height:1.4}
+  .live-status-note.ok{color:#176247;background:#f0faf5;border-color:#b8ddca}
+  .live-status-note.warn{color:#8a2d26;background:#fff5f3;border-color:#f0c1b8}
+  .live-timing-rows{display:grid;gap:3px;line-height:1.35}
+  .live-timing-rows>span{display:block}
+  .live-timing-rows .live-timing-meta{font-size:10px;color:#5d6b63}
+  .live-timing-rows small{font-size:10px;color:#5d6b63}
+  .research-separate-link{border:1px solid #c9ddf4;background:#f7fbff;border-radius:12px;padding:11px 13px;margin:0 0 14px;color:#31516e}
+  .research-separate-link h3{margin:0;color:#1e5fbf;font-size:13px}
+  .research-separate-link p{margin:5px 0 0;font-size:11px;line-height:1.4}
+  .research-separate-link a{display:inline-block;margin-top:7px;color:#0f6b4a;font-size:11px;font-weight:750;text-decoration:underline}
+  .live-hz{display:none;gap:6px;margin:-2px 0 10px;flex-wrap:wrap}
+  .live-hz button{flex:1 1 72px;border:1px solid #f3c0b8;background:#fff;color:#a5281c;border-radius:9px;padding:7px 8px;font-size:12px;font-weight:750;cursor:pointer}
+  .live-hz button.on{background:#a5281c;color:#fff;border-color:#a5281c}
+  .live-horizon-status{font-size:10.5px;color:#7a5510;background:#fff8e8;border:1px solid #efd49a;border-radius:8px;padding:6px 8px;margin:-5px 0 10px;line-height:1.35}
+  body.live #scn, body.live .tl{display:none}
+  body.live .live-hz{display:flex}
+  body.live .simple-only{display:block}
+  .hydro{margin-top:4px}
+  .leaflet-popup-content{font-size:13px;margin:9px 12px}
+  .pt-pop b{color:var(--agora)} .pt-pop .pf{color:var(--prev)}
+  .audit-recent{margin:0;padding-left:18px;font-size:12px;line-height:1.45;color:var(--ink)}
+  .audit-recent li{margin:3px 0}
+  .audit-recent .e-pos{color:var(--crit);font-weight:700}
+  .audit-recent .e-neg{color:var(--brand);font-weight:700}
+  /* modo: esconde tecnico/simples */
+  body.tech .simple-only{display:none}
+  body:not(.tech) .tech-only{display:none}
+  @media(max-width:900px){
+    main{grid-template-columns:1fr;height:auto}
+    #map{height:56vh}
+    aside{border-left:0;border-top:1px solid var(--line)}
+  }
+  @media(max-width:600px){
+    header{flex-wrap:wrap;padding:10px 12px}
+    header>div:not(.modes){min-width:0;flex:1}
+    .modes{width:100%;margin-left:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:12px}
+    .modes button{white-space:normal;line-height:1.2;padding:8px 5px;font-size:11.5px}
+  }
+</style>
+<link rel="stylesheet" href="assets/previsao_panorama.css?v=c0f0367cba8129a0">
+<link rel="stylesheet" href="assets/css/gestor_chrome.css?v=47f4576efcd337b3">
+<link rel="stylesheet" href="assets/css/previsao_cidades.css?v=2fdd151650f45201">
+<link rel="stylesheet" href="assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body class="has-gestor-chrome gestor-fill-layout">
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<header>
+  <span class="mark"></span>
+  <div class="forecast-title"><h1>Até onde a água pode chegar?</h1><div class="loc">Muçum · bacia Taquari-Antas</div></div>
+  <nav class="forecast-city-switch" aria-label="Cidade das informações"><a href="santa_tereza_previsao_inundacao_usuario.html" data-forecast-city-link="santa_tereza">Santa Tereza</a><a href="mucum_previsao_inundacao_usuario.html" data-forecast-city-link="mucum" aria-current="page">Muçum</a><a href="estrela_previsao_ao_vivo.html" data-forecast-city-link="estrela">Estrela</a></nav>
+  <div class="modes" aria-label="Modo de visualização"><button id="mode-s" class="on" aria-pressed="true">Visualização simples</button><button id="mode-t" aria-pressed="false">Visualização detalhada</button><button id="mode-p" aria-pressed="false">Panorama Geral</button></div>
+</header>
+<main>
+  <div id="map" role="application" aria-label="Mapa interativo de previsão de inundação em Muçum" aria-describedby="map-accessible-description"><span class="sr-only" id="map-accessible-description">Use os controles de camadas para alternar imagem de satélite, ruas, rótulos e estações. A mancha colorida representa somente água estimada fora do leito; ela é um proxy de pesquisa.</span><span class="sr-only" id="map-accessible-summary" role="status" aria-live="polite"></span></div>
+  <aside>
+    <section class="forecast-city-context" aria-label="Informações de Muçum">
+      <div><span>Informações de</span><strong>Muçum</strong></div>
+      <div class="forecast-map-actions"><button type="button" data-city-view="both">Ver as duas no mapa</button><button type="button" data-city-view="selected">Ampliar Muçum</button></div>
+    </section>
+    <button class="live-btn" id="live-btn" type="button" aria-pressed="false">🔴 Ativar previsão ao vivo · Muçum · 2 h, 4 h e 8 h</button>
+    <div class="live-bar" id="live-bar" style="display:none"><span class="ldot"></span><span class="live-bar-copy"><span class="live-bar-kicker">AO VIVO · <span id="live-kind">atualização</span></span><span id="live-when">—</span></span></div>
+    <div class="live-note" id="live-note" style="display:none"></div>
+    <div class="live-hz" id="live-hz" style="display:none" aria-label="Horizonte da previsao ao vivo">
+      <button type="button" data-live-hz="2h" class="on" aria-pressed="true">2 h</button>
+      <button type="button" data-live-hz="4h" aria-pressed="false">4 h</button>
+      <button type="button" data-live-hz="4h_versao_b" aria-pressed="false">4 h — comparativa</button>
+      <button type="button" data-live-hz="8h" style="display:none" aria-pressed="false">8 h</button>
+      <button type="button" data-live-hz="8h_versao_b" aria-pressed="false">8 h — comparativa</button>
+    </div>
+    <div id="live-horizon-status" class="live-horizon-status" role="status" aria-live="polite" style="display:none"></div>
+    <section id="rs-alvo-usuario" aria-label="Robôs calibrados em teste"></section>
+
+    <section class="briefing-card" aria-labelledby="briefing-title">
+      <div class="briefing-head">
+        <div><span class="briefing-kicker">Leitura em 15 segundos</span><h2 id="briefing-title">O que sabemos agora?</h2></div>
+        <span id="briefing-state" class="briefing-badge unknown">carregando</span>
+      </div>
+      <p class="briefing-summary" id="briefing-summary">Carregando fontes observadas, previsão e conferência histórica…</p>
+      <div class="briefing-sources" aria-label="Separação entre dados ao vivo e histórico conferido">
+        <article class="briefing-source live"><span class="briefing-source-label">AO VIVO · agora</span><strong id="briefing-live-state">aguardando ativação</strong><small id="briefing-live-detail">Ative a previsão ao vivo para carregar a rodada atual.</small></article>
+        <article class="briefing-source history"><span class="briefing-source-label">HISTÓRICO CONFERIDO</span><strong id="briefing-history-state">carregando</strong><small id="briefing-history-detail">Amostras comparadas com leitura ANA no mesmo horário-alvo.</small></article>
+      </div>
+      <div class="briefing-grid" aria-label="Resumo da leitura">
+        <div><span>Rio observado</span><strong id="briefing-current">—</strong><small id="briefing-current-when">sem leitura</small></div>
+        <div><span>Previsão disponível</span><strong id="briefing-forecast">—</strong><small id="briefing-forecast-when">ative o ao vivo</small></div>
+        <div><span>Janela de avaliação</span><strong id="briefing-window">7 dias</strong><small id="briefing-window-detail">calculando métricas</small></div>
+        <div><span>Base da leitura</span><strong id="briefing-source">—</strong><small id="briefing-source-detail">fontes ainda carregando</small></div>
+      </div>
+      <p class="briefing-footnote" id="briefing-footnote">Pesquisa científica; não é alerta oficial, ordem de evacuação ou autorização de rota.</p>
+    </section>
+
+    <!-- ===== LINHA DO TEMPO (compartilhada) ===== -->
+    <div class="tl">
+      <div class="q" style="margin-top:2px">Quando isso pode acontecer?</div>
+      <div class="head"><button class="play" id="play" aria-label="Reproduzir linha do tempo">▶</button>
+        <div style="flex:1"><div class="tlab" id="tlab">—</div><label class="sr-only" for="time">Momento da previsão na linha do tempo</label><input type="range" id="time" min="0" max="1" value="0" aria-describedby="timeline-hint"></div></div>
+      <div class="hint" id="timeline-hint">Arraste a linha do tempo (ou dê play) para ver a água avançar. Clique em um ponto do mapa para a profundidade ali.</div>
+    </div>
+
+    <!-- ===== MODO SIMPLES ===== -->
+    <div class="simple-only">
+      <div class="q" id="s-now-label">Nível do rio agora</div>
+      <div class="big agora"><span id="s-now">—</span></div>
+
+      <div class="q">Nível previsto do rio (<span id="s-hz">+N h</span>)</div>
+      <div class="big prev"><span id="s-fore">—</span></div>
+
+      <div class="cota-card">
+        <div class="top"><span>Cota oficial de inundação</span><b id="s-cota">18,00 m</b></div>
+        <div class="cota-lines">
+          <span>Agora <b id="s-falta-now">—</b></span>
+          <span>Previsão <b id="s-falta-fore">—</b></span>
+        </div>
+      </div>
+
+      <div class="muda">
+        <h3>O que muda nas próximas <span id="s-hz2">N</span> horas</h3>
+        <div class="row"><span>Rio</span><b id="s-drio" class="prev">—</b></div>
+        <div class="row"><span>Nova área potencial</span><b id="s-newarea" class="prev">—</b></div>
+        <div class="row"><span>Área total prevista</span><b id="s-atot">—</b></div>
+        <div class="conf">Estado da saída (não é probabilidade): <span class="dot" id="s-confdot"></span><b id="s-conf">—</b></div>
+      </div>
+
+      <div id="live-status-note" class="live-status-note" role="status" aria-live="polite" style="display:none"></div>
+
+      <details class="card"><summary>Como esta previsão é feita?</summary><div class="body">
+        <div class="method">
+          <div class="step" data-exp="A estação 86510000 informa o nível atual do rio em Muçum; a montante 86472600 (Santa Tereza) entra na RNA com ~16h de trânsito."><b>Nível atual</b> do rio</div>
+          <div class="arw">↓</div>
+          <div class="step" data-exp="A rede neural usa o nível atual e outras variáveis (montante, chuva) para prever o nível daqui a N horas."><b>Rede neural (RNA)</b></div>
+          <div class="arw">↓</div>
+          <div class="step" data-exp="Some-se a variação prevista ao nível atual → o nível que o rio pode atingir."><b>Nível futuro</b> previsto</div>
+          <div class="arw">↓</div>
+          <div class="step" data-exp="O relevo (modelo digital de terreno + HAND, altura acima do rio) define onde uma dada cota de água chega."><b>Terreno (MDT · HAND)</b></div>
+          <div class="arw">↓</div>
+          <div class="step" data-exp="O resultado é a mancha: até onde a água pode chegar naquele nível."><b>Mapa de inundação</b></div>
+          <div class="exp" id="method-exp">Toque em cada etapa para entender.</div>
+        </div>
+      </div></details>
+
+      <details class="card"><summary>Legenda e confiança</summary><div class="body">
+        <div class="legend">
+          <div class="row2"><span class="sw a"></span>área estimada fora do leito (nível atual)</div>
+          <div class="row2"><span class="sw b"></span><b>possível avanço fora do leito</b> (RNA, em laranja)</div>
+          <div class="row2"><span class="sw u"></span>faixa de incerteza (a borda pode variar)</div>
+        </div>
+        <div class="disc">A camada colorida exclui o contorno-base HAND 0, usado provisoriamente como aproximação do leito. Ela mostra somente a área adicional estimada fora desse contorno. A posição exata da borda pode variar — trate a mancha como <b>zona de atenção</b>, não como linha exata nem como alerta oficial.</div>
+      </div></details>
+    </div>
+
+    <!-- ===== MODO TÉCNICO ===== -->
+    <div class="tech-only">
+      <div id="evinfo" class="disc" style="margin-top:0"></div>
+      <h4>Leitura <span class="info" title="Nível do rio informado pela estação 86510000, na escala local da estação. A referência técnica é a régua local, mas para leitura pública o valor representa o nível do rio em Muçum. PERS: ganho contra persistência. Área: superfície estimada fora do contorno-base HAND 0.">ⓘ</span></h4>
+      <div class="read"><span class="now" id="r-now-label">Nível do rio agora</span><b class="now" id="r-now">—</b></div>
+      <div class="read" id="r-modelbase-row" style="display:none"><span>Base usada pela RNA</span><b id="r-modelbase">—</b></div>
+      <div class="read"><span class="fore">Nível previsto do rio (+<span id="hz">?</span>)</span><b class="fore" id="r-fore">—</b></div>
+      <div class="read"><span>Mudança prevista desde agora</span><b id="r-dnivel">—</b></div>
+      <div class="read"><span>Observado (+<span id="hz2">?</span>)</span><b id="r-obs">—</b></div>
+      <div class="read"><span>Erro de nível (prev − obs)</span><b id="r-errniv">—</b></div>
+      <div id="audit-live-block" style="display:none">
+        <h4>Auditoria ao vivo <span class="info" title="Confere previsões antigas quando o horário alvo já tem leitura real da ANA.">ⓘ</span></h4>
+        <div class="read"><span>Última previsão conferida</span><b id="a-last">—</b></div>
+        <div class="read"><span>Previsto × observado</span><b id="a-prevobs">—</b></div>
+        <div class="read"><span>Erro da última conferida</span><b id="a-err">—</b></div>
+        <div class="read"><span>MAE recente</span><b id="a-mae">—</b></div>
+        <div id="a-recent" class="disc" style="margin-top:8px;display:none"></div>
+      </div>
+      <div class="read"><span class="now">Área estimada fora do leito agora</span><b class="now" id="r-anow">—</b></div>
+      <div class="read"><span class="fore">Área estimada fora do leito</span><b class="fore" id="r-afore">—</b></div>
+      <div class="read"><span class="add">Novo avanço fora do leito</span><b class="add" id="r-anew">—</b></div>
+      <div class="read"><span class="add">Crescimento</span><b class="add" id="r-growth">—</b></div>
+
+      <div id="valblock" style="display:none">
+        <h4>Validação espacial <span class="info" title="Compara a mancha prevista com a mancha do nível OBSERVADO. IoU/CSI: interseção÷união. Falso positivo: pôs água a mais. Falso negativo: faltou pegar água.">ⓘ</span></h4>
+        <div class="read"><span>IoU / CSI</span><b id="v-iou">—</b></div>
+        <div class="read"><span>Falso positivo (excesso)</span><b id="v-fp">—</b></div>
+        <div class="read"><span>Falso negativo (faltou)</span><b id="v-fn">—</b></div>
+      </div>
+
+      <h4>Hidrograma do evento <span class="info" title="Nível observado ao longo do evento. Clique ou use o teclado para pular no tempo; o mapa acompanha.">ⓘ</span></h4>
+      <div class="hydro"><svg id="hydro" viewBox="0 0 320 90" width="100%" style="cursor:pointer" role="img" aria-label="Hidrograma do evento; nível observado ao longo do evento." aria-describedby="hydro-accessible" tabindex="0"></svg></div>
+      <p class="sr-only" id="hydro-accessible">Gráfico do nível observado no evento selecionado. Use Enter ou a barra de espaço para focar o controle de horário; use as setas esquerda e direita para percorrer os horários.</p>
+
+      <h4>Calibração · nível normal ↔ terreno</h4>
+      <p class="disc" style="margin-top:2px"><b>Leitura da régua</b>: o valor em metros é a altura lida na estação Muçum/SGB-ANA, não a profundidade total do rio. <b>Nível normal / zero operacional</b>: leitura adotada como início da mancha no leito do rio (HAND 0). Padrão provisório adotado em <b>5,0 m</b>; ajuste apenas para auditoria visual. Atual: <b id="bfval">—</b> · registrado: <b id="bfevent">—</b></p>
+      <label class="sr-only" for="bankfull">Nível normal provisório da régua usado na calibração visual</label><input type="range" id="bankfull" min="100" max="900" step="10" value="500" aria-describedby="bankfull-hint" aria-valuetext="5,0 m" style="width:100%"><span class="sr-only" id="bankfull-hint">Ajuste visual de pesquisa, em centímetros; não é a cota oficial de inundação.</span>
+      <div class="disc"><b>Prova de conceito — não validado em nível de rua.</b> Terreno: mosaico 2&nbsp;m (drone + ANADEM). O nível normal (HAND 0) foi estimado em ~405 cm e arredondado para <b>400 cm</b>. O contorno HAND 0 é removido da camada colorida para não representar o leito normal como inundação. A cota de inundação oficial é <b>18,00 m (1.800 cm)</b> (SGB/SACE). Fora do footprint do drone a borda segue a resolução do ANADEM.</div>
+    </div>
+  </aside>
+
+  <section id="river-overview" aria-labelledby="overview-title">
+    <div class="overview-head">
+      <div>
+        <span class="overview-eyebrow">Panorama Geral</span>
+        <h2 id="overview-title">Nível do rio: últimas 24 horas e previsão</h2>
+        <p id="overview-source-status">Carregando níveis observados e horizontes ativos da rede neural…</p>
+      </div>
+      <div class="trend-badge" id="overview-trend-badge">Calculando tendência…</div>
+    </div>
+    <div class="overview-chart-shell">
+      <svg id="river-level-chart" viewBox="0 0 960 320" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="overview-title overview-accessible"></svg>
+      <div class="overview-empty" id="overview-empty">Carregando histórico e previsão ao vivo…</div>
+    </div>
+    <div class="overview-legend" id="overview-legend" aria-label="Legenda do gráfico">
+      <span><i class="legend-line observed"></i>Nível observado</span>
+      <span><i class="legend-line forecast horizon-2"></i>Previsão +2 h</span>
+      <span><i class="legend-line forecast horizon-4"></i>Previsão +4 h</span>
+      <span><i class="legend-line threshold"></i>Cota oficial, quando próxima da escala</span>
+    </div>
+    <div class="overview-metrics" id="overview-metrics"></div>
+    <section class="overview-week" aria-labelledby="overview-week-title">
+      <div class="overview-week-head">
+        <h3 id="overview-week-title">Nível do rio nos últimos 7 dias</h3>
+        <p id="overview-week-status">Carregando a cobertura histórica da semana…</p>
+      </div>
+      <div class="overview-chart-shell">
+        <svg id="river-week-chart" viewBox="0 0 960 320" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="overview-week-title overview-week-accessible"></svg>
+        <div class="overview-empty" id="overview-week-empty">Carregando histórico semanal…</div>
+      </div>
+      <p class="sr-only" id="overview-week-accessible">Carregando histórico do nível do rio nos últimos sete dias.</p>
+    </section>
+    <section class="error-report" aria-labelledby="rna-error-title">
+      <div class="error-report-head">
+        <div><h3 id="rna-error-title">Erros conferidos no ao vivo</h3><p>O relatório só compara previsão e leitura ANA no mesmo horário-alvo. “Sem resultado” permanece visível quando a leitura exata ainda não chegou. “Acerto” é uma previsão conferida com erro absoluto de até 10 cm. MAE é o erro absoluto médio e não tem sinal; o viés positivo indica que a RNA previu acima do observado e o negativo, abaixo. Só entram previsões com leitura ANA exatamente no horário-alvo. Troque a janela para recalcular MAE, RMSE, viés, maior erro e acertos daquele período.</p></div>
+        <div class="error-window-control" role="group" aria-label="Janela da avaliação do erro"><span>Janela da avaliação</span><button type="button" data-error-window="168" class="on" aria-pressed="true" aria-label="Últimos 7 dias">7 dias</button><button type="button" data-error-window="120" aria-pressed="false" aria-label="Últimos 5 dias">5 dias</button><button type="button" data-error-window="72" aria-pressed="false" aria-label="Últimos 3 dias">3 dias</button><button type="button" data-error-window="24" aria-pressed="false" aria-label="Últimas 24 horas">24 h</button><button type="button" data-error-window="12" aria-pressed="false" aria-label="Últimas 12 horas">12 h</button><button type="button" data-error-window="6" aria-pressed="false" aria-label="Últimas 6 horas">6 h</button></div>
+      </div>
+      <div class="error-report-summary" id="rna-error-summary" aria-live="polite"></div>
+      <div class="error-report-legend"><span><i class="error-legend-line"></i>observado ANA</span><span><i class="error-legend-line predicted"></i>previsto pela RNA</span></div>
+      <div class="error-report-grid" id="rna-error-grid"></div>
+      <p class="overview-note" id="rna-error-source" aria-live="polite">Carregando o histórico auditado.</p>
+    </section>
+    <section class="error-report" aria-labelledby="rna-catalog-error-title">
+      <div class="error-report-head">
+        <div><h3 id="rna-catalog-error-title">Auditoria histórica dos quatro modelos publicados</h3><p>Snapshot histórico da seleção q59/q62, com Excel–MAT–CSV reconciliados. É evidência de desempenho da pesquisa, não validação operacional atual.</p></div>
+      </div>
+      <div class="error-report-summary" id="rna-catalog-error-summary"></div>
+      <div class="error-report-grid" id="rna-catalog-error-grid"></div>
+      <p class="overview-note" id="rna-catalog-error-source">Carregando as séries auditáveis.</p>
+    </section>
+    <section class="window-compare" aria-labelledby="window-compare-title">
+      <div class="window-compare-head">
+        <div><span class="overview-eyebrow">Comparação de janelas</span><h3 id="window-compare-title">Como o erro muda conforme o período?</h3><p>As seis janelas usam o mesmo conjunto de previsões conferidas e recalculam os indicadores separadamente. A linha destacada é a janela escolhida no relatório acima.</p></div>
+      </div>
+      <div class="window-compare-table-shell">
+        <table id="window-compare-table">
+          <caption class="sr-only">Comparação de previsões conferidas, acertos até 10 centímetros, MAE, RMSE e viés por janela.</caption>
+          <thead><tr><th scope="col">Janela</th><th scope="col">Conferidas</th><th scope="col">Acertos ±10 cm</th><th scope="col">MAE</th><th scope="col">RMSE</th><th scope="col">Viés</th></tr></thead>
+          <tbody id="window-compare-body"><tr><td colspan="6">Carregando as seis janelas de avaliação…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="overview-note" id="window-compare-source">A tabela será preenchida somente com previsões e leituras auditáveis.</p>
+    </section>
+    <section class="research-separate-link" aria-labelledby="research-separate-title">
+      <h3 id="research-separate-title">Pesquisa “vai mudar ou não?” · 24 h ou mais</h3>
+      <p>Esta pesquisa não faz parte do “Até onde a água pode chegar?”. Ela tem uma página própria, com seus horizontes, fontes e estados experimentais separados.</p>
+      <a href="pesquisa_status_mucum.html">Abrir a pesquisa de Muçum →</a>
+    </section>
+     <div class="overview-insights panorama-only">
+      <article class="overview-insight">
+        <h3>Velocidade do rio</h3>
+        <strong id="overview-trend-detail">Aguardando observações suficientes.</strong>
+        <p>A tendência compara o ritmo recente com a janela anterior para indicar aceleração ou desaceleração.</p>
+      </article>
+      <article class="overview-insight">
+        <h3>Inundação</h3>
+        <strong id="overview-flood-label">Aguardando previsão.</strong>
+        <p id="overview-flood-detail">A comparação usa a cota oficial e previsões pontuais; não representa probabilidade.</p>
+      </article>
+      <article class="overview-insight">
+        <h3>Robô especializado · Muçum</h3>
+        <strong id="overview-robot-label">Robô ao vivo ativo</strong>
+        <p id="overview-robot-detail">A estação Muçum é atualizada automaticamente a cada 5 minutos e publica nível observado e previsão experimental de +2 h, +4 h e +8 h, com modelo principal e comparativo quando disponíveis. A pesquisa “vai mudar ou não?” fica em página separada.</p>
+      </article>
+      <article class="overview-insight">
+        <h3>Pesquisa separada</h3>
+        <strong>“Vai mudar ou não?” · 24 h+</strong>
+        <p>Os resultados experimentais ficam na página própria de pesquisa, fora deste panorama de nível e mancha.</p>
+        <a href="pesquisa_status_mucum.html">Abrir pesquisa →</a>
+      </article>
+    </div>
+     <p class="overview-note">Os botões do ao vivo mostram 2 h, os dois candidatos 4 h e os dois candidatos 8 h quando cada saída tem todos os inputs exatos. A pesquisa de 24 h ou mais fica separada e não é probabilidade operacional nem alerta oficial. A camada do mapa é um proxy de extravasamento relativo ao HAND 0 e não substitui alerta oficial.</p>
+    <p class="sr-only" id="overview-accessible" aria-live="polite">Carregando panorama do rio.</p>
+  </section>
+</main>
+<script src="assets/js/previsao_cidades.js?v=4d57734cf478b97e"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/js/fmt_quando.js?v=650696cce1b4b927"></script>
+<script src="assets/js/site_runtime.js?v=53fa70100ff5eb49"></script>
+<script src="assets/js/contornos_por_nivel.js?v=75adc15a41fde8d6"></script>
+<script src="assets/js/live_feed.js?v=8a21920b78c967b7"></script>
+<script src="assets/previsao_panorama.js?v=77f3d2850a116906"></script>
+<script src="assets/previsao_fila.js?v=ffa3aa32fd06fc6b"></script>
+<script src="assets/js/robos_sombra.js?v=5b8e5ff3a57f645b" data-local="mucum" data-alvo="#rs-alvo-usuario"></script>
+<script id="hand-data" type="application/json"></script>
+<script src="assets/generated/41635f91ad553b94fbf746e0.js"></script>
+<script id="event-data" type="application/json"></script>
+<script src="assets/generated/a6a170ee49a767b3906e73f2.js"></script>
+<script src="assets/generated/3cbd916ecd8a629c4912a2fa.js"></script>
+</body>
+</html>
+

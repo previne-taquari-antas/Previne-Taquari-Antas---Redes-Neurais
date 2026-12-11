@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-11T00:18:53Z",
+  "location": "santa_tereza",
+  "research_only": true,
+  "official_alert": false,
+  "decision_rule": {
+    "name": "binary_research_threshold",
+    "probability_threshold_fraction": 0.5,
+    "probability_threshold_percent": 50.0,
+    "vai_when": "probabilidade experimental >= 50%",
+    "otherwise": "NAO_VAI"
+  },
+  "source": {
+    "probability_file": "assets/data/research_probability_santa_tereza_latest.json",
+    "source_generated_at_utc": "2026-08-27T12:30:06.236870+00:00",
+    "source_age_hours_at_generation": 2531.813115380833,
+    "source_state": "STALE",
+    "calibration_status": "calibrated_for_current_source=true",
+    "forecast_source": "NOAA NODD / GEFS"
+  },
+  "decisions": [
+    {
+      "hours": 24,
+      "probability": null,
+      "probability_percent": null,
+      "decision": null,
+      "decision_label": "UNKNOWN",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial",
+      "unavailable_reason": "SOURCE_NOT_CURRENT"
+    },
+    {
+      "hours": 48,
+      "probability": null,
+      "probability_percent": null,
+      "decision": null,
+      "decision_label": "UNKNOWN",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial",
+      "unavailable_reason": "SOURCE_NOT_CURRENT"
+    },
+    {
+      "hours": 72,
+      "probability": null,
+      "probability_percent": null,
+      "decision": null,
+      "decision_label": "UNKNOWN",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial",
+      "unavailable_reason": "SOURCE_NOT_CURRENT"
+    },
+    {
+      "hours": 120,
+      "probability": null,
+      "probability_percent": null,
+      "decision": null,
+      "decision_label": "UNKNOWN",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial",
+      "unavailable_reason": "SOURCE_NOT_CURRENT"
+    },
+    {
+      "hours": 168,
+      "probability": null,
+      "probability_percent": null,
+      "decision": null,
+      "decision_label": "UNKNOWN",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial",
+      "unavailable_reason": "SOURCE_NOT_CURRENT"
+    }
+  ],
+  "evaluation": {
+    "metric": "sensibilidade de detecção de eventos positivos",
+    "threshold_used": "score >= 25% (modelo card LOEO)",
+    "by_horizon": [
+      {
+        "hours": 24,
+        "held_out_events": 5,
+        "detected_at_score_0_5": null,
+        "sensitivity": 0.75,
+        "sensitivity_percent": 75.0,
+        "result": "PARCIAL",
+        "evaluation_threshold": "score >= 25%",
+        "false_control_rate_percent": 0.0
+      },
+      {
+        "hours": 48,
+        "held_out_events": 5,
+        "detected_at_score_0_5": null,
+        "sensitivity": 0.5,
+        "sensitivity_percent": 50.0,
+        "result": "PARCIAL",
+        "evaluation_threshold": "score >= 25%",
+        "false_control_rate_percent": 0.0
+      },
+      {
+        "hours": 72,
+        "held_out_events": 5,
+        "detected_at_score_0_5": null,
+        "sensitivity": 0.75,
+        "sensitivity_percent": 75.0,
+        "result": "PARCIAL",
+        "evaluation_threshold": "score >= 25%",
+        "false_control_rate_percent": 0.0
+      },
+      {
+        "hours": 120,
+        "held_out_events": 5,
+        "detected_at_score_0_5": null,
+        "sensitivity": 0.75,
+        "sensitivity_percent": 75.0,
+        "result": "PARCIAL",
+        "evaluation_threshold": "score >= 25%",
+        "false_control_rate_percent": 0.0
+      },
+      {
+        "hours": 168,
+        "held_out_events": 5,
+        "detected_at_score_0_5": null,
+        "sensitivity": 0.8,
+        "sensitivity_percent": 80.0,
+        "result": "FORTE",
+        "evaluation_threshold": "score >= 25%",
+        "false_control_rate_percent": 0.0
+      }
+    ],
+    "false_positive_metrics": "taxa de falso controle no model card (limiar de 25%): 0.0%, 0.0%, 0.0%, 0.0%, 0.0%",
+    "model_verdict": "SINAL_PARCIAL_REQUER_VALIDACAO",
+    "validation_source": "assets/data/research_card_santa_tereza_20260811.json"
+  },
+  "interpretation": "Este bloco responde a pergunta binária dentro da pesquisa. Ele não transforma o score em certeza e não substitui alerta oficial.",
+  "last_source_decisions": [
+    {
+      "hours": 24,
+      "probability": 0.032881,
+      "probability_percent": 3.2881,
+      "decision": "NAO_VAI",
+      "decision_label": "NAO_INDICA transbordamento",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial"
+    },
+    {
+      "hours": 48,
+      "probability": 0.180375,
+      "probability_percent": 18.0375,
+      "decision": "NAO_VAI",
+      "decision_label": "NAO_INDICA transbordamento",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial"
+    },
+    {
+      "hours": 72,
+      "probability": 0.329834,
+      "probability_percent": 32.9834,
+      "decision": "NAO_VAI",
+      "decision_label": "NAO_INDICA transbordamento",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial"
+    },
+    {
+      "hours": 120,
+      "probability": 0.477028,
+      "probability_percent": 47.7028,
+      "decision": "NAO_VAI",
+      "decision_label": "NAO_INDICA transbordamento",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial"
+    },
+    {
+      "hours": 168,
+      "probability": 0.613149,
+      "probability_percent": 61.31490000000001,
+      "decision": "VAI",
+      "decision_label": "INDICA transbordamento",
+      "input_interpretation": "probabilidade experimental GEFS; não é alerta oficial"
+    }
+  ]
+}

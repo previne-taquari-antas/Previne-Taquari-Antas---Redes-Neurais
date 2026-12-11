@@ -1,0 +1,159 @@
+<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estudo de caso — prioridade de evacuação · Muçum</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+ html,body{height:100%;margin:0}
+ body{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#12211b;background:#0e1612}
+ #map{position:fixed;inset:0}
+ .card{position:absolute;z-index:500;top:12px;right:12px;width:360px;max-width:calc(100vw - 24px);
+   background:#fff;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.28);overflow:hidden}
+ .card h1{font:650 16px Georgia,serif;margin:0;padding:14px 16px 4px}
+ .kicker{padding:0 16px;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:#5b6b62;font-weight:700}
+ .body{padding:8px 16px 14px}
+ .clock{font-variant-numeric:tabular-nums;font-size:13px;color:#5b6b62;margin:0 0 8px}
+ .rna{background:#fff6ee;border:1px solid #f0d3b3;border-radius:10px;padding:9px 11px;margin:0 0 10px}
+ .rna .big{font-size:28px;font-weight:800;color:#e8730c;letter-spacing:-.03em;line-height:1}
+ .rna .big small{font-size:13px;font-weight:600;color:#a8650f}
+ .rna .sub{font-size:12px;color:#7a5b00;margin-top:3px}
+ .pills{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 10px}
+ .pill{font-size:11px;font-weight:700;border-radius:999px;padding:3px 8px;background:#f2f4f3;color:#5b6b62}
+ .pill.on{color:#fff}
+ .fila h2{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5b6b62;margin:8px 0 6px}
+ .casa{display:flex;gap:8px;align-items:flex-start;border:1px solid #e6ece9;border-radius:10px;padding:8px 9px;margin:0 0 6px}
+ .casa.sair,.casa.atencao{border-color:#f0c98a;background:#fff8ee}
+ .casa.urgente{border-color:#f2b8b2;background:#fdecea}
+ .casa.alagada{border-color:#9bb8e0;background:#eef4fb}
+ .casa.isolada{border-color:#7a1f1f;background:#fde8e8}
+ .casa.fuga{border-color:#c0392b;background:#fdecea}
+ .casa.seguro{opacity:.72}
+ .tag{font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:2px 6px;color:#fff;white-space:nowrap}
+ .nm{font-weight:700;font-size:13px}
+ .bl{font-size:11.5px;color:#5b6b62}
+ .play{width:100%;margin-top:8px;border:0;border-radius:10px;background:#0f6b4a;color:#fff;font:700 13px inherit;padding:9px;cursor:pointer}
+ body.gravando .play,.leaflet-control-zoom,.leaflet-control-attribution{display:none!important}
+ .leg{position:absolute;z-index:500;bottom:12px;left:12px;background:#fff;border-radius:10px;box-shadow:0 2px 12px rgba(0,0,0,.15);padding:8px 10px;font-size:12px}
+ .leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+ .dot{width:22px;height:22px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.3)}
+ .leaflet-tooltip.casa-tip{background:#fff;border:0;border-radius:8px;font:700 12px inherit;box-shadow:0 2px 8px rgba(0,0,0,.25);padding:3px 7px}
+ .ord{font:800 15px/1 Georgia,serif;min-width:22px;text-align:center;color:#5b6b62}
+ .casa:not(.seguro) .ord{color:#c0392b}
+</style>
+<style id="ui-v2">
+:root{--ink:#102019;--muted:#617168;--line:#dfe8e3;--panel:rgba(255,255,255,.975);--green:#0f6b4a;--green2:#13835d;--orange:#e8730c;--shadow:0 18px 55px rgba(8,24,17,.28)}
+*{box-sizing:border-box}
+body{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+.card{top:16px;right:16px;width:430px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);border:1px solid rgba(255,255,255,.55);border-radius:20px;background:var(--panel);box-shadow:var(--shadow);backdrop-filter:blur(10px);overflow:auto;scrollbar-width:thin}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:18px 18px 5px}
+.card-head h1{padding:0;margin:6px 0 0;font:750 22px/1.15 Georgia,"Times New Roman",serif;letter-spacing:-.015em;color:var(--ink)}
+.card-head .kicker{padding:0;display:flex;align-items:center;gap:7px;font-size:10.5px}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#77857e;box-shadow:0 0 0 4px rgba(119,133,126,.12)}
+.mode-badge{flex:none;margin-top:1px;padding:5px 8px;border:1px solid var(--line);border-radius:999px;background:#f7faf8;color:#59675f;font-size:10px;font-weight:800;white-space:nowrap}
+.body{padding:8px 18px 16px}
+.clock{margin:0 0 10px;padding:8px 10px;border-radius:10px;background:#f5f8f6;color:#516057;font-size:12px;font-weight:650}
+.rna{position:relative;overflow:hidden;margin:0 0 10px;padding:12px 13px;border:1px solid #f0c89f;border-radius:14px;background:linear-gradient(135deg,#fff8f1,#fff3e6)}
+.rna:after{content:"";position:absolute;right:-22px;top:-30px;width:100px;height:100px;border-radius:50%;background:rgba(232,115,12,.07)}
+.rna-label{position:relative;z-index:1;margin-bottom:5px;color:#8b5b27;font-size:10.5px;font-weight:800;letter-spacing:.055em;text-transform:uppercase}
+.rna .big{position:relative;z-index:1;display:flex;align-items:baseline;gap:7px;font-size:34px;line-height:1.05}
+.rna .big small{font-size:12px;letter-spacing:.02em}
+.rna .sub{position:relative;z-index:1;margin-top:5px;color:#76562d;font-size:11.5px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:0 0 12px}
+.metric{padding:8px 9px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.metric span{display:block;color:#75837b;font-size:9.5px;font-weight:800;letter-spacing:.045em;text-transform:uppercase}
+.metric strong{display:block;margin-top:2px;color:#16261f;font-size:14px;font-variant-numeric:tabular-nums}
+.scale-head,.fila-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.scale-head{margin:2px 0 5px;color:#6c7a72;font-size:9.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase}
+.pills{gap:6px;margin:0 0 13px}
+.pill{padding:4px 8px;border:1px solid #e7ece9;background:#f5f7f6;font-size:10px}
+.fila{border-top:1px solid var(--line);padding-top:11px}
+.fila h2{margin:0;color:#314038;font-size:11px}
+.fila-note{margin:3px 0 8px;color:#77857d;font-size:10.5px;line-height:1.35}
+.count{padding:3px 7px;border-radius:999px;background:#eef4f1;color:#385148;font-size:9.5px;font-weight:800;white-space:nowrap}
+.casa{position:relative;gap:10px;align-items:center;min-height:61px;margin-bottom:7px;padding:9px 10px;border-color:#e2e9e5;border-radius:12px;background:#fff;box-shadow:0 1px 0 rgba(20,45,33,.03);transition:transform .15s ease,box-shadow .15s ease}
+.casa:hover{transform:translateY(-1px);box-shadow:0 5px 15px rgba(20,45,33,.08)}
+.casa.seguro{opacity:1;background:#fbfdfc}
+.ord{display:grid;place-items:center;width:29px;height:29px;min-width:29px;border-radius:50%;background:#edf3f0;color:#62736a;font:800 11px/1 ui-sans-serif,sans-serif}
+.casa:not(.seguro) .ord{background:#fff;color:#9d3029;box-shadow:inset 0 0 0 1px rgba(157,48,41,.18)}
+.tag{display:inline-flex;align-items:center;padding:3px 6px;border-radius:999px;font-size:8.8px}
+.nm{margin-top:3px;font-size:12.5px}
+.bl{font-size:10.5px;line-height:1.35}
+.timeline-wrap{position:sticky;bottom:0;margin:11px -4px -2px;padding:10px 4px 2px;background:linear-gradient(to bottom,rgba(255,255,255,.3),#fff 28%);border-top:1px solid var(--line)}
+.timeline-row{display:grid;grid-template-columns:auto 1fr auto;gap:9px;align-items:center}
+.play{width:auto;min-width:92px;margin:0;padding:9px 12px;border-radius:10px;background:linear-gradient(135deg,var(--green),var(--green2));font-size:11.5px;box-shadow:0 4px 12px rgba(15,107,74,.18)}
+.play:hover{filter:brightness(.97)}
+#timeline{width:100%;accent-color:var(--green);cursor:pointer}
+.step{min-width:42px;color:#6a7970;font-size:10.5px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+.research-note{margin-top:7px;color:#7b8981;font-size:9.5px;line-height:1.35}
+.leg{bottom:16px;left:16px;min-width:210px;padding:10px 12px;border:1px solid rgba(255,255,255,.65);border-radius:13px;background:rgba(255,255,255,.94);box-shadow:0 8px 25px rgba(7,24,16,.18);backdrop-filter:blur(8px);font-size:10.5px;line-height:1.55}
+.leg b{display:block;margin-bottom:4px;color:#21352b;font-size:11px}
+.leg i{width:18px;height:4px;border-radius:999px;margin-right:7px;vertical-align:2px}
+.dot{width:20px;height:20px;border-width:2px;box-shadow:0 0 0 2px rgba(9,38,25,.32),0 2px 8px rgba(0,0,0,.22)}
+.leaflet-tooltip.casa-tip{border:1px solid rgba(22,47,35,.1);border-radius:9px;padding:4px 7px;color:#173025;font-size:10.5px;box-shadow:0 4px 14px rgba(0,0,0,.16)}
+body.gravando .timeline-wrap,body.gravando .research-note{display:none!important}
+@media(max-width:900px){
+ .card{top:auto;right:8px;bottom:8px;left:8px;width:auto;max-width:none;max-height:52vh;border-radius:18px}
+ .card-head{padding:13px 14px 4px}.card-head h1{font-size:18px}.body{padding:7px 14px 13px}
+ .metrics{grid-template-columns:repeat(3,1fr)}.metric strong{font-size:12px}
+ .leg{top:10px;bottom:auto;left:10px;min-width:0;max-width:205px}
+ .leaflet-tooltip.casa-tip{display:none}
+}
+@media(max-width:520px){
+ .mode-badge{display:none}.card{max-height:57vh}.card-head h1{font-size:17px}
+ .metrics{gap:4px}.metric{padding:7px}.metric span{font-size:8px}.metric strong{font-size:11px}
+ .pills{gap:4px}.pill{font-size:9px;padding:3px 6px}.leg{font-size:9px;max-width:180px}
+}
+</style><link rel="stylesheet" href="assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head><body data-previne-map-signature="v1" data-previne-bottom-panel="v1">
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions previne-institutions--map" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+
+<div id="map"></div>
+<div class="card" aria-label="Painel do estudo de caso de Muçum">
+  <div class="card-head">
+    <div>
+      <div class="kicker"><span class="live-dot" aria-hidden="true"></span>Estudo de caso · replay histórico</div>
+      <h1>Da previsão à rota: quando a saída precisa mudar</h1>
+    </div>
+    <span class="mode-badge">Muçum · mai/2024</span>
+  </div>
+  <div class="body">
+    <div class="clock" id="clock">—</div>
+    <div class="rna">
+      <div class="rna-label">Nível previsto na régua</div>
+      <div class="big" id="rna">— <small>RNA +12h</small></div>
+      <div class="sub" id="rnasub">comparação entre observado, previsão e cenário HAND</div>
+    </div>
+    <div class="metrics" aria-label="Resumo do cenário">
+      <div class="metric"><span>Observado</span><strong id="obsNow">—</strong></div>
+      <div class="metric"><span>Variação +12h</span><strong id="delta12">—</strong></div>
+      <div class="metric"><span>HAND +12h</span><strong id="handNow">—</strong></div>
+    </div>
+    <div class="scale-head"><span>Cotas da régua</span><span>faixa alcançada pela previsão</span></div>
+    <div class="pills" id="pills"></div>
+    <div class="fila">
+      <div class="fila-head"><h2>Prioridade simulada e condição da rota</h2><span class="count" id="filaCount">—</span></div>
+      <p class="fila-note">A ordem muda conforme a mancha prevista alcança os pontos e altera a conectividade até os abrigos.</p>
+      <div id="fila"></div>
+    </div>
+    <div class="timeline-wrap">
+      <div class="timeline-row">
+        <button class="play" id="play" type="button">▶ Reproduzir</button>
+        <input id="timeline" type="range" min="0" value="0" step="1" aria-label="Percorrer o replay histórico">
+        <span class="step" id="step">—</span>
+      </div>
+    </div>
+    <div class="research-note">Replay de pesquisa para leitura do comportamento do modelo e das rotas. Não representa alerta ou ordem operacional.</div>
+  </div>
+</div>
+<div class="leg" id="leg"></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="assets/generated/7462ce67796504a56808a0b5.js"></script></body></html>

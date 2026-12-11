@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="PREVINE Taquari-Antas — Projeto de prevencao de desastres geo-hidrologicos na Bacia Hidrografica do Taquari-Antas, Rio Grande do Sul.">
+<title>PREVINE Taquari-Antas</title>
+<style>
+:root {
+  --paper: #f5f3ec;
+  --ink: #1a1a1a;
+  --ink-2: #555;
+  --dark: #0c2a22;
+  --dark-2: #103b30;
+  --green: #155c47;
+  --accent: #8dbf74;
+  --yellow: #f5c76b;
+  --coral: #ef7a68;
+  --border: rgba(0,0,0,0.12);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; scroll-behavior: smooth; }
+body { font-family: Tahoma, 'Helvetica Neue', Arial, sans-serif; background: var(--paper); color: var(--ink); }
+
+.brandbar { height: 4px; background: linear-gradient(90deg, var(--accent) 0%, var(--yellow) 50%, var(--coral) 100%); }
+
+nav { display: flex; align-items: center; justify-content: space-between; padding: 0 40px; height: 64px; border-bottom: 1px solid var(--border); background: var(--paper); position: sticky; top: 0; z-index: 100; }
+nav a { font-size: 13px; text-decoration: none; color: var(--ink); letter-spacing: 0.06em; text-transform: uppercase; }
+nav a:hover { color: var(--green); }
+
+.hero { min-height: 95vh; background: var(--dark); display: flex; flex-direction: column; justify-content: flex-end; padding: 0 40px 64px; position: relative; }
+.hero .eyebrow { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.5); margin-bottom: 24px; }
+.hero h1 { font-size: clamp(56px, 10vw, 120px); font-weight: 800; line-height: 0.92; letter-spacing: -0.04em; color: #fff; }
+.hero h1 span { display: block; }
+.hero .hero-sub { margin-top: 32px; font-size: clamp(16px, 2vw, 20px); color: rgba(255,255,255,0.65); max-width: 560px; line-height: 1.55; font-weight: 400; }
+
+.stats { background: var(--paper); padding: 80px 40px; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0; max-width: 1200px; margin: 0 auto; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.stat { padding: 40px 32px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.stat .sn { font-size: clamp(48px, 6vw, 80px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; display: block; }
+.stat .sl { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--ink-2); margin-top: 12px; display: block; }
+
+.ed-text { padding: 80px 40px; background: var(--dark); }
+.ed-text p { font-size: clamp(22px, 3.5vw, 40px); line-height: 1.4; color: rgba(255,255,255,0.85); max-width: 900px; font-weight: 400; }
+
+.eixos { padding: 80px 40px; background: var(--paper); }
+.sec-label { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 48px; }
+.eixo-list { max-width: 1000px; }
+.eixo { display: grid; grid-template-columns: 48px 1fr; gap: 0 32px; padding: 32px 0; border-top: 1px solid var(--border); }
+.eixo .num { font-size: 13px; color: var(--ink-2); font-weight: 700; padding-top: 4px; }
+.eixo h3 { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+.eixo p { font-size: 15px; color: var(--ink-2); line-height: 1.6; }
+
+.frentes { padding: 80px 40px; background: var(--dark); }
+.frentes .sec-label { color: rgba(255,255,255,0.4); }
+.frente-row { display: flex; justify-content: space-between; align-items: baseline; padding: 20px 0; border-top: 1px solid rgba(255,255,255,0.12); }
+.frente-row:last-child { border-bottom: 1px solid rgba(255,255,255,0.12); }
+.frente-nome { font-size: 18px; color: #fff; font-weight: 600; }
+.frente-desc { font-size: 14px; color: rgba(255,255,255,0.5); max-width: 400px; }
+.frente-status { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; margin-left: 24px; }
+.status-live { color: var(--accent); }
+.status-dev { color: var(--yellow); }
+.status-plan { color: rgba(255,255,255,0.3); }
+
+.rede { padding: 80px 40px; background: var(--paper); }
+.rede-text { font-size: clamp(18px, 2.5vw, 28px); line-height: 1.6; color: var(--ink); max-width: 800px; font-weight: 400; }
+.rede-text strong { font-weight: 700; }
+
+.rna-live { padding: 60px 40px; background: var(--dark-2); }
+.rna-card { max-width: 600px; }
+.rna-card .label { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: rgba(255,255,255,0.4); margin-bottom: 12px; }
+#rna-display { font-size: clamp(20px, 3vw, 32px); color: #fff; font-weight: 600; min-height: 1.5em; }
+.rna-link { display: inline-block; margin-top: 20px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent); padding-bottom: 2px; }
+.rna-link:hover { opacity: 0.8; }
+
+footer { background: var(--dark); padding: 48px 40px; display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid rgba(255,255,255,0.08); }
+footer .f-left { color: rgba(255,255,255,0.5); font-size: 13px; line-height: 1.8; }
+footer .f-right { color: rgba(255,255,255,0.3); font-size: 12px; text-align: right; }
+
+.rv { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .7s ease; }
+.rv.in { opacity: 1; transform: none; }
+.rv[data-d="1"] { transition-delay: .08s; }
+.rv[data-d="2"] { transition-delay: .18s; }
+.rv[data-d="3"] { transition-delay: .28s; }
+.rv[data-d="4"] { transition-delay: .38s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv { opacity: 1; transform: none; transition: none; }
+  .rv[data-d] { transition-delay: 0s; }
+}
+
+@media (max-width: 640px) {
+  .hero, .stats, .ed-text, .eixos, .frentes, .rede, .rna-live, footer { padding-left: 20px; padding-right: 20px; }
+  .frente-row { flex-direction: column; gap: 6px; }
+  .frente-status { margin-left: 0; }
+  nav { padding: 0 20px; }
+  footer { flex-direction: column; gap: 24px; align-items: flex-start; }
+  footer .f-right { text-align: left; }
+}
+</style>
+</head>
+<body>
+
+<div class="brandbar"></div>
+
+<nav>
+  <a href="projeto.html" style="font-weight:800;font-size:15px;letter-spacing:0;text-transform:none">PREVINE</a>
+  <div style="display:flex;gap:32px">
+    <a href="#eixos">Eixos</a>
+    <a href="#frentes">Frentes</a>
+    <a href="#rede">Rede</a>
+    <a href="index.html">RNA ao vivo</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <p class="eyebrow">FAPERGS &middot; Edital 06/2024 &middot; Desastres Clim&aacute;ticos</p>
+  <h1>
+    <span>PREVINE</span>
+    <span>Taquari-</span>
+    <span>Antas</span>
+  </h1>
+  <p class="hero-sub">Preven&ccedil;&atilde;o de desastres geo-hidrol&oacute;gicos na Bacia Hidrogr&aacute;fica do Taquari-Antas, Rio Grande do Sul.</p>
+</section>
+
+<!-- STATS -->
+<section class="stats">
+  <div class="stats-grid">
+    <div class="stat rv" data-d="1"><span class="sn">18</span><span class="sl">munic&iacute;pios na bacia</span></div>
+    <div class="stat rv" data-d="2"><span class="sn">&asymp;15.800</span><span class="sl">km&sup2; de &aacute;rea de drenagem</span></div>
+    <div class="stat rv" data-d="3"><span class="sn">24</span><span class="sl">meses de pesquisa</span></div>
+    <div class="stat rv" data-d="4"><span class="sn">6</span><span class="sl">institui&ccedil;&otilde;es parceiras</span></div>
+  </div>
+</section>
+
+<!-- EDITORIAL TEXT -->
+<section class="ed-text">
+  <p class="rv">A Bacia do Taquari-Antas concentra os maiores riscos de desastres geo-hidrol&oacute;gicos do Rio Grande do Sul &mdash; inunda&ccedil;&otilde;es, movimentos de massa e enxurradas que afetam dezenas de milhares de pessoas a cada evento extremo.</p>
+</section>
+
+<!-- EIXOS -->
+<section class="eixos" id="eixos">
+  <p class="sec-label">Os tr&ecirc;s eixos</p>
+  <div class="eixo-list">
+    <div class="eixo rv" data-d="1">
+      <span class="num">01</span>
+      <div>
+        <h3>Monitoramento, Modelagem e Mapeamento</h3>
+        <p>Modelagem hidrol&oacute;gica SWAT, previs&atilde;o de inunda&ccedil;&otilde;es por redes neurais, mapeamento de movimentos de massa, GNSS-R e mancha d&rsquo;&aacute;gua. Dados em tempo real da esta&ccedil;&atilde;o de Santa Tereza.</p>
+      </div>
+    </div>
+    <div class="eixo rv" data-d="2">
+      <span class="num">02</span>
+      <div>
+        <h3>Ci&ecirc;ncia Cidad&atilde;</h3>
+        <p>Rede de monitoramento participativo com moradores dos 18 munic&iacute;pios da bacia. Coleta de dados de campo, registro de eventos e valida&ccedil;&atilde;o comunit&aacute;ria dos resultados cient&iacute;ficos.</p>
+      </div>
+    </div>
+    <div class="eixo rv" data-d="3">
+      <span class="num">03</span>
+      <div>
+        <h3>Alerta e Comunica&ccedil;&atilde;o de Risco</h3>
+        <p>Sistemas de alerta precoce, estrat&eacute;gias de comunica&ccedil;&atilde;o acess&iacute;vel e plataformas digitais de dissemina&ccedil;&atilde;o de risco para popula&ccedil;&otilde;es em &aacute;reas vulner&aacute;veis da bacia.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FRENTES -->
+<section class="frentes" id="frentes">
+  <p class="sec-label">Frentes de pesquisa</p>
+  <div>
+    <div class="frente-row rv" data-d="1">
+      <span class="frente-nome">Redes Neurais</span>
+      <span class="frente-desc">Previs&atilde;o de n&iacute;vel do Rio das Antas em Santa Tereza</span>
+      <span class="frente-status status-live">&bull; No ar</span>
+    </div>
+    <div class="frente-row rv" data-d="2">
+      <span class="frente-nome">Modelagem SWAT</span>
+      <span class="frente-desc">Modelagem hidrol&oacute;gica distribu&iacute;da da bacia</span>
+      <span class="frente-status status-dev">Em desenvolvimento</span>
+    </div>
+    <div class="frente-row rv" data-d="3">
+      <span class="frente-nome">Movimentos de Massa</span>
+      <span class="frente-desc">Mapeamento de suscetibilidade a escorregamentos</span>
+      <span class="frente-status status-dev">Em desenvolvimento</span>
+    </div>
+    <div class="frente-row rv" data-d="4">
+      <span class="frente-nome">GNSS-R</span>
+      <span class="frente-desc">Detec&ccedil;&atilde;o de umidade do solo por sinais GNSS refletidos</span>
+      <span class="frente-status status-dev">Em desenvolvimento</span>
+    </div>
+    <div class="frente-row rv" data-d="1">
+      <span class="frente-nome">Mancha d&rsquo;&Aacute;gua</span>
+      <span class="frente-desc">Mapeamento de &aacute;reas inundadas por sensoriamento remoto</span>
+      <span class="frente-status status-dev">Em desenvolvimento</span>
+    </div>
+    <div class="frente-row rv" data-d="2">
+      <span class="frente-nome">Ci&ecirc;ncia Cidad&atilde;</span>
+      <span class="frente-desc">Rede participativa de monitoramento hidrol&oacute;gico</span>
+      <span class="frente-status status-plan">Planejado</span>
+    </div>
+    <div class="frente-row rv" data-d="3">
+      <span class="frente-nome">Comunica&ccedil;&atilde;o de Risco</span>
+      <span class="frente-desc">Estrat&eacute;gias de alerta e dissemina&ccedil;&atilde;o para comunidades</span>
+      <span class="frente-status status-plan">Planejado</span>
+    </div>
+    <div class="frente-row rv" data-d="4">
+      <span class="frente-nome">Clima Futuro</span>
+      <span class="frente-desc">Proje&ccedil;&otilde;es clim&aacute;ticas e impactos na bacia at&eacute; 2050</span>
+      <span class="frente-status status-plan">Planejado</span>
+    </div>
+    <div class="frente-row rv" data-d="1">
+      <span class="frente-nome">Mapas Multicrit&eacute;rio</span>
+      <span class="frente-desc">Vulnerabilidade integrada &mdash; social, ambiental e f&iacute;sico-natural</span>
+      <span class="frente-status status-plan">Planejado</span>
+    </div>
+    <div class="frente-row rv" data-d="2">
+      <span class="frente-nome">WebSIG</span>
+      <span class="frente-desc">Plataforma interativa de visualiza&ccedil;&atilde;o de riscos</span>
+      <span class="frente-status status-plan">Planejado</span>
+    </div>
+  </div>
+</section>
+
+<!-- REDE -->
+<section class="rede" id="rede">
+  <p class="sec-label">A rede interinstitucional</p>
+  <p class="rede-text rv">
+    Coordenado pela <strong>UFRGS</strong> (prof. Guilherme Garcia de Oliveira), o PREVINE Taquari-Antas re&uacute;ne pesquisadores da <strong>UFSM</strong>, <strong>UERGS</strong>, <strong>UNIVATES</strong>, <strong>APESC-UNISC</strong> e <strong>Universit&auml;t Wien</strong> em torno de um objetivo comum: reduzir o impacto dos desastres geo-hidrol&oacute;gicos nos 18 munic&iacute;pios da bacia.
+  </p>
+</section>
+
+<!-- RNA AO VIVO -->
+<section class="rna-live">
+  <div class="rna-card">
+    <p class="label">Monitoramento ao vivo &middot; Rio das Antas &middot; Santa Tereza</p>
+    <div id="rna-display">carregando&hellip;</div>
+    <a href="index.html" class="rna-link">Ver painel completo das redes neurais &rarr;</a>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <div class="f-left">
+    <strong style="color:#fff;font-size:15px">PREVINE Taquari-Antas</strong><br>
+    FAPERGS &middot; Edital 06/2024 &middot; Desastres Clim&aacute;ticos<br>
+    Coordena&ccedil;&atilde;o: Guilherme Garcia de Oliveira &middot; UFRGS
+  </div>
+  <div class="f-right">
+    Bacia Hidrogr&aacute;fica do Taquari-Antas<br>
+    Rio Grande do Sul &middot; Brasil
+  </div>
+</footer>
+
+<script>
+(function(){
+  var el = document.getElementById('rna-display');
+  if (!el) return;
+  function fmt(v) { return v >= 100 ? (v/100).toFixed(2).replace('.',',') + ' m' : v + ' cm'; }
+  fetch('previsao_ao_vivo.json', {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      var now = d.nivel_atual_cm != null ? fmt(d.nivel_atual_cm) : null;
+      var fore = d.nivel_previsto_cm != null ? fmt(d.nivel_previsto_cm) : null;
+      if (now) {
+        el.innerHTML = 'Agora: <strong>' + now + '</strong>' + (fore ? ' &nbsp;&middot;&nbsp; Previs&atilde;o +2h: <strong>' + fore + '</strong>' : ' &nbsp;&middot;&nbsp; previs&atilde;o indispon&iacute;vel');
+      } else {
+        el.textContent = 'Dados indispon&iacute;veis no momento.';
+      }
+    })
+    .catch(function(){ el.textContent = 'Sem conex&atilde;o com sensor.'; });
+})();
+
+(function(){
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var obs = new IntersectionObserver(function(entries){
+    entries.forEach(function(e){
+      if (e.isIntersecting) { e.target.classList.add('in'); obs.unobserve(e.target); }
+    });
+  }, {threshold: 0.08, rootMargin: '0px 0px -60px 0px'});
+  document.querySelectorAll('.rv').forEach(function(el){ obs.observe(el); });
+})();
+</script>
+</body>
+</html>

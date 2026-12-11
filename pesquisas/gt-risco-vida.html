@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GT | Risco à vida e perda de acessibilidade — PREVINE</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:light;font-family:system-ui,-apple-system,sans-serif;color:#17312b;background:#f5f7f4}
+*{box-sizing:border-box}body{margin:0}header{background:#102c36;color:white;padding:13px 18px}
+header h1{font-size:18px;margin:2px 0}header small{color:#b8d3ce}main{display:grid;grid-template-columns:325px minmax(0,1fr);height:calc(100dvh - 88px)}
+aside{padding:15px;overflow:auto;background:#fff;box-shadow:1px 0 6px #ccd1cf;z-index:500}
+#map{height:100%;width:100%}h2{font-size:15px;margin:18px 0 8px}p{line-height:1.45;font-size:13px}
+label{display:block;font-weight:650;font-size:12px;margin:10px 0 5px}select,input{width:100%} #orientacao{font-size:14px;line-height:1.6;border-left:4px solid #14786a} #exemploRota{background:#14786a;color:white;font-weight:700;margin:8px 0 2px;min-height:39px}
+select{padding:7px;border-radius:7px;border:1px solid #afc1b9;background:white}
+input[type=range]{accent-color:#14786a}#nivel{font-weight:bold}#resumo{font-size:13px;line-height:1.6}
+.meta{font-size:12px;background:#f0f4f2;border:1px solid #d7e3dd;padding:10px;border-radius:8px;margin-top:10px}
+.key{display:inline-block;height:12px;width:12px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.legend{display:grid;gap:6px;font-size:12px;margin:10px 0}
+button{border-radius:6px;background:#daeae4;border:0;padding:7px;cursor:pointer}
+#detail{white-space:pre-wrap;line-height:1.55;font-size:12px;padding:10px;border:1px solid #cbdad3;border-radius:8px;min-height:55px}
+#mapwrap{height:100%;min-height:0;position:relative}
+#visao{position:absolute;z-index:450;top:12px;right:12px;max-height:calc(100% - 24px);overflow:auto;width:min(365px,calc(100% - 74px));background:rgba(255,255,255,.97);border:1px solid #bdd5ca;border-radius:13px;box-shadow:0 4px 19px #0c302b30;padding:13px 15px;color:#15332d}
+#visao strong{display:block;font-size:15px;margin:0 0 4px}#visao p{margin:5px 0;font-size:13px}#visaoResumo{font-weight:650}
+#visao button{background:#106f60;color:white;margin:6px 5px 3px 0;font-weight:650;min-height:36px}
+#visao button[hidden]{display:none}#visao .mini{font-size:11px;color:#435c55}
+#legendaMapa{display:flex;flex-wrap:wrap;gap:8px;font-size:11px;margin:8px 0}
+#legendaMapa span{display:inline-flex;align-items:center;gap:4px}
+#legendaMapa i{width:14px;height:5px;display:inline-block;border-radius:3px}
+@media(max-width:700px){main{grid-template-columns:1fr;height:calc(100dvh - 79px);grid-template-rows:minmax(240px,45%) 1fr}aside{grid-row:2;padding:10px}#mapwrap{grid-row:1}#visao{top:7px;right:7px;max-height:calc(100% - 14px);width:min(310px,calc(100% - 60px));padding:9px}#visao p{font-size:12px}}
+</style><link rel="stylesheet" href="../assets/css/institutional_logos.css?v=427426247e8e9488" data-previne-institutions-style="v1">
+<link rel="stylesheet" href="../assets/css/site_accessibility.css?v=39425d05fc06a4db">
+<script defer src="../assets/js/site_accessibility.js?v=296d09c3f0fbdf51"></script>
+</head>
+<body>
+<!-- PREVINE: institutional signature -->
+<div id="previne-institutions" class="previne-institutions" data-previne-institutions="v1" role="group" aria-label="Identidade institucional: PREVINE, UFRGS e LAGAM">
+  <div class="previne-institutions__logos">
+    <span class="previne-institutions__frame previne-institutions__frame--previne"><picture><source srcset="../assets/logos/web/previne.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/previne.png?v=20261008-top" alt="PREVINE Taquari-Antas" width="1000" height="1000" decoding="async" fetchpriority="low"></picture></span>
+    <span class="previne-institutions__frame previne-institutions__frame--ufrgs"><img src="../assets/logos/ufrgs.png?v=20261008-top" alt="UFRGS — Universidade Federal do Rio Grande do Sul" width="279" height="158" decoding="async" fetchpriority="low"></span>
+    <span class="previne-institutions__frame previne-institutions__frame--lagam"><picture><source srcset="../assets/logos/web/lagam.webp?v=20261008-top" type="image/webp"><img src="../assets/logos/lagam.png?v=20261008-top" alt="LAGAM — Laboratório de Geoprocessamento e Análise Ambiental" width="2000" height="2000" decoding="async" fetchpriority="low"></picture></span>
+  </div>
+</div>
+<!-- /PREVINE: institutional signature -->
+<header><h1>GT Vulnerabilidades e Riscos | Acessibilidade na cheia</h1>
+<small>Santa Tereza e Muçum • estudo espacial de risco à vida • pesquisa pré-validação</small></header>
+<main><aside>
+<label for="cidade">Município</label>
+<select id="cidade"><option value="santa_tereza">Santa Tereza</option><option value="mucum">Muçum</option></select>
+<label for="cota">Nível HAND hipotético: <span id="nivel">—</span></label>
+<input id="cota" type="range" min="0" max="25" step="0.5" value="13.5">
+<label for="politica">Tratamento de trechos sem cota nas análises auxiliares (a rota azul sempre os exclui)</label>
+<select id="politica"><option value="exploratoria">Exploratório: trechos sem informação permanecem (incertos)</option><option value="conservadora">Conservador: trechos sem cota ficam bloqueados</option></select>
+<label><input id="candidatos" type="checkbox" style="width:auto" checked> Incluir locais elevados candidatos (não são abrigos confirmados)</label>
+<div id="resumo" class="meta">Carregando o painel de pesquisa…</div>
+<h2>Saída para rua mais alta</h2>
+<div class="meta" id="orientacao">Clique no ponto de uma edificação. O modelo procura o caminho viário mais curto até um trecho mais alto, fora da mancha estimada.</div>
+<button id="exemploRota" type="button">Mostrar uma rota azul de exemplo</button>
+<p><b>Como usar:</b> clique em um ponto de edificação no mapa. A linha azul mostra o trajeto calculado pelas ruas até um trecho mais alto; o ponto verde marca o fim. A linha laranja tracejada é a ligação não vistoriada entre a edificação e a rua.</p><p>A rota muda ao alterar o nível HAND. O destino não é um abrigo confirmado e a circulação real precisa ser verificada.</p>
+<h2>Ruas e saídas no cenário</h2>
+<label><input id="vias" type="checkbox" style="width:auto" checked> Mostrar classificação das ruas</label>
+<label><input id="ruasElevadas" type="checkbox" style="width:auto" checked> Destacar trechos de ruas em terreno alto (independentes da rota)</label>
+<div class="meta" id="altosInfo">Procurando trechos elevados com cotas HAND conhecidas…</div>
+<label><input id="mostrarDestinos" type="checkbox" style="width:auto"> Mostrar abrigos e candidatos cadastrados (comparação)</label>
+<div class="legend"><div><i class="key" style="background:#00a65a"></i>Trecho elevado candidato (HAND ≥ cenário + 2 m)</div><div><i class="key" style="background:#23846b"></i>Trecho fora da mancha no modelo</div><div><i class="key" style="background:#d89a27"></i>Trecho com dados altimétricos insuficientes</div><div><i class="key" style="background:#c33943"></i>Trecho atingido no cenário</div><div><i class="key" style="background:#a82d7c"></i>Trecho de uso concentrado nas rotas (opcional)</div></div>
+<div class="meta" id="viasInfo">Classificação de ruas baseada no grafo OSM e nas cotas modeladas, não em vistorias.</div>
+<div id="cadastroDestinos" hidden><h2>Destinos cadastrados (não determinam a saída mais próxima)</h2>
+<div class="meta" id="destinosInfo">Calculando destinos para este nível…</div>
+<div id="destinosLista"></div></div>
+<p>Clique numa edificação: a rota azul liga sua rua ao ponto mais alto acessível, quando os dados permitem calculá-la. O acesso do imóvel à via é mostrado separadamente e não foi vistoriado.</p>
+<h2>Terreno e camadas</h2>
+<label><input id="mdt" type="checkbox" style="width:auto"> Visualizar MDT do município (imagem georreferenciada, ~10 m)</label>
+<label for="opacityMdt">Opacidade MDT <span id="opacityVal">65%</span></label><input id="opacityMdt" type="range" min="0" max="100" value="65" step="5">
+<div class="meta" id="mdtInfo">MDT LiDAR disponível para Santa Tereza; Muçum necessita camada equivalente preparada para esta página.</div>
+<label><input id="todasOrigens" type="checkbox" style="width:auto" checked> Exibir todas as edificações OSM (inclui imóveis sem uso residencial confirmado)</label>
+<div class="meta" id="qaResidencias">As posições ainda não foram verificadas nas imagens ou em campo. Todas as edificações OSM são exibidas inicialmente. Proximidade de 10 m ao CNEFE é apenas indicação preliminar de endereço, não validação de domicílio.</div>
+<div class="meta" id="auditoriaRota">Auditoria automática das ligações casa–rua e das lacunas de cota…</div>
+<h2>Informações hidrológicas e históricas</h2>
+<div class="meta" id="handInfo">HAND é altura relativa à drenagem, não altitude absoluta do terreno. Profundidade e correnteza não são calculadas neste painel.</div>
+<label for="evento">Referência histórica (régua)</label>
+<select id="evento"><option value="">Selecionar cenário registrado</option></select>
+<div class="meta" id="eventoInfo">Os eventos são referências de nível, não reproduções hidráulicas validadas de 2023/2024.</div>
+<div class="meta" id="abrigosInfo">Abrigos e candidatos exigem verificação de acesso, capacidade e funcionamento.</div>
+<h2>Legenda: edificações OSM</h2>
+<div class="legend">
+<div><i class="key" style="background:#c0392b"></i>Na mancha modelada</div>
+<div><i class="key" style="background:#67409a"></i>Sem saída alta pelo grafo com cotas conhecidas</div>
+<div><i class="key" style="background:#df981e"></i>Sem margem mínima / cota desconhecida (não traçar)</div>
+<div><i class="key" style="background:#21836d"></i>Trecho alto conectado com margem modelada (acesso não vistoriado)</div>
+<div><i class="key" style="background:#7e8992"></i>Sem cota no nó de rua ou acesso não definido</div>
+</div>
+<label><input id="trechos" type="checkbox" style="width:auto"> Destacar trechos com maior uso nas rotas modeladas (não equivalem a isolamento causal)</label>
+<div id="cnefe" class="meta"></div>
+<h2>Inspeção de uma origem</h2>
+<div id="detail">Toque em um ponto para explorar como seu acesso varia com a cota.</div>
+<p><strong>Limites:</strong> pontos OSM ainda não conferidos pelo CNEFE; origem→rua não validada; cotas verticais, pontes, capacidade, correnteza, encostas e condições reais dos abrigos pendentes. O tempo calculado é em terreno plano e serve apenas para comparação. Nenhuma linha exibida é orientação de deslocamento em emergência.</p>
+<p><a href="https://github.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/blob/pesquisa/gt-risco-vida-isolamento-20261024/docs/gt-vulnerabilidades-risco-vida-isolamento-20261024.md">Metodologia e pendências</a></p>
+</aside><div id="mapwrap"><div id="map" aria-label="Mapa exploratório de isolamento por inundação"></div>
+<section id="visao" aria-label="Resultado espacial da simulação">
+<strong>Ruas altas e saída mais próxima</strong>
+<p id="visaoResumo">Carregando ruas e destinos…</p><p id="altosMapa">Identificando trechos altos no cenário…</p><button id="irCentro" type="button">Mostrar ruas altas do centro</button>
+<p id="visaoDestino">Clique em um ponto de edificação: o mapa destacará o trajeto azul até um trecho alto calculado, quando houver caminho com cotas conhecidas. Em cenário já inundado, não se desenha uma passagem fictícia.</p>
+<a id="verDestinoOSM" href="#" target="_blank" rel="noopener noreferrer" hidden style="margin:6px 0;font-size:12px;color:#075b42;font-weight:700">Conferir ponto de saída no OpenStreetMap ↗</a>
+<div id="legendaMapa"><span><i style="background:#00a65a"></i>Rua alta candidata</span><span><i style="background:#23846b"></i>Possível</span><span><i style="background:#d89a27"></i>Incerto</span><span><i style="background:#c33943"></i>Atingido</span><span><i style="background:#005bea"></i>Trajeto calculado</span><span><i style="background:#f0941b"></i>Acesso não vistoriado</span></div>
+<button id="exemploMapa" type="button">Ver rota azul de exemplo</button>
+<button id="voltarCota" type="button" hidden>Ver nível anterior com passagem</button>
+<p class="mini">O destino é apenas um ponto alto no grafo HAND/MDT, não um abrigo. Pontes, entrada do imóvel, correnteza e condições das ruas não foram vistoriadas.</p>
+</section></div></main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="../assets/generated/bfbe5ef1b8e2bd98c077efa0.js"></script></body></html>
