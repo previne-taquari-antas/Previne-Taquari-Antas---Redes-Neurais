@@ -90,6 +90,6 @@
   function openUser(){document.getElementById('mode-p')?.click();document.getElementById('stz-shadow-user')?.scrollIntoView({behavior:'smooth',block:'start'});}
   document.getElementById('stz-shadow-open')?.addEventListener('click',openUser);
   // Robo publica a cada 30 min; busca a cada 5 min e redesenha a cada minuto para expirar alvos vencidos.
-  refresh();setInterval(refresh,300000);setInterval(render,60000);
+  refresh();setInterval(refresh,240000);setInterval(render,60000);
   if(location.hash==='#stz-shadow-user')setTimeout(openUser,500);
 })();

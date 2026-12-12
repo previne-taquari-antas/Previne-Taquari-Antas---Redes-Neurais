@@ -305,5 +305,5 @@
   root.addEventListener('pointerover',e=>{const bar=e.target.closest('.pv-bar-col');if(!bar||!bar.dataset.tip)return;tip.textContent=bar.dataset.tip;tip.classList.add('visible');});
   root.addEventListener('pointermove',e=>{if(tip.classList.contains('visible')){tip.style.left=Math.min(window.innerWidth-250,e.clientX+12)+'px';tip.style.top=Math.min(window.innerHeight-70,e.clientY+12)+'px';}});
   root.addEventListener('pointerout',e=>{if(e.target.closest('.pv-bar-col'))tip.classList.remove('visible');});
-  load();setInterval(load,300000);
+  load();setInterval(load,240000);
 })();

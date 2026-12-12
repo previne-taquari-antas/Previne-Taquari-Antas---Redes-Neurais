@@ -101,7 +101,7 @@
       + '<p class="rs-aviso"><span class="rs-gerado"></span>'+(local==='mucum'?'Em Muçum, o principal de cada horizonte também aparece acima e no mapa, marcado como em teste. ':'Pesquisa em sombra: não muda o mapa. ')+'Não substitui os alertas da Defesa Civil.</p>';
     sec.appendChild(box);
     carregar();
-    setInterval(carregar, 5 * 60 * 1000);
+    setInterval(carregar, 4 * 60 * 1000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', montar); else montar();

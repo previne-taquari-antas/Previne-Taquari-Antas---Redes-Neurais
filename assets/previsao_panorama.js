@@ -208,7 +208,7 @@
     try{
       const file='previsao_sombra_santa_tereza.json';
       state.principalLong=await window.PrevineLiveFeed.fetchNewest([
-        {label:'principal Raw',url:'https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2F'+file},
+        {label:'principal Raw',url:'https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/'+file},
         {label:'principal publicado',url:file}
       ]);
     }catch(e){state.principalLong=null;}
@@ -1472,7 +1472,7 @@
     loadShadow();
     loadPrincipalForecasts();
     clearInterval(state.historyTimer);
-    state.historyTimer=setInterval(()=>{loadHistory();loadShadow();loadPrincipalForecasts();},5*60*1000);
+    state.historyTimer=setInterval(()=>{loadHistory();loadShadow();loadPrincipalForecasts();},4*60*1000);
     loadResearchRisk();
     loadResearchReview();
     clearInterval(state.researchTimer);
