@@ -445,25 +445,20 @@
   function recorta(r, [w, s, e, n]) {
     // entra o que encosta na área: a caixa da geometria cruza a caixa da área (uma avenida reta pode
     // atravessar a área sem ter nenhum ponto dentro dela)
-    const pontos = (g) =>
-        g.type === "Point"
-          ? [g.coordinates]
-          : g.type === "LineString"
-            ? g.coordinates
-            : g.type === "Polygon"
-              ? g.coordinates[0]
-              : g.coordinates.flatMap((p) => p[0]),
-      algum = (g) => {
-        const c = pontos(g),
-          xs = c.map((p) => p[0]),
-          ys = c.map((p) => p[1]);
-        return (
-          Math.max(...xs) >= w &&
-          Math.min(...xs) <= e &&
-          Math.max(...ys) >= s &&
-          Math.min(...ys) <= n
-        );
-      };
+    const algum = (g) => {
+      let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+      // GeoJSON positions may have altitude. Walk the coordinate nesting rather than
+      // assuming every multipart geometry is a MultiPolygon. Avoid spreading vertices
+      // into Math.min/max: large imported footprints can exceed the argument limit.
+      function visit(c) {
+        if (typeof c[0] === "number" && typeof c[1] === "number") {
+          west = Math.min(west, c[0]); east = Math.max(east, c[0]);
+          south = Math.min(south, c[1]); north = Math.max(north, c[1]);
+        } else for (const part of c) visit(part);
+      }
+      visit(g.coordinates);
+      return east >= w && west <= e && north >= s && south <= n;
+    };
     return {
       ...r,
       roads: {
