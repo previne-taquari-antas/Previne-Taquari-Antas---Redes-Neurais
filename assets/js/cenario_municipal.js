@@ -2652,6 +2652,8 @@
       throw Error(
         "Use um GeoTIFF geográfico EPSG:4326. Reprojete o raster antes de importar.",
       );
+    if (keys.VerticalUnitsGeoKey != null && keys.VerticalUnitsGeoKey !== 9001)
+      throw Error("O GeoTIFF declara uma unidade vertical diferente de metros. Converta as cotas para metros antes de importar.");
     const directory = im.getFileDirectory(), matrix = directory.ModelTransformation;
     if (matrix && (matrix[1] !== 0 || matrix[4] !== 0 || !Number.isFinite(matrix[0]) || !matrix[0] ||
       !Number.isFinite(matrix[5]) || !matrix[5] ||
@@ -2731,8 +2733,10 @@
     const values = Array.from({ length: width * height }, (_, i) => {
       const x = i % width, y = Math.floor(i / width),
         v = rasters[0][(flipY ? height - 1 - y : y) * width + (flipX ? width - 1 - x : x)];
-      return v === nodata ? NaN : v;
+      return Number.isFinite(v) && v !== nodata ? v : NaN;
     });
+    if (!values.some(Number.isFinite))
+      throw Error("O recorte do GeoTIFF está sem cotas válidas (NoData). Selecione outra área ou importe um MDT com cobertura válida.");
     return {
       originalWidth: iw,
       originalHeight: ih,

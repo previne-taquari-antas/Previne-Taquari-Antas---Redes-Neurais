@@ -8,6 +8,8 @@
   const N = "([\\d.,]+)";
   // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
   const AVANCADO = [
+    ["O GeoTIFF declara uma unidade vertical diferente de metros. Converta as cotas para metros antes de importar.", "The GeoTIFF declares a vertical unit other than metres. Convert elevations to metres before importing.", "El GeoTIFF declara una unidad vertical distinta de metros. Convierta las cotas a metros antes de importar."],
+    ["O recorte do GeoTIFF está sem cotas válidas (NoData). Selecione outra área ou importe um MDT com cobertura válida.", "The GeoTIFF window has no valid elevation values (NoData). Select another area or import a DTM with valid coverage.", "El recorte del GeoTIFF no tiene cotas válidas (NoData). Seleccione otra área o importe un MDT con cobertura válida."],
     [
       "Importar meu MDT / modelo de elevação (GeoTIFF)",
       "Import my DTM / elevation model (GeoTIFF)",
