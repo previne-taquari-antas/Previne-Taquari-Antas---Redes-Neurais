@@ -11,7 +11,10 @@
   ];
   // A área não substitui os limites de edificações e trechos do motor.
   const AREA_MAX_KM2 = 100;
-  // Recortes ampliados preservam a área escolhida, mesmo quando os dados não cabem.
+  // Orçamento de aquisição, separado da rede efetivamente necessária às rotas.
+  const MAX_DOWNLOAD_BUILDINGS = 100000;
+  const MAX_DOWNLOAD_SEGMENTS = 100000;
+  // Compatibilidade com páginas antigas ainda em cache. A interface atual preserva o recorte.
   const AREA_AUTO_CROP_KM2 = 20;
 
   // área aproximada da caixa [oeste, sul, leste, norte] em km²
@@ -737,6 +740,8 @@
     trechos,
     SERVIDORES,
     AREA_MAX_KM2,
+    MAX_DOWNLOAD_BUILDINGS,
+    MAX_DOWNLOAD_SEGMENTS,
     AREA_AUTO_CROP_KM2,
     areaKm2,
     consulta,

@@ -338,6 +338,9 @@
     return;
   }
   map = L.map("map", { worldCopyJump: true }).setView([10, -20], 2);
+  // Canvas nas bases densas evita dezenas de milhares de elementos SVG.
+  // Camadas editáveis e bloqueios conservam seus renderizadores próprios.
+  const denseRenderer = L.canvas({ padding: 0.25 });
   map.createPane("terrainPane").style.zIndex=300;
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
@@ -398,6 +401,8 @@
     return `${km2} km² (${pct}% da área de interesse) sem ligação com a drenagem conhecida, em cinza no mapa: não podem ser consideradas secas.`;
   }
   function render() {
+    const denseBase = (state.layers.buildings?.features.length || 0) > 10000 ||
+      (state.layers.roads?.features.length || 0) > 10000;
     syncDemandMode();
     if (drawer?.enabled() && !drawCompleted) drawer.disable();
     editable.clearLayers();
@@ -431,6 +436,9 @@
       li.append(b);
       $("layers").append(li);
       const geo = L.geoJSON(layer, {
+        // Áreas e edificações compartilham o Canvas: um polígono SVG por cima
+        // dele interceptaria o clique antes de chegar ao footprint da casa.
+        renderer: denseBase && !["blocks", "destinations"].includes(kind) ? denseRenderer : undefined,
         style: () => ({
           color: colors[kind],
           // a mancha gerada pelo terreno vem em muitas faixas: sem contorno, ela aparece como uma área só
@@ -447,6 +455,7 @@
           kind === "destinations"
             ? L.marker(p)
             : L.circleMarker(p, {
+                renderer: denseBase && kind !== "blocks" ? denseRenderer : undefined,
                 radius: kind === "blocks" ? 4 : 3,
                 color: colors[kind],
               }),
@@ -1408,68 +1417,17 @@
         );
       // curvas com muitos pontos viram menos trechos (os cruzamentos ficam): cabe uma área maior no cálculo
       r.roads = O.simplifica(r.roads);
-      // Não substitua um recorte ampliado por outro menor sem a escolha do usuário.
       const totalCasas = r.buildings.features.length,
         totalTrechos = O.trechos(r.roads);
-      if (km2 > O.AREA_AUTO_CROP_KM2 && (totalCasas > 10000 || totalTrechos > 15000))
+      if (totalCasas > O.MAX_DOWNLOAD_BUILDINGS || totalTrechos > O.MAX_DOWNLOAD_SEGMENTS)
         throw Error(
-          `A área selecionada foi mantida, mas tem dados demais para o cálculo: ${totalCasas.toLocaleString(LOC())} edificações e ${totalTrechos.toLocaleString(LOC())} trechos de rua. Os limites são 10 mil edificações e 15 mil trechos. Selecione uma área menor ou importe bases compatíveis com esses limites.`,
+          `A área foi preservada, mas a base excede o orçamento de download: ${totalCasas.toLocaleString(LOC())} edificações e ${totalTrechos.toLocaleString(LOC())} trechos. Use até 100 mil edificações e 100 mil trechos ou organize os dados por setores.`,
         );
-      // Cidade densa: em vez de pedir para aproximar o mapa, reduz a área em volta do centro até caber no
-      // cálculo (16 mil edificações não terminaram de calcular em 10 minutos no teste com serviços reais)
-      let caixaFinal = null;
-      // o corte fica em volta do rio mais perto do centro (a parte que inunda), não do meio da caixa
-      const meio = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
-      let rioPerto = null, dRio = Infinity;
-      for (const el of bruto.rios || [])
-        if (/^(river|canal)$/.test(el.tags?.waterway || "") && Array.isArray(el.geometry))
-          for (const q of el.geometry) {
-            if (!q || q.lon < bbox[0] || q.lon > bbox[2] || q.lat < bbox[1] || q.lat > bbox[3]) continue;
-            const d = E.distance(meio, [q.lon, q.lat]);
-            if (d < dRio) { dRio = d; rioPerto = [q.lon, q.lat]; }
-          }
-      for (let vez = 0; vez < 5; vez++) {
-        const nb = r.buildings.features.length,
-          ntr = O.trechos(r.roads);
-        if (nb <= 10000 && ntr <= 15000) break;
-        const f = Math.min(
-            0.85,
-            Math.sqrt(9000 / Math.max(nb, 1)),
-            Math.sqrt(13000 / Math.max(ntr, 1)),
-          ),
-          c = caixaFinal || bbox,
-          hx = ((c[2] - c[0]) / 2) * f,
-          hy = ((c[3] - c[1]) / 2) * f,
-          // centro no rio, mas com a caixa nova inteira dentro da anterior
-          alvo = rioPerto || [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2],
-          cx = Math.min(c[2] - hx, Math.max(c[0] + hx, alvo[0])),
-          cy = Math.min(c[3] - hy, Math.max(c[1] + hy, alvo[1]));
-        caixaFinal = [cx - hx, cy - hy, cx + hx, cy + hy];
-        Object.assign(r, O.recorta(r, caixaFinal));
-      }
-      if (caixaFinal) {
-        // O arredondamento do link não pode ampliar o recorte para fora da
-        // cobertura que acabou de ser baixada (nem invalidar essas bases).
-        marcaArea(caixaFinal.map((v,i) => (i < 2 ? Math.ceil(v*1e5) : Math.floor(v*1e5))/1e5));
-        caixaFinal = areaBox();
-        Object.assign(r, O.recorta(r, caixaFinal));
-        const km2 = O.areaKm2(caixaFinal);
-        $("areaOk").hidden = false;
-        $("areaOk").textContent = I.tr(
-          `Área marcada: cerca de ${km2.toLocaleString(LOC(), { maximumFractionDigits: 1 })} km².`,
-          LANG,
-        );
-        avisoArea = `A área tinha casas e ruas demais para o cálculo e foi reduzida para cerca de ${km2.toLocaleString(LOC(), { maximumFractionDigits: 1 })} km² em volta ${rioPerto ? "do rio mais perto do centro" : "do centro"}. Para outra parte, aproxime o mapa dela e toque em “Usar esta parte do mapa”.`;
-      } else avisoArea = "";
-      if (r.buildings.features.length > 10000)
-        throw Error(
-          `Essa área tem edificações demais para o cálculo (${r.buildings.features.length.toLocaleString(LOC())}; o limite é 10 mil). Aproxime o mapa da parte que inunda, toque em “Usar esta parte do mapa” e baixe de novo.`,
-        );
-      const nt = O.trechos(r.roads);
-      if (nt > 15000)
-        throw Error(
-          `Essa área tem ruas demais para o cálculo (${nt.toLocaleString(LOC())} trechos; o limite é 15 mil). Aproxime o mapa da parte que inunda, toque em “Usar esta parte do mapa” e baixe de novo.`,
-        );
+      // O total baixado não é a demanda: a mancha define quais casas recebem rotas.
+      // Não recorte silenciosamente o município para satisfazer o limite antigo.
+      avisoArea = totalCasas > 10000 || totalTrechos > 15000
+        ? "Área densa carregada sem reduzir o recorte. Só as edificações que interceptam a mancha entram no cálculo de rotas."
+        : "";
       const fonte =
         "OpenStreetMap (ODbL)" +
         (r.data ? ", dados de " + r.data.slice(0, 10) : "");
@@ -1484,11 +1442,11 @@
       r.buildings = casas.fc;
       state.layers.roads = E.validate(r.roads, "roads");
       state.sources.roads = fonte;
-      state.downloadAreas.roads = caixaFinal || bbox;
+      state.downloadAreas.roads = bbox;
       if (r.buildings.features.length) {
         state.layers.buildings = E.validate(r.buildings, "buildings");
         state.sources.buildings = fonte;
-        state.downloadAreas.buildings = caixaFinal || bbox;
+        state.downloadAreas.buildings = bbox;
       }
       const defeito = ruas.fora + casas.fora,
         aviso =
@@ -1665,6 +1623,12 @@
       }
     });
   function showResults(r) {
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text != null) e.textContent = text;
+      return e;
+    }
     const s = r.summary,
       box = $("results");
     box.hidden = false;
@@ -1674,7 +1638,7 @@
       (s.floodCoveragePartial ? "Resultado parcial · " : "Resultado · ") +
       ($("municipality").value || "Município não identificado");
     box.append(h);
-    // a área foi cortada: o aviso vem logo abaixo do título, antes dos números
+    // A orientação sobre a base vem antes dos números.
     if (avisoArea) box.append(el("p", "alerta", avisoArea));
     if(s.demandRule === 'flood_intersection'){
       const exposureNote=document.createElement('p');exposureNote.className='muted';
@@ -1689,12 +1653,6 @@
     const n0 = (v) => Number(v).toLocaleString(LOC()),
       elevationText = (v) => Number.isFinite(v)?v.toLocaleString(LOC(),{maximumFractionDigits:1}):"—",
       walkMinutes = (seconds) => Number.isFinite(seconds) ? (seconds/60).toLocaleString(LOC(),{maximumFractionDigits:1}) : "—",
-      el = (tag, cls, text) => {
-        const e = document.createElement(tag);
-        if (cls) e.className = cls;
-        if (text != null) e.textContent = text;
-        return e;
-      },
       big = (num, text) => {
         const d = el("div", "big");
         d.append(el("b", "", n0(num)), el("span", "", text));
@@ -1799,7 +1757,7 @@
       buildingActions.clear();
       const reviewMarkers = [];
       appendInspector(r.buildings.map((b, i) => {
-        const marker = L.circleMarker([b.p[1],b.p[0]],{radius:4,color:b.demandStatus==="indeterminate"?"#6b21a8":"#87958e",fillOpacity:.6});
+        const marker = L.circleMarker([b.p[1],b.p[0]],{renderer:r.buildings.length>10000?denseRenderer:undefined,radius:4,color:b.demandStatus==="indeterminate"?"#6b21a8":"#87958e",fillOpacity:.6});
         reviewMarkers.push(marker);
         if (b.demandStatus === "indeterminate") marker.addTo(resultLayer);
         const inspect = () => {
@@ -2088,6 +2046,7 @@
     r.buildings.forEach((b, i) => {
       // casas menores e um pouco transparentes, para a mancha azul aparecer por baixo delas
       const l = L.circleMarker([b.p[1], b.p[0]], {
+        renderer: r.buildings.length > 10000 ? denseRenderer : undefined,
         radius: 3.5,
         weight: 1,
         color:

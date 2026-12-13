@@ -258,8 +258,8 @@
         throw Error(
           "Use coordenadas WGS84 (longitude, latitude) com a estrutura GeoJSON correta.",
         );
-      if (++count > 500000)
-        throw Error("Limite: 500 mil coordenadas por camada.");
+      if (++count > (kind === "buildings" ? 2000000 : 500000))
+        throw Error(kind === "buildings" ? "Limite: 2 milhões de coordenadas na camada de edificações." : "Limite: 500 mil coordenadas por camada.");
       return c.slice(0, 2);
     }
     function line(c, min = 2) {
@@ -865,8 +865,8 @@
             );
             if (cross) segment.ts.push(cross.t);
           }
-    if (segments.length > 15000)
-      throw Error("Recorte as vias para até 15 mil segmentos.");
+    if (segments.length > 30000)
+      throw Error("A rede próxima das edificações expostas excede 30 mil segmentos. Planeje por setores ou importe uma rede viária revisada.");
     // Grade espacial para dividir cruzamentos no mesmo nível; pontes não viram cruzamentos em nível.
     const grid = new Map(),
       cell = 0.002;
@@ -1116,6 +1116,49 @@
     for(const b of ordered){cumulative+=b.people;if(p90Seconds===null && cumulative>=people*.9)p90Seconds=b.seconds;}
     return {people,meanSeconds:ordered.reduce((sum,b)=>sum+b.people*b.seconds,0)/people,p90Seconds,maxSeconds:ordered.at(-1).seconds};
   }
+  function streetSegments(features) {
+    return features.reduce((n,f)=>n+lines(f.geometry).reduce((s,l)=>s+Math.max(0,l.length-1),0),0);
+  }
+  // Um trajeto dentro do tempo não pode se afastar da origem mais que velocidade × tempo.
+  // As caixas e células abaixo são maiores que esse alcance: só retiram vias impossíveis
+  // de usar. Conservam coordenadas, IDs de nós, barreiras, pontes e túneis dos trechos retidos.
+  function focusRoads(features, origins, meters) {
+    if (!origins.length) return [];
+    const cell=.01, cells=new Set(), radius=meters+1;
+    for(const p of origins) {
+      const dy=radius/110000, dx=Math.min(360,radius/(110000*Math.max(.001,Math.cos(Math.min(89.9,Math.abs(p[1])+dy)*rad)))),
+        x0=Math.floor((p[0]-dx)/cell),x1=Math.floor((p[0]+dx)/cell),y0=Math.floor((p[1]-dy)/cell),y1=Math.floor((p[1]+dy)/cell);
+      if((x1-x0+1)*(y1-y0+1)>200000)return features;
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)cells.add(x+","+y);
+      if(cells.size>200000)return features;
+    }
+    const close=(a,b)=>{
+      const x0=Math.floor(Math.min(a[0],b[0])/cell),x1=Math.floor(Math.max(a[0],b[0])/cell),
+        y0=Math.floor(Math.min(a[1],b[1])/cell),y1=Math.floor(Math.max(a[1],b[1])/cell);
+      if((x1-x0+1)*(y1-y0+1)>200000)return true;
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)if(cells.has(x+","+y))return true;
+      return false;
+    },out=[];
+    for(const f of features) {
+      const p=f.properties||{},multi=f.geometry.type==="MultiLineString",ls=lines(f.geometry);
+      for(const [k,l] of ls.entries()) {
+        let first=-1;
+        const emit=end=>{
+          if(first<0)return;
+          const props={...p};
+          for(const key of ["node_ids","osm_node_ids","osm_node_tags"])
+            if(p[key])props[key]=(multi?p[key][k]:p[key]).slice(first,end+1);
+          out.push({...f,properties:props,geometry:{type:"LineString",coordinates:l.slice(first,end+1)}});first=-1;
+        };
+        for(let i=1;i<l.length;i++){
+          if(close(l[i-1],l[i])){if(first<0)first=i-1;}
+          else emit(i-1);
+        }
+        emit(l.length-1);
+      }
+    }
+    return out;
+  }
   function plan(data, o) {
     for (const [kind, layer] of Object.entries(data))
       validate(layer, kind, {
@@ -1178,12 +1221,15 @@
     });
     // A ordem das feições no GeoJSON não é um parâmetro do planejamento.
     // Canoniza antes de criar nós, cruzamentos, amostras e desempates.
-    const roads = balanced ? data.roads.features.map(f => ({f,key:JSON.stringify([
+    const inputStreetSegments=streetSegments(data.roads.features),
+      origins=demandInfo.filter(b=>b.required).map(b=>b.p),
+      focused=origins.length && inputStreetSegments>15000 ? focusRoads(data.roads.features,origins,speed*limit) : data.roads.features;
+    const roads = balanced ? focused.map(f => ({f,key:JSON.stringify([
       f.geometry.type,f.geometry.coordinates,f.properties.layer ?? 0,f.properties.level ?? "0",
       f.properties.bridge ?? "no",f.properties.tunnel ?? "no",
       f.properties.node_ids ?? f.properties.osm_node_ids ?? null,
-    ])})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0).map(x=>x.f) : data.roads.features;
-    const g = graph(roads, {
+    ])})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0).map(x=>x.f) : focused;
+    const g = !origins.length || !roads.length ? {nodes:[],edges:[],nodeMeta:[],edgeMeta:[],barriers:[]} : graph(roads, {
         ...o,
         clipAreas: aoi,
         roadTypes:
@@ -2129,6 +2175,9 @@
         p90WalkSeconds: walking.p90Seconds,
         maxWalkSeconds: walking.maxSeconds,
         inputBuildings: buildings.length,
+        inputStreetSegments,
+        routingStreetSegments: origins.length ? streetSegments(roads) : 0,
+        roadFocusApplied: !!origins.length && focused !== data.roads.features,
         inAreaBuildings: buildings.filter(b => inArea(b.p)).length,
         indeterminateBuildings: buildings.filter(b => b.demandStatus === "indeterminate").length,
         indeterminatePeople: buildings.filter(b => b.demandStatus === "indeterminate").reduce((sum,b)=>sum+b.people,0),
@@ -2187,6 +2236,8 @@
     hitIndex,
     floodClassAt,
     floodSegmentUnknown,
+    focusRoads,
+    streetSegments,
   };
   if (typeof module !== "undefined") module.exports = api;
   else root.CenarioEngine = api;
