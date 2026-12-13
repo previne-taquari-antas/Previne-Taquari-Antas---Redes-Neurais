@@ -149,6 +149,8 @@
     if (data.downloadAreas != null && !record(data.downloadAreas)) fail("extensões de download.");
     const bounds = layers.aoi?.features.length ? L.geoJSON(layers.aoi).getBounds() : null,
       aoiBox = bounds ? [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()] : null;
+    if (aoiBox) O.validaCaixa(aoiBox);
+    else if (layers.roads?.features.length) validaArea(layers.roads,true);
     for (const [kind, box] of Object.entries(data.downloadAreas || {})) {
       if (!["roads", "buildings"].includes(kind) || !validBox(box)) fail("extensão de download da camada " + kind);
       downloadAreas[kind] = box.slice();
@@ -806,7 +808,10 @@
       floodReadOnly();
       return;
     }
-    try { f = E.validate(f, kind).features[0]; }
+    try {
+      f = E.validate(f, kind).features[0];
+      if (kind === "aoi") validaArea(fc([f]));
+    }
     catch (err) { status(err.message, true); return; }
     f.properties =
       kind === "destinations"
@@ -857,14 +862,20 @@
     recordDrawing({ type: "Feature", geometry: { type: "Point", coordinates: [Number(lon.value), Number(lat.value)] } }, $("coordinateKind").value);
   };
   map.on("draw:edited", (e) => {
-    let changed = false;
-    e.layers.eachLayer((l) => {
-      if (l._scenarioKind === "flood" && derivedFlood()) { floodReadOnly(); return; }
-      if (!l._scenarioFeature) return;
-      l._scenarioFeature.geometry = l.toGeoJSON().geometry;
-      changed = true;
-    });
-    if (changed) { invalidate(); queueMicrotask(render); }
+    const edits = [];
+    try {
+      e.layers.eachLayer((l) => {
+        if (l._scenarioKind === "flood" && derivedFlood()) { floodReadOnly(); return; }
+        if (!l._scenarioFeature) return;
+        const candidate = E.validate({...l._scenarioFeature,geometry:l.toGeoJSON().geometry},l._scenarioKind);
+        if (l._scenarioKind === "aoi") validaArea(candidate);
+        edits.push({feature:l._scenarioFeature,geometry:candidate.features[0].geometry});
+      });
+    } catch(err) { status(err.message,true);queueMicrotask(render);return; }
+    if (edits.length) {
+      for(const edit of edits)edit.feature.geometry=edit.geometry;
+      invalidate();queueMicrotask(render);
+    }
   });
   map.on("draw:deleted", (e) => {
     let changed = false;
@@ -917,6 +928,8 @@
       assertRevision(revision);
       if (importOperations.get(kind) !== operation) return;
       data = E.validate(data, kind);
+      if (kind === "aoi") validaArea(data);
+      if (kind === "roads" && !state.layers.aoi?.features.length) validaArea(data,true);
       if (kind === "destinations")
         for (const f of data.features) {
           const p = f.properties;
@@ -955,6 +968,10 @@
   $("areaUpload").onchange = (e) => importLayer(e, "aoi");
   // bases abertas para qualquer lugar do mundo (assets/js/cenario_osm.js)
   const O = window.CenarioOSM;
+  function validaArea(layer, allowDegenerate = false) {
+    const b = L.geoJSON(layer).getBounds();
+    return O.validaCaixa([b.getWest(),b.getSouth(),b.getEast(),b.getNorth()],{allowDegenerate});
+  }
   // Só tolera resíduo numérico (até 1 m²), sem ampliar o limite operacional.
   const areaPermitida = (km2) => Number.isFinite(km2) && km2 <= O.AREA_MAX_KM2 + 1e-6;
   // O publicador preserva o HTML existente: mantenha a orientação sincronizada
@@ -2554,8 +2571,7 @@
       throw Error(
         "Defina a área de interesse primeiro: procure o lugar na etapa 1 e toque em “Usar esta parte do mapa”.",
       );
-    const b = L.geoJSON(state.layers.aoi).getBounds();
-    return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    return validaArea(state.layers.aoi);
   }
   // área de interesse ou, sem ela (bases importadas, exemplo), a extensão das ruas
   function caixaTrabalho() {
@@ -2968,7 +2984,7 @@
       altura = (X, Y) => {
         const d = quadros.get(((X / 256) | 0) + "/" + ((Y / 256) | 0)),
           k = ((Y % 256) * 256 + (X % 256)) * 4;
-        return O.alturaTerrarium(d[k], d[k + 1], d[k + 2]);
+        return O.amostraTerrarium(d[k], d[k + 1], d[k + 2], d[k + 3]);
       };
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) {
@@ -2978,7 +2994,10 @@
             soma += altura(g.X0 + x * f + i, g.Y0 + y * f + j);
         values[y * width + x] = soma / (f * f);
       }
-    state.terrain = { ...terrenoGeografico(g, values), source: O.RELEVO_FONTE };
+    const terrain = terrenoGeografico(g, values);
+    if (!terrain.values.some(Number.isFinite))
+      throw Error("O relevo dessa área não contém cotas válidas. Importe um MDT do município ou escolha outra fonte de relevo.");
+    state.terrain = { ...terrain, source: O.RELEVO_FONTE };
     updateTerrain();
     invalidate();
   }
@@ -3274,6 +3293,7 @@
         e <= 180 &&
         areaPermitida(O.areaKm2(area))
       ) {
+        O.validaCaixa(area);
         if (q.get("lugar"))
           $("municipality").value = q.get("lugar").slice(0, 140);
         if (q.get("rio")) $("handLevel").value = q.get("rio");
@@ -3307,5 +3327,6 @@
     }
   } catch (err) {
     console.warn(err);
+    status(err.message,true);
   }
 })();

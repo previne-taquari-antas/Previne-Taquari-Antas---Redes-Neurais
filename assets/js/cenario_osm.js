@@ -22,6 +22,26 @@
     const lat = ((s + n) / 2) * (Math.PI / 180);
     return Math.abs((e - w) * 111.32 * Math.cos(lat) * (n - s) * 110.57);
   }
+  // Extensão admitida pelo mapa Web Mercator e pelos serviços de aquisição.
+  // Uma área junto de 180° deve ser dividida em caixas de um lado só da linha.
+  function validaCaixa(caixa, { allowDegenerate = false, rasterMargin = false } = {}) {
+    if (!Array.isArray(caixa) || caixa.length !== 4 || !caixa.every(Number.isFinite))
+      throw Error("Área inválida: use oeste < leste e sul < norte, com coordenadas WGS84 finitas.");
+    const [w,s,e,n] = caixa;
+    if (w < -180 || e > 180 || w > 180 || e < -180 || s < -90 || n > 90 ||
+        (allowDegenerate ? s > n : s >= n))
+      throw Error("Área inválida: use oeste < leste e sul < norte, com coordenadas WGS84 finitas.");
+    if (e-w > 180 || w-e > 180)
+      throw Error("Essa área cruza a linha de data (longitude 180°). Divida o planejamento em áreas de um lado só dessa linha.");
+    if (allowDegenerate ? w > e : w >= e)
+      throw Error("Área inválida: use oeste < leste e sul < norte, com coordenadas WGS84 finitas.");
+    // O pixel que cobre uma área aceita pode se estender um pouco além de 84°.
+    // As consultas internas dessa margem continuam dentro do Web Mercator.
+    const latitudeLimit = rasterMargin ? 85.0511287798066 : 84;
+    if (s < -latitudeLimit || n > latitudeLimit)
+      throw Error("Essa área fica além de 84° de latitude, fora do mapa e do relevo automático. Escolha uma área entre -84° e 84°.");
+    return caixa.slice();
+  }
 
   const caixaTxt = ([w, s, e, n]) =>
     `(${s.toFixed(6)},${w.toFixed(6)},${n.toFixed(6)},${e.toFixed(6)})`;
@@ -384,11 +404,14 @@
 
   // a área dividida em ladrilhos pequenos, para o servidor oficial (que só entrega áreas pequenas)
   function ladrilhos([w, s, e, n], passo = 0.02) {
+    validaCaixa([w,s,e,n],{rasterMargin:true});
+    if (!Number.isFinite(passo) || passo <= 0) throw Error("O tamanho dos ladrilhos deve ser um número positivo.");
     const nx = Math.max(1, Math.ceil((e - w) / passo)),
       ny = Math.max(1, Math.ceil((n - s) / passo)),
       dx = (e - w) / nx,
       dy = (n - s) / ny,
       out = [];
+    if (nx*ny > 100000) throw Error("A área exige ladrilhos demais. Divida o planejamento em setores.");
     for (let j = 0; j < ny; j++)
       for (let i = 0; i < nx; i++)
         out.push([w + i * dx, s + j * dy, w + (i + 1) * dx, s + (j + 1) * dy]);
@@ -653,12 +676,14 @@
     };
   // maior zoom (até 13) em que a caixa cabe em poucos quadros
   function quadrosRelevo([w, s, e, n], maximo = 30) {
+    validaCaixa([w,s,e,n],{rasterMargin:true});
+    if (!Number.isInteger(maximo) || maximo < 1) throw Error("O limite de quadros do relevo deve ser um inteiro positivo.");
     for (let z = 13; z >= 5; z--) {
-      const x0 = Math.floor(tx(w, z)),
-        x1 = Math.floor(tx(e, z)),
-        y0 = Math.floor(ty(n, z)),
-        y1 = Math.floor(ty(s, z));
-      if ((x1 - x0 + 1) * (y1 - y0 + 1) <= maximo) return { z, x0, x1, y0, y1 };
+      const x0 = Math.min(2**z-1,Math.max(0,Math.floor(tx(w, z)))),
+        x1 = Math.max(x0,Math.min(2**z-1,Math.ceil(tx(e, z)) - 1)),
+        y0 = Math.min(2**z-1,Math.max(0,Math.floor(ty(n, z)))),
+        y1 = Math.max(y0,Math.min(2**z-1,Math.ceil(ty(s, z)) - 1));
+      if (x1 >= x0 && y1 >= y0 && (x1 - x0 + 1) * (y1 - y0 + 1) <= maximo) return { z, x0, x1, y0, y1 };
     }
     throw Error(
       "Área grande demais para buscar o relevo. Reduza a área de interesse.",
@@ -669,6 +694,7 @@
   // sempre no mesmo valor, qualquer que seja a área marcada; com uma grade solta, a escolha do
   // pixel mais próximo mudava o relevo em 1 a 2 m e a mancha mudava de casa em casa.
   function gradeRelevo(caixa, maxCelulas = 250000) {
+    if (!Number.isInteger(maxCelulas) || maxCelulas < 1) throw Error("O limite de células do relevo deve ser um inteiro positivo.");
     const { z } = quadrosRelevo(caixa),
       P = 256,
       [w, s, e, n] = caixa,
@@ -676,14 +702,17 @@
       lat = (Y) =>
         (Math.atan(Math.sinh(Math.PI * (1 - (2 * Y) / (P * 2 ** z)))) * 180) /
         Math.PI;
-    for (let f = 1; ; f++) {
-      const X0 = Math.floor((tx(w, z) * P) / f) * f,
-        X1 = Math.ceil((tx(e, z) * P) / f) * f,
-        Y0 = Math.floor((ty(n, z) * P) / f) * f,
-        Y1 = Math.ceil((ty(s, z) * P) / f) * f,
+    // Divisores de 256 mantêm os blocos alinhados aos quadros, inclusive em
+    // 180°. Um bloco de 3 pixels podia pedir um quadro inexistente além da borda.
+    for (let f = 1; f <= P; f *= 2) {
+      const world = P * 2 ** z,
+        X0 = Math.max(0,Math.min(world-f,Math.floor((tx(w, z) * P) / f) * f)),
+        X1 = Math.max(X0+f,Math.min(world,Math.ceil((tx(e, z) * P) / f) * f)),
+        Y0 = Math.max(0,Math.min(world-f,Math.floor((ty(n, z) * P) / f) * f)),
+        Y1 = Math.max(Y0+f,Math.min(world,Math.ceil((ty(s, z) * P) / f) * f)),
         width = (X1 - X0) / f,
         height = (Y1 - Y0) / f;
-      if (width * height <= maxCelulas)
+      if (width > 0 && height > 0 && width * height <= maxCelulas)
         return {
           z,
           f,
@@ -698,13 +727,21 @@
           y1: Math.floor((Y1 - 1) / P),
         };
     }
+    throw Error("O limite de células é baixo demais para amostrar esse recorte. Aumente o limite ou reduza a área.");
   }
   // metros a partir das cores de um ponto do quadro
   const alturaTerrarium = (r, g, b) => r * 256 + g + b / 256 - 32768;
+  // Transparência e o valor reservado não representam uma cota de terreno.
+  const amostraTerrarium = (r,g,b,a=255) => {
+    const value=alturaTerrarium(r,g,b);
+    return a!==255 || value===-32768 ? NaN : value;
+  };
   // caixa aumentada em volta da área (o rio e as margens costumam passar da borda)
   // Relevo e rios precisam de margem em volta da área: o rio muitas vezes passa logo fora dela, e sem
   // ele a mancha sai errada. Pelo menos minKm de cada lado.
   function folga([w, s, e, n], f = 0.25, minKm = 1.5) {
+    validaCaixa([w,s,e,n],{allowDegenerate:true});
+    if (![f,minKm].every(v=>Number.isFinite(v)&&v>=0)) throw Error("A margem do relevo deve ser finita e não negativa.");
     const kx = 111.32 * Math.cos((((s + n) / 2) * Math.PI) / 180),
       dx = Math.max((e - w) * f, minKm / kx),
       dy = Math.max((n - s) * f, minKm / 110.57);
@@ -713,7 +750,8 @@
   }
   const trechos = (roads) =>
     roads.features.reduce(
-      (t, f) => t + Math.max(0, f.geometry.coordinates.length - 1),
+      (t, f) => t + (f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [f.geometry.coordinates])
+        .reduce((sum,line)=>sum+Math.max(0,line.length-1),0),
       0,
     );
 
@@ -736,6 +774,7 @@
     quadrosRelevo,
     gradeRelevo,
     alturaTerrarium,
+    amostraTerrarium,
     folga,
     trechos,
     SERVIDORES,
@@ -744,6 +783,7 @@
     MAX_DOWNLOAD_SEGMENTS,
     AREA_AUTO_CROP_KM2,
     areaKm2,
+    validaCaixa,
     consulta,
     converte,
     urlLugar,
