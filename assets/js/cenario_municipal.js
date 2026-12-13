@@ -1763,7 +1763,7 @@
         const inspect = () => {
           routeLayer.clearLayers();
           if (b.demandStatus !== "indeterminate") marker.addTo(routeLayer);
-          map.setView([b.p[1], b.p[0]], Math.max(map.getZoom(), 16));
+          map.setView([b.p[1], b.p[0]], Math.max(map.getZoom(), 16), { animate: false });
           marker.bindPopup(popupText(`Edificação ${b.id.trim() || "—"} · ${b.people} pessoas · ${b.demandStatus === "indeterminate" ? "Exposição indeterminada" : "Fora da demanda deste cenário"} · Posição na base: ${i+1}`)).openPopup();
         };
         marker.on("click", inspect);
@@ -2101,7 +2101,7 @@
       l.on("click",showBuilding);
       buildingActions.set(state.layers.buildings.features[i],showBuilding);
       inspectBuilding.push(() => {
-        map.setView([b.p[1], b.p[0]], Math.max(map.getZoom(), 16));
+        map.setView([b.p[1], b.p[0]], Math.max(map.getZoom(), 16), { animate: false });
         showBuilding();
       });
     });
