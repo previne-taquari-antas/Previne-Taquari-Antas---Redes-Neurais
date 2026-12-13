@@ -2307,7 +2307,7 @@
   // planilha ";" com proteção contra fórmulas nos textos (abre direto no Excel em português)
   const planilha = (rows) =>
     "\ufeff" + rows.map((r) => r.map((v) => '"' +
-      (typeof v === "number" && Number.isFinite(v) ? String(v) : String(v).replace(/^[=+@\t\r-]/, "'$&"))
+      (typeof v === "number" && Number.isFinite(v) ? String(v) : String(v).replace(/^[=+@\t\r\n-]|^\s+[=+@-]/u, "'$&"))
         .replace(/"/g, '""') + '"').join(";")).join("\r\n");
   // um ponto de encontro por linha, para levar à reunião ou abrir no celular das equipes
   function baixaPontos(r) {
@@ -2425,21 +2425,7 @@
           i+1, buildingReference(i).edificacao_id,
         ]);
       }
-      const csv =
-        "\ufeff" +
-        rows
-          .map((r) =>
-            r
-              .map(
-                (v) =>
-                  '"' +
-                  (typeof v === "number" && Number.isFinite(v) ? String(v) : String(v).replace(/^[=+@\t\r-]/, "'$&"))
-                    .replace(/"/g, '""') +
-                  '"',
-              )
-              .join(";"),
-          )
-          .join("\r\n");
+      const csv = planilha(rows);
       download(csv, "relatorio_municipal.csv", "text/csv;charset=utf-8");
     } catch (e) {
       status(e.message, true);
