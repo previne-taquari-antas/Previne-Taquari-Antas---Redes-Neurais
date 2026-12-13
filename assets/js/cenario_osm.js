@@ -9,8 +9,10 @@
     "https://overpass.private.coffee/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
   ];
-  // acima disso o download e o cálculo passam de alguns minutos no celular
-  const AREA_MAX_KM2 = 20;
+  // A área não substitui os limites de edificações e trechos do motor.
+  const AREA_MAX_KM2 = 100;
+  // Recortes ampliados preservam a área escolhida, mesmo quando os dados não cabem.
+  const AREA_AUTO_CROP_KM2 = 20;
 
   // área aproximada da caixa [oeste, sul, leste, norte] em km²
   function areaKm2([w, s, e, n]) {
@@ -735,6 +737,7 @@
     trechos,
     SERVIDORES,
     AREA_MAX_KM2,
+    AREA_AUTO_CROP_KM2,
     areaKm2,
     consulta,
     converte,

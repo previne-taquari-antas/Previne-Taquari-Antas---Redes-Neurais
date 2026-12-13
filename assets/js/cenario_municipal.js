@@ -946,6 +946,11 @@
   $("areaUpload").onchange = (e) => importLayer(e, "aoi");
   // bases abertas para qualquer lugar do mundo (assets/js/cenario_osm.js)
   const O = window.CenarioOSM;
+  // O publicador preserva o HTML existente: mantenha a orientação sincronizada
+  // com o limite do módulo, antes da primeira tradução da página.
+  const osmHelp = $("osmDownload").nextElementSibling;
+  if (osmHelp?.tagName === "P")
+    osmHelp.textContent = `Funciona em qualquer lugar do mundo, para a área de interesse da etapa 1 (até ${O.AREA_MAX_KM2} km²). Em áreas maiores, o download pode demorar mais. O OpenStreetMap é feito por voluntários: pode faltar rua ou casa; confira no mapa. Se o município tem bases próprias, importe abaixo; elas substituem as baixadas.`;
   async function pega(url, opts, segundos = 150, fora) {
     const c = new AbortController(),
       t = setTimeout(() => c.abort(), segundos * 1000),
@@ -1403,6 +1408,13 @@
         );
       // curvas com muitos pontos viram menos trechos (os cruzamentos ficam): cabe uma área maior no cálculo
       r.roads = O.simplifica(r.roads);
+      // Não substitua um recorte ampliado por outro menor sem a escolha do usuário.
+      const totalCasas = r.buildings.features.length,
+        totalTrechos = O.trechos(r.roads);
+      if (km2 > O.AREA_AUTO_CROP_KM2 && (totalCasas > 10000 || totalTrechos > 15000))
+        throw Error(
+          `A área selecionada foi mantida, mas tem dados demais para o cálculo: ${totalCasas.toLocaleString(LOC())} edificações e ${totalTrechos.toLocaleString(LOC())} trechos de rua. Os limites são 10 mil edificações e 15 mil trechos. Selecione uma área menor ou importe bases compatíveis com esses limites.`,
+        );
       // Cidade densa: em vez de pedir para aproximar o mapa, reduz a área em volta do centro até caber no
       // cálculo (16 mil edificações não terminaram de calcular em 10 minutos no teste com serviços reais)
       let caixaFinal = null;
