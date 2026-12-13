@@ -81,9 +81,9 @@
       "Descargar calles y edificaciones de OpenStreetMap",
     ],
     [
-      "Funciona em qualquer lugar do mundo, para a área de interesse da etapa 1 (até 100 km²). Em áreas maiores, o download pode demorar mais. O OpenStreetMap é feito por voluntários: pode faltar rua ou casa; confira no mapa. Se o município tem bases próprias, importe abaixo; elas substituem as baixadas.",
-      "Works anywhere in the world, for the area of interest from step 1 (up to 100 km²). Downloads may take longer for larger areas. OpenStreetMap is made by volunteers: streets or houses may be missing; check on the map. If the municipality has its own data, import it below; it replaces the downloaded data.",
-      "Funciona en cualquier lugar del mundo, para el área de interés de la etapa 1 (hasta 100 km²). En áreas mayores, la descarga puede tardar más. OpenStreetMap lo hacen voluntarios: pueden faltar calles o casas; revise en el mapa. Si el municipio tiene bases propias, impórtelas abajo; reemplazan las descargadas.",
+      "Funciona em qualquer lugar do mundo, para a área de interesse da etapa 1 (até 300 km²). Em áreas maiores, o download pode demorar mais. O OpenStreetMap é feito por voluntários: pode faltar rua ou casa; confira no mapa. Se o município tem bases próprias, importe abaixo; elas substituem as baixadas.",
+      "Works anywhere in the world, for the area of interest from step 1 (up to 300 km²). Downloads may take longer for larger areas. OpenStreetMap is made by volunteers: streets or houses may be missing; check on the map. If the municipality has its own data, import it below; it replaces the downloaded data.",
+      "Funciona en cualquier lugar del mundo, para el área de interés de la etapa 1 (hasta 300 km²). En áreas mayores, la descarga puede tardar más. OpenStreetMap lo hacen voluntarios: pueden faltar calles o casas; revise en el mapa. Si el municipio tiene bases propias, impórtelas abajo; reemplazan las descargadas.",
     ],
     [
       "Ou importar os seus arquivos",
@@ -1022,6 +1022,7 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    ["Espaçamento da grade: cerca de " + N + " × " + N + " m\\.", "Grid spacing: about $1 × $2 m.", "Espaciado de la cuadrícula: unos $1 × $2 m."],
     ["A área foi preservada, mas a base excede o orçamento de download: " + N + " edificações e " + N + " trechos\\. Use até 100 mil edificações e 100 mil trechos ou organize os dados por setores\\.", "The area was preserved, but the dataset exceeds the download budget: $1 buildings and $2 segments. Use up to 100 thousand buildings and 100 thousand segments or organize the data by sector.", "Se conservó el área, pero la base supera el presupuesto de descarga: $1 edificaciones y $2 tramos. Use hasta 100 mil edificaciones y 100 mil tramos u organice los datos por sectores."],
     ["A área selecionada foi mantida, mas tem dados demais para o cálculo: " + N + " edificações e " + N + " trechos de rua\\. Os limites são 10 mil edificações e 15 mil trechos\\. Selecione uma área menor ou importe bases compatíveis com esses limites\\.", "The selected area was preserved, but it has too much data to calculate: $1 buildings and $2 street segments. The limits are 10 thousand buildings and 15 thousand segments. Select a smaller area or import datasets within these limits.", "Se conservó el área seleccionada, pero tiene demasiados datos para el cálculo: $1 edificaciones y $2 tramos de calle. Los límites son 10 mil edificaciones y 15 mil tramos. Seleccione un área menor o importe bases compatibles con estos límites."],
     [N + " km² \\((menos de 1|" + N + ")% da área de interesse\\) sem ligação com a drenagem conhecida, em cinza no mapa: não podem ser consideradas secas\\.", "$1 km² ($2% of the area of interest) have no link to known drainage, grey on the map: they cannot be considered dry.", "$1 km² ($2% del área de interés) sin conexión con el drenaje conocido, en gris en el mapa: no pueden considerarse secas."],

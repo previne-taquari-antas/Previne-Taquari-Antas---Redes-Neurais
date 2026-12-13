@@ -10,7 +10,7 @@
     "https://overpass.kumi.systems/api/interpreter",
   ];
   // A área não substitui os limites de edificações e trechos do motor.
-  const AREA_MAX_KM2 = 100;
+  const AREA_MAX_KM2 = 300;
   // Orçamento de aquisição, separado da rede efetivamente necessária às rotas.
   const MAX_DOWNLOAD_BUILDINGS = 100000;
   const MAX_DOWNLOAD_SEGMENTS = 100000;

@@ -955,6 +955,8 @@
   $("areaUpload").onchange = (e) => importLayer(e, "aoi");
   // bases abertas para qualquer lugar do mundo (assets/js/cenario_osm.js)
   const O = window.CenarioOSM;
+  // Só tolera resíduo numérico (até 1 m²), sem ampliar o limite operacional.
+  const areaPermitida = (km2) => Number.isFinite(km2) && km2 <= O.AREA_MAX_KM2 + 1e-6;
   // O publicador preserva o HTML existente: mantenha a orientação sincronizada
   // com o limite do módulo, antes da primeira tradução da página.
   const osmHelp = $("osmDownload").nextElementSibling;
@@ -1078,7 +1080,7 @@
       invalidate();
       render();
       const km2 = O.areaKm2(areaBox()),
-        grande = km2 > O.AREA_MAX_KM2;
+        grande = !areaPermitida(km2);
       // grande demais: a lista de resultados some com a área nova, então o mapa já abre perto do
       // centro, numa escala em que basta tocar em "Usar esta parte do mapa" (não junto com fit():
       // o Leaflet ignora setView durante a animação do fitBounds)
@@ -1116,7 +1118,7 @@
   async function acertaSede(l, context) {
     if (l.sedeVista || !l.relacao || !l.centro) return;
     l.sedeVista = true;
-    if (O.areaKm2(l.caixa) <= O.AREA_MAX_KM2) return;
+    if (areaPermitida(O.areaKm2(l.caixa))) return;
     try {
       const ref = O.sedeDaRelacao(await pega(O.urlRelacao(l.relacao), {}, 6));
       if (!currentPlaceSearch(context)) return;
@@ -1127,7 +1129,7 @@
     }
   }
   function irAoLugar(l) {
-    if (l.centro && O.areaKm2(l.caixa) > O.AREA_MAX_KM2)
+    if (l.centro && !areaPermitida(O.areaKm2(l.caixa)))
       map.setView([l.centro[1], l.centro[0]], 15);
     else vaiPara(l.caixa);
   }
@@ -1203,7 +1205,12 @@
   }
   function marcaArea(caixa) {
     // arredonda como no link (5 casas, cerca de 1 m): o link refaz exatamente a mesma área
-    const [w, s, e, n] = caixa.map((v) => Math.round(v * 1e5) / 1e5);
+    let rounded = caixa.map((v) => Math.round(v * 1e5) / 1e5);
+    // Perto do teto, o arredondamento do link não pode criar uma área maior
+    // que a aceita na seleção e depois impedir seu download.
+    if (areaPermitida(O.areaKm2(caixa)) && !areaPermitida(O.areaKm2(rounded)))
+      rounded = caixa.map((v,i) => (i < 2 ? Math.ceil(v*1e5) : Math.floor(v*1e5))/1e5);
+    const [w, s, e, n] = rounded;
     state.layers.aoi = E.validate(
       {
         type: "Feature",
@@ -1244,7 +1251,7 @@
       // o relevo e o mapa de fundo (Web Mercator) vão só até 84° de latitude
       if (n > 84 || s < -84)
         throw Error("Essa parte do mapa fica além de 84° de latitude, fora do relevo usado pela página.");
-      if (km2 > O.AREA_MAX_KM2)
+      if (!areaPermitida(km2))
         throw Error(
           (km2 > 20000
             ? "A área na tela é grande demais."
@@ -1336,7 +1343,7 @@
       const revision = state.revision,
         bbox = areaBox(),
         km2 = O.areaKm2(bbox);
-      if (km2 > O.AREA_MAX_KM2)
+      if (!areaPermitida(km2))
         throw Error(
           `A área de interesse tem cerca de ${Math.round(km2).toLocaleString(LOC())} km². Para baixar do OpenStreetMap, use até ${O.AREA_MAX_KM2} km²: desenhe uma área menor em volta da parte que inunda.`,
         );
@@ -2558,10 +2565,16 @@
     return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
   }
   function updateTerrain() {
+    const t = state.terrain,
+      spacing = t && terrainCovers(t) ? (() => {
+        const [w,s,e,n] = t.bbox, lat=(s+n)/2, lon=(w+e)/2,
+          fmt = v=>v.toLocaleString(LOC(),{maximumFractionDigits:1});
+        return ` Espaçamento da grade: cerca de ${fmt(E.distance([w,lat],[e,lat])/t.width)} × ${fmt(E.distance([lon,s],[lon,n])/t.height)} m.`;
+      })() : "";
     $("terrainInfo").textContent = I.tr(state.terrain
       ? !terrainCovers(state.terrain)
         ? "Terreno fora da área atual. Busque outro relevo ou importe um GeoTIFF que cubra a área."
-        : `${state.terrain.source}${state.terrain.fileBytes ? " · arquivo " + (state.terrain.fileBytes / 1048576).toLocaleString(LOC(), { maximumFractionDigits: 1 }) + " MB" : ""} · ${state.terrain.width} × ${state.terrain.height} pontos sobre a área (com folga em volta).`
+        : `${state.terrain.source}${state.terrain.fileBytes ? " · arquivo " + (state.terrain.fileBytes / 1048576).toLocaleString(LOC(), { maximumFractionDigits: 1 }) + " MB" : ""} · ${state.terrain.width} × ${state.terrain.height} pontos sobre a área (com folga em volta).${spacing}`
       : state.pendingTerrainFile
         ? `${state.pendingTerrainFile.name} · MDT selecionado. Defina uma área de interesse e calcule para ler o recorte na resolução original.`
         : "Nenhum terreno carregado.", LANG);
@@ -3259,7 +3272,7 @@
         s < n &&
         w >= -180 &&
         e <= 180 &&
-        O.areaKm2(area) <= O.AREA_MAX_KM2
+        areaPermitida(O.areaKm2(area))
       ) {
         if (q.get("lugar"))
           $("municipality").value = q.get("lugar").slice(0, 140);
