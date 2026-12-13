@@ -9,23 +9,78 @@
     "longitude": -51.8686
   },
   "official_flood_threshold_cm": 1800,
-  "generated_at_utc": "2026-12-13T07:44:36Z",
+  "generated_at_utc": "2026-12-13T07:56:29Z",
   "forecast_kind": "prospective_point_forecast",
   "forecast_provider": "ECMWF IFS via Open-Meteo",
   "forecast_model": "ECMWF IFS 0.25° (ecmwf_ifs025)",
   "forecast_source_url": "https://api.open-meteo.com/v1/forecast?latitude=-29.1672&longitude=-51.8686&models=ecmwf_ifs025&hourly=precipitation%2Csoil_moisture_0_to_7cm%2Ctemperature_2m&forecast_days=8&timezone=UTC",
   "ecmwf_direct": {
-    "status": "unavailable",
+    "status": "available",
     "provider": "ECMWF Open Data",
     "model": "IFS",
+    "resolution": "0.25°",
+    "cycle_time_utc": "2026-12-13T00:00:00Z",
     "source_root": "https://data.ecmwf.int/forecasts",
+    "parameter": "tp",
+    "unit": "mm",
     "target": {
       "name": "Muçum",
       "latitude": -29.1672,
       "longitude": -51.8686
     },
-    "horizons": [],
-    "message": "ECMWF direto indisponível nesta rodada: Remote end closed connection without response"
+    "horizons": [
+      {
+        "hours": 24,
+        "rain_point_mm": 16.85,
+        "grid_latitude": -29.25,
+        "grid_longitude": -51.75,
+        "source_file": "20261213000000-24h-oper-fc.grib2",
+        "source_index": "https://data.ecmwf.int/forecasts/20261213/00z/ifs/0p25/oper/20261213000000-24h-oper-fc.index",
+        "source_offset": 12647873,
+        "source_length": 398241
+      },
+      {
+        "hours": 48,
+        "rain_point_mm": 51.15,
+        "grid_latitude": -29.25,
+        "grid_longitude": -51.75,
+        "source_file": "20261213000000-48h-oper-fc.grib2",
+        "source_index": "https://data.ecmwf.int/forecasts/20261213/00z/ifs/0p25/oper/20261213000000-48h-oper-fc.index",
+        "source_offset": 13986571,
+        "source_length": 490679
+      },
+      {
+        "hours": 72,
+        "rain_point_mm": 62.13,
+        "grid_latitude": -29.25,
+        "grid_longitude": -51.75,
+        "source_file": "20261213000000-72h-oper-fc.grib2",
+        "source_index": "https://data.ecmwf.int/forecasts/20261213/00z/ifs/0p25/oper/20261213000000-72h-oper-fc.index",
+        "source_offset": 12705840,
+        "source_length": 543933
+      },
+      {
+        "hours": 120,
+        "rain_point_mm": 62.01,
+        "grid_latitude": -29.25,
+        "grid_longitude": -51.75,
+        "source_file": "20261213000000-120h-oper-fc.grib2",
+        "source_index": "https://data.ecmwf.int/forecasts/20261213/00z/ifs/0p25/oper/20261213000000-120h-oper-fc.index",
+        "source_offset": 13340182,
+        "source_length": 505026
+      },
+      {
+        "hours": 168,
+        "rain_point_mm": 66.16,
+        "grid_latitude": -29.25,
+        "grid_longitude": -51.75,
+        "source_file": "20261213000000-168h-oper-fc.grib2",
+        "source_index": "https://data.ecmwf.int/forecasts/20261213/00z/ifs/0p25/oper/20261213000000-168h-oper-fc.index",
+        "source_offset": 18788026,
+        "source_length": 546573
+      }
+    ],
+    "message": "Saída direta do IFS; usada como fonte de auditoria do ponto."
   },
   "availability_is_exact_historical_timestamp": false,
   "current_forecast_state": "available",
@@ -34,7 +89,7 @@
     "state": "fresh",
     "level_cm": 297,
     "observed_at_utc": "2026-12-13T07:15:00Z",
-    "age_minutes": 29.6,
+    "age_minutes": 41.5,
     "source": "robô ao vivo Muçum / estação ANA 86510000",
     "message": "Leitura recente do robô ao vivo."
   },
@@ -58,8 +113,8 @@
     {
       "hours": 24,
       "rain_point_mm": 4.0,
-      "rain_ecmwf_direct_mm": null,
-      "rain_ecmwf_direct_minus_openmeteo_mm": null,
+      "rain_ecmwf_direct_mm": 16.85,
+      "rain_ecmwf_direct_minus_openmeteo_mm": 12.85,
       "rain_hours_available": 24,
       "soil_moisture_model_mean_m3m3": 0.477,
       "temperature_model_mean_c": 26.3,
@@ -72,8 +127,8 @@
     {
       "hours": 48,
       "rain_point_mm": 44.6,
-      "rain_ecmwf_direct_mm": null,
-      "rain_ecmwf_direct_minus_openmeteo_mm": null,
+      "rain_ecmwf_direct_mm": 51.15,
+      "rain_ecmwf_direct_minus_openmeteo_mm": 6.55,
       "rain_hours_available": 48,
       "soil_moisture_model_mean_m3m3": 0.492,
       "temperature_model_mean_c": 25.9,
@@ -86,8 +141,8 @@
     {
       "hours": 72,
       "rain_point_mm": 53.2,
-      "rain_ecmwf_direct_mm": null,
-      "rain_ecmwf_direct_minus_openmeteo_mm": null,
+      "rain_ecmwf_direct_mm": 62.13,
+      "rain_ecmwf_direct_minus_openmeteo_mm": 8.93,
       "rain_hours_available": 72,
       "soil_moisture_model_mean_m3m3": 0.497,
       "temperature_model_mean_c": 25.2,
@@ -100,8 +155,8 @@
     {
       "hours": 120,
       "rain_point_mm": 53.2,
-      "rain_ecmwf_direct_mm": null,
-      "rain_ecmwf_direct_minus_openmeteo_mm": null,
+      "rain_ecmwf_direct_mm": 62.01,
+      "rain_ecmwf_direct_minus_openmeteo_mm": 8.81,
       "rain_hours_available": 120,
       "soil_moisture_model_mean_m3m3": 0.486,
       "temperature_model_mean_c": 24.8,
@@ -114,8 +169,8 @@
     {
       "hours": 168,
       "rain_point_mm": 92.4,
-      "rain_ecmwf_direct_mm": null,
-      "rain_ecmwf_direct_minus_openmeteo_mm": null,
+      "rain_ecmwf_direct_mm": 66.16,
+      "rain_ecmwf_direct_minus_openmeteo_mm": -26.24,
       "rain_hours_available": 168,
       "soil_moisture_model_mean_m3m3": 0.48,
       "temperature_model_mean_c": 24.9,
