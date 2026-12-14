@@ -27,6 +27,7 @@
       downloadAreas: {},
       generatedFloodArea: null,
       areaKey: "null",
+      buildingDownload: null,
     };
   const labels = {
       aoi: "Área de interesse",
@@ -56,6 +57,15 @@
   drainageHelp.className = "muted";
   drainageHelp.textContent = "Testa uma rede derivada do relevo mais detalhada quando o recorte não tem área molhada conhecida e ainda contém células sem referência. O limiar efetivo fica informado no campo e no cenário. Desative para manter um limiar manual.";
   drainageLabel.after(drainageHelp);
+  const globalLabel=document.createElement("label"),globalOption=document.createElement("input");
+  globalOption.type="checkbox";globalOption.id="globalBuildings";globalOption.checked=true;
+  globalLabel.append(globalOption,document.createTextNode(" Complementar o download com edificações estimadas por imagens"));
+  const globalHelp=document.createElement("p");globalHelp.className="muted";globalHelp.id="globalBuildingsHelp";
+  globalHelp.textContent="Busca contornos ausentes na base aberta Google/Microsoft (VIDA v2, 2024). Pode haver omissões, construções antigas e falsos positivos. Não informa moradores nem uso residencial. Confira com o cadastro municipal.";
+  const globalButton=document.createElement("button");globalButton.id="globalBuildingsDownload";globalButton.type="button";
+  globalButton.textContent="Buscar edificações ausentes";globalButton.setAttribute("aria-describedby",globalHelp.id);
+  const globalInfo=document.createElement("p");globalInfo.id="buildingCoverageInfo";globalInfo.className="notice";globalInfo.setAttribute("role","status");globalInfo.hidden=true;
+  $("passo2").append(globalLabel,globalHelp,globalButton,globalInfo);
   const optionIds = [
     "municipality",
     "minutes",
@@ -63,6 +73,7 @@
     "peoplePerBuilding",
     "roadTypes",
     "allBuildings",
+    "globalBuildings",
     "floodType",
     "floodEvent",
     "margin",
@@ -224,6 +235,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   function invalidate() {
+    state.buildingDownload?.abort();
     const key = JSON.stringify(state.layers.aoi || null);
     if (state.areaKey !== key) {
       state.areaKey = key;
@@ -414,6 +426,15 @@
     return `${km2} km² (${pct}% da área de interesse) sem ligação com a drenagem conhecida, em cinza no mapa: não podem ser consideradas secas.`;
   }
   function render() {
+    const estimated=(state.layers.buildings?.features||[]).filter(f=>f.properties?.estimated_footprint===true).length;
+    const buildingSource=state.sources.buildings||"";
+    globalInfo.hidden=!state.layers.buildings;
+    globalInfo.dataset.pt=buildingSource.includes("Complemento global indisponível")
+      ? "O complemento global não foi concluído. O cálculo usa somente as edificações carregadas; construções ausentes não entram na demanda. Tente Buscar edificações ausentes ou importe o cadastro municipal."
+      : estimated
+      ? `${estimated.toLocaleString(LOC())} contornos estimados por imagens complementam a base. A contagem de pessoas depende da cobertura e dos atributos das edificações; confirme em campo.`
+      : "A cobertura de edificações pode ser incompleta. Se faltam casas no mapa, toque em Buscar edificações ausentes ou importe o cadastro municipal.";
+    globalInfo.textContent=I.tr(globalInfo.dataset.pt,LANG);
     const denseBase = (state.layers.buildings?.features.length || 0) > 10000 ||
       (state.layers.roads?.features.length || 0) > 10000;
     syncDemandMode();
@@ -491,6 +512,7 @@
             : labels[kind] +
                 ": " +
                 (f.properties?.nome || f.properties?.name || f.id || "") +
+                (kind==="buildings"&&f.properties?.estimated_footprint===true?" · Contorno estimado por imagens (VIDA v2, 2024)":"") +
                 (kind==="buildings" && state.terrain ? " · Cota estimada: "+(E.elevationAt(state.terrain,E.representative(f.geometry))?.toFixed(1) ?? "—")+" m" : "") +
                 (kind==="buildings" && state.result?.buildings[layer.features.indexOf(f)]?.required===false ? " · Fora da demanda deste cenário" : "")
             );
@@ -1215,6 +1237,7 @@
     if(c.length!==5 || xs.length!==2 || ys.length!==2 || c[0][0]!==c[4][0] || c[0][1]!==c[4][1] || new Set(c.slice(0,-1).map(p=>p.join(","))).size!==4) return null;
     if(["blocks","destinations","eligible"].some(k=>layers[k]?.features.length)) return null;
     if(!["roads","buildings"].every(k=>sources[k]?.startsWith("OpenStreetMap (ODbL)") && used.downloadAreas?.[k])) return null;
+    if(sources.buildings.includes("VIDA v2")&&!used.options.globalBuildings)return null;
     if(!used.generatedFloodArea || !used.handConfiguration || used.handStale || used.options.floodType!=="hand" || !layers.flood?.coverage) return null;
     if(used.terrain?.sourceCRS!=="EPSG:3857" || used.terrain?.fileBytes) return null;
     const u=new URL(location.href.split("?")[0].split("#")[0]);
@@ -1371,11 +1394,46 @@
       $("placeSearch").click();
     }
   });
-  $("osmDownload").onclick = () =>
+  async function complementBuildings(base,bbox,revision) {
+    state.buildingDownload?.abort();
+    const controller=new AbortController();state.buildingDownload=controller;
+    const timer=setTimeout(()=>controller.abort(),120000);
+    try {
+      status("Buscando contornos de edificações por imagens na área escolhida…");
+      const extra=await O.globalBuildings(bbox,{signal:controller.signal,
+        progress:n=>{if(revision===state.revision)status(`Buscando edificações ausentes: ${n.toLocaleString(LOC())} contornos recebidos…`);}});
+      assertRevision(revision);
+      const merged=O.mergeBuildings(base,extra);
+      if(!merged.fc.features.length)throw Error("Nenhum contorno encontrado nessa área. Importe a base de edificações do município.");
+      return merged;
+    } catch(err) {
+      assertRevision(revision);
+      if(controller.signal.aborted)throw Error("O complemento de edificações excedeu 2 minutos. A base anterior foi preservada. Tente novamente ou divida a área em setores.");
+      throw err;
+    } finally {
+      clearTimeout(timer);if(state.buildingDownload===controller)state.buildingDownload=null;
+    }
+  }
+  function complementText(r) {
+    return ` ${r.added.toLocaleString(LOC())} contornos adicionados; ${r.withheld.toLocaleString(LOC())} sobrepostos ou repetidos não foram adicionados; ${r.rejected.toLocaleString(LOC())} contornos inválidos descartados.`;
+  }
+  globalButton.onclick=()=>busy(globalButton,async()=>{
+    const revision=state.revision,bbox=areaBox(),previous=state.layers.buildings||fc([]),source=state.sources.buildings||"";
+    const r=await complementBuildings(previous,bbox,revision);
+    state.layers.buildings=r.fc;
+    // Strip a previous failed-attempt marker, but retain municipal provenance.
+    state.sources.buildings=(source.replace(/ · Complemento global indisponível/g,"").split(" + VIDA v2")[0]||"Base de edificações")+" + "+O.BUILDING_SOURCE;
+    // A supplemental query never proves that an imported base covers a new AOI.
+    if(!previous.features.length)state.downloadAreas.buildings=bbox;
+    invalidate();render();
+    status("Complemento de edificações concluído."+complementText(r)+" Confira os contornos no mapa e recalcule o cenário.");
+  });
+  $("osmDownload").onclick = (keepImported=false) =>
     busy($("osmDownload"), async () => {
       const revision = state.revision,
         bbox = areaBox(),
-        km2 = O.areaKm2(bbox);
+        km2 = O.areaKm2(bbox),
+        preserveBuildings=keepImported===true&&state.layers.buildings&&!state.sources.buildings?.startsWith("OpenStreetMap (ODbL)");
       if (!areaPermitida(km2))
         throw Error(
           `A área de interesse tem cerca de ${Math.round(km2).toLocaleString(LOC())} km². Para baixar do OpenStreetMap, use até ${O.AREA_MAX_KM2} km²: desenhe uma área menor em volta da parte que inunda.`,
@@ -1468,6 +1526,7 @@
       avisoArea = totalCasas > 10000 || totalTrechos > 15000
         ? "Área densa carregada sem reduzir o recorte. Só as edificações que interceptam a mancha entram no cálculo de rotas."
         : "";
+      let fonteCasas,complemento="",complementFailed=false;
       const fonte =
         "OpenStreetMap (ODbL)" +
         (r.data ? ", dados de " + r.data.slice(0, 10) : "");
@@ -1480,13 +1539,29 @@
         );
       r.roads = ruas.fc;
       r.buildings = casas.fc;
+      fonteCasas=fonte;
+      if($("globalBuildings").checked&&!preserveBuildings){
+        try {
+          const merged=await complementBuildings(r.buildings,bbox,revision);
+          r.buildings=merged.fc;fonteCasas+=" + "+O.BUILDING_SOURCE;complemento=complementText(merged);
+        } catch(err) {
+          assertRevision(revision);
+          // The OSM download remains useful, but its missing coverage must stay
+          // visible in the results and saved provenance after status changes.
+          complementFailed=true;fonteCasas+=" · Complemento global indisponível";
+          complemento=" O complemento global não foi concluído: "+err.message;
+        }
+      }
+      assertRevision(revision);
       state.layers.roads = E.validate(r.roads, "roads");
       state.sources.roads = fonte;
       state.downloadAreas.roads = bbox;
-      if (r.buildings.features.length) {
+      if (!preserveBuildings&&r.buildings.features.length) {
         state.layers.buildings = E.validate(r.buildings, "buildings");
-        state.sources.buildings = fonte;
+        state.sources.buildings = fonteCasas;
         state.downloadAreas.buildings = bbox;
+      } else if(!preserveBuildings) {
+        delete state.layers.buildings;delete state.sources.buildings;delete state.downloadAreas.buildings;
       }
       const defeito = ruas.fora + casas.fora,
         aviso =
@@ -1501,14 +1576,16 @@
       fit();
       const n0 = (v) => v.toLocaleString(LOC());
       status(
-        `Baixado do OpenStreetMap: ${n0(r.roads.features.length)} ruas e ${n0(r.buildings.features.length)} edificações.` +
+        `Baixado do OpenStreetMap: ${n0(r.roads.features.length)} ruas e ${n0(casas.fc.features.length)} edificações.` + complemento +
+          (preserveBuildings?" A base de edificações importada foi mantida.":"") +
           (r.buildings.features.length
             ? aviso +
               (avisoArea ? " " + avisoArea : "") +
               " Falta a mancha de inundação (etapa 5)."
             : " Nenhuma edificação mapeada nessa área: importe as edificações do município."),
-        !r.buildings.features.length,
+        !preserveBuildings&&!r.buildings.features.length,
       );
+      if(complementFailed&&r.buildings.features.length)$("status").classList.add("aviso");
     });
   for (const id of optionIds) {
     $(id).addEventListener("change", invalidate);
@@ -1678,6 +1755,7 @@
       (s.floodCoveragePartial ? "Resultado parcial · " : "Resultado · ") +
       ($("municipality").value || "Município não identificado");
     box.append(h);
+    if(!globalInfo.hidden)box.append(el("p","notice",globalInfo.textContent));
     // A orientação sobre a base vem antes dos números.
     if (avisoArea) box.append(el("p", "alerta", avisoArea));
     if(s.demandRule === 'flood_intersection'){
@@ -2118,6 +2196,7 @@
               b.people +
               " pessoas" +
               (b.estimated ? " (estimadas)" : "") +
+              (r.scenarioSnapshot.layers.buildings.features[i].properties.estimated_footprint===true?" · Contorno estimado por imagens (VIDA v2, 2024)":"") +
               (!b.required && b.elevation !== null ? " · Cota estimada: " + b.elevation.toFixed(1) + " m" : "") +
               " · " +
               (b.destination == null
@@ -2387,6 +2466,7 @@
             "classe_exposicao_edificacao",
             "ponto_numero", "ponto_id", "ponto_nome", "latitude_calculo", "longitude_calculo", "ponto_latitude", "ponto_longitude",
             "edificacao_indice", "edificacao_id",
+            "contorno_estimado", "fonte_contorno",
           ],
         ];
       for (const [i,b] of r.buildings.entries()) {
@@ -2434,6 +2514,8 @@
           b.exposureClass,
           point?.numero ?? "", point?.id ?? "", point?.nome ?? "", b.p[1], b.p[0], point?.latitude ?? "", point?.longitude ?? "",
           i+1, buildingReference(i).edificacao_id,
+          used.layers.buildings.features[i].properties.estimated_footprint===true,
+          used.layers.buildings.features[i].properties.source||used.sources.buildings||"nao_informada",
         ]);
       }
       const csv = planilha(rows);
@@ -2457,6 +2539,8 @@
               ...reference,
               pessoas: b.people,
               estimada: b.estimated,
+              contorno_estimado:r.scenarioSnapshot.layers.buildings.features[i].properties.estimated_footprint===true,
+              fonte_contorno:r.scenarioSnapshot.layers.buildings.features[i].properties.source||r.scenarioSnapshot.sources.buildings||null,
               destino: r.destinations[b.destination].name,
               ponto_numero: b.destination+1, ponto_id: destinationInfo(r,b.destination).id,
               ponto_nome: destinationInfo(r,b.destination,true).nome,
@@ -3190,8 +3274,8 @@
       );
     });
   // tudo de uma vez: ruas e edificações, relevo e rios, mancha e cálculo
-  async function etapaAuto(id) {
-    await $(id).onclick();
+  async function etapaAuto(id,...args) {
+    await $(id).onclick(...args);
     if ($("status").classList.contains("error"))
       throw Error($("status").textContent);
   }
@@ -3222,7 +3306,10 @@
       $("handLevel").value = $("autoLevel").value;
       // bases que a pessoa já importou ficam como estão
       if (!state.layers.roads || !state.layers.buildings)
-        await etapaAuto("osmDownload");
+        await etapaAuto("osmDownload",true);
+      else if($("globalBuildings").checked&&state.sources.buildings?.startsWith("OpenStreetMap (ODbL)")&&
+        !state.sources.buildings.includes("VIDA v2")&&!state.sources.buildings.includes("Complemento global indisponível"))
+        await etapaAuto("globalBuildingsDownload");
       if (!state.layers.flood || $("floodType").value === "hand")
         await etapaAuto("generateHand");
       await etapaAuto("calculate");
@@ -3244,6 +3331,7 @@
       localStorage.setItem("previne-idioma", lang);
     } catch (e) {}
     I.aplica(traduziveis(), lang);
+    if(globalInfo.dataset.pt)globalInfo.textContent=I.tr(globalInfo.dataset.pt,lang);
     // resultado na tela: refeito no idioma novo (números no formato dele, frases criadas já traduzidas)
     if (state.result && !$("results").hidden) {
       resultLayer.clearLayers();
@@ -3321,7 +3409,7 @@
         if (q.has("cota_min")) $("minElevation").value=q.get("cota_min");
         if(q.get("cfg")==="2")for(const id of optionIds){
           if(!q.has("o_"+id)){
-            if(id==="adaptDrainage")continue; // Links anteriores à opção usam o padrão automático.
+            if(id==="adaptDrainage"||id==="globalBuildings")continue; // Links anteriores às opções usam o padrão automático.
             throw Error("Configuração de link incompleta. Use o arquivo do cenário.");
           }
           const value=q.get("o_"+id);
