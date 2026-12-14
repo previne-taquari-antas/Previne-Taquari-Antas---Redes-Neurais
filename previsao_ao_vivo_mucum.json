@@ -6,12 +6,12 @@
  "hora_modelo_utc": "2026-12-14T01:00:00Z",
  "hora_alvo": "2026-12-14T00:00:00",
  "hora_alvo_utc": "2026-12-14T03:00:00Z",
- "consultado_em": "2026-12-13T23:57:27",
- "consultado_em_utc": "2026-12-14T02:57:27Z",
- "telemetria_ultima_em": "2026-12-13T23:30:00",
- "telemetria_ultima_em_utc": "2026-12-14T02:30:00Z",
- "telemetria_ultima_nivel_cm": 244,
- "idade_telemetria_min": 27,
+ "consultado_em": "2026-12-14T00:01:51",
+ "consultado_em_utc": "2026-12-14T03:01:51Z",
+ "telemetria_ultima_em": "2026-12-13T23:45:00",
+ "telemetria_ultima_em_utc": "2026-12-14T02:45:00Z",
+ "telemetria_ultima_nivel_cm": 252,
+ "idade_telemetria_min": 17,
  "status_dados": "telemetria recente",
  "estacao": "86510000",
  "local": "Muçum",
@@ -52,11 +52,11 @@
  ],
  "nivel_modelo_cm": 213,
  "nivel_base_cm": 213,
- "nivel_rio_agora_cm": 244,
- "nivel_rio_agora_em": "2026-12-13T23:30:00",
- "nivel_rio_agora_em_utc": "2026-12-14T02:30:00Z",
- "nivel_atual_cm": 244,
- "nivel_previsto_cm": 243,
+ "nivel_rio_agora_cm": 252,
+ "nivel_rio_agora_em": "2026-12-13T23:45:00",
+ "nivel_rio_agora_em_utc": "2026-12-14T02:45:00Z",
+ "nivel_atual_cm": 252,
+ "nivel_previsto_cm": null,
  "inputs_total": 14,
  "inputs_faltantes_n": 0,
  "inputs_faltantes": [],
@@ -64,9 +64,9 @@
  "input_contract_version": "hourly_exact_v1",
  "formula_contract_version": "hourly_change_v1",
  "input_grade": "hourly_exact",
- "disponivel": true,
+ "disponivel": false,
  "auditoria_inputs": {
-  "status": "NORMAL",
+  "status": "ATENCAO",
   "formula_conferida_com_montador": true,
   "n_inputs": 14,
   "n_exatos": 14,
@@ -84,7 +84,7 @@
   "usa_vizinho_nivel": false,
   "contrato_temporal": "14 inputs em hora cheia exata; níveis e chuva sem interpolação, vizinho ou preenchimento"
  },
- "status": "ok - atencao: base da RNA 2.0h anterior a telemetria recente; aguardando conjunto completo de entradas na mesma hora cheia",
+ "status": "base desatualizada (2026-12-13T22:00): antecedência efetiva -0.0 h abaixo do mínimo de 0.0 h; previsão não publicada",
  "aviso": "EXPERIMENTAL — não é alerta oficial. Camada espacial da previsão de RNA para Muçum.",
  "telemetria_raw_rejeitada": null,
  "input_values_cm": [
@@ -104,84 +104,6 @@
   29.0
  ],
  "modelo_integridade": "sha256_conferido_no_robo",
- "delta_previsto_cm": 29.7,
- "passos": [
-  [
-   "2026-12-13T22:00:00",
-   213,
-   244,
-   243
-  ]
- ],
- "antecedencia_efetiva_h": 0.04,
- "antecedencia_minima_h": 0.0,
- "proxima_base_diagnostico": {
-  "hora": "2026-12-13T23:00",
-  "hora_alvo": "2026-12-14T01:00",
-  "pronta": false,
-  "inputs_faltantes_n": 8,
-  "inputs_faltantes": [
-   {
-    "ordem": 7,
-    "input": "nivel_86472600_t",
-    "estacao": "86472600",
-    "tipo": "nivel",
-    "defasagem_h": 0
-   },
-   {
-    "ordem": 8,
-    "input": "vel_nivel_86472600_D1h",
-    "estacao": "86472600",
-    "tipo": "vel_nivel",
-    "defasagem_h": 1
-   },
-   {
-    "ordem": 9,
-    "input": "vel_nivel_86472600_D2h",
-    "estacao": "86472600",
-    "tipo": "vel_nivel",
-    "defasagem_h": 2
-   },
-   {
-    "ordem": 10,
-    "input": "vel_nivel_86472600_D4h",
-    "estacao": "86472600",
-    "tipo": "vel_nivel",
-    "defasagem_h": 4
-   },
-   {
-    "ordem": 11,
-    "input": "acel_nivel_86472600_A1h",
-    "estacao": "86472600",
-    "tipo": "acel_nivel",
-    "defasagem_h": 1
-   },
-   {
-    "ordem": 12,
-    "input": "acel_nivel_86472600_A2h",
-    "estacao": "86472600",
-    "tipo": "acel_nivel",
-    "defasagem_h": 2
-   },
-   {
-    "ordem": 13,
-    "input": "acel_nivel_86472600_A8h",
-    "estacao": "86472600",
-    "tipo": "acel_nivel",
-    "defasagem_h": 8
-   },
-   {
-    "ordem": 14,
-    "input": "acel_nivel_86472600_A16h",
-    "estacao": "86472600",
-    "tipo": "acel_nivel",
-    "defasagem_h": 16
-   }
-  ],
-  "alvo_ja_observado": false,
-  "auditoria_status": "ATENCAO",
-  "n_inputs_nao_exatos": 0
- },
  "auditoria": {
   "n_total": 276,
   "n_conferidas": 274,
@@ -212,7 +134,7 @@
    "auditado_em": "2026-12-13T23:31:39"
   },
   "mae_ultimas_6_cm": 4.8,
-  "mae_24h_cm": 5.4,
+  "mae_24h_cm": 5.1,
   "maior_erro_abs_24h_cm": 15.0,
   "ultimas_conferidas": [
    {
@@ -520,12 +442,10 @@
  "qualidade_ao_vivo": {
   "status": "NORMAL",
   "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
-  "mae_24h_cm": 5.4,
+  "mae_24h_cm": 5.1,
   "maior_erro_abs_24h_cm": 15.0,
   "modelo": "MUC_H2_ALT_V001_14IN_29NH_20260827"
  },
- "atraso_base_telemetria_h": 1.5,
- "idade_base_relogio_h": 1.958,
  "horizontes": {
   "2h": {
    "modo": "ao_vivo",
@@ -535,12 +455,12 @@
    "hora_modelo_utc": "2026-12-14T01:00:00Z",
    "hora_alvo": "2026-12-14T00:00:00",
    "hora_alvo_utc": "2026-12-14T03:00:00Z",
-   "consultado_em": "2026-12-13T23:57:27",
-   "consultado_em_utc": "2026-12-14T02:57:27Z",
-   "telemetria_ultima_em": "2026-12-13T23:30:00",
-   "telemetria_ultima_em_utc": "2026-12-14T02:30:00Z",
-   "telemetria_ultima_nivel_cm": 244,
-   "idade_telemetria_min": 27,
+   "consultado_em": "2026-12-14T00:01:51",
+   "consultado_em_utc": "2026-12-14T03:01:51Z",
+   "telemetria_ultima_em": "2026-12-13T23:45:00",
+   "telemetria_ultima_em_utc": "2026-12-14T02:45:00Z",
+   "telemetria_ultima_nivel_cm": 252,
+   "idade_telemetria_min": 17,
    "status_dados": "telemetria recente",
    "estacao": "86510000",
    "local": "Muçum",
@@ -581,11 +501,11 @@
    ],
    "nivel_modelo_cm": 213,
    "nivel_base_cm": 213,
-   "nivel_rio_agora_cm": 244,
-   "nivel_rio_agora_em": "2026-12-13T23:30:00",
-   "nivel_rio_agora_em_utc": "2026-12-14T02:30:00Z",
-   "nivel_atual_cm": 244,
-   "nivel_previsto_cm": 243,
+   "nivel_rio_agora_cm": 252,
+   "nivel_rio_agora_em": "2026-12-13T23:45:00",
+   "nivel_rio_agora_em_utc": "2026-12-14T02:45:00Z",
+   "nivel_atual_cm": 252,
+   "nivel_previsto_cm": null,
    "inputs_total": 14,
    "inputs_faltantes_n": 0,
    "inputs_faltantes": [],
@@ -593,9 +513,9 @@
    "input_contract_version": "hourly_exact_v1",
    "formula_contract_version": "hourly_change_v1",
    "input_grade": "hourly_exact",
-   "disponivel": true,
+   "disponivel": false,
    "auditoria_inputs": {
-    "status": "NORMAL",
+    "status": "ATENCAO",
     "formula_conferida_com_montador": true,
     "n_inputs": 14,
     "n_exatos": 14,
@@ -613,7 +533,7 @@
     "usa_vizinho_nivel": false,
     "contrato_temporal": "14 inputs em hora cheia exata; níveis e chuva sem interpolação, vizinho ou preenchimento"
    },
-   "status": "ok - atencao: base da RNA 2.0h anterior a telemetria recente; aguardando conjunto completo de entradas na mesma hora cheia",
+   "status": "base desatualizada (2026-12-13T22:00): antecedência efetiva -0.0 h abaixo do mínimo de 0.0 h; previsão não publicada",
    "aviso": "EXPERIMENTAL — não é alerta oficial. Camada espacial da previsão de RNA para Muçum.",
    "telemetria_raw_rejeitada": null,
    "input_values_cm": [
@@ -633,84 +553,6 @@
     29.0
    ],
    "modelo_integridade": "sha256_conferido_no_robo",
-   "delta_previsto_cm": 29.7,
-   "passos": [
-    [
-     "2026-12-13T22:00:00",
-     213,
-     244,
-     243
-    ]
-   ],
-   "antecedencia_efetiva_h": 0.04,
-   "antecedencia_minima_h": 0.0,
-   "proxima_base_diagnostico": {
-    "hora": "2026-12-13T23:00",
-    "hora_alvo": "2026-12-14T01:00",
-    "pronta": false,
-    "inputs_faltantes_n": 8,
-    "inputs_faltantes": [
-     {
-      "ordem": 7,
-      "input": "nivel_86472600_t",
-      "estacao": "86472600",
-      "tipo": "nivel",
-      "defasagem_h": 0
-     },
-     {
-      "ordem": 8,
-      "input": "vel_nivel_86472600_D1h",
-      "estacao": "86472600",
-      "tipo": "vel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 9,
-      "input": "vel_nivel_86472600_D2h",
-      "estacao": "86472600",
-      "tipo": "vel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 10,
-      "input": "vel_nivel_86472600_D4h",
-      "estacao": "86472600",
-      "tipo": "vel_nivel",
-      "defasagem_h": 4
-     },
-     {
-      "ordem": 11,
-      "input": "acel_nivel_86472600_A1h",
-      "estacao": "86472600",
-      "tipo": "acel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 12,
-      "input": "acel_nivel_86472600_A2h",
-      "estacao": "86472600",
-      "tipo": "acel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 13,
-      "input": "acel_nivel_86472600_A8h",
-      "estacao": "86472600",
-      "tipo": "acel_nivel",
-      "defasagem_h": 8
-     },
-     {
-      "ordem": 14,
-      "input": "acel_nivel_86472600_A16h",
-      "estacao": "86472600",
-      "tipo": "acel_nivel",
-      "defasagem_h": 16
-     }
-    ],
-    "alvo_ja_observado": false,
-    "auditoria_status": "ATENCAO",
-    "n_inputs_nao_exatos": 0
-   },
    "auditoria": {
     "n_total": 276,
     "n_conferidas": 274,
@@ -741,7 +583,7 @@
      "auditado_em": "2026-12-13T23:31:39"
     },
     "mae_ultimas_6_cm": 4.8,
-    "mae_24h_cm": 5.4,
+    "mae_24h_cm": 5.1,
     "maior_erro_abs_24h_cm": 15.0,
     "ultimas_conferidas": [
      {
@@ -1049,12 +891,10 @@
    "qualidade_ao_vivo": {
     "status": "NORMAL",
     "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
-    "mae_24h_cm": 5.4,
+    "mae_24h_cm": 5.1,
     "maior_erro_abs_24h_cm": 15.0,
     "modelo": "MUC_H2_ALT_V001_14IN_29NH_20260827"
-   },
-   "atraso_base_telemetria_h": 1.5,
-   "idade_base_relogio_h": 1.958
+   }
   },
   "4h": {
    "modo": "ao_vivo",
@@ -1064,12 +904,12 @@
    "hora_modelo_utc": "2026-12-14T02:00:00Z",
    "hora_alvo": "2026-12-14T03:00:00",
    "hora_alvo_utc": "2026-12-14T06:00:00Z",
-   "consultado_em": "2026-12-13T23:57:27",
-   "consultado_em_utc": "2026-12-14T02:57:27Z",
-   "telemetria_ultima_em": "2026-12-13T23:30:00",
-   "telemetria_ultima_em_utc": "2026-12-14T02:30:00Z",
-   "telemetria_ultima_nivel_cm": 244,
-   "idade_telemetria_min": 27,
+   "consultado_em": "2026-12-14T00:01:51",
+   "consultado_em_utc": "2026-12-14T03:01:51Z",
+   "telemetria_ultima_em": "2026-12-13T23:45:00",
+   "telemetria_ultima_em_utc": "2026-12-14T02:45:00Z",
+   "telemetria_ultima_nivel_cm": 252,
+   "idade_telemetria_min": 17,
    "status_dados": "telemetria recente",
    "estacao": "86510000",
    "local": "Muçum",
@@ -1127,10 +967,10 @@
    ],
    "nivel_modelo_cm": 232,
    "nivel_base_cm": 232,
-   "nivel_rio_agora_cm": 244,
-   "nivel_rio_agora_em": "2026-12-13T23:30:00",
-   "nivel_rio_agora_em_utc": "2026-12-14T02:30:00Z",
-   "nivel_atual_cm": 244,
+   "nivel_rio_agora_cm": 252,
+   "nivel_rio_agora_em": "2026-12-13T23:45:00",
+   "nivel_rio_agora_em_utc": "2026-12-14T02:45:00Z",
+   "nivel_atual_cm": 252,
    "nivel_previsto_cm": 331,
    "inputs_total": 15,
    "inputs_faltantes_n": 0,
@@ -1159,7 +999,7 @@
     "usa_vizinho_nivel": false,
     "contrato_temporal": "15 inputs em hora cheia exata; níveis e chuva sem interpolação, vizinho ou preenchimento"
    },
-   "status": "ok",
+   "status": "ok - atencao: base da RNA 1.0h anterior a telemetria recente; aguardando conjunto completo de entradas na mesma hora cheia",
    "aviso": "EXPERIMENTAL — não é alerta oficial. Camada espacial da previsão de RNA para Muçum.",
    "telemetria_raw_rejeitada": null,
    "input_values_cm": [
@@ -1185,81 +1025,18 @@
     [
      "2026-12-13T23:00:00",
      232,
-     244,
+     252,
      331
     ]
    ],
-   "antecedencia_efetiva_h": 3.04,
+   "antecedencia_efetiva_h": 2.97,
    "antecedencia_minima_h": 0.0,
    "proxima_base_diagnostico": {
     "hora": "2026-12-14T00:00",
     "hora_alvo": "2026-12-14T04:00",
     "pronta": false,
-    "inputs_faltantes_n": 15,
+    "inputs_faltantes_n": 6,
     "inputs_faltantes": [
-     {
-      "ordem": 1,
-      "input": "nivel_86510000",
-      "estacao": "86510000",
-      "tipo": "nivel",
-      "defasagem_h": 0
-     },
-     {
-      "ordem": 2,
-      "input": "difn1h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 3,
-      "input": "difn2h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 4,
-      "input": "difn4h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 4
-     },
-     {
-      "ordem": 5,
-      "input": "acel1h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 6,
-      "input": "acel2h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 7,
-      "input": "acel4h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 4
-     },
-     {
-      "ordem": 8,
-      "input": "acel8h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 8
-     },
-     {
-      "ordem": 9,
-      "input": "acel12h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 12
-     },
      {
       "ordem": 10,
       "input": "nivel_86472000",
@@ -1280,6 +1057,27 @@
       "estacao": "86472000",
       "tipo": "vel_nivel",
       "defasagem_h": 2
+     },
+     {
+      "ordem": 13,
+      "input": "difn4h_86472000",
+      "estacao": "86472000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 4
+     },
+     {
+      "ordem": 14,
+      "input": "acel12h_86472000",
+      "estacao": "86472000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 12
+     },
+     {
+      "ordem": 15,
+      "input": "acel20h_86472000",
+      "estacao": "86472000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 20
      }
     ],
     "alvo_ja_observado": false,
@@ -1316,7 +1114,7 @@
      "auditado_em": "2026-12-13T23:31:39"
     },
     "mae_ultimas_6_cm": 28.8,
-    "mae_24h_cm": 25.1,
+    "mae_24h_cm": 24.0,
     "maior_erro_abs_24h_cm": 84.0,
     "ultimas_conferidas": [
      {
@@ -1624,12 +1422,12 @@
    "qualidade_ao_vivo": {
     "status": "NORMAL",
     "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
-    "mae_24h_cm": 25.1,
+    "mae_24h_cm": 24.0,
     "maior_erro_abs_24h_cm": 84.0,
     "modelo": "015_alt_MUC_H04_V15_LJJ_AUDITADO_SEM32_R07_T8-21_V11-18-31"
    },
-   "atraso_base_telemetria_h": 0.5,
-   "idade_base_relogio_h": 0.958
+   "atraso_base_telemetria_h": 0.75,
+   "idade_base_relogio_h": 1.031
   },
   "8h": {
    "modo": "ao_vivo",
@@ -1639,12 +1437,12 @@
    "hora_modelo_utc": "2026-12-14T02:00:00Z",
    "hora_alvo": "2026-12-14T07:00:00",
    "hora_alvo_utc": "2026-12-14T10:00:00Z",
-   "consultado_em": "2026-12-13T23:57:27",
-   "consultado_em_utc": "2026-12-14T02:57:27Z",
-   "telemetria_ultima_em": "2026-12-13T23:30:00",
-   "telemetria_ultima_em_utc": "2026-12-14T02:30:00Z",
-   "telemetria_ultima_nivel_cm": 244,
-   "idade_telemetria_min": 27,
+   "consultado_em": "2026-12-14T00:01:51",
+   "consultado_em_utc": "2026-12-14T03:01:51Z",
+   "telemetria_ultima_em": "2026-12-13T23:45:00",
+   "telemetria_ultima_em_utc": "2026-12-14T02:45:00Z",
+   "telemetria_ultima_nivel_cm": 252,
+   "idade_telemetria_min": 17,
    "status_dados": "telemetria recente",
    "estacao": "86510000",
    "local": "Muçum",
@@ -1718,10 +1516,10 @@
    ],
    "nivel_modelo_cm": 232,
    "nivel_base_cm": 232,
-   "nivel_rio_agora_cm": 244,
-   "nivel_rio_agora_em": "2026-12-13T23:30:00",
-   "nivel_rio_agora_em_utc": "2026-12-14T02:30:00Z",
-   "nivel_atual_cm": 244,
+   "nivel_rio_agora_cm": 252,
+   "nivel_rio_agora_em": "2026-12-13T23:45:00",
+   "nivel_rio_agora_em_utc": "2026-12-14T02:45:00Z",
+   "nivel_atual_cm": 252,
    "nivel_previsto_cm": null,
    "inputs_total": 26,
    "inputs_faltantes_n": 0,
@@ -1789,77 +1587,14 @@
    "modelo_integridade": "sha256_conferido_no_robo",
    "delta_previsto_cm": 83.7,
    "passos": [],
-   "antecedencia_efetiva_h": 7.04,
+   "antecedencia_efetiva_h": 6.97,
    "antecedencia_minima_h": 0.0,
    "proxima_base_diagnostico": {
     "hora": "2026-12-14T00:00",
     "hora_alvo": "2026-12-14T08:00",
     "pronta": false,
-    "inputs_faltantes_n": 26,
+    "inputs_faltantes_n": 15,
     "inputs_faltantes": [
-     {
-      "ordem": 1,
-      "input": "nivel_86510000",
-      "estacao": "86510000",
-      "tipo": "nivel",
-      "defasagem_h": 0
-     },
-     {
-      "ordem": 2,
-      "input": "difn1h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 3,
-      "input": "difn2h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 4,
-      "input": "difn4h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 4
-     },
-     {
-      "ordem": 5,
-      "input": "acel1h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 6,
-      "input": "acel2h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 7,
-      "input": "acel4h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 4
-     },
-     {
-      "ordem": 8,
-      "input": "acel8h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 8
-     },
-     {
-      "ordem": 9,
-      "input": "acel12h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 12
-     },
      {
       "ordem": 10,
       "input": "nivel_86472000",
@@ -1880,6 +1615,69 @@
       "estacao": "86472000",
       "tipo": "vel_nivel",
       "defasagem_h": 2
+     },
+     {
+      "ordem": 13,
+      "input": "difn4h_86472000",
+      "estacao": "86472000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 4
+     },
+     {
+      "ordem": 14,
+      "input": "acel12h_86472000",
+      "estacao": "86472000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 12
+     },
+     {
+      "ordem": 15,
+      "input": "acel20h_86472000",
+      "estacao": "86472000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 20
+     },
+     {
+      "ordem": 16,
+      "input": "nivel_86298000",
+      "estacao": "86298000",
+      "tipo": "nivel",
+      "defasagem_h": 0
+     },
+     {
+      "ordem": 17,
+      "input": "difn2h_86298000",
+      "estacao": "86298000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 2
+     },
+     {
+      "ordem": 18,
+      "input": "difn4h_86298000",
+      "estacao": "86298000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 4
+     },
+     {
+      "ordem": 19,
+      "input": "acel12h_86298000",
+      "estacao": "86298000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 12
+     },
+     {
+      "ordem": 20,
+      "input": "acel20h_86298000",
+      "estacao": "86298000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 20
+     },
+     {
+      "ordem": 23,
+      "input": "difn8h_86472000",
+      "estacao": "86472000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 8
      }
     ],
     "alvo_ja_observado": false,
@@ -1916,7 +1714,7 @@
      "auditado_em": "2026-12-13T23:31:39"
     },
     "mae_ultimas_6_cm": 55.2,
-    "mae_24h_cm": 44.2,
+    "mae_24h_cm": 43.3,
     "maior_erro_abs_24h_cm": 73.0,
     "ultimas_conferidas": [
      {
@@ -2224,7 +2022,7 @@
    "qualidade_ao_vivo": {
     "status": "ATENCAO",
     "regra": "6 pares prospectivos da formula atual; MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
-    "mae_24h_cm": 44.2,
+    "mae_24h_cm": 43.3,
     "maior_erro_abs_24h_cm": 73.0,
     "modelo": "032_alt_MUC_H08_V24_RAIN24_UPSTREAM_R00_T31-33-34-35-37_V18-20-21"
    },
@@ -2233,7 +2031,7 @@
     [
      "2026-12-13T23:00:00",
      232,
-     244,
+     252,
      316
     ]
    ],
@@ -2247,12 +2045,12 @@
    "hora_modelo_utc": "2026-12-14T02:00:00Z",
    "hora_alvo": "2026-12-14T07:00:00",
    "hora_alvo_utc": "2026-12-14T10:00:00Z",
-   "consultado_em": "2026-12-13T23:57:27",
-   "consultado_em_utc": "2026-12-14T02:57:27Z",
-   "telemetria_ultima_em": "2026-12-13T23:30:00",
-   "telemetria_ultima_em_utc": "2026-12-14T02:30:00Z",
-   "telemetria_ultima_nivel_cm": 244,
-   "idade_telemetria_min": 27,
+   "consultado_em": "2026-12-14T00:01:51",
+   "consultado_em_utc": "2026-12-14T03:01:51Z",
+   "telemetria_ultima_em": "2026-12-13T23:45:00",
+   "telemetria_ultima_em_utc": "2026-12-14T02:45:00Z",
+   "telemetria_ultima_nivel_cm": 252,
+   "idade_telemetria_min": 17,
    "status_dados": "telemetria recente",
    "estacao": "86510000",
    "local": "Muçum",
@@ -2328,10 +2126,10 @@
    ],
    "nivel_modelo_cm": 232,
    "nivel_base_cm": 232,
-   "nivel_rio_agora_cm": 244,
-   "nivel_rio_agora_em": "2026-12-13T23:30:00",
-   "nivel_rio_agora_em_utc": "2026-12-14T02:30:00Z",
-   "nivel_atual_cm": 244,
+   "nivel_rio_agora_cm": 252,
+   "nivel_rio_agora_em": "2026-12-13T23:45:00",
+   "nivel_rio_agora_em_utc": "2026-12-14T02:45:00Z",
+   "nivel_atual_cm": 252,
    "nivel_previsto_cm": null,
    "inputs_total": 28,
    "inputs_faltantes_n": 0,
@@ -2401,77 +2199,14 @@
    "modelo_integridade": "sha256_conferido_no_robo",
    "delta_previsto_cm": 115.4,
    "passos": [],
-   "antecedencia_efetiva_h": 7.04,
+   "antecedencia_efetiva_h": 6.97,
    "antecedencia_minima_h": 0.0,
    "proxima_base_diagnostico": {
     "hora": "2026-12-14T00:00",
     "hora_alvo": "2026-12-14T08:00",
     "pronta": false,
-    "inputs_faltantes_n": 28,
+    "inputs_faltantes_n": 17,
     "inputs_faltantes": [
-     {
-      "ordem": 1,
-      "input": "nivel_86510000",
-      "estacao": "86510000",
-      "tipo": "nivel",
-      "defasagem_h": 0
-     },
-     {
-      "ordem": 2,
-      "input": "difn1h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 3,
-      "input": "difn2h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 4,
-      "input": "difn4h_86510000",
-      "estacao": "86510000",
-      "tipo": "vel_nivel",
-      "defasagem_h": 4
-     },
-     {
-      "ordem": 5,
-      "input": "acel1h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 1
-     },
-     {
-      "ordem": 6,
-      "input": "acel2h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 2
-     },
-     {
-      "ordem": 7,
-      "input": "acel4h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 4
-     },
-     {
-      "ordem": 8,
-      "input": "acel8h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 8
-     },
-     {
-      "ordem": 9,
-      "input": "acel12h_86510000",
-      "estacao": "86510000",
-      "tipo": "acel_nivel",
-      "defasagem_h": 12
-     },
      {
       "ordem": 10,
       "input": "nivel_86472000",
@@ -2492,6 +2227,69 @@
       "estacao": "86472000",
       "tipo": "vel_nivel",
       "defasagem_h": 2
+     },
+     {
+      "ordem": 13,
+      "input": "difn4h_86472000",
+      "estacao": "86472000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 4
+     },
+     {
+      "ordem": 14,
+      "input": "acel12h_86472000",
+      "estacao": "86472000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 12
+     },
+     {
+      "ordem": 15,
+      "input": "acel20h_86472000",
+      "estacao": "86472000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 20
+     },
+     {
+      "ordem": 16,
+      "input": "nivel_86298000",
+      "estacao": "86298000",
+      "tipo": "nivel",
+      "defasagem_h": 0
+     },
+     {
+      "ordem": 17,
+      "input": "difn2h_86298000",
+      "estacao": "86298000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 2
+     },
+     {
+      "ordem": 18,
+      "input": "difn4h_86298000",
+      "estacao": "86298000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 4
+     },
+     {
+      "ordem": 19,
+      "input": "acel12h_86298000",
+      "estacao": "86298000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 12
+     },
+     {
+      "ordem": 20,
+      "input": "acel20h_86298000",
+      "estacao": "86298000",
+      "tipo": "acel_nivel",
+      "defasagem_h": 20
+     },
+     {
+      "ordem": 23,
+      "input": "difn8h_86472000",
+      "estacao": "86472000",
+      "tipo": "vel_nivel",
+      "defasagem_h": 8
      }
     ],
     "alvo_ja_observado": false,
@@ -2528,7 +2326,7 @@
      "auditado_em": "2026-12-13T23:31:39"
     },
     "mae_ultimas_6_cm": 24.8,
-    "mae_24h_cm": 35.0,
+    "mae_24h_cm": 35.5,
     "maior_erro_abs_24h_cm": 97.0,
     "ultimas_conferidas": [
      {
@@ -2836,7 +2634,7 @@
    "qualidade_ao_vivo": {
     "status": "ATENCAO",
     "regra": "6 pares prospectivos da formula atual; MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
-    "mae_24h_cm": 35.0,
+    "mae_24h_cm": 35.5,
     "maior_erro_abs_24h_cm": 97.0,
     "modelo": "034_alt_MUC_H08_V24_RAIN18_24_48_R00_T31-33-34-35-37_V18-20-21"
    },
@@ -2845,7 +2643,7 @@
     [
      "2026-12-13T23:00:00",
      232,
-     244,
+     252,
      347
     ]
    ],
@@ -2883,7 +2681,7 @@
     "auditado_em": "2026-12-13T23:31:39"
    },
    "mae_ultimas_6_cm": 4.8,
-   "mae_24h_cm": 5.4,
+   "mae_24h_cm": 5.1,
    "maior_erro_abs_24h_cm": 15.0,
    "ultimas_conferidas": [
     {
@@ -3218,7 +3016,7 @@
     "auditado_em": "2026-12-13T23:31:39"
    },
    "mae_ultimas_6_cm": 28.8,
-   "mae_24h_cm": 25.1,
+   "mae_24h_cm": 24.0,
    "maior_erro_abs_24h_cm": 84.0,
    "ultimas_conferidas": [
     {
@@ -3553,7 +3351,7 @@
     "auditado_em": "2026-12-13T23:31:39"
    },
    "mae_ultimas_6_cm": 55.2,
-   "mae_24h_cm": 44.2,
+   "mae_24h_cm": 43.3,
    "maior_erro_abs_24h_cm": 73.0,
    "ultimas_conferidas": [
     {
@@ -3888,7 +3686,7 @@
     "auditado_em": "2026-12-13T23:31:39"
    },
    "mae_ultimas_6_cm": 24.8,
-   "mae_24h_cm": 35.0,
+   "mae_24h_cm": 35.5,
    "maior_erro_abs_24h_cm": 97.0,
    "ultimas_conferidas": [
     {
@@ -4195,10 +3993,6 @@
   }
  },
  "serie_observada_ana": [
-  {
-   "hora": "2026-12-07T00:00",
-   "nivel_cm": 138.0
-  },
   {
    "hora": "2026-12-07T00:15",
    "nivel_cm": 143.0
@@ -6874,6 +6668,10 @@
   {
    "hora": "2026-12-13T23:30",
    "nivel_cm": 244.0
+  },
+  {
+   "hora": "2026-12-13T23:45",
+   "nivel_cm": 252.0
   }
  ],
  "serie_observada_ana_n": 670,
