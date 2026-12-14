@@ -3320,7 +3320,10 @@
         if (["higher","coverage"].includes(q.get("cotas"))) $("destinationPriority").value=q.get("cotas");
         if (q.has("cota_min")) $("minElevation").value=q.get("cota_min");
         if(q.get("cfg")==="2")for(const id of optionIds){
-          if(!q.has("o_"+id))throw Error("Configuração de link incompleta. Use o arquivo do cenário.");
+          if(!q.has("o_"+id)){
+            if(id==="adaptDrainage")continue; // Links anteriores à opção usam o padrão automático.
+            throw Error("Configuração de link incompleta. Use o arquivo do cenário.");
+          }
           const value=q.get("o_"+id);
           if($(id).type==="checkbox"){
             if(!["0","1"].includes(value))throw Error("Opção inválida no link.");
