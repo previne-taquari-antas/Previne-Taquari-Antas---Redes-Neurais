@@ -8,6 +8,7 @@
   const N = "([\\d.,]+)";
   // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
   const AVANCADO = [
+    ["Campos conhecidos, como POPULATION, CAPACITY e ACCESS, aceitam maiúsculas e minúsculas. Os demais atributos são mantidos.", "Known fields such as POPULATION, CAPACITY and ACCESS accept upper and lower case. Other attributes are preserved.", "Los campos conocidos, como POPULATION, CAPACITY y ACCESS, aceptan mayúsculas y minúsculas. Los demás atributos se conservan."],
     ["O GeoTIFF declara uma unidade vertical diferente de metros. Converta as cotas para metros antes de importar.", "The GeoTIFF declares a vertical unit other than metres. Convert elevations to metres before importing.", "El GeoTIFF declara una unidad vertical distinta de metros. Convierta las cotas a metros antes de importar."],
     ["O recorte do GeoTIFF está sem cotas válidas (NoData). Selecione outra área ou importe um MDT com cobertura válida.", "The GeoTIFF window has no valid elevation values (NoData). Select another area or import a DTM with valid coverage.", "El recorte del GeoTIFF no tiene cotas válidas (NoData). Seleccione otra área o importe un MDT con cobertura válida."],
     [
@@ -335,6 +336,9 @@
   ];
   const literal = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const FRASES = [
+    ["Campos equivalentes com valores diferentes: (.+)\\. Revise a base antes de importar\\.",
+      "Equivalent fields have different values: $1. Review the dataset before importing.",
+      "Los campos equivalentes tienen valores diferentes: $1. Revise la base antes de importar."],
     ["Trechos da rede retirados por bloqueios: " + N + "\\. Confira o tracejado vermelho no mapa\\.",
       "Road sections excluded by blockages: $1. Check the red dashed lines on the map.",
       "Tramos de la red excluidos por bloqueos: $1. Revise las líneas rojas discontinuas en el mapa."],

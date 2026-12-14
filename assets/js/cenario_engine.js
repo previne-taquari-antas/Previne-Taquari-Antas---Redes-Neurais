@@ -3,6 +3,45 @@
   "use strict";
   const R = 6371000,
     rad = Math.PI / 180;
+  // Municipal DBF/GeoJSON field names frequently arrive in upper case. Normalize
+  // only supported fields, keeping arbitrary attributes and human-readable text.
+  const FIELD_NAMES = new Set(["id", "nome", "name", "tipo", "pessoas", "population", "ocupantes",
+    "capacidade", "capacity", "ocupacao", "occupancy", "highway", "access", "foot", "barrier",
+    "locked", "layer", "level", "bridge", "tunnel", "building", "building:levels",
+    "node_ids", "osm_node_ids", "osm_node_tags", "modelo"]);
+  const TOKEN_FIELDS = new Set(["tipo", "highway", "access", "foot", "barrier", "locked",
+    "bridge", "tunnel", "building"]);
+  function canonicalProperties(input = {}) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) return input || {};
+    const fields = new Map(); let changed = false;
+    for (const [key, raw] of Object.entries(input)) {
+      const name = key.trim().toLowerCase();
+      if (!FIELD_NAMES.has(name)) continue;
+      let value = typeof raw === "string" && TOKEN_FIELDS.has(name) ? raw.trim().toLowerCase()
+        : typeof raw === "string" && ["layer", "level"].includes(name) ? raw.trim() : raw;
+      if (name === "osm_node_tags" && Array.isArray(raw)) {
+        const normalizeTags = list => {
+          let modified = false;
+          const next = list.map(tag => {
+            const normalized = Array.isArray(tag) ? normalizeTags(tag) : canonicalProperties(tag);
+            modified ||= normalized !== tag; return normalized;
+          });
+          return modified ? next : list;
+        };
+        value = normalizeTags(raw);
+      }
+      if (fields.has(name) && JSON.stringify(fields.get(name)) !== JSON.stringify(value))
+        throw Error("Campos equivalentes com valores diferentes: " + name + ". Revise a base antes de importar.");
+      fields.set(name, value);
+      changed ||= key !== name || value !== raw;
+    }
+    if (!changed) return input;
+    const out = { ...input };
+    for (const key of Object.keys(out))
+      if (FIELD_NAMES.has(key.trim().toLowerCase())) delete out[key];
+    for (const [name, value] of fields) out[name] = value;
+    return out;
+  }
   function distance(a, b) {
     const x =
       Math.sin(((b[1] - a[1]) * rad) / 2) ** 2 +
@@ -458,7 +497,7 @@
           g.type === "MultiLineString" ? (x) => line(x) : polygon,
         );
       }
-      f.properties = f.properties || {};
+      f.properties = canonicalProperties(f.properties || {});
     }
     const out = { type: "FeatureCollection", features: fs };
     if (kind === "flood") {
@@ -724,7 +763,8 @@
     return r[0];
   }
   function pedestrianAccess(p, options = {}) {
-    const value = String(p.foot ?? p.access ?? "yes").toLowerCase();
+    p = canonicalProperties(p);
+    const value = String(p.foot || p.access || "yes").toLowerCase();
     if (value === "no" || value === "use_sidepath") return false;
     if (value === "private") return options.allowPrivateAccess === true;
     if (["customers", "destination", "permit", "agricultural", "forestry"].includes(value))
@@ -732,22 +772,26 @@
     return true;
   }
   function nodeBarrier(p, options) {
+    p = canonicalProperties(p);
     if (!pedestrianAccess(p, options)) return true;
     const barrier = p.barrier;
     if (p.locked === "yes") return true;
     return !!barrier && !["no", "entrance", "bollard", "cycle_barrier", "kerb", "cattle_grid"].includes(barrier) &&
-      p.foot == null && p.access == null;
+      !p.foot && !p.access;
   }
   function graph(features, options = {}) {
     let segments = [];
+    const roadTypes = (Array.isArray(options.roadTypes) ? options.roadTypes
+      : typeof options.roadTypes === "string" ? options.roadTypes.split(",") : [])
+      .map(type => String(type).trim().toLowerCase()).filter(Boolean);
     const terminals = new Set(),
       sourceJunctions = new Map(),
       gradeGroups = new Map(), sourceCoordinates = new Map(), barriers = [];
     const coordKey = (p) => p.map((v) => v.toFixed(7)).join(",");
     for (const f of features) {
-      const p = f.properties || {},
+      const p = canonicalProperties(f.properties || {}),
         type = p.highway || "sem_classificacao";
-      if (options.roadTypes?.length && !options.roadTypes.includes(type))
+      if (roadTypes.length && !roadTypes.includes(type))
         continue;
       if (!pedestrianAccess(p, options)) continue;
       // Uma ciclovia só integra a rede a pé com permissão explícita no dado.

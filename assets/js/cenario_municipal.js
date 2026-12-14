@@ -966,6 +966,11 @@
   }
   $("upload").onchange = (e) => importLayer(e);
   $("areaUpload").onchange = (e) => importLayer(e, "aoi");
+  const fieldCaseHelp = document.createElement("p");
+  fieldCaseHelp.id = "fieldCaseHelp";
+  fieldCaseHelp.className = "muted";
+  fieldCaseHelp.textContent = "Campos conhecidos, como POPULATION, CAPACITY e ACCESS, aceitam maiúsculas e minúsculas. Os demais atributos são mantidos.";
+  $("upload").parentElement.after(fieldCaseHelp);
   // bases abertas para qualquer lugar do mundo (assets/js/cenario_osm.js)
   const O = window.CenarioOSM;
   function validaArea(layer, allowDegenerate = false) {
