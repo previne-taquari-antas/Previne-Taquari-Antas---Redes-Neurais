@@ -397,19 +397,17 @@
       node.textContent = node.dataset.popupPt.split(" · ").map((part) => I.tr(part, LANG)).join(" · ");
   });
   // parte da área de interesse sem ligação com a drenagem conhecida (a folga do recorte do relevo não conta)
+  let displayedCoverageMask = null;
   function semDrenagem(layer = state.layers.flood) {
     const c = layer?.coverage;
     if (!c?.classes?.length) return null;
-    let caixa = c.bbox;
-    try { if (state.layers.aoi?.features.length) caixa = areaBox(); } catch (e) { /* sem área: o recorte todo */ }
-    const [w, s, e, n] = c.bbox, dx = (e - w) / c.width, dy = (n - s) / c.height;
-    let total = 0, zero = 0;
-    for (let k = 0; k < c.classes.length; k++) {
-      const x = w + (k % c.width + 0.5) * dx, y = n - (Math.floor(k / c.width) + 0.5) * dy;
-      if (x < caixa[0] || x > caixa[2] || y < caixa[1] || y > caixa[3]) continue;
-      total++;
-      if (c.classes[k] === 0) zero++;
-    }
+    // Use the same cell-centre polygon mask as drainage refinement. A bounding
+    // box would count holes, gaps between parts and excluded concave corners.
+    if(!displayedCoverageMask||displayedCoverageMask.coverage!==c||
+       displayedCoverageMask.areaKey!==state.areaKey||displayedCoverageMask.area!==state.layers.aoi)
+      displayedCoverageMask={coverage:c,areaKey:state.areaKey,area:state.layers.aoi,
+        mask:CenarioTerreno.areaMask(c.width,c.height,c.bbox,state.layers.aoi)};
+    const {total,unknown:zero}=CenarioTerreno.coverageSummary(layer,displayedCoverageMask.mask);
     if (!total) return null;
     return { km2: zero * window.CenarioOSM.areaKm2(c.bbox) / c.classes.length, pct: 100 * zero / total };
   }
@@ -429,7 +427,9 @@
     const estimated=(state.layers.buildings?.features||[]).filter(f=>f.properties?.estimated_footprint===true).length;
     const buildingSource=state.sources.buildings||"";
     globalInfo.hidden=!state.layers.buildings;
-    globalInfo.dataset.pt=buildingSource.includes("Complemento global indisponível")
+    globalInfo.dataset.pt=buildingSource.includes("Sem contornos globais utilizáveis no recorte")
+      ? "A base global não trouxe contornos utilizáveis para este recorte. As edificações já carregadas foram mantidas. Isso não confirma cobertura completa: importe a base municipal para completar o cadastro."
+      : buildingSource.includes("Complemento global indisponível")
       ? "O complemento global não foi concluído. O cálculo usa somente as edificações carregadas; construções ausentes não entram na demanda. Tente Buscar edificações ausentes ou importe o cadastro municipal."
       : estimated
       ? `${estimated.toLocaleString(LOC())} contornos estimados por imagens complementam a base. A contagem de pessoas depende da cobertura e dos atributos das edificações; confirme em campo.`
@@ -1405,7 +1405,7 @@
       assertRevision(revision);
       const merged=O.mergeBuildings(base,extra);
       if(!merged.fc.features.length)throw Error("Nenhum contorno encontrado nessa área. Importe a base de edificações do município.");
-      return merged;
+      return {...merged,usable:extra.features.length};
     } catch(err) {
       assertRevision(revision);
       if(controller.signal.aborted)throw Error("O complemento de edificações excedeu 2 minutos. A base anterior foi preservada. Tente novamente ou divida a área em setores.");
@@ -1415,18 +1415,24 @@
     }
   }
   function complementText(r) {
-    return ` ${r.added.toLocaleString(LOC())} contornos adicionados; ${r.withheld.toLocaleString(LOC())} sobrepostos ou repetidos não foram adicionados; ${r.rejected.toLocaleString(LOC())} contornos inválidos descartados.`;
+    return (r.usable===0?" A base global não trouxe contornos utilizáveis para este recorte. As edificações já carregadas foram mantidas.":"")+
+      ` ${r.added.toLocaleString(LOC())} contornos adicionados; ${r.withheld.toLocaleString(LOC())} sobrepostos ou repetidos não foram adicionados; ${r.rejected.toLocaleString(LOC())} contornos inválidos descartados.`;
+  }
+  function complementSource(source,r) {
+    return (source.replace(/ · Complemento global indisponível| · Sem contornos globais utilizáveis no recorte/g,"").split(" + VIDA v2")[0]||"Base de edificações")+
+      " + "+O.BUILDING_SOURCE+(r.usable===0?" · Sem contornos globais utilizáveis no recorte":"");
   }
   globalButton.onclick=()=>busy(globalButton,async()=>{
     const revision=state.revision,bbox=areaBox(),previous=state.layers.buildings||fc([]),source=state.sources.buildings||"";
     const r=await complementBuildings(previous,bbox,revision);
     state.layers.buildings=r.fc;
     // Strip a previous failed-attempt marker, but retain municipal provenance.
-    state.sources.buildings=(source.replace(/ · Complemento global indisponível/g,"").split(" + VIDA v2")[0]||"Base de edificações")+" + "+O.BUILDING_SOURCE;
+    state.sources.buildings=complementSource(source,r);
     // A supplemental query never proves that an imported base covers a new AOI.
     if(!previous.features.length)state.downloadAreas.buildings=bbox;
     invalidate();render();
     status("Complemento de edificações concluído."+complementText(r)+" Confira os contornos no mapa e recalcule o cenário.");
+    if(r.usable===0)$("status").classList.add("aviso");
   });
   $("osmDownload").onclick = (keepImported=false) =>
     busy($("osmDownload"), async () => {
@@ -1526,7 +1532,7 @@
       avisoArea = totalCasas > 10000 || totalTrechos > 15000
         ? "Área densa carregada sem reduzir o recorte. Só as edificações que interceptam a mancha entram no cálculo de rotas."
         : "";
-      let fonteCasas,complemento="",complementFailed=false;
+      let fonteCasas,complemento="",complementFailed=false,complementEmpty=false;
       const fonte =
         "OpenStreetMap (ODbL)" +
         (r.data ? ", dados de " + r.data.slice(0, 10) : "");
@@ -1543,7 +1549,7 @@
       if($("globalBuildings").checked&&!preserveBuildings){
         try {
           const merged=await complementBuildings(r.buildings,bbox,revision);
-          r.buildings=merged.fc;fonteCasas+=" + "+O.BUILDING_SOURCE;complemento=complementText(merged);
+          r.buildings=merged.fc;fonteCasas=complementSource(fonte,merged);complemento=complementText(merged);complementEmpty=merged.usable===0;
         } catch(err) {
           assertRevision(revision);
           // The OSM download remains useful, but its missing coverage must stay
@@ -1585,7 +1591,7 @@
             : " Nenhuma edificação mapeada nessa área: importe as edificações do município."),
         !preserveBuildings&&!r.buildings.features.length,
       );
-      if(complementFailed&&r.buildings.features.length)$("status").classList.add("aviso");
+      if((complementFailed||complementEmpty)&&r.buildings.features.length)$("status").classList.add("aviso");
     });
   for (const id of optionIds) {
     $(id).addEventListener("change", invalidate);

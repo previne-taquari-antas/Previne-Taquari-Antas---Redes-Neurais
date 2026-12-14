@@ -8,6 +8,9 @@
   const N = "([\\d.,]+)";
   // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
   const AVANCADO = [
+    ["A base global não trouxe contornos utilizáveis para este recorte.", "The global dataset returned no usable footprints for this area.", "La base global no devolvió contornos utilizables para esta área."],
+    ["As edificações já carregadas foram mantidas.", "Previously loaded buildings were retained.", "Se conservaron los edificios ya cargados."],
+    ["Isso não confirma cobertura completa: importe a base municipal para completar o cadastro.", "This does not confirm complete coverage: import municipal data to complete the inventory.", "Esto no confirma una cobertura completa: importe la base municipal para completar el catastro."],
     ["Complementar o download com edificações estimadas por imagens", "Supplement the download with image-derived building footprints", "Complementar la descarga con edificios estimados por imágenes"],
     ["Busca contornos ausentes na base aberta Google/Microsoft (VIDA v2, 2024). Pode haver omissões, construções antigas e falsos positivos. Não informa moradores nem uso residencial. Confira com o cadastro municipal.", "Finds missing footprints in the open Google/Microsoft dataset (VIDA v2, 2024). Omissions, outdated buildings and false positives are possible. It does not provide residents or residential use. Check against municipal records.", "Busca contornos ausentes en la base abierta Google/Microsoft (VIDA v2, 2024). Puede haber omisiones, construcciones antiguas y falsos positivos. No informa habitantes ni uso residencial. Compruebe con el catastro municipal."],
     ["Buscar edificações ausentes", "Find missing buildings", "Buscar edificios ausentes"],
