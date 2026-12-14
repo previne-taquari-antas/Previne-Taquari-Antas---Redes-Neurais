@@ -1,6 +1,68 @@
 /* HAND experimental: condicionamento por priority-flood, fluxo D8 e drenagem por área contribuinte. */
 (function (root) {
   "use strict";
+  // Cell-centre AOI rasterization. This mask selects where to assess coverage;
+  // it never changes a HAND wet/dry/unknown class.
+  function areaMask(width, height, bbox, area) {
+    const mask = new Uint8Array(width * height);
+    if (!area?.features?.length) { mask.fill(1); return mask; }
+    const [w,s,e,n] = bbox, dx = (e-w)/width, dy = (n-s)/height;
+    for (const feature of area.features) {
+      const g = feature.geometry, polys = g.type === "Polygon" ? [g.coordinates]
+        : g.type === "MultiPolygon" ? g.coordinates : [];
+      for (const rings of polys) {
+        const rows = new Map();
+        for (const ring of rings) for (let i=1;i<ring.length;i++) {
+          const a=ring[i-1],b=ring[i]; if(a[1]===b[1])continue;
+          const y0=Math.max(0,Math.ceil((n-Math.max(a[1],b[1]))/dy-.5)),
+            y1=Math.min(height-1,Math.ceil((n-Math.min(a[1],b[1]))/dy-.5)-1);
+          for(let y=y0;y<=y1;y++) {
+            const lat=n-(y+.5)*dy,x=a[0]+(lat-a[1])*(b[0]-a[0])/(b[1]-a[1]);
+            if(!rows.has(y))rows.set(y,[]);rows.get(y).push(x);
+          }
+        }
+        for(const [y,xs] of rows) {
+          xs.sort((a,b)=>a-b);
+          for(let j=0;j+1<xs.length;j+=2) {
+            const x0=Math.max(0,Math.ceil((xs[j]-w)/dx-.5)),
+              x1=Math.min(width,Math.ceil((xs[j+1]-w)/dx-.5));
+            mask.fill(1,y*width+x0,y*width+Math.max(x0,x1));
+          }
+        }
+      }
+    }
+    return mask;
+  }
+  function coverageSummary(layer, mask) {
+    const classes=layer.coverage.classes;
+    if(mask&&mask.length!==classes.length)throw Error("Máscara da área incompatível com o relevo.");
+    const counts={total:0,unknown:0,dry:0,wet:0};
+    for(let i=0;i<classes.length;i++)if(!mask||mask[i]) {
+      counts.total++;counts[classes[i]===0?"unknown":classes[i]===1?"dry":"wet"]++;
+    }
+    return counts;
+  }
+  // Keep the requested network if it already evaluates the AOI. Refine only
+  // when it has unknown cells and no wet reference in the selected area.
+  // The existing 1 / 0.1 km² fallbacks remain a bounded, explicit model choice.
+  async function refineDrainage(run, requested, mask, automatic=true) {
+    const limits=[requested,...(automatic?[1,.1].filter(x=>x<requested):[])],trials=[];
+    let best=null,lastError;
+    for(const limit of limits) {
+      let layer;
+      try { layer=await run(limit); }
+      catch(error) {
+        if(!/Nenhuma drenagem/.test(error.message))throw error;
+        lastError=error;trials.push({limit,noDrainage:true});continue;
+      }
+      const coverage=coverageSummary(layer,mask),candidate={layer,used:limit,coverage};
+      trials.push({limit,...coverage});
+      if(!best||coverage.unknown<best.coverage.unknown||(!best.coverage.wet&&coverage.wet))best=candidate;
+      if(!automatic||!coverage.total||!coverage.unknown||coverage.wet)break;
+    }
+    if(!best)throw lastError;
+    return {...best,requested,trials};
+  }
   // rivers (opcional): 1 nas células onde há rio mapeado; elas contam como drenagem mesmo sem
   // área contribuinte dentro do recorte (o rio que vem de fora da área)
   function hand(
@@ -262,7 +324,7 @@
     values.forEach((x, i) => v.setFloat32(pixelsOffset + i * 4, x, true));
     return buffer;
   }
-  const api = { hand, faixas, writeGeoTIFF };
+  const api = { hand, faixas, writeGeoTIFF, areaMask, coverageSummary, refineDrainage };
   if (typeof module !== "undefined") module.exports = api;
   else root.CenarioTerreno = api;
 })(typeof self !== "undefined" ? self : this);

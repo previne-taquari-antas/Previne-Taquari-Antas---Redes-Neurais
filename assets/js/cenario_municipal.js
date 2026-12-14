@@ -46,6 +46,16 @@
       destinations: "#116e4a",
       blocks: "#c3382c",
     };
+  const drainageLabel = document.createElement("label"), drainageAuto = document.createElement("input");
+  drainageAuto.type = "checkbox";
+  drainageAuto.id = "adaptDrainage";
+  drainageAuto.checked = true;
+  drainageLabel.append(drainageAuto, document.createTextNode(" Refinar automaticamente a drenagem quando faltar referência na área"));
+  $("drainArea").closest("label").after(drainageLabel);
+  const drainageHelp = document.createElement("p");
+  drainageHelp.className = "muted";
+  drainageHelp.textContent = "Testa uma rede derivada do relevo mais detalhada quando o recorte não tem área molhada conhecida e ainda contém células sem referência. O limiar efetivo fica informado no campo e no cenário. Desative para manter um limiar manual.";
+  drainageLabel.after(drainageHelp);
   const optionIds = [
     "municipality",
     "minutes",
@@ -60,6 +70,7 @@
     "mode",
     "enforceCapacity",
     "drainArea",
+    "adaptDrainage",
     "handLevel",
     "destinationPriority",
     "minElevation",
@@ -3118,7 +3129,8 @@
           t.height;
       status("Condicionando terreno e calculando HAND experimental…");
       assertRevision(rev);
-      // Sem drenagem na área, tenta limiares menores e registra o parâmetro efetivo.
+      // Assess the selected AOI, not merely the existence of a mapped river
+      // somewhere in the larger terrain window (e.g. coastal Maputo).
       const hand = (limiteKm2) =>
         compute("hand", [
           t.values,
@@ -3131,24 +3143,20 @@
           rios ? rios.mascara : null,
         ]);
       const solicitado = configuration.drainArea;
-      let limite = solicitado,
-        layer;
-      for (;;) {
-        try {
-          layer = await hand(limite);
-          break;
-        } catch (err) {
-          if (!/Nenhuma drenagem/.test(err.message) || limite <= 0.1) throw err;
-          limite = limite > 1 ? 1 : 0.1;
-        }
-      }
+      const selection = await CenarioTerreno.refineDrainage(async limit => {
+        const result = await hand(limit);
+        assertRevision(rev);
+        return result;
+      }, solicitado, CenarioTerreno.areaMask(t.width,t.height,t.bbox,state.layers.aoi), $("adaptDrainage").checked);
+      const limite = selection.used, layer = selection.layer;
       if (rev !== state.revision)
         throw Error("Configuração alterada durante a geração. Gere novamente.");
       if (!layer.features.length)
         throw Error("O cenário não gerou área inundada. Revise os parâmetros.");
       $("drainArea").value = limite;
       state.layers.flood = layer;
-      rememberHand({ level: configuration.level, drainArea: limite });
+      rememberHand({ level: configuration.level, drainArea: limite,
+        requestedDrainArea: solicitado, drainageTrials: selection.trials });
       layer.metadata = { ...layer.metadata, handConfiguration: { ...state.handConfiguration } };
       state.generatedFloodArea = t.bbox.slice();
       state.sources.flood =
@@ -3158,7 +3166,7 @@
         limite +
         " km² · nível " +
         configuration.level +
-        " m";
+        " m" + (limite !== solicitado ? ` · ajuste automático: ${solicitado} → ${limite} km²` : "");
       $("floodType").value = "hand";
       if ($("legInund"))
         $("legInund").textContent = I.tr(
