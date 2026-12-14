@@ -11,13 +11,15 @@
     "node_ids", "osm_node_ids", "osm_node_tags", "modelo"]);
   const TOKEN_FIELDS = new Set(["tipo", "highway", "access", "foot", "barrier", "locked",
     "bridge", "tunnel", "building"]);
+  const CAPACITY_FIELDS = new Set(["capacity", "capacidade", "occupancy", "ocupacao"]);
   function canonicalProperties(input = {}) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return input || {};
     const fields = new Map(); let changed = false;
     for (const [key, raw] of Object.entries(input)) {
       const name = key.trim().toLowerCase();
       if (!FIELD_NAMES.has(name)) continue;
-      let value = typeof raw === "string" && TOKEN_FIELDS.has(name) ? raw.trim().toLowerCase()
+      let value = typeof raw === "string" && CAPACITY_FIELDS.has(name) && !raw.trim() ? null
+        : typeof raw === "string" && TOKEN_FIELDS.has(name) ? raw.trim().toLowerCase()
         : typeof raw === "string" && ["layer", "level"].includes(name) ? raw.trim() : raw;
       if (name === "osm_node_tags" && Array.isArray(raw)) {
         const normalizeTags = list => {
