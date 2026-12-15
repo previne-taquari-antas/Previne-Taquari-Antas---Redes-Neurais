@@ -271,6 +271,17 @@
           : [{ type: "Feature", properties: {}, geometry: input }];
     if (!Array.isArray(fs) || (!fs.length && !allowEmpty))
       throw Error("Camada vazia.");
+    // Legacy GeoJSON may declare a CRS even when its numeric coordinates fit
+    // longitude/latitude bounds. Check the whole layer before changing features.
+    function checkCRS(object) {
+      if (!object || !Object.hasOwn(object, "crs")) return;
+      const crs = object.crs, name = crs?.properties?.name;
+      if (crs?.type !== "name" || typeof name !== "string" ||
+          !/^(?:EPSG:4326|urn:(?:x-)?ogc:def:crs:EPSG:(?:[0-9]+(?:\.[0-9]+)*)?:4326|urn:(?:x-)?ogc:def:crs:OGC:(?:[0-9]+(?:\.[0-9]+)*)?:CRS84|https?:\/\/www\.opengis\.net\/def\/crs\/(?:EPSG\/0\/4326|OGC\/1\.3\/CRS84))$/i.test(name))
+        throw Error("GeoJSON com referência incompatível ou desconhecida. Converta para WGS84 (longitude, latitude) no SIG e importe novamente. A base carregada foi mantida.");
+    }
+    checkCRS(input);
+    for (const feature of fs) { checkCRS(feature); checkCRS(feature?.geometry); }
     const allowed = {
       roads: ["LineString", "MultiLineString"],
       buildings: ["Point", "Polygon", "MultiPolygon"],

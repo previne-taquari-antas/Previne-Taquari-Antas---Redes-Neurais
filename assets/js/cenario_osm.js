@@ -341,7 +341,7 @@
       transform=tokens.match(/\bTOWGS84\s*\[([^\]]*)\]/i)||tokens.match(/\+towgs84=([^\s]*)/i);
     if(transform){
       const parts=transform[1].split(",").map(s=>s.trim());
-      if(![3,7].includes(parts.length)||parts.some(s=>s===""||!Number.isFinite(Number(s))))
+      if(![3,7].includes(parts.length)||parts.some(s=>!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)||!Number.isFinite(Number(s))))
         throw Error("Transformação TOWGS84 inválida no .prj. Use três ou sete parâmetros finitos ou importe GeoJSON convertido para WGS84.");
       return {datum:datum||"declarado no .prj",explicitTransform:true};
     }
