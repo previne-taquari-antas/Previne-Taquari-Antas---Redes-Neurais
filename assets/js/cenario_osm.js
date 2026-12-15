@@ -328,6 +328,79 @@
   // Compatibilidade com páginas antigas ainda em cache. A interface atual preserva o recorte.
   const AREA_AUTO_CROP_KM2 = 20;
 
+  // Inspect only projection sidecars before the Shapefile reader chooses a
+  // built-in datum shift. Historical local datums can have several regional
+  // operations; a CRS name alone does not identify the operation used by a SIG.
+  function shapeDatum(prj) {
+    if(typeof prj!=="string"||!prj.trim())throw Error("Shapefile sem referência de coordenadas. Inclua o arquivo .prj ou importe GeoJSON convertido para WGS84 no SIG do município.");
+    const tokens=prj.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g,s=>" ".repeat(s.length)),
+      position=tokens.search(/\b(?:DATUM|ENSEMBLE)\s*\[/i),
+      wkt=position<0?null:prj.slice(position).match(/(?:DATUM|ENSEMBLE)\s*\[\s*["']([^"']+)["']/i),
+      proj=tokens.match(/\+datum=([^\s]+)/i),datum=wkt?.[1]||proj?.[1]||"",
+      name=datum.toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^d/,""),
+      transform=tokens.match(/\bTOWGS84\s*\[([^\]]*)\]/i)||tokens.match(/\+towgs84=([^\s]*)/i);
+    if(transform){
+      const parts=transform[1].split(",").map(s=>s.trim());
+      if(![3,7].includes(parts.length)||parts.some(s=>s===""||!Number.isFinite(Number(s))))
+        throw Error("Transformação TOWGS84 inválida no .prj. Use três ou sete parâmetros finitos ou importe GeoJSON convertido para WGS84.");
+      return {datum:datum||"declarado no .prj",explicitTransform:true};
+    }
+    const modern=/^(?:wgs(?:19)?84(?:ensemble)?|worldgeodeticsystem1984(?:ensemble)?|sirgas(?:2000)?|sistemadereferenciageocentricoparalasamericas2000|etrs(?:19)?89(?:ensemble)?|europeanterrestrialreferencesystem1989(?:ensemble)?)$/;
+    if(modern.test(name))return {datum,explicitTransform:false};
+    throw Error("Datum local sem transformação explícita no .prj. Para evitar deslocamentos, inclua os parâmetros TOWGS84 usados no SIG ou importe GeoJSON convertido para WGS84. A base carregada foi mantida.");
+  }
+  async function shapeZipMetadata(buffer) {
+    const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),
+      fail=()=>{throw Error("ZIP de Shapefile inválido ou incompatível. Gere um ZIP comum com .shp, .dbf e .prj correspondentes.");},
+      within=(p,n)=>Number.isInteger(p)&&p>=0&&n>=0&&p+n<=bytes.length,
+      u16=p=>{if(!within(p,2))return fail();return v.getUint16(p,true);},
+      u32=p=>{if(!within(p,4))return fail();return v.getUint32(p,true);};
+    let end=-1;
+    for(let p=bytes.length-22;p>=Math.max(0,bytes.length-65557);p--)
+      if(u32(p)===0x06054b50&&p+22+u16(p+20)===bytes.length){end=p;break;}
+    if(end<0||u16(end+4)||u16(end+6)||u16(end+8)!==u16(end+10))return fail();
+    const count=u16(end+10),size=u32(end+12),offset=u32(end+16);
+    if(count===65535||count>10000||size===0xffffffff||offset===0xffffffff||offset+size>end)return fail();
+    const files=new Map(),decoder=new TextDecoder();let at=offset,total=0;
+    for(let i=0;i<count;i++){
+      if(!within(at,46)||u32(at)!==0x02014b50)return fail();
+      const flags=u16(at+8),method=u16(at+10),compressed=u32(at+20),length=u32(at+24),
+        names=u16(at+28),extra=u16(at+30),comment=u16(at+32),local=u32(at+42);
+      if(!within(at+46,names+extra+comment)||at+46+names+extra+comment>offset+size)return fail();
+      const name=decoder.decode(bytes.subarray(at+46,at+46+names));at+=46+names+extra+comment;
+      if(name.includes('__MACOSX')||!/\.(?:shp|dbf|prj|cpg|json)$/i.test(name))continue;
+      if(flags&1||![0,8].includes(method)||length===0xffffffff||compressed===0xffffffff||!within(local,30)||u32(local)!==0x04034b50)return fail();
+      const start=local+30+u16(local+26)+u16(local+28);
+      if(!within(start,compressed)||start+compressed>offset||u16(local+8)!==method)return fail();
+      const key=name.slice(0,-4)+name.slice(-4).toLowerCase();
+      if(files.has(key))return fail();
+      total+=length;
+      if(total>128*1024*1024)throw Error("O conteúdo descompactado do ZIP excede 128 MiB. Divida os dados em setores ou importe GeoJSON menor.");
+      files.set(key,{name,start,compressed,length,method});
+    }
+    async function projection(entry){
+      if(entry.length>65536)throw Error("Arquivo .prj excede 64 KiB. Exporte a referência de coordenadas padrão do SIG.");
+      const raw=bytes.subarray(entry.start,entry.start+entry.compressed);
+      if(entry.method===0){if(raw.length!==entry.length)return fail();return decoder.decode(raw);}
+      let stream;
+      try{stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"));}
+      catch(_){throw Error("Este navegador não consegue ler ZIP compactado. Atualize o navegador ou importe GeoJSON convertido para WGS84.");}
+      const reader=stream.getReader(),chunks=[];
+      let used=0;
+      try{for(;;){const {done,value}=await reader.read();if(done)break;used+=value.length;if(used>65536){await reader.cancel();return fail();}chunks.push(value);}}
+      catch(_){await reader.cancel().catch(()=>{});return fail();}finally{reader.releaseLock();}
+      if(used!==entry.length)return fail();
+      const out=new Uint8Array(used);let k=0;for(const c of chunks){out.set(c,k);k+=c.length;}return decoder.decode(out);
+    }
+    const result=[];
+    for(const [name,entry]of files)if(name.endsWith('.shp')){
+      const prj=files.get(name.slice(0,-4)+'.prj');
+      if(!prj)throw Error("Shapefile sem referência de coordenadas. Inclua o arquivo .prj ou importe GeoJSON convertido para WGS84 no SIG do município.");
+      result.push({file:entry.name,...shapeDatum(await projection(prj))});
+    }
+    return result;
+  }
+
   // área aproximada da caixa [oeste, sul, leste, norte] em km²
   function areaKm2([w, s, e, n]) {
     const lat = ((s + n) / 2) * (Math.PI / 180);
@@ -1062,6 +1135,8 @@
     );
 
   const api = {
+    shapeDatum,
+    shapeZipMetadata,
     BUILDING_SOURCE,
     BUILDING_BASE,
     buildingCountries,

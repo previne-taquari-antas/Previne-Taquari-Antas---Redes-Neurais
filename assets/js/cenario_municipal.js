@@ -952,14 +952,19 @@
       let data;
       if (file.name.toLowerCase().endsWith(".zip")) {
         if (!window.shp) throw Error("Leitor Shapefile não carregou.");
+        if(typeof O.shapeZipMetadata!=="function")throw Error("O leitor de referência de coordenadas não carregou. Atualize a página e tente importar novamente.");
         if (file.size > 25 * 1024 * 1024) throw Error("ZIP excede 25 MB.");
-        const parsed = await shp(await file.arrayBuffer());
+        const buffer=await file.arrayBuffer();
+        await O.shapeZipMetadata(buffer);
+        if(importOperations.get(kind)!==operation)return;
+        assertRevision(revision);
+        const parsed = await shp(buffer);
         data = Array.isArray(parsed)
           ? fc(parsed.flatMap((x) => x.features))
           : parsed;
       } else data = await fileJSON(file);
-      assertRevision(revision);
       if (importOperations.get(kind) !== operation) return;
+      assertRevision(revision);
       data = E.validate(data, kind);
       if (kind === "aoi") validaArea(data);
       if (kind === "roads" && !state.layers.aoi?.features.length) validaArea(data,true);
@@ -989,7 +994,7 @@
       fit();
       status("Camada importada: " + labels[kind] + ".");
     } catch (err) {
-      status(err.message, true);
+      if(importOperations.get(kind)===operation)status(err.message, true);
     } finally {
       if (importOperations.get(kind) === operation) {
         importOperations.delete(kind);
@@ -1004,6 +1009,9 @@
   fieldCaseHelp.className = "muted";
   fieldCaseHelp.textContent = "Campos conhecidos, como POPULATION, CAPACITY e ACCESS, aceitam maiúsculas e minúsculas. Os demais atributos são mantidos.";
   $("upload").parentElement.after(fieldCaseHelp);
+  const shapeProjectionHelp=document.createElement("p");shapeProjectionHelp.id="shapeProjectionHelp";shapeProjectionHelp.className="muted";
+  shapeProjectionHelp.textContent="Shapefile ZIP: inclua a referência .prj. Datums locais históricos precisam da transformação TOWGS84; outra opção é importar GeoJSON convertido para WGS84 no SIG.";
+  fieldCaseHelp.after(shapeProjectionHelp);
   // bases abertas para qualquer lugar do mundo (assets/js/cenario_osm.js)
   const O = window.CenarioOSM;
   function validaArea(layer, allowDegenerate = false) {
