@@ -973,13 +973,13 @@
     const m = new Uint8Array(largura * altura),
       cx = (lon) => ((lon - w) / (e - w)) * largura,
       cy = (lat) => ((n - lat) / (n - s)) * altura,
-      marca = (x, y) => {
+      marca = (x, y, target = m) => {
         x = Math.floor(x);
         y = Math.floor(y);
         if (x >= 0 && y >= 0 && x < largura && y < altura)
-          m[y * largura + x] = 1;
+          target[y * largura + x] = 1;
       };
-    function linha(g) {
+    function linha(g, target = m) {
       // pontos fora da caixa vêm vazios: o trecho que sai da área não é ligado em linha reta
       const pts = g;
       for (let i = 1; i < pts.length; i++) {
@@ -991,22 +991,18 @@
           passos = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
         if (passos > 20000) continue;
         for (let k = 0; k <= passos; k++)
-          marca(x0 + ((x1 - x0) * k) / passos, y0 + ((y1 - y0) * k) / passos);
+          marca(x0 + ((x1 - x0) * k) / passos, y0 + ((y1 - y0) * k) / passos, target);
       }
     }
-    // Só o contorno que fecha é preenchido. Pedaço que não fecha (cortado pela borda da área ou parte
-    // de um contorno maior) fica como linha: as duas margens e o eixo do rio já marcam a drenagem, e a
-    // água entre elas fica na altura do rio no relevo.
-    function preenche(pedacos) {
-      for (const anel of aneis(pedacos).fechados) miolo(anel);
-    }
-    function miolo(g) {
+    // Only closed water outlines are filled. A missing island outline keeps
+    // the relation at its mapped banks instead of assuming the interior is water.
+    function miolo(g, target = m, value = 1) {
       // interior do polígono de água, por varredura das linhas da grade
       const pts = g.filter(Boolean).map((p) => [cx(p.lon), cy(p.lat)]);
       if (pts.length < 3) return;
-      const ys = pts.map((p) => p[1]),
-        ya = Math.max(0, Math.floor(Math.min(...ys))),
-        yb = Math.min(altura - 1, Math.ceil(Math.max(...ys)));
+      let low = Infinity, high = -Infinity;
+      for (const p of pts) { low = Math.min(low, p[1]); high = Math.max(high, p[1]); }
+      const ya = Math.max(0, Math.floor(low)), yb = Math.min(altura - 1, Math.ceil(high));
       for (let y = ya; y <= yb; y++) {
         const yc = y + 0.5,
           xs = [];
@@ -1023,24 +1019,43 @@
             x <= Math.min(largura - 1, Math.floor(xs[k + 1] - 0.5));
             x++
           )
-            m[y * largura + x] = 1;
+            target[y * largura + x] = value;
       }
+    }
+    const polygons = new Map(), represented = new Set();
+    for (const el of osm.elements || []) if (el.type === "relation") {
+      const members = (el.members || []).filter(m => Array.isArray(m.geometry));
+      if (el.tags?.type !== "multipolygon" && !members.some(m => ["outer","inner"].includes(m.role))) continue;
+      const outer = members.filter(m => m.role === "outer" || !m.role),
+        inner = members.filter(m => m.role === "inner"),
+        shells = aneis(outer.map(m => m.geometry)), holes = aneis(inner.map(m => m.geometry));
+      polygons.set(el, {outer, shells, holes});
+      // A separately returned member way is the same water outline, not a
+      // second body of water allowed to refill this relation's islands.
+      if (shells.fechados.length) for (const member of outer)
+        if (member.ref != null) represented.add(String(member.ref));
     }
     for (const el of osm.elements || []) {
       const t = el.tags || {};
       if (el.type === "way" && Array.isArray(el.geometry)) {
         linha(el.geometry);
-        if (t.natural === "water" || t.waterway === "riverbank")
-          preenche([el.geometry]);
+        if (!represented.has(String(el.id)) && (t.natural === "water" || t.waterway === "riverbank"))
+          for (const ring of aneis([el.geometry]).fechados) miolo(ring);
       } else if (el.type === "relation") {
-        const fora = [];
-        for (const mb of el.members || [])
-          if (Array.isArray(mb.geometry)) {
-            linha(mb.geometry);
-            if (mb.role === "outer") fora.push(mb.geometry);
-          }
-        // o contorno de um rio largo vem em vários pedaços: só se preenche depois de fechado
-        preenche(fora);
+        const polygon = polygons.get(el);
+        if (!polygon) {
+          for (const member of el.members || []) if (Array.isArray(member.geometry)) linha(member.geometry);
+          continue;
+        }
+        // Clear islands only in this relation's raster. Other mapped streams
+        // or water bodies retain their drainage cells, regardless of order.
+        const local = new Uint8Array(m.length);
+        for (const member of polygon.outer) linha(member.geometry, local);
+        if (!polygon.holes.abertos.length) {
+          for (const ring of polygon.shells.fechados) miolo(ring, local);
+          for (const ring of polygon.holes.fechados) miolo(ring, local, 0);
+        }
+        for (let i=0;i<m.length;i++) m[i] |= local[i];
       }
     }
     let celulas = 0;
