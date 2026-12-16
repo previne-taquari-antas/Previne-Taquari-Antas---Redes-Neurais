@@ -364,7 +364,7 @@
     const files=new Map(),decoder=new TextDecoder();let at=offset,total=0;
     for(let i=0;i<count;i++){
       if(!within(at,46)||u32(at)!==0x02014b50)return fail();
-      const flags=u16(at+8),method=u16(at+10),compressed=u32(at+20),length=u32(at+24),
+      const flags=u16(at+8),method=u16(at+10),crc=u32(at+16),compressed=u32(at+20),length=u32(at+24),
         names=u16(at+28),extra=u16(at+30),comment=u16(at+32),local=u32(at+42);
       if(!within(at+46,names+extra+comment)||at+46+names+extra+comment>offset+size)return fail();
       const name=decoder.decode(bytes.subarray(at+46,at+46+names));at+=46+names+extra+comment;
@@ -376,12 +376,18 @@
       if(files.has(key))return fail();
       total+=length;
       if(total>128*1024*1024)throw Error("O conteúdo descompactado do ZIP excede 128 MiB. Divida os dados em setores ou importe GeoJSON menor.");
-      files.set(key,{name,start,compressed,length,method});
+      files.set(key,{name,start,compressed,length,method,crc});
+    }
+    function verifyProjection(data,entry){
+      let crc=0xffffffff;
+      for(const b of data){crc^=b;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+      if(((crc^0xffffffff)>>>0)!==entry.crc)return fail();
+      return decoder.decode(data);
     }
     async function projection(entry){
       if(entry.length>65536)throw Error("Arquivo .prj excede 64 KiB. Exporte a referência de coordenadas padrão do SIG.");
       const raw=bytes.subarray(entry.start,entry.start+entry.compressed);
-      if(entry.method===0){if(raw.length!==entry.length)return fail();return decoder.decode(raw);}
+      if(entry.method===0){if(raw.length!==entry.length)return fail();return verifyProjection(raw,entry);}
       let stream;
       try{stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"));}
       catch(_){throw Error("Este navegador não consegue ler ZIP compactado. Atualize o navegador ou importe GeoJSON convertido para WGS84.");}
@@ -390,7 +396,7 @@
       try{for(;;){const {done,value}=await reader.read();if(done)break;used+=value.length;if(used>65536){await reader.cancel();return fail();}chunks.push(value);}}
       catch(_){await reader.cancel().catch(()=>{});return fail();}finally{reader.releaseLock();}
       if(used!==entry.length)return fail();
-      const out=new Uint8Array(used);let k=0;for(const c of chunks){out.set(c,k);k+=c.length;}return decoder.decode(out);
+      const out=new Uint8Array(used);let k=0;for(const c of chunks){out.set(c,k);k+=c.length;}return verifyProjection(out,entry);
     }
     const result=[];
     for(const [name,entry]of files)if(name.endsWith('.shp')){

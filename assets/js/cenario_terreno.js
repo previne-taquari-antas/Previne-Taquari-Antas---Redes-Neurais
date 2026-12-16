@@ -7,11 +7,38 @@
     const mask = new Uint8Array(width * height);
     if (!area?.features?.length) { mask.fill(1); return mask; }
     const [w,s,e,n] = bbox, dx = (e-w)/width, dy = (n-s)/height;
+    // Match the planner's 1 cm boundary tolerance: outer edges belong to the
+    // AOI, hole edges do not. Scan only cells near an edge, keeping span fills
+    // for the interior instead of testing every cell against every polygon.
+    const rad=Math.PI/180, tolerance=.01/6371000/rad;
+    function boundary(a,b,visit) {
+      const y0=Math.max(0,Math.ceil((n-Math.max(a[1],b[1])-tolerance)/dy-.5)),
+        y1=Math.min(height-1,Math.floor((n-Math.min(a[1],b[1])+tolerance)/dy-.5));
+      for(let y=y0;y<=y1;y++) {
+        const lat=n-(y+.5)*dy,c=Math.cos(lat*rad),lonTolerance=tolerance/Math.max(Math.abs(c),1e-12),
+          vertical=b[1]-a[1],horizontal=b[0]-a[0],flat=Math.abs(vertical)<=2*tolerance,
+          x=flat?0:a[0]+(lat-a[1])*horizontal/vertical,
+          extra=flat?0:lonTolerance+tolerance*Math.abs(horizontal/vertical),
+          left=flat?Math.min(a[0],b[0])-lonTolerance:x-extra,
+          right=flat?Math.max(a[0],b[0])+lonTolerance:x+extra,
+          x0=Math.max(0,Math.ceil((left-w)/dx-.5)),x1=Math.min(width-1,Math.floor((right-w)/dx-.5));
+        for(let j=x0;j<=x1;j++) {
+          const lon=w+(j+.5)*dx,vx=horizontal*c,den=vx*vx+vertical*vertical,
+            t=den?Math.max(0,Math.min(1,((lon-a[0])*c*vx+(lat-a[1])*vertical)/den)):0,
+            qx=a[0]+t*horizontal,qy=a[1]+t*vertical,
+            h=Math.sin((lat-qy)*rad/2)**2+Math.cos(lat*rad)*Math.cos(qy*rad)*Math.sin((lon-qx)*rad/2)**2;
+          if(2*6371000*Math.asin(Math.min(1,Math.sqrt(h)))<.01)visit(y*width+j);
+        }
+      }
+    }
     for (const feature of area.features) {
       const g = feature.geometry, polys = g.type === "Polygon" ? [g.coordinates]
         : g.type === "MultiPolygon" ? g.coordinates : [];
       for (const rings of polys) {
-        const rows = new Map();
+        const rows = new Map(),outer=new Set(),holes=new Map();
+        rings.forEach((ring,index)=>{for(let i=1;i<ring.length;i++)boundary(ring[i-1],ring[i],k=>{
+          if(index===0)outer.add(k);else holes.set(k,mask[k]);
+        });});
         for (const ring of rings) for (let i=1;i<ring.length;i++) {
           const a=ring[i-1],b=ring[i]; if(a[1]===b[1])continue;
           const y0=Math.max(0,Math.ceil((n-Math.max(a[1],b[1]))/dy-.5)),
@@ -29,6 +56,10 @@
             mask.fill(1,y*width+x0,y*width+Math.max(x0,x1));
           }
         }
+        for(const k of outer)mask[k]=1;
+        // Restore prior coverage where a hole boundary crosses this polygon's
+        // spans; another polygon may already include the same cell.
+        for(const [k,previous] of holes)mask[k]=previous;
       }
     }
     return mask;
