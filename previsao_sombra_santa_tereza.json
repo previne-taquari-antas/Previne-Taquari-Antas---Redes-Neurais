@@ -1,5 +1,5 @@
 {
- "gerado_em": "2026-12-17T00:08:31",
+ "gerado_em": "2026-12-17T00:26:40",
  "aviso": "SOMBRA EXPERIMENTAL — não publicado no site; não é alerta oficial.",
  "contrato": "assets\\data\\santa_tereza_modelos_sombra.json",
  "alvo": "86472600",
@@ -27,28 +27,27 @@
  "horizontes": {
   "4h": {
    "horizonte_h": 4,
-   "nivel_usado": 2,
-   "modelo_usado": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
+   "nivel_usado": 1,
+   "modelo_usado": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208",
    "previsao": {
-    "modelo": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
-    "nivel_hierarquia": 2,
-    "papel": "reserva",
-    "nome_exibicao": "xgboost + GRU + ridge · todos os postos, sem Ituim e 86470800",
+    "modelo": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208",
+    "nivel_hierarquia": 1,
+    "papel": "principal",
+    "nome_exibicao": "xgboost + GRU + ridge · todos os postos, com Ituim e 86470800 (principal)",
     "horizonte_h": 4,
     "disponivel": true,
     "montante_estendido_1h": [
-     "86470800",
      "85040000",
      "86125000",
      "86390900"
     ],
     "linear_usado": "RIDGE_IMP_LJ",
-    "variacao_xgb_cm": -15.2,
-    "variacao_linear_cm": -16.2,
+    "variacao_xgb_cm": -15.0,
+    "variacao_linear_cm": -18.1,
     "xgb_entradas_faltando": [],
     "componentes_ml": {
      "XQ70": {
-      "variacao_cm": -15.2,
+      "variacao_cm": -14.9,
       "entradas_faltando": []
      },
      "GRU": {
@@ -59,12 +58,12 @@
     "hora_modelo": "2026-12-16T23:00",
     "hora_alvo": "2026-12-17T03:00",
     "nivel_base_cm": 443.0,
-    "nivel_previsto_cm": 427.3,
-    "antecedencia_efetiva_h": 2.86,
+    "nivel_previsto_cm": 426.3,
+    "antecedencia_efetiva_h": 2.56,
     "faixa_incerteza": {
      "min_cm": 368,
-     "max_cm": 486,
-     "e95_cm": 59.0,
+     "max_cm": 485,
+     "e95_cm": 58.5,
      "situacao": "geral"
     },
     "fora_do_treino": false,
@@ -83,7 +82,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 437.2,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
       "min_cm": 344,
       "max_cm": 530,
@@ -99,15 +98,95 @@
      "papel": "principal",
      "nome_exibicao": "xgboost + GRU + ridge · todos os postos, com Ituim e 86470800 (principal)",
      "horizonte_h": 4,
-     "disponivel": false,
+     "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
      ],
-     "status": "estações exigidas sem leitura na hora-base (86470800)",
-     "hora_modelo": "2026-12-16T23:00"
+     "linear_usado": "RIDGE_IMP_LJ",
+     "variacao_xgb_cm": -15.0,
+     "variacao_linear_cm": -18.1,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XQ70": {
+       "variacao_cm": -14.9,
+       "entradas_faltando": []
+      },
+      "GRU": {
+       "variacao_cm": -15.1,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T03:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 426.3,
+     "antecedencia_efetiva_h": 2.56,
+     "faixa_incerteza": {
+      "min_cm": 368,
+      "max_cm": 485,
+      "e95_cm": 58.5,
+      "situacao": "geral"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::XQ70",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (q 0,7) · com Ituim e 86470800",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T03:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 428.1,
+     "antecedencia_efetiva_h": 2.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::GRU",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só GRU 72 h · nível 1",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T03:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 427.9,
+     "antecedencia_efetiva_h": 2.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::RIDGE",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só ridge com falta · com Ituim e 86470800",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T03:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 424.9,
+     "antecedencia_efetiva_h": 2.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::ML",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "xgboost + GRU · com Ituim e 86470800",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T03:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 428.0,
+     "antecedencia_efetiva_h": 2.56,
+     "status": "ok",
+     "disponivel": true
     },
     {
      "modelo": "MISTURA__SANTA_TEREZA__04h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
@@ -117,7 +196,6 @@
      "horizonte_h": 4,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -140,7 +218,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.3,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
       "min_cm": 368,
       "max_cm": 486,
@@ -160,7 +238,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.8,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -174,7 +252,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.9,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -188,7 +266,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 426.8,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -202,7 +280,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.8,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -214,7 +292,6 @@
      "horizonte_h": 4,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -237,7 +314,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.9,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
       "min_cm": 370,
       "max_cm": 486,
@@ -257,7 +334,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.6,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -271,7 +348,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.9,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -285,7 +362,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 428.0,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -299,7 +376,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.7,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -311,7 +388,6 @@
      "horizonte_h": 4,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -334,7 +410,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 429.6,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
       "min_cm": 362,
       "max_cm": 497,
@@ -354,7 +430,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 431.5,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -368,7 +444,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.9,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -382,7 +458,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.3,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -396,7 +472,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 429.7,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "status": "ok",
      "disponivel": true
     },
@@ -407,14 +483,14 @@
      "nome_exibicao": "RNA MATLAB v2 N1",
      "horizonte_h": 4,
      "disponivel": true,
-     "hora_modelo": "2026-12-16T22:00",
-     "hora_alvo": "2026-12-17T02:00",
-     "nivel_base_cm": 447.0,
-     "nivel_previsto_cm": 432.6,
-     "antecedencia_efetiva_h": 1.86,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T03:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 426.3,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
-      "min_cm": 382,
-      "max_cm": 483,
+      "min_cm": 376,
+      "max_cm": 477,
       "e95_cm": 50.7,
       "situacao": "geral"
      },
@@ -432,7 +508,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 425.8,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
       "min_cm": 370,
       "max_cm": 482,
@@ -449,14 +525,14 @@
      "nome_exibicao": "RNA MATLAB v2 N3 · Santa Tereza + Ituim + usinas + chuva",
      "horizonte_h": 4,
      "disponivel": true,
-     "hora_modelo": "2026-12-16T22:00",
-     "hora_alvo": "2026-12-17T02:00",
-     "nivel_base_cm": 447.0,
-     "nivel_previsto_cm": 433.7,
-     "antecedencia_efetiva_h": 1.86,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T03:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 427.3,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
-      "min_cm": 357,
-      "max_cm": 510,
+      "min_cm": 351,
+      "max_cm": 504,
       "e95_cm": 76.3,
       "situacao": "geral"
      },
@@ -474,7 +550,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 436.6,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
       "min_cm": 352,
       "max_cm": 521,
@@ -495,7 +571,7 @@
      "hora_alvo": "2026-12-17T03:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 427.6,
-     "antecedencia_efetiva_h": 2.86,
+     "antecedencia_efetiva_h": 2.56,
      "faixa_incerteza": {
       "min_cm": 333,
       "max_cm": 522,
@@ -518,14 +594,14 @@
     "nome_exibicao": "RNA MATLAB v2 N1 · igual ao 4h N1 com alvo +5 h",
     "horizonte_h": 5,
     "disponivel": true,
-    "hora_modelo": "2026-12-16T22:00",
-    "hora_alvo": "2026-12-17T03:00",
-    "nivel_base_cm": 447.0,
-    "nivel_previsto_cm": 431.7,
-    "antecedencia_efetiva_h": 2.86,
+    "hora_modelo": "2026-12-16T23:00",
+    "hora_alvo": "2026-12-17T04:00",
+    "nivel_base_cm": 443.0,
+    "nivel_previsto_cm": 427.7,
+    "antecedencia_efetiva_h": 3.56,
     "faixa_incerteza": {
-     "min_cm": 372,
-     "max_cm": 491,
+     "min_cm": 368,
+     "max_cm": 487,
      "e95_cm": 59.5,
      "situacao": "geral"
     },
@@ -541,14 +617,14 @@
      "nome_exibicao": "RNA MATLAB v2 N1 · igual ao 4h N1 com alvo +5 h",
      "horizonte_h": 5,
      "disponivel": true,
-     "hora_modelo": "2026-12-16T22:00",
-     "hora_alvo": "2026-12-17T03:00",
-     "nivel_base_cm": 447.0,
-     "nivel_previsto_cm": 431.7,
-     "antecedencia_efetiva_h": 2.86,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T04:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 427.7,
+     "antecedencia_efetiva_h": 3.56,
      "faixa_incerteza": {
-      "min_cm": 372,
-      "max_cm": 491,
+      "min_cm": 368,
+      "max_cm": 487,
       "e95_cm": 59.5,
       "situacao": "geral"
      },
@@ -559,28 +635,27 @@
   },
   "8h": {
    "horizonte_h": 8,
-   "nivel_usado": 2,
-   "modelo_usado": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
+   "nivel_usado": 1,
+   "modelo_usado": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208",
    "previsao": {
-    "modelo": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
-    "nivel_hierarquia": 2,
-    "papel": "reserva",
-    "nome_exibicao": "xgboost + GRU + ridge · todos os postos, sem Ituim e 86470800",
+    "modelo": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208",
+    "nivel_hierarquia": 1,
+    "papel": "principal",
+    "nome_exibicao": "xgboost + GRU + ridge · todos os postos, com Ituim e 86470800 (principal)",
     "horizonte_h": 8,
     "disponivel": true,
     "montante_estendido_1h": [
-     "86470800",
      "85040000",
      "86125000",
      "86390900"
     ],
     "linear_usado": "RIDGE_IMP_LJ",
-    "variacao_xgb_cm": -24.0,
-    "variacao_linear_cm": -31.0,
+    "variacao_xgb_cm": -25.3,
+    "variacao_linear_cm": -36.1,
     "xgb_entradas_faltando": [],
     "componentes_ml": {
      "XQ70": {
-      "variacao_cm": -22.6,
+      "variacao_cm": -25.3,
       "entradas_faltando": []
      },
      "GRU": {
@@ -591,12 +666,12 @@
     "hora_modelo": "2026-12-16T23:00",
     "hora_alvo": "2026-12-17T07:00",
     "nivel_base_cm": 443.0,
-    "nivel_previsto_cm": 416.9,
-    "antecedencia_efetiva_h": 6.86,
+    "nivel_previsto_cm": 413.9,
+    "antecedencia_efetiva_h": 6.56,
     "faixa_incerteza": {
      "min_cm": 303,
-     "max_cm": 530,
-     "e95_cm": 113.5,
+     "max_cm": 525,
+     "e95_cm": 110.7,
      "situacao": "geral"
     },
     "fora_do_treino": false,
@@ -610,15 +685,95 @@
      "papel": "principal",
      "nome_exibicao": "xgboost + GRU + ridge · todos os postos, com Ituim e 86470800 (principal)",
      "horizonte_h": 8,
-     "disponivel": false,
+     "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
      ],
-     "status": "estações exigidas sem leitura na hora-base (86470800)",
-     "hora_modelo": "2026-12-16T23:00"
+     "linear_usado": "RIDGE_IMP_LJ",
+     "variacao_xgb_cm": -25.3,
+     "variacao_linear_cm": -36.1,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XQ70": {
+       "variacao_cm": -25.3,
+       "entradas_faltando": []
+      },
+      "GRU": {
+       "variacao_cm": -25.3,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T07:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 413.9,
+     "antecedencia_efetiva_h": 6.56,
+     "faixa_incerteza": {
+      "min_cm": 303,
+      "max_cm": 525,
+      "e95_cm": 110.7,
+      "situacao": "geral"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::XQ70",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (q 0,7) · com Ituim e 86470800",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T07:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 417.7,
+     "antecedencia_efetiva_h": 6.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::GRU",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só GRU 72 h · nível 1",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T07:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 417.7,
+     "antecedencia_efetiva_h": 6.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::RIDGE",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só ridge com falta · com Ituim e 86470800",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T07:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 406.9,
+     "antecedencia_efetiva_h": 6.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::ML",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "xgboost + GRU · com Ituim e 86470800",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T07:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 417.7,
+     "antecedencia_efetiva_h": 6.56,
+     "status": "ok",
+     "disponivel": true
     },
     {
      "modelo": "MISTURA__SANTA_TEREZA__08h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
@@ -628,7 +783,6 @@
      "horizonte_h": 8,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -651,7 +805,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 416.9,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
       "min_cm": 303,
       "max_cm": 530,
@@ -671,7 +825,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 420.4,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -685,7 +839,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 417.7,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -699,7 +853,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 412.0,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -713,7 +867,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 419.0,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -725,7 +879,6 @@
      "horizonte_h": 8,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -748,7 +901,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 417.8,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
       "min_cm": 305,
       "max_cm": 531,
@@ -768,7 +921,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 419.2,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -782,7 +935,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 417.7,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -796,7 +949,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 415.4,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -810,7 +963,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 418.4,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -822,7 +975,6 @@
      "horizonte_h": 8,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -845,7 +997,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 421.0,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
       "min_cm": 306,
       "max_cm": 536,
@@ -865,7 +1017,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 424.6,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -879,7 +1031,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 417.7,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -893,7 +1045,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 418.4,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -907,7 +1059,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 421.1,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "status": "ok",
      "disponivel": true
     },
@@ -918,14 +1070,14 @@
      "nome_exibicao": "RNA MATLAB v2 N1",
      "horizonte_h": 8,
      "disponivel": true,
-     "hora_modelo": "2026-12-16T22:00",
-     "hora_alvo": "2026-12-17T06:00",
-     "nivel_base_cm": 447.0,
-     "nivel_previsto_cm": 421.6,
-     "antecedencia_efetiva_h": 5.86,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T07:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 415.6,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
-      "min_cm": 321,
-      "max_cm": 522,
+      "min_cm": 315,
+      "max_cm": 516,
       "e95_cm": 100.8,
       "situacao": "geral"
      },
@@ -943,7 +1095,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 412.0,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
       "min_cm": 290,
       "max_cm": 534,
@@ -960,14 +1112,14 @@
      "nome_exibicao": "RNA MATLAB v2 N3 · Santa Tereza + Ituim + usinas + chuva",
      "horizonte_h": 8,
      "disponivel": true,
-     "hora_modelo": "2026-12-16T22:00",
-     "hora_alvo": "2026-12-17T06:00",
-     "nivel_base_cm": 447.0,
-     "nivel_previsto_cm": 427.0,
-     "antecedencia_efetiva_h": 5.86,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T07:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 421.3,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
-      "min_cm": 286,
-      "max_cm": 568,
+      "min_cm": 281,
+      "max_cm": 562,
       "e95_cm": 140.6,
       "situacao": "geral"
      },
@@ -985,7 +1137,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 407.9,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
       "min_cm": 225,
       "max_cm": 591,
@@ -1006,7 +1158,7 @@
      "hora_alvo": "2026-12-17T07:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 421.3,
-     "antecedencia_efetiva_h": 6.86,
+     "antecedencia_efetiva_h": 6.56,
      "faixa_incerteza": {
       "min_cm": 237,
       "max_cm": 606,
@@ -1020,28 +1172,27 @@
   },
   "12h": {
    "horizonte_h": 12,
-   "nivel_usado": 2,
-   "modelo_usado": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
+   "nivel_usado": 1,
+   "modelo_usado": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208",
    "previsao": {
-    "modelo": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
-    "nivel_hierarquia": 2,
-    "papel": "reserva",
-    "nome_exibicao": "xgboost + GRU + ridge · todos os postos, sem Ituim e 86470800",
+    "modelo": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208",
+    "nivel_hierarquia": 1,
+    "papel": "principal",
+    "nome_exibicao": "xgboost + GRU + ridge · todos os postos, com Ituim e 86470800 (principal)",
     "horizonte_h": 12,
     "disponivel": true,
     "montante_estendido_1h": [
-     "86470800",
      "85040000",
      "86125000",
      "86390900"
     ],
     "linear_usado": "RIDGE_IMP_LJ",
-    "variacao_xgb_cm": -29.4,
-    "variacao_linear_cm": -37.2,
+    "variacao_xgb_cm": -30.2,
+    "variacao_linear_cm": -44.7,
     "xgb_entradas_faltando": [],
     "componentes_ml": {
      "XQ70": {
-      "variacao_cm": -25.6,
+      "variacao_cm": -27.2,
       "entradas_faltando": []
      },
      "GRU": {
@@ -1052,12 +1203,12 @@
     "hora_modelo": "2026-12-16T23:00",
     "hora_alvo": "2026-12-17T11:00",
     "nivel_base_cm": 443.0,
-    "nivel_previsto_cm": 411.6,
-    "antecedencia_efetiva_h": 10.86,
+    "nivel_previsto_cm": 408.4,
+    "antecedencia_efetiva_h": 10.56,
     "faixa_incerteza": {
      "min_cm": 252,
-     "max_cm": 572,
-     "e95_cm": 160.1,
+     "max_cm": 565,
+     "e95_cm": 156.3,
      "situacao": "geral"
     },
     "fora_do_treino": false,
@@ -1071,15 +1222,95 @@
      "papel": "principal",
      "nome_exibicao": "xgboost + GRU + ridge · todos os postos, com Ituim e 86470800 (principal)",
      "horizonte_h": 12,
-     "disponivel": false,
+     "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
      ],
-     "status": "estações exigidas sem leitura na hora-base (86470800)",
-     "hora_modelo": "2026-12-16T23:00"
+     "linear_usado": "RIDGE_IMP_LJ",
+     "variacao_xgb_cm": -30.2,
+     "variacao_linear_cm": -44.7,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XQ70": {
+       "variacao_cm": -27.2,
+       "entradas_faltando": []
+      },
+      "GRU": {
+       "variacao_cm": -33.2,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T11:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 408.4,
+     "antecedencia_efetiva_h": 10.56,
+     "faixa_incerteza": {
+      "min_cm": 252,
+      "max_cm": 565,
+      "e95_cm": 156.3,
+      "situacao": "geral"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::XQ70",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (q 0,7) · com Ituim e 86470800",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T11:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 415.8,
+     "antecedencia_efetiva_h": 10.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::GRU",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só GRU 72 h · nível 1",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T11:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 409.8,
+     "antecedencia_efetiva_h": 10.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::RIDGE",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só ridge com falta · com Ituim e 86470800",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T11:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 398.3,
+     "antecedencia_efetiva_h": 10.56,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_NATURAL_XQ70_GRU_RIDGEIMP__20261208::ML",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "xgboost + GRU · com Ituim e 86470800",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-16T23:00",
+     "hora_alvo": "2026-12-17T11:00",
+     "nivel_base_cm": 443.0,
+     "nivel_previsto_cm": 412.8,
+     "antecedencia_efetiva_h": 10.56,
+     "status": "ok",
+     "disponivel": true
     },
     {
      "modelo": "MISTURA__SANTA_TEREZA__12h__ALT__V4T_VIVO_XQ70_GRU_RIDGEIMP__20261208",
@@ -1089,7 +1320,6 @@
      "horizonte_h": 12,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -1112,7 +1342,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 411.6,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "faixa_incerteza": {
       "min_cm": 252,
       "max_cm": 572,
@@ -1132,7 +1362,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 417.4,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1146,7 +1376,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 409.8,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1160,7 +1390,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 405.8,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1174,7 +1404,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 413.6,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1186,7 +1416,6 @@
      "horizonte_h": 12,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -1209,7 +1438,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 414.7,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "faixa_incerteza": {
       "min_cm": 253,
       "max_cm": 577,
@@ -1229,7 +1458,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 421.4,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1243,7 +1472,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 409.8,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1257,7 +1486,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 409.3,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1271,7 +1500,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 415.6,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1283,7 +1512,6 @@
      "horizonte_h": 12,
      "disponivel": true,
      "montante_estendido_1h": [
-      "86470800",
       "85040000",
       "86125000",
       "86390900"
@@ -1306,7 +1534,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 417.7,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "faixa_incerteza": {
       "min_cm": 256,
       "max_cm": 579,
@@ -1326,7 +1554,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 426.0,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1340,7 +1568,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 409.8,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1354,7 +1582,7 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 415.9,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     },
@@ -1368,12 +1596,12 @@
      "hora_alvo": "2026-12-17T11:00",
      "nivel_base_cm": 443.0,
      "nivel_previsto_cm": 417.9,
-     "antecedencia_efetiva_h": 10.86,
+     "antecedencia_efetiva_h": 10.56,
      "status": "ok",
      "disponivel": true
     }
    ]
   }
  },
- "historico_registros": 10106
+ "historico_registros": 10126
 }
