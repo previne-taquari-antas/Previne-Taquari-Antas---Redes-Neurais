@@ -8,7 +8,7 @@
   // Onde montar a seção: barra de previsão da página (padrão) ou um contêiner da versão usuário.
   const alvo = (me && me.dataset.alvo) || '.public-prediction';
   const arq = `previsao_sombra_${local}_recente.json`;
-  const RAW = 'https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2F' + arq;
+  const RAW = 'https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/' + arq;
   const nf = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const n0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
   const ORDEM = { principal: 0, reserva: 2, componente: 1, registro_reserva_v4: 3, registro_v4: 3, sombra_horizonte: 4, controle: 5 };
