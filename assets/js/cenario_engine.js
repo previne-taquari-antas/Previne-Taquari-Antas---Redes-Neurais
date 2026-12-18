@@ -261,6 +261,41 @@
     }
     return false;
   }
+  // Node attributes are positional. A flattened or truncated list must not
+  // silently lose a gate, and two ID aliases must describe the same topology.
+  function checkRoadNodes(geometry, props, coordinates) {
+    const ls = lines(geometry), lists = {};
+    for (const field of ["node_ids", "osm_node_ids", "osm_node_tags"]) {
+      if (props[field] == null) continue;
+      const rows = geometry.type === "MultiLineString" ? props[field] : [props[field]],
+        tags = field === "osm_node_tags";
+      if (!Array.isArray(rows) || rows.length !== ls.length ||
+          rows.some((row,i) => !Array.isArray(row) || row.length !== ls[i].length))
+        throw Error(tags ? "Metadados de nós inválidos: osm_node_tags deve acompanhar cada coordenada das vias, com um objeto ou null por nó." : "node_ids deve ter um identificador por coordenada.");
+      for (const row of rows) for (const value of row) {
+        if (value == null) continue;
+        if (tags ? typeof value !== "object" || Array.isArray(value)
+          : !["string","number"].includes(typeof value) || !String(value).trim() ||
+            typeof value === "number" && !Number.isSafeInteger(value))
+          throw Error(tags ? "Metadados de nós inválidos: osm_node_tags deve acompanhar cada coordenada das vias, com um objeto ou null por nó." : "Identificador de nó inválido.");
+      }
+      lists[field] = rows;
+    }
+    const normalized = rows => rows.map(row => row.map(id => id == null ? null : String(id)));
+    if (lists.node_ids && lists.osm_node_ids &&
+        JSON.stringify(normalized(lists.node_ids)) !== JSON.stringify(normalized(lists.osm_node_ids)))
+      throw Error("node_ids e osm_node_ids descrevem conexões diferentes. Revise a base antes de importar.");
+    const ids = lists.node_ids || lists.osm_node_ids;
+    if (coordinates && ids) ids.forEach((row,j) => row.forEach((id,i) => {
+      if (id == null) return;
+      const key = String(id), position = ls[j][i], first = coordinates.get(key);
+      if (first && distance(first, position) > 0.05)
+        throw Error("Mesmo identificador OSM com coordenadas diferentes.");
+      // Keep the first reference: replacing it at every occurrence allowed
+      // small successive offsets to accumulate into a distant connection.
+      if (!first) coordinates.set(key, position);
+    }));
+  }
   function validate(input, kind, { allowEmpty = false } = {}) {
     if (!input || typeof input !== "object") throw Error("GeoJSON inválido.");
     const fs =
@@ -297,6 +332,7 @@
         "MultiPolygon",
       ],
     }[kind];
+    const roadSourceCoordinates = new Map();
     let count = 0,
       work = 0;
     function position(c) {
@@ -511,6 +547,7 @@
         );
       }
       f.properties = canonicalProperties(f.properties || {});
+      if (kind === "roads") checkRoadNodes(g, f.properties, roadSourceCoordinates);
     }
     const out = { type: "FeatureCollection", features: fs };
     if (kind === "flood") {
@@ -810,6 +847,7 @@
       // Uma ciclovia só integra a rede a pé com permissão explícita no dado.
       // Não se presume que toda ciclovia permita circulação de pedestres.
       if (type === "cycleway" && !["yes","designated","permissive","official"].includes(p.foot)) continue;
+      checkRoadNodes(f.geometry, p, sourceCoordinates);
       const geometryLines = lines(f.geometry),
         rawIds = p.node_ids ?? p.osm_node_ids;
       const nodeLists =
@@ -839,17 +877,7 @@
           l.forEach((position, i) => {
             const id = nodeIds[i];
             if (id == null) return;
-            if (
-              (typeof id !== "string" && typeof id !== "number") ||
-              String(id).trim() === "" ||
-              (typeof id === "number" && !Number.isSafeInteger(id))
-            )
-              throw Error("Identificador de nó inválido.");
             const key = coordKey(position);
-            const previous = sourceCoordinates.get(String(id));
-            if (previous && distance(previous, position) > 0.05)
-              throw Error("Mesmo identificador OSM com coordenadas diferentes.");
-            sourceCoordinates.set(String(id), position);
             if (nodeBarrier(tags?.[i] || {}, options))
               barriers.push({ type: "Feature", properties: tags[i], geometry: { type: "Point", coordinates: position },
                 sourceId: String(id), grade, bridge: !!bridge, tunnel: !!tunnel });
