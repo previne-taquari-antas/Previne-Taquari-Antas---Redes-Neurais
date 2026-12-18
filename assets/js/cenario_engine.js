@@ -288,12 +288,19 @@
     const ids = lists.node_ids || lists.osm_node_ids;
     if (coordinates && ids) ids.forEach((row,j) => row.forEach((id,i) => {
       if (id == null) return;
-      const key = String(id), position = ls[j][i], first = coordinates.get(key);
-      if (first && distance(first, position) > 0.05)
-        throw Error("Mesmo identificador OSM com coordenadas diferentes.");
-      // Keep the first reference: replacing it at every occurrence allowed
-      // small successive offsets to accumulate into a distant connection.
-      if (!first) coordinates.set(key, position);
+      const key = String(id), position = ls[j][i], signature = position[0]+","+position[1],
+        record = coordinates.records.get(key);
+      if (record?.seen.has(signature)) return;
+      // Compare all distinct positions, so acceptance cannot depend on which
+      // road was imported or sorted first. Exact repeated coordinates are O(1).
+      for (const previous of record?.points || []) {
+        if (++coordinates.work > 2000000)
+          throw Error("Metadados de nós muito complexos. Revise identificadores repetidos com coordenadas diferentes.");
+        if (distance(previous, position) > 0.05)
+          throw Error("Mesmo identificador OSM com coordenadas diferentes.");
+      }
+      if (record) { record.points.push(position); record.seen.add(signature); }
+      else coordinates.records.set(key, {points:[position],seen:new Set([signature])});
     }));
   }
   function validate(input, kind, { allowEmpty = false } = {}) {
@@ -332,7 +339,7 @@
         "MultiPolygon",
       ],
     }[kind];
-    const roadSourceCoordinates = new Map();
+    const roadSourceCoordinates = {records:new Map(),work:0};
     let count = 0,
       work = 0;
     function position(c) {
@@ -836,7 +843,7 @@
       .map(type => String(type).trim().toLowerCase()).filter(Boolean);
     const terminals = new Set(),
       sourceJunctions = new Map(),
-      gradeGroups = new Map(), sourceCoordinates = new Map(), barriers = [];
+      gradeGroups = new Map(), sourceCoordinates = {records:new Map(),work:0}, barriers = [];
     const coordKey = (p) => p.map((v) => v.toFixed(7)).join(",");
     for (const f of features) {
       const p = canonicalProperties(f.properties || {}),
