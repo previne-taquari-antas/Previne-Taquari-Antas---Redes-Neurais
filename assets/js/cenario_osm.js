@@ -435,11 +435,13 @@
 
   const caixaTxt = ([w, s, e, n]) =>
     `(${s.toFixed(6)},${w.toFixed(6)},${n.toFixed(6)},${e.toFixed(6)})`;
-  // só linhas e margens de rio: a relação de um rio grande traria o rio inteiro, de fora da área.
-  // geom(caixa) corta a geometria na caixa, pelo mesmo motivo.
-  // rios: só etiquetas e geometria (a lista de nós não é usada; a resposta fica cerca de 20% menor)
+  // Water areas may be mapped as multipolygons (including islands). Select
+  // those areas and crop their geometry to the same box; do not recurse into
+  // a type=waterway relation describing an entire river network.
+  // Ways only need tags/geometry. Relations require body output to retain
+  // member roles and cropped member geometries; tags output omits members.
   const RIOS = (bb) =>
-    `(way["waterway"~"^(river|stream|canal)$"]${bb};way["natural"="water"]["water"~"^(river|canal)$"]${bb};way["waterway"="riverbank"]${bb};);out tags geom${bb};`;
+    `(way["waterway"~"^(river|stream|canal)$"]${bb};way["natural"="water"]["water"~"^(river|canal)$"]${bb};way["waterway"="riverbank"]${bb};);out tags geom${bb};(relation["type"="multipolygon"]["natural"="water"]["water"~"^(river|canal)$"]${bb};relation["type"="multipolygon"]["waterway"="riverbank"]${bb};);out body geom${bb};`;
   // ruas e edificações da caixa; com caixaRios, os rios vêm no mesmo pedido (menos idas ao servidor)
   function consulta(caixa, caixaRios) {
     const bb = caixaTxt(caixa);
@@ -979,17 +981,28 @@
         if (x >= 0 && y >= 0 && x < largura && y < altura)
           target[y * largura + x] = 1;
       };
+    function clipLine(x0,y0,x1,y1) {
+      if (![x0,y0,x1,y1].every(Number.isFinite)) return null;
+      const dx=x1-x0,dy=y1-y0;let lo=0,hi=1;
+      for (const [p,q] of [[-dx,x0],[dx,largura-x0],[-dy,y0],[dy,altura-y0]]) {
+        if (p===0) { if(q<0)return null; continue; }
+        const t=q/p;
+        if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);
+        if(lo>hi)return null;
+      }
+      return [x0+lo*dx,y0+lo*dy,x0+hi*dx,y0+hi*dy];
+    }
     function linha(g, target = m) {
       // pontos fora da caixa vêm vazios: o trecho que sai da área não é ligado em linha reta
       const pts = g;
       for (let i = 1; i < pts.length; i++) {
         if (!pts[i - 1] || !pts[i]) continue;
-        const x0 = cx(pts[i - 1].lon),
-          y0 = cy(pts[i - 1].lat),
-          x1 = cx(pts[i].lon),
-          y1 = cy(pts[i].lat),
+        // Work only on the visible segment. A distant source vertex must not
+        // make a river crossing this raster disappear at a sampling cutoff.
+        const clipped=clipLine(cx(pts[i-1].lon),cy(pts[i-1].lat),cx(pts[i].lon),cy(pts[i].lat));
+        if(!clipped)continue;
+        const [x0,y0,x1,y1]=clipped,
           passos = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2));
-        if (passos > 20000) continue;
         for (let k = 0; k <= passos; k++)
           marca(x0 + ((x1 - x0) * k) / passos, y0 + ((y1 - y0) * k) / passos, target);
       }

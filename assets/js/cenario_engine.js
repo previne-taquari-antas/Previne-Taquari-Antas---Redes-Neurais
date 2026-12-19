@@ -204,7 +204,14 @@
   const NOT_DWELLING = new Set(["roof", "garage", "garages", "carport", "shed", "ruins", "construction",
     "parking", "storage_tank", "silo", "greenhouse", "bunker", "toilets", "transformer_tower",
     "service", "water_tower", "tank", "kiosk", "bridge", "cowshed", "sty", "barn", "stable", "farm_auxiliary"]);
+  function zeroPopulation(props = {}) {
+    const raw = props.pessoas ?? props.population ?? props.ocupantes;
+    return raw === 0 || typeof raw === "string" && raw.trim() !== "" && Number(raw) === 0;
+  }
   function notDwelling(props = {}) {
+    // A municipal register may explicitly record a vacant building. It has
+    // known zero demand, even when its footprint intersects the flood.
+    if (zeroPopulation(props)) return true;
     if ((props.pessoas ?? props.population ?? props.ocupantes) != null) return false;
     return NOT_DWELLING.has(String(props.building || "").toLowerCase());
   }
@@ -1511,7 +1518,8 @@
         props = f.properties || {},
         raw = props.pessoas ?? props.population ?? props.ocupantes,
         n = raw == null ? Number(o.peoplePerBuilding) * householdsIn(f) : Number(raw);
-      if (!Number.isFinite(n) || n <= 0)
+      if (raw != null && !(typeof raw === "number" || typeof raw === "string" && raw.trim() !== "") ||
+          !Number.isFinite(n) || n < 0 || n === 0 && !zeroPopulation(props))
         throw Error("População inválida na edificação " + (i + 1));
       return {
         id: String(f.id ?? props.id ?? i + 1),
