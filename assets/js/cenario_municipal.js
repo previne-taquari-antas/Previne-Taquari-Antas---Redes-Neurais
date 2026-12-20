@@ -106,6 +106,15 @@
     }
     $("autoLevel").value = $("handLevel").value;
   }
+  // These are uncommitted editing tools, not saved scenario parameters.
+  function clearEditingDrafts() {
+    for (const id of ["source", "pointLatitude", "pointLongitude"]) {
+      $(id).value = "";
+      $(id).setCustomValidity("");
+    }
+    $("coordinateKind").value = "blocks";
+    $("drawKind").value = "blockLine";
+  }
   const importOperations = new Map();
   let terrainReadOperation = 0;
   let placeSearchOperation = 0;
@@ -1656,7 +1665,8 @@
   }
   function validFields() {
     const invalid = [...document.querySelectorAll("input, select")].find(
-      (input) => !input.disabled && !input.closest("#buildingInspector") && !input.checkValidity(),
+      (input) => !input.disabled && !input.closest("#buildingInspector") &&
+        !["pointLatitude", "pointLongitude"].includes(input.id) && !input.checkValidity(),
     );
     if (!invalid) return true;
     for (
@@ -2347,6 +2357,7 @@
         const data = await fileJSON(e.target.files[0], true);
         assertRevision(revision);
         const candidate = validatedScenario(data), { layers, terrain } = candidate;
+        clearEditingDrafts();
         for (const [id, value] of Object.entries(candidate.options)) {
           if ($(id).type === "checkbox") $(id).checked = value;
           else $(id).value = value;
@@ -2391,6 +2402,7 @@
     clearPendingTerrain();
     forgetHand();
     restoreDefaults();
+    clearEditingDrafts();
     $("placeQuery").value = "";
     nomeAuto = "";
     invalidate();
@@ -2619,6 +2631,7 @@
         idx = Object.fromEntries(d.casas_campos.map((k, i) => [k, i]));
       assertRevision(revision);
       restoreDefaults();
+      clearEditingDrafts();
       state.downloadAreas = {};
       state.generatedFloodArea = null;
       forgetHand();
@@ -2772,7 +2785,13 @@
       );
     if (keys.VerticalUnitsGeoKey != null && keys.VerticalUnitsGeoKey !== 9001)
       throw Error("O GeoTIFF declara uma unidade vertical diferente de metros. Converta as cotas para metros antes de importar.");
-    const directory = im.getFileDirectory(), matrix = directory.ModelTransformation,
+    const directory = im.getFileDirectory();
+    // The importer has no band selector. Colour channels/palette indices and
+    // a silently selected band of a multiband image are not elevation data.
+    if ((directory.SamplesPerPixel ?? 1) !== 1 ||
+      ![0, 1].includes(directory.PhotometricInterpretation ?? 1))
+      throw Error("Use um GeoTIFF com uma única banda de elevação em metros. Imagens coloridas ou com paleta não são MDT; em arquivos com várias bandas, exporte somente a banda de cotas.");
+    const matrix = directory.ModelTransformation,
       invalidBand = () => Error("Metadados de escala e deslocamento inválidos no GeoTIFF. Use valores finitos e cotas resultantes em metros.");
     let band;
     try {

@@ -8,6 +8,7 @@
   const N = "([\\d.,]+)";
   // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
   const AVANCADO = [
+    ["Use um GeoTIFF com uma única banda de elevação em metros. Imagens coloridas ou com paleta não são MDT; em arquivos com várias bandas, exporte somente a banda de cotas.", "Use a GeoTIFF with a single elevation band in metres. Colour or palette images are not terrain models; for multiband files, export only the elevation band.", "Use un GeoTIFF con una única banda de elevación en metros. Las imágenes de color o con paleta no son MDT; en archivos con varias bandas, exporte solo la banda de cotas."],
     ["Metadados de escala e deslocamento inválidos no GeoTIFF. Use valores finitos e cotas resultantes em metros.", "Invalid GeoTIFF scale or offset metadata. Use finite values and resulting elevations in metres.", "Metadatos de escala o desplazamiento GeoTIFF inválidos. Use valores finitos y cotas resultantes en metros."],
     ["A unidade vertical declarada na banda do GeoTIFF não é reconhecida como metro. Converta as cotas para metros antes de importar.", "The vertical unit declared for the GeoTIFF band is not recognized as metres. Convert elevations to metres before importing.", "La unidad vertical declarada en la banda GeoTIFF no se reconoce como metro. Convierta las cotas a metros antes de importar."],
     ["Registrar ponto por coordenadas (também por teclado)", "Register a point by coordinates (also using the keyboard)", "Registrar punto por coordenadas (también con el teclado)"],
