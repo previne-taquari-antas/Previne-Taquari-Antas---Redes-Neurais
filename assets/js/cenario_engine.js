@@ -310,6 +310,18 @@
       else coordinates.records.set(key, {points:[position],seen:new Set([signature])});
     }));
   }
+  function capacityValues(props, fallbackName = "Destino") {
+    const raw = Object.hasOwn(props, "capacidade") ? props.capacidade : props.capacity,
+      rawOcc = Object.hasOwn(props, "ocupacao") ? props.ocupacao : props.occupancy,
+      parse = value => value == null || typeof value === "string" && !value.trim() ? null
+        : ["number","string"].includes(typeof value) ? Number(value) : NaN,
+      cap = parse(raw), occ = parse(rawOcc);
+    if (cap !== null && (!Number.isInteger(cap) || cap < 0) ||
+        occ !== null && (!Number.isInteger(occ) || occ < 0) ||
+        cap !== null && occ !== null && occ > cap)
+      throw Error("Capacidade/ocupação inválida: " + String(props.nome || props.name || fallbackName));
+    return {cap,occ};
+  }
   function validate(input, kind, { allowEmpty = false } = {}) {
     if (!input || typeof input !== "object") throw Error("GeoJSON inválido.");
     const fs =
@@ -536,7 +548,7 @@
       }
       return rings;
     }
-    for (const f of fs) {
+    for (const [featureIndex, f] of fs.entries()) {
       if (
         !f ||
         f.type !== "Feature" ||
@@ -562,6 +574,7 @@
       }
       f.properties = canonicalProperties(f.properties || {});
       if (kind === "roads") checkRoadNodes(g, f.properties, roadSourceCoordinates);
+      if (kind === "destinations") capacityValues(f.properties, "Destino " + (featureIndex+1));
     }
     const out = { type: "FeatureCollection", features: fs };
     if (kind === "flood") {
@@ -1548,19 +1561,10 @@
       const p = representative(f.geometry),
         props = f.properties || {},
         s = snap(p, props),
-        raw = Object.hasOwn(props, "capacidade") ? props.capacidade : props.capacity,
-        cap = raw == null || raw === "" ? null : Number(raw),
-        rawOcc = Object.hasOwn(props, "ocupacao") ? props.ocupacao : props.occupancy,
-        occ = rawOcc == null || rawOcc === "" ? null : Number(rawOcc),
         name = String(
           props.nome || props.name || "Destino " + (destinations.length + 1),
-        );
-      if (
-        (cap !== null && (!Number.isInteger(cap) || cap < 0)) ||
-        (occ !== null && (!Number.isInteger(occ) || occ < 0)) ||
-        (cap !== null && occ !== null && occ > cap)
-      )
-        throw Error("Capacidade/ocupação inválida: " + name);
+        ),
+        {cap,occ} = capacityValues(props, name);
       if (!safe(p) || s.node < 0) {
         rejected.push({
           name,

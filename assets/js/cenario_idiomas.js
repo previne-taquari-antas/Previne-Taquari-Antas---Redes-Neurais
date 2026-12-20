@@ -369,6 +369,7 @@
   ];
   const literal = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const FRASES = [
+    ["Capacidade/ocupação inválida: (.+)", "Invalid capacity/occupancy: $1", "Capacidad/ocupación no válida: $1"],
     [N + " contornos estimados por imagens complementam a base\\. A contagem de pessoas depende da cobertura e dos atributos das edificações; confirme em campo\\.", "$1 image-derived footprints supplement the dataset. Population counts depend on building coverage and attributes; verify on site.", "$1 contornos estimados por imágenes complementan la base. La cantidad de personas depende de la cobertura y los atributos de los edificios; compruebe en campo."],
     ["Buscando edificações ausentes: " + N + " contornos recebidos…", "Finding missing buildings: $1 footprints received…", "Buscando edificios ausentes: $1 contornos recibidos…"],
     [N + " contornos adicionados; " + N + " sobrepostos ou repetidos não foram adicionados; " + N + " contornos inválidos descartados\\.", "$1 footprints added; $2 overlapping or repeated footprints withheld; $3 invalid footprints discarded.", "$1 contornos añadidos; $2 superpuestos o repetidos no se añadieron; $3 contornos inválidos descartados."],
