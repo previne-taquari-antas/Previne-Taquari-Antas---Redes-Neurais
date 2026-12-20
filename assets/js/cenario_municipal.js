@@ -1,5 +1,9 @@
 "use strict";
 (() => {
+  const layoutOverrides = document.createElement("style");
+  layoutOverrides.id = "municipal-layout-overrides";
+  layoutOverrides.textContent = "fieldset{min-inline-size:0;min-width:0;max-inline-size:100%}#blockList{min-width:0;max-width:100%}#blockList li,#blockList strong,#blockList small{overflow-wrap:anywhere;word-break:break-word}";
+  document.head.append(layoutOverrides);
   // idioma do fluxo principal (assets/js/cenario_idiomas.js); sem o arquivo, fica em português
   const I = window.CenarioIdioma || {
     tr: (t) => t,
@@ -1101,7 +1105,7 @@
       while (fila.length && !(sinal && sinal.aborted)) {
         const [c, nivel] = fila.shift();
         try {
-          partes.push(O.deMapa(await pega(O.urlMapa(c), {}, 60, sinal)));
+          partes.push(await pega(O.urlMapa(c), {}, 60, sinal));
           feitos++;
           aviso(feitos, total);
         } catch (err) {
@@ -1121,7 +1125,7 @@
       throw err;
     });
     if (para.signal.aborted) throw Error("cancelado");
-    return O.junta(partes);
+    return O.juntaMapa(partes);
   }
 
   const vaiPara = ([w, s, e, n]) =>
@@ -2768,7 +2772,39 @@
       );
     if (keys.VerticalUnitsGeoKey != null && keys.VerticalUnitsGeoKey !== 9001)
       throw Error("O GeoTIFF declara uma unidade vertical diferente de metros. Converta as cotas para metros antes de importar.");
-    const directory = im.getFileDirectory(), matrix = directory.ModelTransformation;
+    const directory = im.getFileDirectory(), matrix = directory.ModelTransformation,
+      invalidBand = () => Error("Metadados de escala e deslocamento inválidos no GeoTIFF. Use valores finitos e cotas resultantes em metros.");
+    let band;
+    try {
+      band = typeof im.getGDALMetadata === "function" ? im.getGDALMetadata(0) || {} : {};
+      // GDAL may give a band role a custom item name. Prefer the declared
+      // role over an ordinary metadata key with a similar name.
+      if (typeof directory.GDAL_METADATA === "string" && typeof DOMParser !== "undefined") {
+        const xml = new DOMParser().parseFromString(directory.GDAL_METADATA.replace(/\0+$/, ""), "text/xml"), roles = {};
+        if (xml.getElementsByTagName("parsererror").length) throw invalidBand();
+        band = {...band};
+        for (const item of xml.getElementsByTagName("Item")) {
+          if (item.getAttribute("sample") !== "0") continue;
+          const role = (item.getAttribute("role") || "").trim().toUpperCase(), name = item.getAttribute("name");
+          if (role && ["SCALE","OFFSET","UNITTYPE"].includes(name)) delete band[name];
+          if (!["SCALE","OFFSET","UNITTYPE"].includes(role)) continue;
+          const value = item.textContent.trim();
+          if (Object.hasOwn(roles,role) && roles[role] !== value) throw invalidBand();
+          roles[role] = value;
+        }
+        band = {...band,...roles};
+      }
+    } catch (_) { throw invalidBand(); }
+    const coefficient = (key, fallback) => {
+      const value = band[key];
+      if (value == null) return fallback;
+      if (!["number","string"].includes(typeof value) || typeof value === "string" && !value.trim() || !Number.isFinite(Number(value)))
+        throw invalidBand();
+      return Number(value);
+    }, sampleScale = coefficient("SCALE",1), sampleOffset = coefficient("OFFSET",0),
+      bandUnit = String(band.UNITTYPE || "").trim().toLowerCase();
+    if (bandUnit && !["m","meter","meters","metre","metres"].includes(bandUnit))
+      throw Error("A unidade vertical declarada na banda do GeoTIFF não é reconhecida como metro. Converta as cotas para metros antes de importar.");
     if (matrix && (matrix[1] !== 0 || matrix[4] !== 0 || !Number.isFinite(matrix[0]) || !matrix[0] ||
       !Number.isFinite(matrix[5]) || !matrix[5] ||
       matrix[12] !== 0 || matrix[13] !== 0 || matrix[15] !== 1))
@@ -2847,7 +2883,12 @@
     const values = Array.from({ length: width * height }, (_, i) => {
       const x = i % width, y = Math.floor(i / width),
         v = rasters[0][(flipY ? height - 1 - y : y) * width + (flipX ? width - 1 - x : x)];
-      return Number.isFinite(v) && v !== nodata ? v : NaN;
+      // NoData is a raw sample value; applying an offset first would turn a
+      // sentinel (or a missing sample with scale zero) into a false elevation.
+      if (!Number.isFinite(v) || v === nodata) return NaN;
+      const elevation = v * sampleScale + sampleOffset;
+      if (!Number.isFinite(elevation)) throw invalidBand();
+      return elevation;
     });
     if (!values.some(Number.isFinite))
       throw Error("O recorte do GeoTIFF está sem cotas válidas (NoData). Selecione outra área ou importe um MDT com cobertura válida.");
@@ -2863,6 +2904,7 @@
       sourceRasterType: point ? "PixelIsPoint" : "PixelIsArea",
       sourceAxisDirections: { x: flipX ? "west" : "east", y: flipY ? "north" : "south" },
       resampling: "none",
+      sourceElevationTransform: {scale:sampleScale,offset:sampleOffset,unit:bandUnit || null,appliedToValues:true},
     };
   }
   async function materializePendingTerrain() {

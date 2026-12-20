@@ -8,6 +8,13 @@
   const N = "([\\d.,]+)";
   // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
   const AVANCADO = [
+    ["Metadados de escala e deslocamento inválidos no GeoTIFF. Use valores finitos e cotas resultantes em metros.", "Invalid GeoTIFF scale or offset metadata. Use finite values and resulting elevations in metres.", "Metadatos de escala o desplazamiento GeoTIFF inválidos. Use valores finitos y cotas resultantes en metros."],
+    ["A unidade vertical declarada na banda do GeoTIFF não é reconhecida como metro. Converta as cotas para metros antes de importar.", "The vertical unit declared for the GeoTIFF band is not recognized as metres. Convert elevations to metres before importing.", "La unidad vertical declarada en la banda GeoTIFF no se reconoce como metro. Convierta las cotas a metros antes de importar."],
+    ["Registrar ponto por coordenadas (também por teclado)", "Register a point by coordinates (also using the keyboard)", "Registrar punto por coordenadas (también con el teclado)"],
+    ["Tipo de ponto", "Point type", "Tipo de punto"],
+    ["Preencher com o centro do mapa", "Fill with the map centre", "Completar con el centro del mapa"],
+    ["Registrar ponto por coordenadas", "Register point by coordinates", "Registrar punto por coordenadas"],
+
     ["Este navegador não consegue ler ZIP compactado. Atualize o navegador ou importe GeoJSON convertido para WGS84.", "This browser cannot read compressed ZIP files. Update the browser or import GeoJSON converted to WGS84.", "Este navegador no puede leer ZIP comprimidos. Actualice el navegador o importe GeoJSON convertido a WGS84."],
     ["Para GeoTIFF, use Importar meu MDT na etapa 1. O limite vetorial de 25 MB não se aplica ao MDT.", "For GeoTIFF, use Import my terrain model in step 1. The 25 MB vector limit does not apply to terrain models.", "Para GeoTIFF, use Importar mi MDT en el paso 1. El límite vectorial de 25 MB no se aplica al MDT."],
     ["Arquivo vetorial excede 25 MB. GeoTIFF deve ser importado na etapa 1, sem esse limite.", "The vector file exceeds 25 MB. Import GeoTIFF in step 1, without this vector limit.", "El archivo vectorial supera los 25 MB. Importe GeoTIFF en el paso 1, sin este límite vectorial."],

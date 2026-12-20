@@ -672,6 +672,11 @@
     }
     return { osm3s: json.osm3s, elements };
   }
+  // The map API may return a relation in several tiles, with different member
+  // ways/nodes present in each. Reconstruct geometry only after their union.
+  function juntaMapa(partes) {
+    return deMapa(junta(partes));
+  }
 
   // O OpenStreetMap tem geometrias com defeito (um prédio cujo contorno se cruza, por exemplo) e uma só
   // não pode derrubar o download inteiro. valida(fc) é a validação da página, que lança erro.
@@ -1206,6 +1211,7 @@
     validaCaixa,
     consulta,
     converte,
+    juntaMapa,
     urlLugar,
     lugares,
     urlRelacao,
