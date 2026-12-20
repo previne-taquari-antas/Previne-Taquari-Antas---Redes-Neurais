@@ -1,13 +1,13 @@
 {
  "modo": "ao_vivo",
- "gerado_em": "2026-12-19T22:00:00",
- "hora_modelo": "2026-12-19T22:00:00",
- "hora_alvo": "2026-12-20T00:00:00",
- "consultado_em": "2026-12-19T23:42:07",
+ "gerado_em": "2026-12-19T23:48:15.788179",
+ "hora_modelo": null,
+ "hora_alvo": null,
+ "consultado_em": "2026-12-19T23:48:15",
  "telemetria_ultima_em": "2026-12-19T22:45:00",
  "telemetria_ultima_nivel_cm": 344,
  "telemetria_raw_rejeitada": null,
- "idade_telemetria_min": 57,
+ "idade_telemetria_min": 63,
  "status_dados": "consulta ANA instavel; exibindo ultima previsao valida",
  "estacao": "86472600",
  "local": "Santa Tereza",
@@ -51,11 +51,11 @@
  "input_grade": "hourly_exact",
  "bankfull_cm": 1500,
  "hand_zero_cm": 160,
- "nivel_modelo_cm": 325,
+ "nivel_modelo_cm": null,
  "nivel_rio_agora_cm": 344,
  "nivel_rio_agora_em": "2026-12-19T22:45:00",
- "nivel_atual_cm": 325,
- "nivel_previsto_cm": 358,
+ "nivel_atual_cm": null,
+ "nivel_previsto_cm": null,
  "inputs_total": 15,
  "inputs_faltantes_n": 0,
  "inputs_faltantes": [],
@@ -69,12 +69,12 @@
    "fonte": "SGB/ANA - Hidrotelemetria",
    "tipo_dado": "leitura_observada_da_regua",
    "unidade": "cm",
-   "horas_modelo_disponiveis": 765,
+   "horas_modelo_disponiveis": 764,
    "ultima_hora_modelo": "2026-12-19T22:45",
    "ultima_hora_modelo_nivel_cm": 344,
    "ultima_leitura_bruta": "2026-12-19T22:45",
    "ultima_leitura_bruta_nivel_cm": 344,
-   "idade_leitura_min": 57,
+   "idade_leitura_min": 63,
    "qc_status": "NORMAL",
    "qc_fora_faixa_n": 0,
    "qc_ultima_fora_faixa": null,
@@ -92,12 +92,12 @@
    "fonte": "SGB/ANA - Hidrotelemetria",
    "tipo_dado": "leitura_observada_da_regua",
    "unidade": "cm",
-   "horas_modelo_disponiveis": 764,
-   "ultima_hora_modelo": "2026-12-19T22:30",
-   "ultima_hora_modelo_nivel_cm": 499,
-   "ultima_leitura_bruta": "2026-12-19T22:30",
-   "ultima_leitura_bruta_nivel_cm": 499,
-   "idade_leitura_min": 72,
+   "horas_modelo_disponiveis": 0,
+   "ultima_hora_modelo": null,
+   "ultima_hora_modelo_nivel_cm": null,
+   "ultima_leitura_bruta": null,
+   "ultima_leitura_bruta_nivel_cm": null,
+   "idade_leitura_min": null,
    "qc_status": "NORMAL",
    "qc_fora_faixa_n": 0,
    "qc_ultima_fora_faixa": null,
@@ -314,635 +314,16 @@
    ]
   }
  ],
- "status": "aguardando nova telemetria",
+ "status": "sem hora valida: dependencias temporais atrasadas ou ausentes",
  "aviso": "EXPERIMENTAL - nao e alerta oficial. RNA 4h V11 em cascata com a RNA 2h principal, acompanhada prospectivamente. RNA 2h em teste; 8h V001/V002 suspensas. Em paralelo ao SGB/SACE.",
- "disponivel": true,
- "delta_previsto_cm": 32.8,
- "input_values_cm": [
-  325.0,
-  57.0,
-  105.0,
-  108.0,
-  9.0,
-  52.0,
-  61.0,
-  70.0,
-  82.0,
-  500.0,
-  2.0,
-  16.0,
-  158.0,
-  24.0,
-  1.0
- ],
+ "disponivel": false,
  "auditoria_inputs": {
-  "status": "NORMAL",
-  "formula_conferida_com_montador": true,
+  "status": "INVALIDO",
+  "motivo": "nenhuma hora-base passou a auditoria da grade temporal e cobertura dos inputs",
   "n_inputs": 15,
-  "n_exatos": 15,
-  "n_interpolados": 0,
-  "n_vizinhos_mais_proximos": 0,
-  "n_inputs_nao_exatos": 0,
-  "n_inputs_atrasados": 0,
-  "n_inputs_ausentes": 0,
-  "n_inputs_fora_faixa": 0,
-  "idade_max_input_min": 0.0,
-  "regra_atraso": "ATENCAO quando qualquer dependencia nao e EXATO na mesma hora-base; INVALIDO quando falta ou sai da faixa plausivel qualquer dependencia",
-  "faixa_plausivel_cm": [
-   -500.0,
-   5000.0
-  ],
-  "contrato_temporal": "15 inputs do modelo 2h em grade horaria exata, todos na mesma hora-base; interpolacao/vizinho nao entra na selecao do modelo",
-  "definicao_aceleracao": {
-   "padrao": "A_h(t) = [N(t)-N(t-1h)] - [N(t-h)-N(t-(h+1)h)]",
-   "input_15_excel": "A-20h LJ = [N(t)-N(t-1h)] - [N(t-19h)-N(t-20h)]",
-   "fonte": "modelo_2h_novo.xlsx / DADOS_FORM"
-  },
-  "inputs": [
-   {
-    "indice": 1,
-    "rotulo": "Santa Tereza - nivel atual (D0h)",
-    "tipo": "nivel",
-    "estacao": "86472600",
-    "janela_h": 0,
-    "valor_cm": 325.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 2,
-    "rotulo": "Santa Tereza - D-1h",
-    "tipo": "dif",
-    "estacao": "86472600",
-    "janela_h": 1,
-    "valor_cm": 57.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 3,
-    "rotulo": "Santa Tereza - D-2h",
-    "tipo": "dif",
-    "estacao": "86472600",
-    "janela_h": 2,
-    "valor_cm": 105.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 2,
-      "horario_solicitado": "2026-12-19T20:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T20:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 4,
-    "rotulo": "Santa Tereza - D-4h",
-    "tipo": "dif",
-    "estacao": "86472600",
-    "janela_h": 4,
-    "valor_cm": 108.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 4,
-      "horario_solicitado": "2026-12-19T18:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T18:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 5,
-    "rotulo": "Santa Tereza - aceleracao A-1h",
-    "tipo": "acel",
-    "estacao": "86472600",
-    "janela_h": 1,
-    "valor_cm": 9.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 2,
-      "horario_solicitado": "2026-12-19T20:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T20:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 6,
-    "rotulo": "Santa Tereza - aceleracao A-2h",
-    "tipo": "acel",
-    "estacao": "86472600",
-    "janela_h": 2,
-    "valor_cm": 52.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 2,
-      "horario_solicitado": "2026-12-19T20:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T20:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 3,
-      "horario_solicitado": "2026-12-19T19:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T19:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 7,
-    "rotulo": "Santa Tereza - aceleracao A-4h",
-    "tipo": "acel",
-    "estacao": "86472600",
-    "janela_h": 4,
-    "valor_cm": 61.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 4,
-      "horario_solicitado": "2026-12-19T18:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T18:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 5,
-      "horario_solicitado": "2026-12-19T17:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T17:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 8,
-    "rotulo": "Santa Tereza - aceleracao A-8h",
-    "tipo": "acel",
-    "estacao": "86472600",
-    "janela_h": 8,
-    "valor_cm": 70.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 8,
-      "horario_solicitado": "2026-12-19T14:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T14:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 9,
-      "horario_solicitado": "2026-12-19T13:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T13:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 9,
-    "rotulo": "Santa Tereza - aceleracao A-12h",
-    "tipo": "acel",
-    "estacao": "86472600",
-    "janela_h": 12,
-    "valor_cm": 82.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 12,
-      "horario_solicitado": "2026-12-19T10:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T10:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 13,
-      "horario_solicitado": "2026-12-19T09:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T09:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 10,
-    "rotulo": "Linha Jose Julio - nivel atual",
-    "tipo": "nivel",
-    "estacao": "86472000",
-    "janela_h": 0,
-    "valor_cm": 500.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 11,
-    "rotulo": "Linha Jose Julio - D-1h",
-    "tipo": "dif",
-    "estacao": "86472000",
-    "janela_h": 1,
-    "valor_cm": 2.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 12,
-    "rotulo": "Linha Jose Julio - D-2h",
-    "tipo": "dif",
-    "estacao": "86472000",
-    "janela_h": 2,
-    "valor_cm": 16.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 2,
-      "horario_solicitado": "2026-12-19T20:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T20:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 13,
-    "rotulo": "Linha Jose Julio - D-5h",
-    "tipo": "dif",
-    "estacao": "86472000",
-    "janela_h": 5,
-    "valor_cm": 158.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 5,
-      "horario_solicitado": "2026-12-19T17:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T17:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 14,
-    "rotulo": "Linha Jose Julio - aceleracao A-12h",
-    "tipo": "acel",
-    "estacao": "86472000",
-    "janela_h": 12,
-    "valor_cm": 24.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 12,
-      "horario_solicitado": "2026-12-19T10:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T10:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 13,
-      "horario_solicitado": "2026-12-19T09:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T09:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   },
-   {
-    "indice": 15,
-    "rotulo": "Linha Jose Julio - aceleracao A-20h",
-    "tipo": "acel",
-    "estacao": "86472000",
-    "janela_h": 20,
-    "valor_cm": 1.0,
-    "dependencias": [
-     {
-      "atraso_h": 0,
-      "horario_solicitado": "2026-12-19T22:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T22:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 1,
-      "horario_solicitado": "2026-12-19T21:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T21:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 19,
-      "horario_solicitado": "2026-12-19T03:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T03:00"
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "atraso_h": 20,
-      "horario_solicitado": "2026-12-19T02:00",
-      "metodo": "EXATO",
-      "horarios_usados": [
-       "2026-12-19T02:00"
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "idade_max_min": 0.0
-   }
-  ],
-  "definicao_diferenca": "D_h(t) = N(t) - N(t-h)",
-  "input_grade": "hourly_exact",
-  "input_grade_principal": "MINUTO = 0"
+  "contrato_temporal": "hourly_exact_v1"
  },
- "passos": [
-  [
-   "2026-12-19T22:00:00",
-   344,
-   358
-  ]
- ],
- "proxima_base_diagnostico": {
-  "hora": "2026-12-19T23:00",
-  "pronta": false,
-  "inputs_faltantes_n": 0,
-  "inputs_faltantes": [],
-  "auditoria_status": "ATENCAO",
-  "n_inputs_nao_exatos": 15,
-  "leituras_horarias_nao_exatas_n": 2,
-  "leituras_horarias_nao_exatas": [
-   {
-    "estacao": "86472600",
-    "hora": "2026-12-19T23:00",
-    "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-    "horarios_vizinhos": [
-     "2026-12-19T22:45"
-    ],
-    "nao_aceito_pela_rna": true
-   },
-   {
-    "estacao": "86472000",
-    "hora": "2026-12-19T23:00",
-    "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-    "horarios_vizinhos": [
-     "2026-12-19T22:30"
-    ],
-    "nao_aceito_pela_rna": true
-   }
-  ]
- },
+ "proxima_base_diagnostico": null,
  "auditoria": {
   "n_total": 404,
   "modelo": "009_alt_STZ_2H_R09_T10-15-16_V1-5-12-17-21",
@@ -1273,7 +654,7 @@
   ]
  },
  "qualidade_ao_vivo": {
-  "status": "NORMAL",
+  "status": "DADO_INVALIDO_REVISAR",
   "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
   "mae_24h_cm": 3.3,
   "maior_erro_abs_24h_cm": 12.0,
@@ -1282,15 +663,15 @@
  "horizontes": {
   "2h": {
    "modo": "ao_vivo",
-   "gerado_em": "2026-12-19T22:00:00",
-   "hora_modelo": "2026-12-19T22:00:00",
-   "hora_alvo": "2026-12-20T00:00:00",
-   "consultado_em": "2026-12-19T23:42:07",
+   "gerado_em": "2026-12-19T23:48:15.788179",
+   "hora_modelo": null,
+   "hora_alvo": null,
+   "consultado_em": "2026-12-19T23:48:15",
    "telemetria_ultima_em": "2026-12-19T22:45:00",
    "telemetria_ultima_nivel_cm": 344,
    "telemetria_raw_rejeitada": null,
-   "idade_telemetria_min": 57,
-   "status_dados": "consulta ANA instavel; exibindo ultima previsao valida",
+   "idade_telemetria_min": 63,
+   "status_dados": "telemetria atrasada (63 min)",
    "estacao": "86472600",
    "local": "Santa Tereza",
    "horizonte": "2h",
@@ -1333,11 +714,11 @@
    "input_grade": "hourly_exact",
    "bankfull_cm": 1500,
    "hand_zero_cm": 160,
-   "nivel_modelo_cm": 325,
+   "nivel_modelo_cm": null,
    "nivel_rio_agora_cm": 344,
    "nivel_rio_agora_em": "2026-12-19T22:45:00",
-   "nivel_atual_cm": 325,
-   "nivel_previsto_cm": 358,
+   "nivel_atual_cm": null,
+   "nivel_previsto_cm": null,
    "inputs_total": 15,
    "inputs_faltantes_n": 0,
    "inputs_faltantes": [],
@@ -1351,12 +732,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 765,
+     "horas_modelo_disponiveis": 764,
      "ultima_hora_modelo": "2026-12-19T22:45",
      "ultima_hora_modelo_nivel_cm": 344,
      "ultima_leitura_bruta": "2026-12-19T22:45",
      "ultima_leitura_bruta_nivel_cm": 344,
-     "idade_leitura_min": 57,
+     "idade_leitura_min": 63,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -1374,12 +755,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 764,
-     "ultima_hora_modelo": "2026-12-19T22:30",
-     "ultima_hora_modelo_nivel_cm": 499,
-     "ultima_leitura_bruta": "2026-12-19T22:30",
-     "ultima_leitura_bruta_nivel_cm": 499,
-     "idade_leitura_min": 72,
+     "horas_modelo_disponiveis": 0,
+     "ultima_hora_modelo": null,
+     "ultima_hora_modelo_nivel_cm": null,
+     "ultima_leitura_bruta": null,
+     "ultima_leitura_bruta_nivel_cm": null,
+     "idade_leitura_min": null,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -1596,635 +977,16 @@
      ]
     }
    ],
-   "status": "aguardando nova telemetria",
+   "status": "sem hora valida: dependencias temporais atrasadas ou ausentes",
    "aviso": "EXPERIMENTAL - nao e alerta oficial. RNA 4h V11 em cascata com a RNA 2h principal, acompanhada prospectivamente. RNA 2h em teste; 8h V001/V002 suspensas. Em paralelo ao SGB/SACE.",
-   "disponivel": true,
-   "delta_previsto_cm": 32.8,
-   "input_values_cm": [
-    325.0,
-    57.0,
-    105.0,
-    108.0,
-    9.0,
-    52.0,
-    61.0,
-    70.0,
-    82.0,
-    500.0,
-    2.0,
-    16.0,
-    158.0,
-    24.0,
-    1.0
-   ],
+   "disponivel": false,
    "auditoria_inputs": {
-    "status": "NORMAL",
-    "formula_conferida_com_montador": true,
+    "status": "INVALIDO",
+    "motivo": "nenhuma hora-base passou a auditoria da grade temporal e cobertura dos inputs",
     "n_inputs": 15,
-    "n_exatos": 15,
-    "n_interpolados": 0,
-    "n_vizinhos_mais_proximos": 0,
-    "n_inputs_nao_exatos": 0,
-    "n_inputs_atrasados": 0,
-    "n_inputs_ausentes": 0,
-    "n_inputs_fora_faixa": 0,
-    "idade_max_input_min": 0.0,
-    "regra_atraso": "ATENCAO quando qualquer dependencia nao e EXATO na mesma hora-base; INVALIDO quando falta ou sai da faixa plausivel qualquer dependencia",
-    "faixa_plausivel_cm": [
-     -500.0,
-     5000.0
-    ],
-    "contrato_temporal": "15 inputs do modelo 2h em grade horaria exata, todos na mesma hora-base; interpolacao/vizinho nao entra na selecao do modelo",
-    "definicao_aceleracao": {
-     "padrao": "A_h(t) = [N(t)-N(t-1h)] - [N(t-h)-N(t-(h+1)h)]",
-     "input_15_excel": "A-20h LJ = [N(t)-N(t-1h)] - [N(t-19h)-N(t-20h)]",
-     "fonte": "modelo_2h_novo.xlsx / DADOS_FORM"
-    },
-    "inputs": [
-     {
-      "indice": 1,
-      "rotulo": "Santa Tereza - nivel atual (D0h)",
-      "tipo": "nivel",
-      "estacao": "86472600",
-      "janela_h": 0,
-      "valor_cm": 325.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 2,
-      "rotulo": "Santa Tereza - D-1h",
-      "tipo": "dif",
-      "estacao": "86472600",
-      "janela_h": 1,
-      "valor_cm": 57.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 3,
-      "rotulo": "Santa Tereza - D-2h",
-      "tipo": "dif",
-      "estacao": "86472600",
-      "janela_h": 2,
-      "valor_cm": 105.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 4,
-      "rotulo": "Santa Tereza - D-4h",
-      "tipo": "dif",
-      "estacao": "86472600",
-      "janela_h": 4,
-      "valor_cm": 108.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 4,
-        "horario_solicitado": "2026-12-19T18:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T18:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 5,
-      "rotulo": "Santa Tereza - aceleracao A-1h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 1,
-      "valor_cm": 9.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 6,
-      "rotulo": "Santa Tereza - aceleracao A-2h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 2,
-      "valor_cm": 52.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 3,
-        "horario_solicitado": "2026-12-19T19:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T19:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 7,
-      "rotulo": "Santa Tereza - aceleracao A-4h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 4,
-      "valor_cm": 61.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 4,
-        "horario_solicitado": "2026-12-19T18:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T18:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 5,
-        "horario_solicitado": "2026-12-19T17:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T17:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 8,
-      "rotulo": "Santa Tereza - aceleracao A-8h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 8,
-      "valor_cm": 70.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 8,
-        "horario_solicitado": "2026-12-19T14:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T14:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 9,
-        "horario_solicitado": "2026-12-19T13:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T13:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 9,
-      "rotulo": "Santa Tereza - aceleracao A-12h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 12,
-      "valor_cm": 82.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 12,
-        "horario_solicitado": "2026-12-19T10:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T10:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 13,
-        "horario_solicitado": "2026-12-19T09:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T09:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 10,
-      "rotulo": "Linha Jose Julio - nivel atual",
-      "tipo": "nivel",
-      "estacao": "86472000",
-      "janela_h": 0,
-      "valor_cm": 500.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 11,
-      "rotulo": "Linha Jose Julio - D-1h",
-      "tipo": "dif",
-      "estacao": "86472000",
-      "janela_h": 1,
-      "valor_cm": 2.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 12,
-      "rotulo": "Linha Jose Julio - D-2h",
-      "tipo": "dif",
-      "estacao": "86472000",
-      "janela_h": 2,
-      "valor_cm": 16.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 13,
-      "rotulo": "Linha Jose Julio - D-5h",
-      "tipo": "dif",
-      "estacao": "86472000",
-      "janela_h": 5,
-      "valor_cm": 158.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 5,
-        "horario_solicitado": "2026-12-19T17:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T17:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 14,
-      "rotulo": "Linha Jose Julio - aceleracao A-12h",
-      "tipo": "acel",
-      "estacao": "86472000",
-      "janela_h": 12,
-      "valor_cm": 24.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 12,
-        "horario_solicitado": "2026-12-19T10:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T10:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 13,
-        "horario_solicitado": "2026-12-19T09:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T09:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 15,
-      "rotulo": "Linha Jose Julio - aceleracao A-20h",
-      "tipo": "acel",
-      "estacao": "86472000",
-      "janela_h": 20,
-      "valor_cm": 1.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 19,
-        "horario_solicitado": "2026-12-19T03:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T03:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 20,
-        "horario_solicitado": "2026-12-19T02:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T02:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "definicao_diferenca": "D_h(t) = N(t) - N(t-h)",
-    "input_grade": "hourly_exact",
-    "input_grade_principal": "MINUTO = 0"
+    "contrato_temporal": "hourly_exact_v1"
    },
-   "passos": [
-    [
-     "2026-12-19T22:00:00",
-     344,
-     358
-    ]
-   ],
-   "proxima_base_diagnostico": {
-    "hora": "2026-12-19T23:00",
-    "pronta": false,
-    "inputs_faltantes_n": 0,
-    "inputs_faltantes": [],
-    "auditoria_status": "ATENCAO",
-    "n_inputs_nao_exatos": 15,
-    "leituras_horarias_nao_exatas_n": 2,
-    "leituras_horarias_nao_exatas": [
-     {
-      "estacao": "86472600",
-      "hora": "2026-12-19T23:00",
-      "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-      "horarios_vizinhos": [
-       "2026-12-19T22:45"
-      ],
-      "nao_aceito_pela_rna": true
-     },
-     {
-      "estacao": "86472000",
-      "hora": "2026-12-19T23:00",
-      "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-      "horarios_vizinhos": [
-       "2026-12-19T22:30"
-      ],
-      "nao_aceito_pela_rna": true
-     }
-    ]
-   },
+   "proxima_base_diagnostico": null,
    "auditoria": {
     "n_total": 404,
     "modelo": "009_alt_STZ_2H_R09_T10-15-16_V1-5-12-17-21",
@@ -2555,27 +1317,24 @@
     ]
    },
    "qualidade_ao_vivo": {
-    "status": "NORMAL",
+    "status": "DADO_INVALIDO_REVISAR",
     "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
     "mae_24h_cm": 3.3,
     "maior_erro_abs_24h_cm": 12.0,
     "modelo": "009_alt_STZ_2H_R09_T10-15-16_V1-5-12-17-21"
-   },
-   "ultima_tentativa_em": "2026-12-19T23:50:05",
-   "ultima_tentativa_status": "falha",
-   "erro_robo_ultima_consulta": "sem dado recente em Santa Tereza"
+   }
   },
   "2h_versao_b": {
    "modo": "ao_vivo",
-   "gerado_em": "2026-12-19T22:00:00",
-   "hora_modelo": "2026-12-19T22:00:00",
-   "hora_alvo": "2026-12-20T00:00:00",
-   "consultado_em": "2026-12-19T23:42:07",
+   "gerado_em": "2026-12-19T23:48:15.815214",
+   "hora_modelo": null,
+   "hora_alvo": null,
+   "consultado_em": "2026-12-19T23:48:15",
    "telemetria_ultima_em": "2026-12-19T22:45:00",
    "telemetria_ultima_nivel_cm": 344,
    "telemetria_raw_rejeitada": null,
-   "idade_telemetria_min": 57,
-   "status_dados": "consulta ANA instavel; exibindo ultima previsao valida",
+   "idade_telemetria_min": 63,
+   "status_dados": "telemetria atrasada (63 min)",
    "estacao": "86472600",
    "local": "Santa Tereza",
    "horizonte": "2h_versao_b",
@@ -2618,11 +1377,11 @@
    "input_grade": "hourly_exact",
    "bankfull_cm": 1500,
    "hand_zero_cm": 160,
-   "nivel_modelo_cm": 325,
+   "nivel_modelo_cm": null,
    "nivel_rio_agora_cm": 344,
    "nivel_rio_agora_em": "2026-12-19T22:45:00",
-   "nivel_atual_cm": 325,
-   "nivel_previsto_cm": 359,
+   "nivel_atual_cm": null,
+   "nivel_previsto_cm": null,
    "inputs_total": 15,
    "inputs_faltantes_n": 0,
    "inputs_faltantes": [],
@@ -2636,12 +1395,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 765,
+     "horas_modelo_disponiveis": 764,
      "ultima_hora_modelo": "2026-12-19T22:45",
      "ultima_hora_modelo_nivel_cm": 344,
      "ultima_leitura_bruta": "2026-12-19T22:45",
      "ultima_leitura_bruta_nivel_cm": 344,
-     "idade_leitura_min": 57,
+     "idade_leitura_min": 63,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -2659,12 +1418,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 764,
-     "ultima_hora_modelo": "2026-12-19T22:30",
-     "ultima_hora_modelo_nivel_cm": 499,
-     "ultima_leitura_bruta": "2026-12-19T22:30",
-     "ultima_leitura_bruta_nivel_cm": 499,
-     "idade_leitura_min": 72,
+     "horas_modelo_disponiveis": 0,
+     "ultima_hora_modelo": null,
+     "ultima_hora_modelo_nivel_cm": null,
+     "ultima_leitura_bruta": null,
+     "ultima_leitura_bruta_nivel_cm": null,
+     "idade_leitura_min": null,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -2881,635 +1640,16 @@
      ]
     }
    ],
-   "status": "aguardando nova telemetria",
+   "status": "sem hora valida: dependencias temporais atrasadas ou ausentes",
    "aviso": "EXPERIMENTAL - nao e alerta oficial. RNA 4h V11 em cascata com a RNA 2h principal, acompanhada prospectivamente. RNA 2h em teste; 8h V001/V002 suspensas. Em paralelo ao SGB/SACE.",
-   "disponivel": true,
-   "delta_previsto_cm": 34.4,
-   "input_values_cm": [
-    325.0,
-    57.0,
-    105.0,
-    108.0,
-    9.0,
-    52.0,
-    61.0,
-    70.0,
-    82.0,
-    500.0,
-    2.0,
-    16.0,
-    158.0,
-    24.0,
-    1.0
-   ],
+   "disponivel": false,
    "auditoria_inputs": {
-    "status": "NORMAL",
-    "formula_conferida_com_montador": true,
+    "status": "INVALIDO",
+    "motivo": "nenhuma hora-base passou a auditoria da grade temporal e cobertura dos inputs",
     "n_inputs": 15,
-    "n_exatos": 15,
-    "n_interpolados": 0,
-    "n_vizinhos_mais_proximos": 0,
-    "n_inputs_nao_exatos": 0,
-    "n_inputs_atrasados": 0,
-    "n_inputs_ausentes": 0,
-    "n_inputs_fora_faixa": 0,
-    "idade_max_input_min": 0.0,
-    "regra_atraso": "ATENCAO quando qualquer dependencia nao e EXATO na mesma hora-base; INVALIDO quando falta ou sai da faixa plausivel qualquer dependencia",
-    "faixa_plausivel_cm": [
-     -500.0,
-     5000.0
-    ],
-    "contrato_temporal": "15 inputs do modelo 2h em grade horaria exata, todos na mesma hora-base; interpolacao/vizinho nao entra na selecao do modelo",
-    "definicao_aceleracao": {
-     "padrao": "A_h(t) = [N(t)-N(t-1h)] - [N(t-h)-N(t-(h+1)h)]",
-     "input_15_excel": "A-20h LJ = [N(t)-N(t-1h)] - [N(t-19h)-N(t-20h)]",
-     "fonte": "modelo_2h_novo.xlsx / DADOS_FORM"
-    },
-    "inputs": [
-     {
-      "indice": 1,
-      "rotulo": "Santa Tereza - nivel atual (D0h)",
-      "tipo": "nivel",
-      "estacao": "86472600",
-      "janela_h": 0,
-      "valor_cm": 325.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 2,
-      "rotulo": "Santa Tereza - D-1h",
-      "tipo": "dif",
-      "estacao": "86472600",
-      "janela_h": 1,
-      "valor_cm": 57.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 3,
-      "rotulo": "Santa Tereza - D-2h",
-      "tipo": "dif",
-      "estacao": "86472600",
-      "janela_h": 2,
-      "valor_cm": 105.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 4,
-      "rotulo": "Santa Tereza - D-4h",
-      "tipo": "dif",
-      "estacao": "86472600",
-      "janela_h": 4,
-      "valor_cm": 108.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 4,
-        "horario_solicitado": "2026-12-19T18:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T18:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 5,
-      "rotulo": "Santa Tereza - aceleracao A-1h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 1,
-      "valor_cm": 9.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 6,
-      "rotulo": "Santa Tereza - aceleracao A-2h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 2,
-      "valor_cm": 52.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 3,
-        "horario_solicitado": "2026-12-19T19:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T19:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 7,
-      "rotulo": "Santa Tereza - aceleracao A-4h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 4,
-      "valor_cm": 61.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 4,
-        "horario_solicitado": "2026-12-19T18:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T18:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 5,
-        "horario_solicitado": "2026-12-19T17:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T17:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 8,
-      "rotulo": "Santa Tereza - aceleracao A-8h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 8,
-      "valor_cm": 70.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 8,
-        "horario_solicitado": "2026-12-19T14:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T14:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 9,
-        "horario_solicitado": "2026-12-19T13:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T13:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 9,
-      "rotulo": "Santa Tereza - aceleracao A-12h",
-      "tipo": "acel",
-      "estacao": "86472600",
-      "janela_h": 12,
-      "valor_cm": 82.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 12,
-        "horario_solicitado": "2026-12-19T10:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T10:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 13,
-        "horario_solicitado": "2026-12-19T09:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T09:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 10,
-      "rotulo": "Linha Jose Julio - nivel atual",
-      "tipo": "nivel",
-      "estacao": "86472000",
-      "janela_h": 0,
-      "valor_cm": 500.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 11,
-      "rotulo": "Linha Jose Julio - D-1h",
-      "tipo": "dif",
-      "estacao": "86472000",
-      "janela_h": 1,
-      "valor_cm": 2.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 12,
-      "rotulo": "Linha Jose Julio - D-2h",
-      "tipo": "dif",
-      "estacao": "86472000",
-      "janela_h": 2,
-      "valor_cm": 16.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 2,
-        "horario_solicitado": "2026-12-19T20:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T20:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 13,
-      "rotulo": "Linha Jose Julio - D-5h",
-      "tipo": "dif",
-      "estacao": "86472000",
-      "janela_h": 5,
-      "valor_cm": 158.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 5,
-        "horario_solicitado": "2026-12-19T17:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T17:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 14,
-      "rotulo": "Linha Jose Julio - aceleracao A-12h",
-      "tipo": "acel",
-      "estacao": "86472000",
-      "janela_h": 12,
-      "valor_cm": 24.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 12,
-        "horario_solicitado": "2026-12-19T10:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T10:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 13,
-        "horario_solicitado": "2026-12-19T09:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T09:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     },
-     {
-      "indice": 15,
-      "rotulo": "Linha Jose Julio - aceleracao A-20h",
-      "tipo": "acel",
-      "estacao": "86472000",
-      "janela_h": 20,
-      "valor_cm": 1.0,
-      "dependencias": [
-       {
-        "atraso_h": 0,
-        "horario_solicitado": "2026-12-19T22:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T22:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 1,
-        "horario_solicitado": "2026-12-19T21:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T21:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 19,
-        "horario_solicitado": "2026-12-19T03:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T03:00"
-        ],
-        "idade_max_min": 0.0
-       },
-       {
-        "atraso_h": 20,
-        "horario_solicitado": "2026-12-19T02:00",
-        "metodo": "EXATO",
-        "horarios_usados": [
-         "2026-12-19T02:00"
-        ],
-        "idade_max_min": 0.0
-       }
-      ],
-      "idade_max_min": 0.0
-     }
-    ],
-    "definicao_diferenca": "D_h(t) = N(t) - N(t-h)",
-    "input_grade": "hourly_exact",
-    "input_grade_principal": "MINUTO = 0"
+    "contrato_temporal": "hourly_exact_v1"
    },
-   "passos": [
-    [
-     "2026-12-19T22:00:00",
-     344,
-     359
-    ]
-   ],
-   "proxima_base_diagnostico": {
-    "hora": "2026-12-19T23:00",
-    "pronta": false,
-    "inputs_faltantes_n": 0,
-    "inputs_faltantes": [],
-    "auditoria_status": "ATENCAO",
-    "n_inputs_nao_exatos": 15,
-    "leituras_horarias_nao_exatas_n": 2,
-    "leituras_horarias_nao_exatas": [
-     {
-      "estacao": "86472600",
-      "hora": "2026-12-19T23:00",
-      "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-      "horarios_vizinhos": [
-       "2026-12-19T22:45"
-      ],
-      "nao_aceito_pela_rna": true
-     },
-     {
-      "estacao": "86472000",
-      "hora": "2026-12-19T23:00",
-      "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-      "horarios_vizinhos": [
-       "2026-12-19T22:30"
-      ],
-      "nao_aceito_pela_rna": true
-     }
-    ]
-   },
+   "proxima_base_diagnostico": null,
    "auditoria": {
     "n_total": 404,
     "modelo": "STZ_2H_ALT_VFINAL_B_20260731",
@@ -3840,15 +1980,12 @@
     ]
    },
    "qualidade_ao_vivo": {
-    "status": "NORMAL",
+    "status": "DADO_INVALIDO_REVISAR",
     "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
     "mae_24h_cm": 3.8,
     "maior_erro_abs_24h_cm": 10.0,
     "modelo": "STZ_2H_ALT_VFINAL_B_20260731"
-   },
-   "ultima_tentativa_em": "2026-12-19T23:50:05",
-   "ultima_tentativa_status": "falha",
-   "erro_robo_ultima_consulta": "sem dado recente em Santa Tereza"
+   }
   },
   "4h": {
    "modo": "ao_vivo",
@@ -4797,197 +2934,7 @@
      353
     ]
    ],
-   "proxima_base_diagnostico": {
-    "hora": "2026-12-19T23:00",
-    "pronta": false,
-    "inputs_faltantes_n": 31,
-    "inputs_faltantes": [
-     {
-      "input": "inp01",
-      "descricao": "Santa Tereza - nivel atual",
-      "estacao": "86472600",
-      "estacao_nome": "Santa Tereza",
-      "horarios_necessarios": [
-       "2026-12-19T23:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp02",
-      "descricao": "Santa Tereza - nivel D-1h",
-      "estacao": "86472600",
-      "estacao_nome": "Santa Tereza",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T22:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp03",
-      "descricao": "Santa Tereza - nivel D-2h",
-      "estacao": "86472600",
-      "estacao_nome": "Santa Tereza",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T21:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp04",
-      "descricao": "Santa Tereza - nivel D-4h",
-      "estacao": "86472600",
-      "estacao_nome": "Santa Tereza",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T19:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp05",
-      "descricao": "Santa Tereza - aceleracao A-1h",
-      "estacao": "86472600",
-      "estacao_nome": "Santa Tereza",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T22:00",
-       "2026-12-19T21:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp06",
-      "descricao": "Santa Tereza - aceleracao A-4h",
-      "estacao": "86472600",
-      "estacao_nome": "Santa Tereza",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T22:00",
-       "2026-12-19T19:00",
-       "2026-12-19T18:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp07",
-      "descricao": "Santa Tereza - aceleracao A-12h",
-      "estacao": "86472600",
-      "estacao_nome": "Santa Tereza",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T22:00",
-       "2026-12-19T11:00",
-       "2026-12-19T10:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp08",
-      "descricao": "Linha Jose Julio - nivel atual",
-      "estacao": "86472000",
-      "estacao_nome": "Linha Jose Julio / Rio das Antas montante",
-      "horarios_necessarios": [
-       "2026-12-19T23:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp09",
-      "descricao": "Linha Jose Julio - nivel D-1h",
-      "estacao": "86472000",
-      "estacao_nome": "Linha Jose Julio / Rio das Antas montante",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T22:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp10",
-      "descricao": "Linha Jose Julio - nivel D-2h",
-      "estacao": "86472000",
-      "estacao_nome": "Linha Jose Julio / Rio das Antas montante",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T21:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp11",
-      "descricao": "Linha Jose Julio - nivel D-4h",
-      "estacao": "86472000",
-      "estacao_nome": "Linha Jose Julio / Rio das Antas montante",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T19:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     },
-     {
-      "input": "inp12",
-      "descricao": "Linha Jose Julio - aceleracao A-2h",
-      "estacao": "86472000",
-      "estacao_nome": "Linha Jose Julio / Rio das Antas montante",
-      "horarios_necessarios": [
-       "2026-12-19T23:00",
-       "2026-12-19T22:00",
-       "2026-12-19T21:00",
-       "2026-12-19T20:00"
-      ],
-      "horarios_faltantes": [
-       "2026-12-19T23:00"
-      ]
-     }
-    ],
-    "auditoria_status": "INVALIDO",
-    "n_inputs_nao_exatos": 14,
-    "leituras_horarias_nao_exatas_n": 2,
-    "leituras_horarias_nao_exatas": [
-     {
-      "estacao": "86472600",
-      "hora": "2026-12-19T23:00",
-      "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-      "horarios_vizinhos": [
-       "2026-12-19T22:45"
-      ],
-      "nao_aceito_pela_rna": true
-     },
-     {
-      "estacao": "86472000",
-      "hora": "2026-12-19T23:00",
-      "metodo_usado_apenas_para_diagnostico": "VIZINHO_MAIS_PROXIMO",
-      "horarios_vizinhos": [
-       "2026-12-19T22:30"
-      ],
-      "nao_aceito_pela_rna": true
-     }
-    ]
-   },
+   "proxima_base_diagnostico": null,
    "auditoria": {
     "n_total": 392,
     "modelo": "STZ_4H_V11_CASCATA",
@@ -5318,22 +3265,26 @@
     ]
    },
    "qualidade_ao_vivo": {
-    "status": "NORMAL",
+    "status": "ATENCAO",
     "regra": "MAE_24H_CM > 30 ou MAIOR_ERRO_ABS_24H_CM > 100",
     "mae_24h_cm": 17.9,
     "maior_erro_abs_24h_cm": 80.0,
-    "modelo": "STZ_4H_V11_CASCATA"
+    "modelo": "STZ_4H_V11_CASCATA",
+    "base_reaproveitada": true
    },
-   "ultima_tentativa_em": "2026-12-19T23:50:05",
+   "ultima_previsao_reaproveitada": true,
+   "emissao_original_em": "2026-12-19T23:42:07",
+   "ultima_tentativa_em": "2026-12-19T23:51:49",
    "ultima_tentativa_status": "falha",
+   "base_nova_status": "sem hora valida: dependencias temporais atrasadas ou ausentes",
    "erro_robo_ultima_consulta": "sem dado recente em Santa Tereza"
   },
   "8h": {
    "modo": "ao_vivo",
-   "gerado_em": "2026-12-19T23:50:05.973866",
+   "gerado_em": "2026-12-19T23:51:49.403979",
    "hora_modelo": null,
    "hora_alvo": null,
-   "consultado_em": "2026-12-19T23:50:05",
+   "consultado_em": "2026-12-19T23:51:49",
    "telemetria_ultima_em": null,
    "telemetria_ultima_nivel_cm": null,
    "telemetria_raw_rejeitada": null,
@@ -5383,12 +3334,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 765,
+     "horas_modelo_disponiveis": 764,
      "ultima_hora_modelo": "2026-12-19T22:45",
      "ultima_hora_modelo_nivel_cm": 344,
      "ultima_leitura_bruta": "2026-12-19T22:45",
      "ultima_leitura_bruta_nivel_cm": 344,
-     "idade_leitura_min": 57,
+     "idade_leitura_min": 63,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -5406,12 +3357,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 764,
-     "ultima_hora_modelo": "2026-12-19T22:30",
-     "ultima_hora_modelo_nivel_cm": 499,
-     "ultima_leitura_bruta": "2026-12-19T22:30",
-     "ultima_leitura_bruta_nivel_cm": 499,
-     "idade_leitura_min": 72,
+     "horas_modelo_disponiveis": 0,
+     "ultima_hora_modelo": null,
+     "ultima_hora_modelo_nivel_cm": null,
+     "ultima_leitura_bruta": null,
+     "ultima_leitura_bruta_nivel_cm": null,
+     "idade_leitura_min": null,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -5678,16 +3629,16 @@
     ],
     "estacoes": {}
    },
-   "ultima_tentativa_em": "2026-12-19T23:50:05",
+   "ultima_tentativa_em": "2026-12-19T23:51:49",
    "ultima_tentativa_status": "falha",
    "erro_robo_ultima_consulta": "sem dado recente em Santa Tereza"
   },
   "8h_v002": {
    "modo": "ao_vivo",
-   "gerado_em": "2026-12-19T23:50:05.976187",
+   "gerado_em": "2026-12-19T23:51:49.405979",
    "hora_modelo": null,
    "hora_alvo": null,
-   "consultado_em": "2026-12-19T23:50:05",
+   "consultado_em": "2026-12-19T23:51:49",
    "telemetria_ultima_em": null,
    "telemetria_ultima_nivel_cm": null,
    "telemetria_raw_rejeitada": null,
@@ -5737,12 +3688,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 765,
+     "horas_modelo_disponiveis": 764,
      "ultima_hora_modelo": "2026-12-19T22:45",
      "ultima_hora_modelo_nivel_cm": 344,
      "ultima_leitura_bruta": "2026-12-19T22:45",
      "ultima_leitura_bruta_nivel_cm": 344,
-     "idade_leitura_min": 57,
+     "idade_leitura_min": 63,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -5760,12 +3711,12 @@
      "fonte": "SGB/ANA - Hidrotelemetria",
      "tipo_dado": "leitura_observada_da_regua",
      "unidade": "cm",
-     "horas_modelo_disponiveis": 764,
-     "ultima_hora_modelo": "2026-12-19T22:30",
-     "ultima_hora_modelo_nivel_cm": 499,
-     "ultima_leitura_bruta": "2026-12-19T22:30",
-     "ultima_leitura_bruta_nivel_cm": 499,
-     "idade_leitura_min": 72,
+     "horas_modelo_disponiveis": 0,
+     "ultima_hora_modelo": null,
+     "ultima_hora_modelo_nivel_cm": null,
+     "ultima_leitura_bruta": null,
+     "ultima_leitura_bruta_nivel_cm": null,
+     "idade_leitura_min": null,
      "qc_status": "NORMAL",
      "qc_fora_faixa_n": 0,
      "qc_ultima_fora_faixa": null,
@@ -6032,7 +3983,7 @@
     ],
     "estacoes": {}
    },
-   "ultima_tentativa_em": "2026-12-19T23:50:05",
+   "ultima_tentativa_em": "2026-12-19T23:51:49",
    "ultima_tentativa_status": "falha",
    "erro_robo_ultima_consulta": "sem dado recente em Santa Tereza"
   }
@@ -9757,7 +7708,8 @@
    "ultimas_conferidas": []
   }
  },
- "ultima_tentativa_em": "2026-12-19T23:50:05",
+ "ultima_tentativa_em": "2026-12-19T23:51:49",
  "ultima_tentativa_status": "falha",
- "erro_robo_ultima_consulta": "sem dado recente em Santa Tereza"
+ "erro_robo_ultima_consulta": "sem dado recente em Santa Tereza",
+ "passos": []
 }
