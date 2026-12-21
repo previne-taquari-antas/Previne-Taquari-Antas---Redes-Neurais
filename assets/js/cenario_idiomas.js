@@ -8,6 +8,8 @@
   const N = "([\\d.,]+)";
   // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
   const AVANCADO = [
+    ["Não foi possível iniciar a ferramenta. Parte dos arquivos não carregou. Verifique a conexão e tente novamente.", "The tool could not start. Some files did not load. Check your connection and try again.", "No se pudo iniciar la herramienta. Algunos archivos no se cargaron. Compruebe la conexión e inténtelo de nuevo."],
+    ["Tentar carregar novamente", "Try loading again", "Intentar cargar de nuevo"],
     ["Latitude", "Latitude", "Latitud"],
     ["Longitude", "Longitude", "Longitud"],
     ["Use um GeoTIFF com uma única banda de elevação em metros. Imagens coloridas ou com paleta não são MDT; em arquivos com várias bandas, exporte somente a banda de cotas.", "Use a GeoTIFF with a single elevation band in metres. Colour or palette images are not terrain models; for multiband files, export only the elevation band.", "Use un GeoTIFF con una única banda de elevación en metros. Las imágenes de color o con paleta no son MDT; en archivos con varias bandas, exporte solo la banda de cotas."],

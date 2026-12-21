@@ -2,7 +2,7 @@
 (() => {
   const layoutOverrides = document.createElement("style");
   layoutOverrides.id = "municipal-layout-overrides";
-  layoutOverrides.textContent = "fieldset{min-inline-size:0;min-width:0;max-inline-size:100%}#blockList{min-width:0;max-width:100%}#blockList li,#blockList strong,#blockList small{overflow-wrap:anywhere;word-break:break-word}";
+  layoutOverrides.textContent = "fieldset{min-inline-size:0;min-width:0;max-inline-size:100%}#blockList{min-width:0;max-width:100%}#blockList li,#blockList strong,#blockList small{overflow-wrap:anywhere;word-break:break-word}#results{min-width:0;max-width:100%;overflow-wrap:anywhere}";
   document.head.append(layoutOverrides);
   // idioma do fluxo principal (assets/js/cenario_idiomas.js); sem o arquivo, fica em português
   const I = window.CenarioIdioma || {
@@ -13,8 +13,42 @@
   let LANG = I.idioma();
   const LOC = () =>
     LANG === "en" ? "en-US" : LANG === "es" ? "es-ES" : "pt-BR";
-  const $ = (id) => document.getElementById(id),
-    E = CenarioEngine,
+  const $ = (id) => document.getElementById(id);
+  // Stop before binding controls or accessing modules that failed to load.
+  // Optional readers keep their existing, action-specific error handling.
+  if (!window.L || !window.CenarioEngine || !window.CenarioOSM || !window.CenarioTerreno) {
+    const box = $("status"), message = "Não foi possível iniciar a ferramenta. Parte dos arquivos não carregou. Verifique a conexão e tente novamente.",
+      retryText = "Tentar carregar novamente", retry = document.createElement("button");
+    box.textContent = message;
+    box.className = "status error";
+    box.setAttribute("role", "alert");
+    box.setAttribute("aria-live", "assertive");
+    box.tabIndex = -1;
+    document.querySelectorAll("button,input,select").forEach(control => {
+      if (!control.hasAttribute("data-lang")) control.disabled = true;
+    });
+    retry.id = "retryStartup";
+    retry.type = "button";
+    retry.className = "primary";
+    retry.textContent = retryText;
+    retry.onclick = () => location.reload();
+    box.after(retry);
+    const language = lang => {
+      LANG = lang;
+      try { localStorage.setItem("previne-idioma", lang); } catch (_) {}
+      I.aplica([document.body], lang);
+      box.textContent = I.tr(message, lang);
+      retry.textContent = I.tr(retryText, lang);
+      document.querySelectorAll("[data-lang]").forEach(button =>
+        button.setAttribute("aria-pressed", String(button.dataset.lang === lang)));
+    };
+    document.querySelectorAll("[data-lang]").forEach(button =>
+      button.onclick = () => language(button.dataset.lang));
+    language(LANG);
+    box.focus();
+    return;
+  }
+  const E = CenarioEngine,
     fc = (features) => ({ type: "FeatureCollection", features }),
     state = {
       layers: {},
@@ -367,13 +401,6 @@
       referencia_edificacoes:BUILDING_REFERENCE_NOTE,
       referencia_espacial:"Geometria da edificação fornecida; coordenadas de cálculo são pontos representativos, não entradas validadas. Este arquivo não contém rotas."},features}),
       "pendencias_municipais.geojson","application/geo+json");
-  }
-  if (!window.L) {
-    status(
-      "Não foi possível carregar o mapa. Verifique a conexão e recarregue.",
-      true,
-    );
-    return;
   }
   map = L.map("map", { worldCopyJump: true }).setView([10, -20], 2);
   // Canvas nas bases densas evita dezenas de milhares de elementos SVG.
@@ -1767,7 +1794,7 @@
         );
       }
     });
-  function showResults(r) {
+  function showResults(r, inspectorState = null) {
     function el(tag, cls, text) {
       const e = document.createElement(tag);
       if (cls) e.className = cls;
@@ -1885,6 +1912,11 @@
         } else index.reportValidity();
       };
       label.append(index); inspector.append(filterLabel,reasonLabel,count,zoom,label,previous,next,inspect,detail);
+      if (inspectorState) {
+        if ([...filter.options].some(option => option.value === inspectorState.filter)) filter.value = inspectorState.filter;
+        if ([...reason.options].some(option => option.value === inspectorState.reason)) reason.value = inspectorState.reason;
+        if (inspectorState.index != null) index.value = inspectorState.index;
+      }
       applyFilter(false); box.append(inspector);
       const pending = el("button", "", "Baixar pendências (GeoJSON)");
       pending.id = "pendingGeojson"; pending.type = "button";
@@ -3409,9 +3441,11 @@
     if(globalInfo.dataset.pt)globalInfo.textContent=I.tr(globalInfo.dataset.pt,lang);
     // resultado na tela: refeito no idioma novo (números no formato dele, frases criadas já traduzidas)
     if (state.result && !$("results").hidden) {
+      const inspectorState = { filter: $("buildingFilter")?.value,
+        reason: $("buildingReason")?.value, index: $("buildingIndex")?.value };
       resultLayer.clearLayers();
       routeLayer.clearLayers();
-      showResults(state.result);
+      showResults(state.result, inspectorState);
       updateBlockedRoads();
     }
     // o mapa não entra na tradução do texto (o Leaflet escreve nele); só a descrição para leitor de tela
