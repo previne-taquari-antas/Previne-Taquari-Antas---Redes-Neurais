@@ -227,10 +227,15 @@
     for (const kind of ["roads", "buildings"])
       if (!downloadAreas[kind] && aoiBox && sources[kind]?.startsWith("OpenStreetMap (ODbL)")) downloadAreas[kind] = aoiBox.slice();
     if (data.generatedFloodArea != null && !validBox(data.generatedFloodArea)) fail("extensão da mancha gerada.");
-    const handConfiguration = data.handConfiguration || layers.flood?.metadata?.handConfiguration || null;
+    const layerConfiguration = layerHandConfiguration(layers.flood),
+      handConfiguration = data.handConfiguration || layerConfiguration;
     if (handConfiguration != null && (!record(handConfiguration) || !Number.isFinite(handConfiguration.level) ||
         handConfiguration.level < 0 || handConfiguration.level > 200 || !Number.isFinite(handConfiguration.drainArea) || handConfiguration.drainArea < .001))
       fail("parâmetros de geração HAND.");
+    if (handConfiguration && layerConfiguration &&
+      (Math.abs(handConfiguration.level - layerConfiguration.level) > 1e-9 ||
+        Math.abs(handConfiguration.drainArea - layerConfiguration.drainArea) > 1e-9))
+      fail("parâmetros HAND incompatíveis com a camada de inundação.");
     if (data.handStale != null && typeof data.handStale !== "boolean") fail("indicador de mancha desatualizada.");
     return { layers, sources, options: opts, downloadAreas, terrain: savedTerrain(data.terrain),
       generatedFloodArea: data.generatedFloodArea?.slice() || (layers.flood?.metadata && aoiBox ? aoiBox : null),
@@ -239,8 +244,32 @@
   function handParameters() {
     return { level: Number($("handLevel").value), drainArea: Number($("drainArea").value) };
   }
+  function isHandLayer(layer) {
+    return !!layer && (!!layer.metadata?.handConfiguration || layer.metadata?.drainageThresholdM2 != null ||
+      layer.features.some(feature => /HAND/i.test(feature.properties?.modelo || "")));
+  }
+  function layerHandConfiguration(layer) {
+    if (!layer) return null;
+    if (layer.metadata?.handConfiguration) return { ...layer.metadata.handConfiguration };
+    const levels = layer.features.filter(feature => /HAND/i.test(feature.properties?.modelo || ""))
+      .map(feature => feature.properties.nivel_m), drainArea = layer.metadata?.drainageThresholdM2 / 1e6;
+    if (!levels.length || !levels.every(level => Number.isFinite(level) && level >= 0 && level <= 200 && level === levels[0]) ||
+      !Number.isFinite(drainArea) || drainArea < .001) return null;
+    return { level: levels[0], drainArea };
+  }
+  function updateFloodLegend() {
+    const label = $("legInund");
+    if (!label) return;
+    const layer = state.layers.flood, configuration = state.handConfiguration || layerHandConfiguration(layer),
+      text = !isHandLayer(layer) ? "inundação" : configuration
+        ? `inundação simulada (HAND ${configuration.level} m)`
+        : "inundação simulada (HAND; configuração não verificada)";
+    label.textContent = I.tr(text, LANG);
+  }
   function handIsStale() {
-    if (!state.layers.flood || !state.handConfiguration) return false;
+    if (!state.layers.flood) return false;
+    if (state.handDirty) return true;
+    if (!state.handConfiguration) return false;
     const p = handParameters(), used = state.handConfiguration;
     return state.handDirty || p.level !== used.level || p.drainArea !== used.drainArea || state.terrain !== state.handTerrain;
   }
@@ -591,6 +620,7 @@
     if ($("unknownLegend")) $("unknownLegend").hidden = !temDesconhecida;
     renderDestinations();
     renderBlocks();
+    updateFloodLegend();
     updateTerrain();
     updateExposureDisplay();
   }
@@ -1021,9 +1051,17 @@
       if (kind === "flood") {
         state.generatedFloodArea = null;
         forgetHand();
-        if (data.features.some(f => /HAND/.test(f.properties?.modelo || "")))
-          rememberHand(data.metadata?.handConfiguration || handParameters());
-        if (!derivedFlood() && $("floodType").value === "hand") {
+        if (isHandLayer(data)) {
+          const configuration = layerHandConfiguration(data);
+          if (configuration) {
+            rememberHand(configuration);
+            $("autoLevel").value = $("handLevel").value = configuration.level;
+            $("drainArea").value = configuration.drainArea;
+          } else state.handDirty = true;
+          $("floodType").value = "hand";
+          $("floodEvent").value = "";
+        }
+        if (!isHandLayer(data) && $("floodType").value === "hand") {
           $("floodType").value = "modelada";
           $("floodEvent").value = "";
         }
@@ -1032,7 +1070,9 @@
       invalidate();
       render();
       fit();
-      status("Camada importada: " + labels[kind] + ".");
+      status(kind === "flood" && state.handDirty
+        ? "Mancha HAND importada sem configuração comprovada. Gere novamente a mancha antes de calcular."
+        : "Camada importada: " + labels[kind] + ".", kind === "flood" && state.handDirty ? "aviso" : false);
     } catch (err) {
       if(importOperations.get(kind)===operation)status(err.message, true);
     } finally {
@@ -2403,9 +2443,9 @@
         clearPendingTerrain();
         state.terrain = terrain;
         forgetHand();
-        if (layers.flood && ($("floodType").value === "hand" || layers.flood.features.some(f => /HAND/.test(f.properties?.modelo || "")))) {
-          rememberHand(candidate.handConfiguration || handParameters());
-          state.handDirty = candidate.handStale;
+        if (layers.flood && ($("floodType").value === "hand" || isHandLayer(layers.flood))) {
+          if (candidate.handConfiguration) rememberHand(candidate.handConfiguration);
+          state.handDirty = candidate.handStale || !candidate.handConfiguration;
         }
         updateTerrain();
         invalidate();
@@ -3359,11 +3399,6 @@
         configuration.level +
         " m" + (limite !== solicitado ? ` · ajuste automático: ${solicitado} → ${limite} km²` : "");
       $("floodType").value = "hand";
-      if ($("legInund"))
-        $("legInund").textContent = I.tr(
-          `inundação simulada (HAND ${configuration.level} m)`,
-          LANG,
-        );
       $("floodEvent").value =
         "HAND experimental; não calibrado com régua ou evento histórico";
       invalidate();
@@ -3455,6 +3490,7 @@
     m.setAttribute("aria-label", I.tr(m.dataset.ptLabel, lang));
     updateTerrain();
     renderBlocks();
+    updateFloodLegend();
     if (drawer?.enabled()) updateDrawingHelp();
     document.querySelectorAll("[data-popup-pt]").forEach((node) => {
       node.textContent = node.dataset.popupPt.split(" · ").map((part) => I.tr(part, lang)).join(" · ");

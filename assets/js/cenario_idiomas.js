@@ -8,6 +8,12 @@
   const N = "([\\d.,]+)";
   // Opções avançadas: frases inteiras, sem números variáveis (o texto é comparado literalmente)
   const AVANCADO = [
+    ["Predefinições inválidas: parâmetros HAND incompatíveis com a camada de inundação.", "Invalid presets: HAND parameters are inconsistent with the flood layer.", "Predefiniciones inválidas: los parámetros HAND son incompatibles con la mancha de inundación."],
+    ["inundação simulada (HAND; configuração não verificada)", "simulated flooding (HAND; unverified configuration)", "inundación simulada (HAND; configuración no verificada)"],
+    ["Configuração HAND inválida ou incompatível com a mancha. Revise o nível e a área de drenagem, ou regenere a mancha.", "Invalid HAND configuration or configuration inconsistent with the flood layer. Review the level and drainage area, or regenerate the layer.", "Configuración HAND inválida o incompatible con la mancha. Revise el nivel y el área de drenaje o genere la mancha de nuevo."],
+    ["Mancha HAND importada sem configuração comprovada. Gere novamente a mancha antes de calcular.", "HAND flood layer imported without verified configuration. Generate the layer again before calculating.", "Mancha HAND importada sin configuración comprobada. Genere la mancha de nuevo antes de calcular."],
+    ["A mancha HAND está desatualizada. Gere novamente a mancha pelo terreno ou use Calcular na etapa 3.", "The HAND flood layer is outdated. Generate it again from the terrain or use Calculate in step 3.", "La mancha HAND está desactualizada. Genérela de nuevo a partir del terreno o use Calcular en el paso 3."],
+    ["Sentido de circulação a pé não suportado em oneway:foot. Use yes, -1 ou no e revise restrições variáveis antes de calcular.", "Unsupported pedestrian direction in oneway:foot. Use yes, -1 or no and review variable restrictions before calculating.", "Sentido peatonal no admitido en oneway:foot. Use yes, -1 o no y revise las restricciones variables antes de calcular."],
     ["Não foi possível iniciar a ferramenta. Parte dos arquivos não carregou. Verifique a conexão e tente novamente.", "The tool could not start. Some files did not load. Check your connection and try again.", "No se pudo iniciar la herramienta. Algunos archivos no se cargaron. Compruebe la conexión e inténtelo de nuevo."],
     ["Tentar carregar novamente", "Try loading again", "Intentar cargar de nuevo"],
     ["Latitude", "Latitude", "Latitud"],

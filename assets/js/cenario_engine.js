@@ -8,9 +8,10 @@
   const FIELD_NAMES = new Set(["id", "nome", "name", "tipo", "pessoas", "population", "ocupantes",
     "capacidade", "capacity", "ocupacao", "occupancy", "highway", "access", "foot", "barrier",
     "locked", "layer", "level", "bridge", "tunnel", "building", "building:levels",
+    "oneway:foot", "foot:forward", "foot:backward",
     "node_ids", "osm_node_ids", "osm_node_tags", "modelo"]);
   const TOKEN_FIELDS = new Set(["tipo", "highway", "access", "foot", "barrier", "locked",
-    "bridge", "tunnel", "building"]);
+    "bridge", "tunnel", "building", "oneway:foot", "foot:forward", "foot:backward"]);
   const CAPACITY_FIELDS = new Set(["capacity", "capacidade", "occupancy", "ocupacao"]);
   function canonicalProperties(input = {}) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return input || {};
@@ -587,6 +588,22 @@
           throw Error("Metadados de cobertura da inundação inválidos. Regenere a mancha.");
         out.metadata = Object.fromEntries(keys.map(key => [key, input.metadata[key]]));
       }
+      const configuration = input.metadata?.handConfiguration;
+      if (configuration != null) {
+        const invalid = () => Error("Configuração HAND inválida ou incompatível com a mancha. Revise o nível e a área de drenagem, ou regenere a mancha.");
+        if (typeof configuration !== "object" || Array.isArray(configuration) ||
+          !Number.isFinite(configuration.level) || configuration.level < 0 || configuration.level > 200 ||
+          !Number.isFinite(configuration.drainArea) || configuration.drainArea < .001 ||
+          configuration.requestedDrainArea != null && (!Number.isFinite(configuration.requestedDrainArea) || configuration.requestedDrainArea < .001))
+          throw invalid();
+        for (const feature of fs) if (/HAND/i.test(feature.properties.modelo || "") && feature.properties.nivel_m != null &&
+          (!Number.isFinite(feature.properties.nivel_m) || Math.abs(feature.properties.nivel_m - configuration.level) > 1e-9))
+          throw invalid();
+        if (out.metadata?.drainageThresholdM2 != null &&
+          Math.abs(out.metadata.drainageThresholdM2 / 1e6 - configuration.drainArea) > 1e-9)
+          throw invalid();
+        out.metadata = { ...out.metadata, handConfiguration: { ...configuration } };
+      }
       if (input.coverage != null) {
         const c = input.coverage;
         if (c.version !== 1 || !Number.isInteger(c.width) || !Number.isInteger(c.height) ||
@@ -597,7 +614,7 @@
           !Array.isArray(c.classes) || c.classes.length !== c.width * c.height ||
           !c.classes.every(value => value === 0 || value === 1 || value === 2))
           throw Error("Grade de cobertura da inundação inválida. Regenere a mancha.");
-        if (out.metadata && (out.metadata.totalCells !== c.classes.length ||
+        if (out.metadata?.totalCells != null && (out.metadata.totalCells !== c.classes.length ||
           out.metadata.unresolvedCells !== c.classes.filter(value => value === 0).length))
           throw Error("Contagem da cobertura da inundação incompatível com a grade.");
         out.coverage = { version: 1, width: c.width, height: c.height,
@@ -844,9 +861,24 @@
     const value = String(p.foot || p.access || "yes").toLowerCase();
     if (value === "no" || value === "use_sidepath") return false;
     if (value === "private") return options.allowPrivateAccess === true;
-    if (["customers", "destination", "permit", "agricultural", "forestry"].includes(value))
+    if (["customers", "destination", "delivery", "permit", "agricultural", "forestry"].includes(value))
       return options.allowRestrictedAccess === true;
     return true;
+  }
+  function pedestrianDirections(p, options) {
+    // Vehicle oneway is deliberately ignored: pedestrian direction has its
+    // own tag, relative to the source geometry, and directional access tags.
+    const value = p["oneway:foot"];
+    const oneWay = value == null || value === "" ? "no" : String(value).trim().toLowerCase();
+    if (!["yes", "1", "true", "-1", "no", "0", "false"].includes(oneWay))
+      throw Error("Sentido de circulação a pé não suportado em oneway:foot. Use yes, -1 ou no e revise restrições variáveis antes de calcular.");
+    const baseAccess = pedestrianAccess(p, options),
+      access = key => p[key] == null || p[key] === "" ? baseAccess
+        : pedestrianAccess({ ...p, foot: p[key] }, options);
+    return {
+      forward: oneWay !== "-1" && access("foot:forward"),
+      backward: !["yes", "1", "true"].includes(oneWay) && access("foot:backward"),
+    };
   }
   function nodeBarrier(p, options) {
     p = canonicalProperties(p);
@@ -870,10 +902,16 @@
         type = p.highway || "sem_classificacao";
       if (roadTypes.length && !roadTypes.includes(type))
         continue;
-      if (!pedestrianAccess(p, options)) continue;
       // Uma ciclovia só integra a rede a pé com permissão explícita no dado.
       // Não se presume que toda ciclovia permita circulação de pedestres.
-      if (type === "cycleway" && !["yes","designated","permissive","official"].includes(p.foot)) continue;
+      const explicitFoot = value => ["yes","designated","permissive","official"].includes(value);
+      if (type === "cycleway" && ![p.foot,p["foot:forward"],p["foot:backward"]].some(explicitFoot)) continue;
+      const directions = pedestrianDirections(p, options);
+      if (type === "cycleway") {
+        directions.forward &&= explicitFoot(p["foot:forward"] || p.foot);
+        directions.backward &&= explicitFoot(p["foot:backward"] || p.foot);
+      }
+      if (!directions.forward && !directions.backward) continue;
       checkRoadNodes(f.geometry, p, sourceCoordinates);
       const geometryLines = lines(f.geometry),
         rawIds = p.node_ids ?? p.osm_node_ids;
@@ -925,6 +963,7 @@
             b,
             ts: [0, 1],
             layer,
+            ...directions,
             floor, grade, ground, bridge: !!bridge, tunnel: !!tunnel,
             lineStart: i === 1, lineEnd: i === l.length - 1,
             source: segments.length,
@@ -1078,7 +1117,8 @@
               distance(p, q),
             ]);
             edgeMeta.push({ layer: s.layer, level: s.floor, grade: s.grade, ground: s.ground,
-              bridge: s.bridge, tunnel: s.tunnel, source: s.source });
+              bridge: s.bridge, tunnel: s.tunnel, source: s.source,
+              ...(!s.forward || !s.backward ? {forward:s.forward,backward:s.backward} : {}) });
           }
         }
       }
@@ -1352,7 +1392,7 @@
                 .filter(Boolean)
             : o.roadTypes,
       }),
-      adj = g.nodes.map(() => []),
+      adj = g.nodes.map(() => []), reverseAdj = g.nodes.map(() => []), incidence = g.nodes.map(() => []),
       available = [], activeEdges = [], blockedEdges = [];
     let removed = 0, unknownRemovedEdges = 0;
     // Andar dentro da mancha custa mais na escolha do caminho: a rota sai dela pelo caminho
@@ -1483,6 +1523,8 @@
       }
       g.edges = splitEdges; g.edgeMeta = splitMeta;
       adj.splice(0, adj.length, ...g.nodes.map(() => [])); available.length = 0;
+      reverseAdj.splice(0, reverseAdj.length, ...g.nodes.map(() => []));
+      incidence.splice(0, incidence.length, ...g.nodes.map(() => []));
       removed = 0; unknownRemovedEdges = 0; usableEdgeIds = []; blockedEdges.length = 0;
       for (const [index, [a, b, d]] of g.edges.entries()) {
         const p = g.nodes[a], q = g.nodes[b], unknown = hazardUnknown(p,q),
@@ -1494,7 +1536,13 @@
         if (!inStudyArea || manuallyBlocked || g.nodeMeta[a].blocked || g.nodeMeta[b].blocked || unknown ||
           o.excludeFlood && (cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q))) { removed++; continue; }
         const sec = d / speed, cost = sec * (1 + (wetCost - 1) * wetShare(p, q, d));
-        adj[a].push([b, cost, sec]); adj[b].push([a, cost, sec]); available.push([a, b]);
+        if (g.edgeMeta[index].forward !== false) {
+          adj[a].push([b, cost, sec]); reverseAdj[b].push([a, cost, sec]);
+        }
+        if (g.edgeMeta[index].backward !== false) {
+          adj[b].push([a, cost, sec]); reverseAdj[a].push([b, cost, sec]);
+        }
+        incidence[a].push(b); incidence[b].push(a); available.push([a, b]);
         usableEdgeIds.push(index);
       }
       projections.clear();
@@ -1505,7 +1553,7 @@
     // this adds at most one further projection per request, not every candidate.
     const disconnectedRequests = snapRequests.filter(request => {
       const s = snapResults.get(request.key);
-      return !s || s.node < 0 || !adj[s.node]?.length;
+      return !s || s.node < 0 || !incidence[s.node]?.length;
     });
     if (disconnectedRequests.length && usableEdgeIds.length) {
       indexSnapEdges(usableEdgeIds);
@@ -1518,13 +1566,13 @@
     const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
     for(let node=0;node<adj.length;node++)if(component[node]<0){
       const id=componentSizes.length,stack=[node];component[node]=id;let count=0;
-      while(stack.length){const u=stack.pop();count++;for(const [v] of adj[u])if(component[v]<0){component[v]=id;stack.push(v);}}
+      while(stack.length){const u=stack.pop();count++;for(const v of incidence[u])if(component[v]<0){component[v]=id;stack.push(v);}}
       componentSizes.push(count);
     }
     const mainComponent=componentSizes.reduce((best,size,i)=>size>(componentSizes[best]||0)?i:best,0);
     function snap(p, props) {
       const result=snapResults.get(requestKey(p,props));
-      return result && result.node>=0 && adj[result.node].length ? result : {node:-1,d:Infinity,accessCost:Infinity};
+      return result && result.node>=0 && incidence[result.node].length ? result : {node:-1,d:Infinity,accessCost:Infinity};
     }
     const buildings = data.buildings.features.map((f, i) => {
       const {p,...demand} = demandInfo[i],
@@ -1592,7 +1640,7 @@
     if (hasDemand && o.mode !== "manual") {
       const nodes = g.nodes
         .map((p, node) => ({ p, node, elevation: heightAt(p) }))
-        .filter((x) => g.nodeMeta[x.node].ground && adj[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null))
+        .filter((x) => g.nodeMeta[x.node].ground && incidence[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null))
         .sort((a,b)=>a.p[0]-b.p[0] || a.p[1]-b.p[1] ||
           String(g.nodeMeta[a.node].sourceId??"").localeCompare(String(g.nodeMeta[b.node].sourceId??"")));
       automaticNodes = nodes;
@@ -1633,7 +1681,7 @@
     // Cada ponto guarda a árvore do caminho de menor custo (mais seco). O tempo do caminho mais
     // rápido só é calculado se faltar atender alguém; a árvore dele, no fim, se alguém usar.
     for (const d of destinations) {
-      d.route = shortest(adj, d.node);
+      d.route = shortest(reverseAdj, d.node);
       d.assigned = [];
       d.used = 0;
     }
@@ -1791,7 +1839,7 @@
     // caminho mais rápido, mesmo passando pela mancha.
     if (hasWet && pending.size) {
       for (const d of destinations) {
-        const q = shortest(adj, d.node, true);
+        const q = shortest(reverseAdj, d.node, true);
         d.quick = { s: q.s, t: q.t };
       }
       for (const d of balanced?selected.slice().sort(destinationOrder):selected) take(d);
@@ -1814,8 +1862,8 @@
         let best=null,seconds=Infinity;
         for(const c of eligible){const sec=fromOrigin.s[c.node]+b.d/speed;if(withinTimeLimit(sec,limit) && sec<seconds){best=c;seconds=sec;}}
         if(!best)continue;
-        const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(adj,best.node)};
-        if(hasWet){const q=shortest(adj,best.node,true);d.quick={s:q.s,t:q.t};}
+        const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(reverseAdj,best.node)};
+        if(hasWet){const q=shortest(reverseAdj,best.node,true);d.quick={s:q.s,t:q.t};}
         destinations.push(d);assign(d);
       }
     }
@@ -2151,7 +2199,7 @@
       [i,destinations.filter(d => way(d,buildings[i]))]));
     for (const d of selected) {
       if (d.assigned.some((i) => buildings[i].via === "fast"))
-        d.fast = shortest(adj, d.node, true);
+        d.fast = shortest(reverseAdj, d.node, true);
       delete d.quick;
     }
     // Inspect the complete exported route, including both access connectors. Exact
