@@ -1535,14 +1535,13 @@
       status("Baixando ruas e edificações do OpenStreetMap…");
       // os rios da área (com folga) vêm junto: servem para gerar a mancha pelo terreno
       const caixaRios = O.folga(bbox),
-        caixaRuas = O.folga(bbox, 0, MARGEM_REDE_KM),
         // o servidor oficial baixa a margem só se ela couber em poucos pedaços
         caixaOficial = O.ladrilhos(caixaRios).length <= 16 ? caixaRios : bbox;
       // Os servidores de consulta e o oficial correm juntos: o oficial entra se os outros não
       // responderem em 15 s, e vale o primeiro que trouxer os dados.
       let acabou = false;
       const cancelaOficial = new AbortController();
-      const viaConsulta = overpass(O.consulta(bbox, caixaRios, caixaRuas)),
+      const viaConsulta = overpass(O.consulta(bbox, caixaRios)),
         // o oficial entra aos 15 s, ou antes, se todos os servidores de consulta já falharam
         viaOficial = Promise.race([
           espera(15000),
@@ -1594,7 +1593,7 @@
           ? "O mapa das ruas e das casas não chegou em 2 minutos. Tente uma área menor (aproxime mais o mapa) ou tente de novo em alguns minutos."
           : "Os servidores do OpenStreetMap recusaram o pedido agora (fora do ar ou ocupados). Tente de novo em alguns minutos.");
       const bruto = O.converte(osm.v),
-        r = osm.oficial ? O.recorta(bruto, bbox, caixaRuas) : bruto;
+        r = osm.oficial ? O.recorta(bruto, bbox) : bruto;
       // a ordem em que cada servidor devolve as feições não pode mudar o plano: ordena pelo id do OSM
       const peloId = (a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
       r.roads.features.sort(peloId);
@@ -1685,26 +1684,6 @@
   for (const id of optionIds) {
     $(id).addEventListener("change", invalidate);
     $(id).addEventListener("input", invalidate);
-  }
-  // Ruas e destinos até esta distância fora da área de interesse entram no cálculo (a demanda não).
-  const MARGEM_REDE_KM = 0.8;
-  // Rios, canais e córregos do mapa em linhas: a ligação da casa à rua não pode atravessá-los.
-  function watercourses() {
-    const out = [];
-    for (const el of state.rios?.elements || []) {
-      const t = el.tags || {},
-        kind = t.waterway === "stream" ? "stream"
-          : /^(river|canal|riverbank)$/.test(t.waterway || "") || t.natural === "water" ? "river" : null;
-      if (!kind || t.tunnel && t.tunnel !== "no") continue;
-      for (const part of el.members ? el.members.map((m) => m.geometry) : [el.geometry]) {
-        let line = [];
-        for (const p of [...(part || []), null]) {
-          if (p && Number.isFinite(p.lon) && Number.isFinite(p.lat)) line.push([p.lon, p.lat]);
-          else { if (line.length > 1) out.push({ kind, line }); line = []; }
-        }
-      }
-    }
-    return out;
   }
   let worker = null,
     request = 0;
@@ -1797,8 +1776,7 @@
       if (handIsStale())
         throw Error("A mancha HAND está desatualizada. Gere novamente a mancha pelo terreno ou use Calcular na etapa 3.");
       const rev = state.revision,
-        o = { ...options(), terrain: terrainCovers(state.terrain) ? state.terrain : null,
-          watercourses: watercourses(), networkMargin: MARGEM_REDE_KM * 1000 };
+        o = { ...options(), terrain: terrainCovers(state.terrain) ? state.terrain : null };
       const snapshot = structuredClone({
         revision: rev, options: options(), layers: state.layers, sources: state.sources,
         floodMetadata: state.layers.flood?.metadata || null,
@@ -2130,7 +2108,7 @@
         el(
           "p",
           "muted",
-          `${n0(r.removed)} trechos de rua ficaram fora da rede (fora da área calculada, bloqueados, inundados ou sem avaliação da mancha).`,
+          `${n0(r.removed)} trechos de rua ficaram fora da rede (bloqueios ou inundação).`,
         ),
       );
     const note = document.createElement("p");
@@ -2148,12 +2126,6 @@
               : "As capacidades cadastradas foram respeitadas. ") +
           "A escolha dos pontos é aproximada; pode existir uma solução melhor.");
     if (note.textContent) box.append(note);
-    // Muita gente num ponto sem capacidade informada: alerta por ponto, com o espaço que isso pede.
-    r.destinations.forEach((d, k) => {
-      const people = d.used || 0;
-      if (d.capacity === null && people >= 500)
-        box.append(el("p", "alerta", `Ponto ${n0(k + 1)} recebe ${n0(people)} pessoas e não tem capacidade informada. Para abrigar todas seriam necessários cerca de ${n0(Math.ceil(people * 3.5 / 100) * 100)} m² cobertos (3,5 m² por pessoa, padrão Esfera). Confira o espaço ou cadastre mais pontos.`));
-    });
     if(r.destinations.some(d=>d.origin==="algoritmo"))
       box.append(el("p","notice","Locais automáticos são sugestões de terreno para vistoria, não abrigos cadastrados. Confira o espaço disponível e a cota das moradias atendidas."));
     if(s.isolatedSuggestions)
@@ -2274,7 +2246,7 @@
       "Sem acesso à rede após os bloqueios": "Revise os acessos e bloqueios ou preveja transporte específico.",
       "Sem acesso à rede de ruas": "Revise os acessos e bloqueios ou preveja transporte específico.",
       "Sem rua seca de acesso (vias inundadas excluídas)": "A rua em frente está dentro da mancha. Desmarque “Excluir também as vias já inundadas” para ver a saída a pé, ou preveja transporte (barco, veículo alto).",
-      "Sem destino alcançável no tempo escolhido": "Nenhum ponto fora da mancha é alcançado a pé nesse tempo pelas ruas carregadas. Se há terreno alto por perto, amplie a área ou confira se falta rua ou ponte no mapa; se não há, preveja transporte.",
+      "Sem destino alcançável no tempo escolhido": "Revise a conectividade e os destinos. Aumente o tempo somente se o trajeto estiver disponível.",
       "Sem destino mais alto alcançável no tempo escolhido": "Amplie a área, cadastre um destino validado ou preveja transporte para terreno mais alto.",
       "Sem destino com a diferença de cota exigida no tempo escolhido": "Revise a diferença mínima e a qualidade do MDT, amplie a área ou preveja transporte para terreno mais alto.",
       "Cota da origem não verificada no relevo": "Importe um MDT que cubra as edificações e os destinos.",
