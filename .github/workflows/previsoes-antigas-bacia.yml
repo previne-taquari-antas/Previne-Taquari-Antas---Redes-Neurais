@@ -1,0 +1,72 @@
+name: Previsoes antigas de chuva GEFS (pesquisa vai inundar ou nao)
+
+# Baixa a chuva PREVISTA pelo GEFS (reforecast 2000-2019 e operacional desde
+# set/2020) para a bacia Taquari-Antas, so nas rodadas em volta dos episodios
+# de chuva forte de episodios_chuva.csv. Incremental e retomavel.
+# Pesquisa apenas. Nao mexe nos feeds ao vivo nem no site.
+
+on:
+  workflow_dispatch:
+    inputs:
+      orcamento_min:
+        description: 'Minutos de download antes de salvar e publicar'
+        default: '300'
+      so_descobrir:
+        description: 'true = so lista o S3 e grava descoberta_s3.json'
+        default: 'false'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: previsoes-antigas-bacia
+  cancel-in-progress: false
+
+jobs:
+  baixar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Dependencias e testes offline
+        run: |
+          pip install --quiet eccodes numpy
+          python -c "import eccodes; print('eccodes', eccodes.codes_get_api_version())"
+          python -B scripts/historico_bacia/test_baixar_previsoes_antigas.py
+
+      - name: Baixar previsoes (incremental)
+        env:
+          ORCAMENTO: ${{ github.event.inputs.orcamento_min || '300' }}
+          SO_DESCOBRIR: ${{ github.event.inputs.so_descobrir || 'false' }}
+        run: |
+          ARGS="--orcamento-min $ORCAMENTO"
+          if [ "$SO_DESCOBRIR" = "true" ]; then ARGS="$ARGS --so-descobrir"; fi
+          python -B scripts/historico_bacia/baixar_previsoes_antigas.py $ARGS
+
+      - name: Publicar dados
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "previne-historico-bacia-bot"
+          git config user.email "previne-historico-bacia-bot@users.noreply.github.com"
+          BASE="assets/data/historico_bacia/previsoes"
+          [ -d "$BASE" ] || { echo "nada para publicar"; exit 0; }
+          rm -rf /tmp/prev && cp -r "$BASE" /tmp/prev
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            rm -rf "$BASE" && mkdir -p "$(dirname "$BASE")" && cp -r /tmp/prev "$BASE"
+            git add -- "$BASE"
+            if git diff --cached --quiet; then echo "nada novo"; exit 0; fi
+            git commit -m "bot: previsoes antigas GEFS na bacia [skip ci] [skip pages]"
+            if git push origin HEAD:main; then exit 0; fi
+            sleep $((attempt*5))
+          done
+          exit 1
