@@ -135,7 +135,7 @@
     if (stz8hRequest && now - stz8hRequestAt < 60000) return stz8hRequest;
     stz8hRequestAt = now;
     stz8hRequest = fetchNewest([
-      {label:'arquivo 8h publicado', url:'previsao_stz_8h.json'},
+      {label:'arquivo 8h publicado', url:(/\/pesquisas\//.test(typeof location==='undefined'?'':location.pathname)?'../':'')+'previsao_stz_8h.json'},
       {label:'RNA 8h GitHub Raw', url:'https://raw.githubusercontent.com/' + REPO + '/main/previsao_stz_8h.json'}
     ]).catch(function () { return null; });
     return stz8hRequest;
