@@ -885,8 +885,7 @@
     if (!pedestrianAccess(p, options)) return true;
     const barrier = p.barrier;
     if (p.locked === "yes") return true;
-    // Só obstáculos contínuos param quem anda a pé; portão, catraca, jardineira e limitador de altura não.
-    return ["wall", "fence", "hedge", "retaining_wall", "city_wall", "ditch", "guard_rail", "debris"].includes(barrier) &&
+    return !!barrier && !["no", "entrance", "bollard", "cycle_barrier", "kerb", "cattle_grid"].includes(barrier) &&
       !p.foot && !p.access;
   }
   function graph(features, options = {}) {
@@ -1170,8 +1169,7 @@
   // t = custo (o tempo, mais caro dentro da mancha); s = tempo real a pé, em segundos.
   // Com fast, a árvore é a do menor tempo real (t continua sendo o custo desse caminho).
   function shortest(adj, start, fast = false, maxSeconds = Infinity) {
-    // Float64: com Float32 o custo arredondado difere do valor na fila e o nó volta a ser expandido.
-    const t = new Float64Array(adj.length).fill(Infinity),
+    const t = new Float32Array(adj.length).fill(Infinity),
       s = new Float64Array(adj.length).fill(Infinity),
       next = new Int32Array(adj.length).fill(-1),
       h = new Heap();
@@ -1723,7 +1721,7 @@
       return w &&
         (!higherGround || d.origin === "usuario" || verifiedGain(d,b)) &&
         (!o.enforceCapacity || (d.capacity !== null && d.occupancy !== null))
-        ? { ...w, choice: choiceCost(w) }
+        ? w
         : null;
     }
     // Families compete only with origins sharing an individually usable shelter.
@@ -1792,14 +1790,13 @@
       if (d.capacity !== null) d.remaining -= b.people;
       b.destination = selected.indexOf(d);
       b.seconds = w.sec;
-      b.choice = w.choice;
       b.via = w.via;
     }
     function take(d) {
       const order = [...pending]
         .map((i) => [i, feasible(d, buildings[i])])
         .filter((x) => x[1])
-        .sort((a, b) => (balanced ? a[1].choice - b[1].choice : a[1].sec - b[1].sec) || (balanced?buildingOrder(a[0],b[0]):0));
+        .sort((a, b) => a[1].sec - b[1].sec || (balanced?buildingOrder(a[0],b[0]):0));
       for (const [i] of order) {
         const w = feasible(d, buildings[i]);
         if (!w) continue;
@@ -2007,9 +2004,9 @@
       pending.clear();
       for(let r=0;r<count;r++) {
         const i=ids[r],b=buildings[i],c=evaluated.owners[r];
-        delete b.destination;delete b.seconds;delete b.choice;delete b.via;
+        delete b.destination;delete b.seconds;delete b.via;
         if(c<0)pending.add(i);
-        else put(destinations[c],i,{sec:times[c][r],choice:costs[c][r],via:fast[c][r]?"fast":"route"});
+        else put(destinations[c],i,{sec:times[c][r],via:fast[c][r]?"fast":"route"});
       }
     }
     if (balanced && selected.some(d=>d.capacity!==null)) {
@@ -2038,7 +2035,7 @@
                 const k=selected.indexOf(alternative);
                 if(k===ti || free[k]<household.people)continue;
                 const route=permittedWay(selected[k],household);
-                const cost=route?(route.choice-household.choice)*household.people:Infinity;
+                const cost=route?(route.sec-household.seconds)*household.people:Infinity;
                 if(cost<extra){extra=cost;best={j,k,route};}
               }
             }
@@ -2069,7 +2066,7 @@
           const b=buildings[i];
           for(const state of [...states.values()]) {
             if(--packingBudget<0)break outer;
-            const people=state.people+b.people,total=state.total+b.people*w.choice;
+            const people=state.people+b.people,total=state.total+b.people*w.sec;
             if(people>room || (states.has(people) && states.get(people).total<=total))continue;
             const next={people,total,previous:state,i,w};states.set(people,next);
             if(people>target.used && (!best || people>best.people || (people===best.people && total<best.total)))best=next;
@@ -2078,7 +2075,7 @@
         if(!best)continue;
         for(const i of target.assigned.slice()) {
           release(target,i);pending.add(i);
-          delete buildings[i].destination;delete buildings[i].seconds;delete buildings[i].choice;delete buildings[i].via;
+          delete buildings[i].destination;delete buildings[i].seconds;delete buildings[i].via;
         }
         const recovered=[];
         for(let state=best;state.previous;state=state.previous)recovered.push(state);
@@ -2092,20 +2089,20 @@
           for(const d of allocationSites) {
             if(d===current)continue;
             const w=feasible(d,b);
-            if(w && w.choice<b.choice-1e-6 && (!bestWay || w.choice<bestWay.choice)){best=d;bestWay=w;}
+            if(w && w.sec<b.seconds-1e-6 && (!bestWay || w.sec<bestWay.sec)){best=d;bestWay=w;}
           }
           if(best){release(current,i);put(best,i,bestWay);changed=true;}
         }
         // Trocas entre locais lotados também podem diminuir a média.
         let swaps=50000;
         for(let x=0;x<selected.length && swaps>0;x++)for(let y=x+1;y<selected.length && swaps>0;y++) {
-          const a=allocationSites[x],b=allocationSites[y],ai=selected.indexOf(a),bi=selected.indexOf(b),left=a.assigned.slice().sort((i,j)=>buildings[j].choice-buildings[i].choice || buildingOrder(i,j)).slice(0,32),right=b.assigned.slice().sort((i,j)=>buildings[j].choice-buildings[i].choice || buildingOrder(i,j)).slice(0,32);
+          const a=allocationSites[x],b=allocationSites[y],ai=selected.indexOf(a),bi=selected.indexOf(b),left=a.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds || buildingOrder(i,j)).slice(0,32),right=b.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds || buildingOrder(i,j)).slice(0,32);
           for(const i of left)for(const j of right) {
             if(--swaps<0)break;
             const u=buildings[i],v=buildings[j];
             if(u.destination!==ai || v.destination!==bi || a.remaining+u.people<v.people || b.remaining+v.people<u.people)continue;
             const uw=permittedWay(b,u),vw=permittedWay(a,v);
-            if(uw && vw && u.people*uw.choice+v.people*vw.choice<u.people*u.choice+v.people*v.choice-1e-6){release(a,i);release(b,j);put(b,i,uw);put(a,j,vw);changed=true;}
+            if(uw && vw && u.people*uw.sec+v.people*vw.sec<u.people*u.seconds+v.people*v.seconds-1e-6){release(a,i);release(b,j);put(b,i,uw);put(a,j,vw);changed=true;}
           }
         }
         for(const d of allocationSites)take(d);
@@ -2131,7 +2128,7 @@
         let best={people:0,total:0,sites:fixed,owners:baselineOwners},visited=0;
         const baselineAutomatic=new Set();
         for(const [k,j] of baselineOwners.entries())if(j>=0){
-          const b=buildings[rows[k].i];best.people+=b.people;best.total+=b.people*b.choice;
+          const b=buildings[rows[k].i];best.people+=b.people;best.total+=b.people*b.seconds;
           if(allocationSites[j].origin!=='usuario')baselineAutomatic.add(j);
         }
         best.sites+=baselineAutomatic.size;
@@ -2148,12 +2145,12 @@
             return;
           }
           const {i,ways}=rows[k],b=buildings[i],choices=ways.map((w,j)=>w && free[j]>=b.people?j:-1)
-            .filter(j=>j>=0).sort((a,c)=>Number(!used[a])-Number(!used[c]) || ways[a].choice-ways[c].choice || a-c);
+            .filter(j=>j>=0).sort((a,c)=>Number(!used[a])-Number(!used[c]) || ways[a].sec-ways[c].sec || a-c);
           for(const j of choices){
             if(visited>=visitLimit)break;
             const extraSite=!used[j] && allocationSites[j].origin!=='usuario'?1:0;
             free[j]-=b.people;used[j]+=b.people;owners[k]=j;
-            search(k+1,people+b.people,total+b.people*ways[j].choice,sites+extraSite);
+            search(k+1,people+b.people,total+b.people*ways[j].sec,sites+extraSite);
             free[j]+=b.people;used[j]-=b.people;owners[k]=-1;
           }
           if(visited<visitLimit)search(k+1,people,total,sites);
@@ -2166,7 +2163,7 @@
         }
         visitsRemaining-=Math.min(visited,visitLimit);
         for(const [k,{i,ways}] of rows.entries()){
-          const b=buildings[i],j=best.owners[k];delete b.destination;delete b.seconds;delete b.choice;delete b.via;
+          const b=buildings[i],j=best.owners[k];delete b.destination;delete b.seconds;delete b.via;
           if(j<0)pending.add(i);else { put(allocationSites[j],i,ways[j]); pending.delete(i); }
         }
       }
@@ -2186,7 +2183,6 @@
     // Comparação com os outros pontos escolhidos ao alcance, para o morador ver por que foi
     // para este: tempo a pé e metros estimados dentro da mancha, pelo mesmo custo da escolha.
     for (const b of buildings) {
-      delete b.choice;
       delete b.options;
       if (b.destination == null || selected.length < 2) continue;
       const options = [];
