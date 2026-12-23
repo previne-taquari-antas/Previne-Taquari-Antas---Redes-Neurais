@@ -443,11 +443,12 @@
   const RIOS = (bb) =>
     `(way["waterway"~"^(river|stream|canal)$"]${bb};way["natural"="water"]["water"~"^(river|canal)$"]${bb};way["waterway"="riverbank"]${bb};);out tags geom${bb};(relation["type"="multipolygon"]["natural"="water"]["water"~"^(river|canal)$"]${bb};relation["type"="multipolygon"]["waterway"="riverbank"]${bb};);out body geom${bb};`;
   // ruas e edificações da caixa; com caixaRios, os rios vêm no mesmo pedido (menos idas ao servidor)
-  function consulta(caixa, caixaRios) {
+  // caixaRuas: ruas um pouco além da área, para a rota alcançar o terreno alto logo fora dela
+  function consulta(caixa, caixaRios, caixaRuas = caixa) {
     const bb = caixaTxt(caixa);
     // Preserve footprints: a centre alone cannot prove whether the building
     // intersects the flood boundary, especially for large buildings/courtyards.
-    return `[out:json][timeout:120];way["highway"]${bb}->.roads;.roads out body geom;node(w.roads)[~"^(barrier|access|foot|level|layer|entrance)$"~"."];out body;(way["building"]${bb};relation["building"]${bb};);out body geom;${caixaRios ? RIOS(caixaTxt(caixaRios)) : ""}`;
+    return `[out:json][timeout:120];way["highway"]${caixaTxt(caixaRuas)}->.roads;.roads out body geom;node(w.roads)[~"^(barrier|access|foot|level|layer|entrance)$"~"."];out body;(way["building"]${bb};relation["building"]${bb};);out body geom;${caixaRios ? RIOS(caixaTxt(caixaRios)) : ""}`;
   }
 
   const anel = (g) => {
@@ -839,10 +840,10 @@
   }
 
   // ruas e edificações só da área (o servidor oficial entrega a caixa maior, por causa dos rios)
-  function recorta(r, [w, s, e, n]) {
+  function recorta(r, caixa, caixaRuas = caixa) {
     // entra o que encosta na área: a caixa da geometria cruza a caixa da área (uma avenida reta pode
     // atravessar a área sem ter nenhum ponto dentro dela)
-    const algum = (g) => {
+    const algum = (g, [w, s, e, n] = caixa) => {
       let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
       // GeoJSON positions may have altitude. Walk the coordinate nesting rather than
       // assuming every multipart geometry is a MultiPolygon. Avoid spreading vertices
@@ -860,7 +861,7 @@
       ...r,
       roads: {
         type: "FeatureCollection",
-        features: r.roads.features.filter((f) => algum(f.geometry)),
+        features: r.roads.features.filter((f) => algum(f.geometry, caixaRuas)),
       },
       buildings: {
         type: "FeatureCollection",

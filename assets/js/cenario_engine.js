@@ -1347,18 +1347,33 @@
     )
       throw Error("Tempo, velocidade e afastamento inválidos.");
     const inArea = (p) => !aoi.length || aoi.some((f) => inside(p, f.geometry));
+    // Rede e destinos podem ir além da área de interesse (a demanda não): o terreno alto muitas vezes
+    // fica logo fora dela. Só com cobertura da mancha calculada, que diz o que é seco lá fora.
+    const networkMargin = Number(o.networkMargin ?? 0);
+    if (!Number.isFinite(networkMargin) || networkMargin < 0) throw Error("Margem da rede inválida.");
+    const networkAreas = !aoi.length || !networkMargin || !data.flood?.coverage ? aoi : aoi.map((f) => {
+      let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+      for (const line of lines(f.geometry)) for (const [x, y] of line) {
+        w = Math.min(w, x); s = Math.min(s, y); e = Math.max(e, x); n = Math.max(n, y);
+      }
+      const dy = networkMargin / 110570,
+        dx = networkMargin / (111320 * Math.max(0.01, Math.cos(Math.max(Math.abs(s), Math.abs(n)) * rad)));
+      w = Math.max(-180, w - dx); e = Math.min(180, e + dx); s = Math.max(-90, s - dy); n = Math.min(90, n + dy);
+      return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } };
+    });
+    const inNetwork = (p) => !networkAreas.length || networkAreas.some((f) => inside(p, f.geometry));
     function withinArea(p, q) {
       if (!aoi.length) return true;
-      if (!inArea(p) || !inArea(q)) return false;
+      if (!inNetwork(p) || !inNetwork(q)) return false;
       const ts = [0, 1];
-      for (const f of aoi)
+      for (const f of networkAreas)
         for (const l of lines(f.geometry))
           for (let i = 1; i < l.length; i++) {
             const cross = intersects(p, q, l[i - 1], l[i]);
             if (cross) ts.push(cross.t);
           }
       ts.sort((a, b) => a - b);
-      return ts.every((t, i) => !i || inArea(lerp(p, q, (t + ts[i - 1]) / 2)));
+      return ts.every((t, i) => !i || inNetwork(lerp(p, q, (t + ts[i - 1]) / 2)));
     }
     const wetIndex=flood.length?pointIndex(flood):null,wetCoverage=floodCoverageNearIndex(floodLayer),
       unknownCoverage=floodLayer?.coverage?.classes.includes(0)?floodCoverageNearIndex(floodLayer,0):null,
@@ -1385,7 +1400,7 @@
     ])})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0).map(x=>x.f) : focused;
     const g = !origins.length || !roads.length ? {nodes:[],edges:[],nodeMeta:[],edgeMeta:[],barriers:[]} : graph(roads, {
         ...o,
-        clipAreas: aoi,
+        clipAreas: networkAreas,
         roadTypes:
           typeof o.roadTypes === "string"
             ? o.roadTypes
@@ -1441,6 +1456,30 @@
       }
     }
     indexSnapEdges(activeEdges);
+    // Cursos d'água: a ligação da casa à rua não atravessa rio nem canal. Córrego só se não houver
+    // rua do mesmo lado (muitos são canalizados sob o lote), e a casa fica marcada.
+    const waterGrid = new Map(), waterCell = 0.002;
+    for (const course of o.watercourses || []) for (let i = 1; i < course.line.length; i++) {
+      const a = course.line[i - 1], b = course.line[i], item = { a, b, stream: course.kind === "stream" };
+      for (let x = Math.floor(Math.min(a[0], b[0]) / waterCell); x <= Math.floor(Math.max(a[0], b[0]) / waterCell); x++)
+        for (let y = Math.floor(Math.min(a[1], b[1]) / waterCell); y <= Math.floor(Math.max(a[1], b[1]) / waterCell); y++) {
+          const key = x + "," + y;
+          if (!waterGrid.has(key)) waterGrid.set(key, []);
+          waterGrid.get(key).push(item);
+        }
+    }
+    // 0 = não cruza água; 1 = cruza córrego; 2 = cruza rio ou canal
+    function waterCrossing(p, q) {
+      let level = 0;
+      if (!waterGrid.size) return level;
+      for (let x = Math.floor(Math.min(p[0], q[0]) / waterCell); x <= Math.floor(Math.max(p[0], q[0]) / waterCell); x++)
+        for (let y = Math.floor(Math.min(p[1], q[1]) / waterCell); y <= Math.floor(Math.max(p[1], q[1]) / waterCell); y++)
+          for (const { a, b, stream } of waterGrid.get(x + "," + y) || []) if (intersects(p, q, a, b)) {
+            if (!stream) return 2;
+            level = 1;
+          }
+      return level;
+    }
     function accessAllowed(p, q, props) {
       const grade = String(Number(props.layer ?? 0))+"|"+String(props.level ?? 0),
         bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no",
@@ -1460,8 +1499,10 @@
           for (const edge of snapGrid.get(x + "," + y) || []) candidates.add(edge);
       const consider = (edge, t, q, meta) => {
         const d = distance(p, q);
-        if (d > snapMax + 1e-6 || (best && d >= best.d - 1e-8) || !accessAllowed(p, q, props)) return;
-        best = { edge, t, q, d, node: -1,
+        if (d > snapMax + 1e-6 || (best && !best.crossesStream && d >= best.d - 1e-8)) return;
+        const water = waterCrossing(p, q);
+        if (water === 2 || (water && best && (!best.crossesStream || d >= best.d - 1e-8)) || !accessAllowed(p, q, props)) return;
+        best = { edge, t, q, d, node: -1, crossesStream: water === 1,
           accessCost: d / speed * (1 + (wetCost - 1) * wetShare(p, q, d)) };
       };
       for (const edge of [...candidates].sort((a, b) => a - b)) {
@@ -1596,7 +1637,7 @@
       };
     });
     const safe = (p) =>
-      inArea(p) &&
+      inNetwork(p) &&
       hazardClass(p) === "dry" &&
       !nearFlood(p, Math.max(0.01, margin)) &&
       !near(p, blocks, 15) &&
@@ -1638,6 +1679,9 @@
     }
     let automaticNodes = [];
     const sameAutomaticLocation=(d,c)=>d.capacityArea && inside(c.p,d.capacityArea) ||
+      // Até 30 m de um local cadastrado, na mesma rede, é o mesmo lugar para quem chega a pé: um ponto
+      // improvisado sem limite ali do lado tirava todo mundo do abrigo com vagas.
+      d.origin==="usuario" && component[d.node]===component[c.node] && distance(d.p,c.p)<30 ||
       d.node===c.node && d.d<.05 && distance(d.p,c.p)<.05;
     if (hasDemand && o.mode !== "manual") {
       const nodes = g.nodes
