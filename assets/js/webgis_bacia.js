@@ -400,12 +400,14 @@
     return out;
   }
 
+  var MIN_POSTOS = 5;
   function drawSurface(v) {
     state.surfaceLayer.clearLayers();
     var kind = VARS[v].kind;
     if (kind === 'level' || !state.ugs) return;
     var P = pointsFor(v);
-    if (!P.pts.length) return;
+    // Com pouquíssimos postos (rodada incompleta) a mancha interpolada seria só a repetição de um deles.
+    if (P.pts.length < MIN_POSTOS) return;
     var polys = ringsOf(state.ugs);
     var minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
     polys.forEach(function (poly) { poly[0].forEach(function (c) {
@@ -584,7 +586,7 @@
     var P = state.surfaceP || (state.cityP && state.cityP.v === v ? state.cityP.P : null);
     if (!P) { P = pointsFor(v); state.cityP = { v: v, P: P }; }
     var r = idw(P, c.lat, c.lon);
-    return r.v === null || r.d > 35 ? null : { v: r.v, est: r.d > 3, near: r.near, d: r.d };
+    return r.v === null || r.d > (P.pts.length < MIN_POSTOS ? 3 : 35) ? null : { v: r.v, est: r.d > 3, near: r.near, d: r.d };
   }
   function drawCities() {
     state.cityLayer.clearLayers();
@@ -595,7 +597,7 @@
       if (!bounds.contains([c.lat, c.lon])) return;
       var pt = state.map.latLngToContainerPoint([c.lat, c.lon]);
       var cv = cityValue(c, v);
-      var vt = cv ? (VARS[v].unit === 'mm' ? fmtN(cv.v, cv.v < 10 ? 1 : 0) + ' mm' : fmtN(cv.v, 0) + '%') : '';
+      var vt = cv ? (cv.est ? '≈ ' : '') + (VARS[v].unit === 'mm' ? fmtN(cv.v, cv.v < 10 ? 1 : 0) + ' mm' : fmtN(cv.v, 0) + '%') : '';
       var w = c.nome.length * 6.6 + (vt ? vt.length * 6.4 + 18 : 0) + 14, h = 22;
       var box = { x: pt.x - w / 2 - 3, y: pt.y - h - 12, w: w + 6, h: h + 12 };
       if (box.x < 0 || box.x + box.w > size.x) return;

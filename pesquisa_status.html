@@ -286,7 +286,7 @@
 
 </style>
 <link rel="stylesheet" href="assets/css/pv_dashboard.css?v=20261001f">
-<link rel="stylesheet" href="assets/css/gestor_chrome.css?v=20261001b">
+<link rel="stylesheet" href="assets/css/gestor_chrome.css?v=0fa56b2adcb82243">
 <link rel="stylesheet" href="assets/css/institutional_logos.css?v=20261008-top" data-previne-institutions-style="v1">
 <link rel="stylesheet" href="assets/css/site_accessibility.css">
 <script defer src="assets/js/site_accessibility.js"></script>
@@ -357,6 +357,7 @@
     <p>Previsões pontuais de nível ancoradas na leitura observada mais recente. A versão principal aparece primeiro; a versão B permanece apenas como teste paralelo.</p>
     <div id="short-grid" class="short-grid"><div class="short-card"><b>Carregando…</b><span>previsões curtas</span></div></div>
     <p id="short-meta" class="weather-foot">Carregando o pacote ao vivo…</p>
+    <p><strong>Limite do teste:</strong> no modelo de 2 h, as cheias acima da cota de 15 m (set/2023, nov/2023, abr–mai/2024 e jul/2026) entraram no treino. O teste independente só tem eventos de até 6,2 m, então ainda não se sabe como ele erra numa cheia grande nova.</p>
     <h3 style="font-size:14px;margin:12px 0 2px">Últimas 24 h: observado × previsto</h3>
     <p>As linhas usam somente previsões marcadas como <strong>conferidas</strong> pelo robô, no horário-alvo exato. Linha azul = observado; laranja = 2 h/4 h; roxa tracejada = versão B.</p>
     <div id="short-charts" class="short-chart-pair"><div class="short-chart-card"><h3>Carregando gráfico…</h3></div></div>
@@ -491,13 +492,13 @@
 
   <section class="section" aria-labelledby="events-title">
     <h2 id="events-title">Eventos que formam a base</h2>
-    <p>As datas abaixo são usadas para separar treino, validação e teste sem misturar leituras do mesmo evento.</p>
+    <p>Cada cheia fica de fora do ajuste uma vez e serve de teste (validação deixando um evento de fora). A cheia de set/2023, a maior da série, não está entre estas cinco.</p>
     <div class="events">
-      <div class="event"><b>18 nov 2023</b><span>treino · âncora SGB</span></div>
-      <div class="event"><b>1 mai 2024</b><span>treino</span></div>
-      <div class="event"><b>12 mai 2024</b><span>treino</span></div>
-      <div class="event"><b>17 jun 2024</b><span>validação</span></div>
-      <div class="event"><b>22 jul 2026</b><span>teste</span></div>
+      <div class="event"><b>18 nov 2023</b><span>âncora SGB</span></div>
+      <div class="event"><b>1 mai 2024</b><span>evento da base</span></div>
+      <div class="event"><b>12 mai 2024</b><span>evento da base</span></div>
+      <div class="event"><b>17 jun 2024</b><span>evento da base</span></div>
+      <div class="event"><b>22 jul 2026</b><span>evento da base</span></div>
     </div>
   </section>
 
@@ -540,7 +541,7 @@
   <footer>PREVINE · pesquisa auditável · dados atrasados ou incompletos são exibidos como estado de qualidade, não como ausência de risco.</footer>
 </div>
 <button class="back-top" id="back-top" type="button" aria-label="Voltar ao topo" title="Voltar ao topo">↑</button>
-<script src="assets/js/live_feed.js?v=4d8e235d12704981"></script>
+<script src="assets/js/live_feed.js?v=e743b9531660d158"></script>
 <script>
 (function(){
   [['.weather-panel','meteorologia'],['.short-panel','previsoes']].forEach(([sel,id])=>{const n=document.querySelector(sel);if(n&&!n.id)n.id=id});
@@ -649,13 +650,13 @@
     const ev=binary&&binary.evaluation||{};const verdict=ev.model_verdict||'SEM_AVALIACAO';const bad=verdict==='NAO_FUNCIONA_DE_FORMA_CONFIAVEL';const partial=verdict!=='SEM_AVALIACAO'&&!bad;const box=el('binary-evaluation');box.className=`binary-evaluation ${bad?'bad':partial?'partial':''}`;
     const title=bad?'Auditoria retrospectiva: desempenho ainda insuficiente.':verdict==='SEM_AVALIACAO'?'Auditoria retrospectiva: evidência ainda insuficiente.':'Auditoria retrospectiva: sinal parcial; precisa de validação.';
     const rows=Array.isArray(ev.by_horizon)?ev.by_horizon:[];
-    const table=rows.length?`<table><thead><tr><th>Horizonte</th><th>Detecção / recall em 0,5 (arquivo)</th><th>Sensibilidade</th><th>Leitura</th></tr></thead><tbody>${rows.map(r=>{const detected=r.detected_at_score_0_5==null?(r.sensitivity_percent==null?'—':pct.format(r.sensitivity_percent)+'% recall'):`${r.detected_at_score_0_5}/${r.held_out_events}`;return `<tr><td>${r.hours} h</td><td>${detected}</td><td>${r.sensitivity_percent==null?'—':pct.format(r.sensitivity_percent)+'%'}</td><td>${r.result||'—'}</td></tr>`}).join('')}</tbody></table>`:'';
-    box.innerHTML=`<summary><h3 style="display:inline">${title}</h3></summary><p>Esta avaliação é retrospectiva e não representa o estado atual do rio. O limiar 0,5 permanece apenas como referência de auditoria. ${ev.false_positive_metrics||'Ainda não há métricas completas de falsos positivos publicadas para esta rodada.'}</p>${table}`;
+    const table=rows.length?`<table><thead><tr><th>Horizonte</th><th>Cheias detectadas (score ≥ 25%)</th><th>Leitura</th></tr></thead><tbody>${rows.map(r=>{const detected=r.detected_at_score_0_5==null?(r.sensitivity_percent==null?'—':pct.format(r.sensitivity_percent)+'%'):`${r.detected_at_score_0_5}/${r.held_out_events}`;return `<tr><td>${r.hours} h</td><td>${detected}</td><td>${r.result==='FORTE'?'poucos eventos para concluir':r.result||'—'}</td></tr>`}).join('')}</tbody></table>`:'';
+    box.innerHTML=`<summary><h3 style="display:inline">${title}</h3></summary><p>Esta avaliação é retrospectiva e não representa o estado atual do rio. São no máximo 5 cheias, testadas uma de cada vez: um acerto a mais ou a menos muda muito a porcentagem. ${ev.false_positive_metrics||'Ainda não há métricas completas de falsos positivos publicadas para esta rodada.'}</p>${table}`;
   }
   function renderShort(live){
     const hs=live&&live.horizontes||{};
     const keys=['2h','4h','2h_versao_b'].filter(k=>hs[k]);
-    el('short-grid').innerHTML=keys.length?keys.map(k=>{const x=hs[k],a=x.auditoria||{},q=x.qualidade_ao_vivo||{},shadow=k==='2h_versao_b';const status=shadow&&(!q.n_conferidas||q.n_conferidas<1)?'SHADOW · sem validação':(x.status||'sem status');return `<div class="short-card${shadow?' shadow-card':''}"><b>${cm(x.nivel_previsto_cm)}</b><span>${shadow?'2 h versão B · sombra':(k==='2h'?'2 h principal':'4 h')}</span><small>agora ${cm(x.nivel_rio_agora_cm)} · Δ ${x.delta_previsto_cm==null?'—':(Number(x.delta_previsto_cm)>0?'+':'')+cm(x.delta_previsto_cm)}<br>MAE 24 h: ${cm(a.mae_24h_cm)} · maior erro: ${cm(a.maior_erro_abs_24h_cm)}<br>${x.modelo||'modelo ao vivo'} · ${status}</small></div>`}).join(''):'<div class="short-card"><b>SEM PREVISÃO ATUAL</b><span>o feed curto não trouxe uma rodada utilizável</span></div>';
+    el('short-grid').innerHTML=keys.length?keys.map(k=>{const x=hs[k],a=x.auditoria||{},q=x.qualidade_ao_vivo||{},shadow=k==='2h_versao_b';const status=shadow&&(!q.n_conferidas||q.n_conferidas<1)?'SHADOW · sem validação':(x.status||'sem status');return `<div class="short-card${shadow?' shadow-card':''}"><b>${cm(x.nivel_previsto_cm)}</b><span>${shadow?'2 h versão B · sombra':(k==='2h'?'2 h principal':'4 h')}</span><small>partiu de ${cm(x.nivel_modelo_cm??x.nivel_base_cm)} (${time(x.hora_modelo)}) · variação ${x.delta_previsto_cm==null?'—':(Number(x.delta_previsto_cm)>0?'+':'')+cm(x.delta_previsto_cm)}<br>última leitura ${cm(x.nivel_rio_agora_cm)}<br>MAE 24 h: ${cm(a.mae_24h_cm)} · maior erro: ${cm(a.maior_erro_abs_24h_cm)}<br>${x.modelo||'modelo ao vivo'} · ${status}</small></div>`}).join(''):'<div class="short-card"><b>SEM PREVISÃO ATUAL</b><span>o feed curto não trouxe uma rodada utilizável</span></div>';
     el('short-meta').textContent=live?`Feed ao vivo: gerado ${time(live.gerado_em)} · telemetria ${time(live.telemetria_ultima_em)} · atualização ${time(live.consultado_em)} · idade da telemetria ${live.idade_telemetria_min==null?'—':num(live.idade_telemetria_min)+' min'}.`:'Feed ao vivo indisponível.';
   }
   function chartFor(records,baseKey){
@@ -735,7 +736,7 @@
 </script>
 <script src="assets/js/site_runtime.js"></script>
 <script src="assets/js/research_patterns_dashboard.js?v=20261001e"></script>
-<script src="assets/js/pv_dashboard.js?v=20261001f"></script>
+<script src="assets/js/pv_dashboard.js?v=799e549a571de4c2"></script>
 <script src="assets/js/gestor_chrome.js" data-page="ficha" data-place="santa"></script>
 </body>
 </html>

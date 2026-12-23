@@ -499,16 +499,20 @@ function enquadra(){const hud=document.getElementById('hud'),cel=innerWidth<=700
     else if(!map.getBounds().contains(bb))map.fitBounds(bb,{paddingTopLeft:[hud.offsetWidth+30,24],paddingBottomRight:[60,24],maxZoom:17});},0);}
 function mostraCasa(ci,novo){desenhaCasa(ci);if(novo)enquadra();}
 aoMudarRio=()=>{if(modo==='rotas'&&casaSel>=0)mostraCasa(casaSel,false);};
+// o abrigo de destino também pode inundar: avisa no cartão da casa, não só no marcador do mapa
+function avisoDestino(ab){const z=ab?ab.cota_alaga_m:null;if(z==null)return '';
+  const M1=1,em=HIST.filter(c=>z<=c.regua_m-ZR+M1).map(c=>c.rotulo);if(!em.length)return '';
+  return `<br><span style="color:#9e1b1b"><b>Atenção:</b> este abrigo inunda a partir de ${txtNivel(z)} (inundaria ou ficaria no limite em ${em.join(', ')}). Numa cheia grande, confirme outro abrigo com a Defesa Civil (199).</span>`;}
 function desenhaCasa(ci){const casa=D.casas[ci];limpaCasa();casaSel=ci;
   const RA=AL?cartao(casa,ci):null;if(RA&&RA.camAlt)camAlt=RA.camAlt.addTo(map);if(RA&&RA.cam)camA=RA.cam.addTo(map);
   const saida=html=>{document.getElementById('rota').innerHTML=RA?RA.html+
     `<details><summary>${ABN[0].toUpperCase()+ABN.slice(1)} e detalhes técnicos</summary>${html}${RA.tec}</details>`:html;};
   orig=L.circleMarker([casa[CF.lat],casa[CF.lon]],{radius:7,color:'#0f8b46',fillColor:'#fff',fillOpacity:1,weight:3}).addTo(map);
   const base=()=>[[casa[CF.lat],casa[CF.lon]],[casa[CF.proj_lat],casa[CF.proj_lon]]];
-  let txtC='';
+  let txtC='',candInundou=false;
   if(casa[CF.cand]&&D.rota_cand&&casa[CF.no_cand]!=null){camC=L.polyline(cadeia(casa[CF.no_cand],D.rota_cand.prox,base()),{color:'#5b2a86',weight:4,opacity:.9,dashArray:'6 6'}).addTo(map);
     const cd=(D.candidatos||[]).find(x=>x.id===casa[CF.cand]),cz=cd?cd.cota_alaga_m:null;
-    const alagou=cz==null?[]:HIST.filter(c=>cz<=c.regua_m-ZR).map(c=>c.rotulo);
+    const alagou=cz==null?[]:HIST.filter(c=>cz<=c.regua_m-ZR).map(c=>c.rotulo);candInundou=alagou.length>0;
     txtC=`<br><span style="color:#4b2c78">Até o local candidato (linha roxa, não oficial; capacidade não avaliada): <b>${fmin(casa[CF.tempo_cand_s])}</b>.</span>`+
       (cz!=null?`<br><span style="color:#9e1b1b"><b>Atenção:</b> este local inunda a partir de ${txtNivel(cz)}`+(alagou.length?` (teria inundado em ${alagou.join(', ')})`:'')+
         '. Só serve em cheias menores: numa cheia grande, vá ao abrigo oficial ou siga a Defesa Civil (199).</span>':'');}
@@ -518,13 +522,14 @@ function desenhaCasa(ci){const casa=D.casas[ci];limpaCasa();casaSel=ci;
   const molha=(casa[CF.agua_m]||0)>0;
   // com o cartão do ponto alto, a rota oficial fica de fundo (mais fina e clara)
   cam=rotaPorTrecho(casa,RA?.4:molha&&camC?.55:.95).addTo(map);if(camAlt)camAlt.bringToFront();if(camA)camA.bringToFront();
-  if(molha&&camC){camC.setStyle({weight:6,dashArray:null});camC.bringToFront();}
+  // só destaca o local candidato se ele não inundou em nenhuma cheia registrada
+  if(molha&&camC&&!candInundou){camC.setStyle({weight:6,dashArray:null});camC.bringToFront();}
   const ab=D.abrigos.find(x=>x.id===casa[CF.abrigo])||D.abrigos[0];
   const ag=casa[CF.agua_m]||0,st=casa[CF.situacao],cota=casa[CF.cota_alaga];
   saida(`<b>Rota até ${ab?esc(ab.nome):'abrigo'}</b><br>A pé: <b>${fm2(casa[CF.dist_m]/1000)} km</b> · <b>${fmin(casa[CF.tempo_s])}</b> (idoso)`+
     (cota!=null?`<br>A casa inunda a partir de ${txtNivel(cota)}.`:'<br>A casa não inunda até o nível mapeado.')+
     (st==='ilhada'?`<br><span style="color:#4b2c78"><b>Ilhada</b>: não há caminho seco até o ${ABN} neste cenário.${txtCorte(ci)}</span>`:'')+
-    (ag>0?`<br><span style="color:#9e1b1b">⚠ A rota até o ${ABN} atravessa ${Math.round(ag)} m de área que inunda (trecho vermelho): não é caminho seguro a pé neste cenário.</span>`:'<br><span style="color:#0f6b4a">Rota fora da área que inunda.</span>')+txtC);}
+    (ag>0?`<br><span style="color:#9e1b1b">⚠ A rota até o ${ABN} atravessa ${Math.round(ag)} m de área que inunda (trecho vermelho): não é caminho seguro a pé neste cenário.</span>`:'<br><span style="color:#0f6b4a">Rota fora da área que inunda.</span>')+avisoDestino(ab)+txtC);}
 // teclado: Enter no mapa escolhe a casa sob a mira do centro
 map.getContainer().addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target===map.getContainer()&&modo==='rotas'){ev.preventDefault();map.fire('click',{latlng:map.getCenter()});}});
 // localização do celular: só escolhe a casa sozinha quando o GPS é preciso

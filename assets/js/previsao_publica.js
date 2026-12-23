@@ -76,19 +76,25 @@
     if (robotAge !== null && robotAge > 15) notes.push('A atualização do painel está atrasada.');
     if (!ready.length) notes.push('As previsões estão indisponíveis no momento.');
     if (selected.qualidade_ao_vivo && selected.qualidade_ao_vivo.status === 'ATENCAO') notes.push('A previsão exige atenção: o desempenho recente ficou abaixo do esperado.');
+    const testing = hasForecast && selected.modelo_papel === 'em_teste';
+    if (testing) notes.push('Esta previsão vem de um modelo em teste, que o projeto ainda está acompanhando.'
+      + (selected.horizonte_suspenso ? ' O modelo publicado deste horizonte foi desligado pelo controle de qualidade.' : ''));
+    const range = hasForecast && selected.faixa_incerteza;
+    const rangeText = range && numeric(range.min_cm) && numeric(range.max_cm)
+      ? ' · pode ficar entre ' + level(range.min_cm) + ' e ' + level(range.max_cm) : '';
     const notice = String(live.aviso || '').trim();
     if (notice && !/^EXPERIMENTAL\b/i.test(notice)) notes.push(notice);
     const qualityWarning = selected.qualidade_ao_vivo && selected.qualidade_ao_vivo.status === 'ATENCAO';
-    const warning = connectionError || telemetryAge === null || telemetryAge > 60 || robotAge > 15 || !ready.length || qualityWarning;
+    const warning = connectionError || telemetryAge === null || telemetryAge > 60 || robotAge > 15 || !ready.length || qualityWarning || testing;
     const badge = document.getElementById('public-status');
     badge.classList.toggle('warn', warning);
-    badge.textContent = connectionError ? 'Atualização não confirmada' : telemetryAge > 60 ? 'Leitura com atraso' : robotAge > 15 ? 'Atualização com atraso' : !ready.length ? 'Previsão indisponível' : telemetryAge === null ? 'Horário indisponível' : qualityWarning ? 'Previsão em atenção' : 'Dados atualizados';
+    badge.textContent = connectionError ? 'Atualização não confirmada' : telemetryAge > 60 ? 'Leitura com atraso' : robotAge > 15 ? 'Atualização com atraso' : !ready.length ? 'Previsão indisponível' : telemetryAge === null ? 'Horário indisponível' : qualityWarning ? 'Previsão em atenção' : testing ? 'Previsão em teste' : 'Dados atualizados';
     put('s-now-label', 'Último nível observado');
     put('s-now', level(options.nowCm));
     put('public-observed-when', telemetryWhen ? fmt().fmtClockDate(telemetryWhen) + (telemetryAge !== null ? ' · ' + fmt().fmtAge(telemetryAge) : '') : 'Horário da leitura indisponível');
     put('s-hz', hasForecast ? '+' + options.horizon.replace('h', ' h') + (selected.modelo_papel === 'em_teste' ? ' · modelo em teste' : '') : 'sem previsão');
     put('s-fore', hasForecast ? level(options.forecastCm) : '—');
-    put('public-forecast-when', hasForecast ? 'Para ' + fmt().fmtClockDate(selected.hora_alvo) : 'Aguardando uma nova previsão');
+    put('public-forecast-when', hasForecast ? 'Para ' + fmt().fmtClockDate(selected.hora_alvo) + rangeText : 'Aguardando uma nova previsão');
     const observedMirror = document.getElementById('public-no-forecast-observed');
     if (observedMirror) {
       const show = !hasForecast && numeric(options.nowCm);
@@ -99,7 +105,7 @@
           + '. Medição da régua, não previsão.';
       }
     }
-    put('public-map-caption', 'Água estimada em ' + document.body.dataset.cityName + (hasForecast ? ' · previsão para ' + fmt().fmtClock(selected.hora_alvo) : ' · sem previsão disponível'));
+    put('public-map-caption', 'Água estimada em ' + document.body.dataset.cityName + (hasForecast ? (testing ? ' · previsão em teste para ' : ' · previsão para ') + fmt().fmtClock(selected.hora_alvo) : ' · sem previsão disponível'));
     put('map-accessible-summary', document.body.dataset.cityName + ': último nível observado ' + level(options.nowCm) + '. ' + (hasForecast ? 'Previsão de ' + options.horizon.replace('h', ' horas') + ': ' + level(options.forecastCm) + ', para ' + fmt().fmtClockDate(selected.hora_alvo) + '. ' : 'Sem previsão disponível. ') + 'A mancha representa uma estimativa espacial em estudo.');
     const note = document.getElementById('public-service-note');
     note.textContent = notes.join(' ');

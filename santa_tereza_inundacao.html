@@ -305,7 +305,7 @@ function elevationAt(lat,lon){
   if(fx<0||fx>=elevationMeta.cols||fy<0||fy>=elevationMeta.rows) return null;
   const i=(fy*elevationMeta.cols+fx)*4;
   if(elevationArr[i+3]===0) return null;
-  return (elevationArr[i]*256+elevationArr[i+1])*elevationMeta.scale_m;
+  return (elevationArr[i]*256+elevationArr[i+1])*(elevationMeta.scale_m??elevationMeta.escala);
 }
 function maxNivelContorno(){
   if(!contornos) return 0;

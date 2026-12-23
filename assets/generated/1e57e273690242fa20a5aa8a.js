@@ -2678,10 +2678,7 @@ function montaReferenciasUI(){
       ["assets/data/vulnerabilidade/referencias/resiliencia_municipios.json","Resiliência municipal (IRM V1) · JSON para juntar ao mapa"],
       ["assets/data/vulnerabilidade/referencias/open_buildings_tiles.geojson","Open Buildings v3 · cobertura de células (GeoJSON)"],
       ["assets/data/vulnerabilidade/referencias/obitos.geojson","Óbitos · pontos válidos (GeoJSON)"],
-      ["assets/data/vulnerabilidade/referencias/obitos_metadata.json","Óbitos · metadados e cobertura (JSON)"],
-      ["assets/data/vulnerabilidade/referencias/obitos_source.zip","Óbitos · arquivo fonte Shapefile (ZIP)"],
-      ["assets/data/vulnerabilidade/referencias/README_OBITOS.md","Óbitos · fonte, CRS e limitações"],
-      ["assets/data/vulnerabilidade/referencias/README.md","Referências: resiliência, estradas, Open Buildings e óbitos"]
+      ["assets/data/vulnerabilidade/referencias/obitos_metadata.json","Óbitos · metadados e cobertura (JSON)"]
     ];
     adds.forEach(([href,text])=>{const a=document.createElement("a");a.href=href;a.textContent=text;a.target="_blank";a.rel="noopener";a.setAttribute("data-reference-link","");links.insertBefore(a,links.querySelector("a[href='#proveniencia']")||null);});
   }

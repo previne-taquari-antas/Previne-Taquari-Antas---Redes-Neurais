@@ -262,6 +262,16 @@ def main():
                 pacote.update(previsao)
                 pacote.update(status=status, disponivel=True)
     compativel_painel(pacote, previsao)
+    if not raw:
+        # A ANA não devolveu leitura: guarda a rodada anterior e registra só a tentativa que falhou.
+        anterior = ler_json(SAIDA, {})
+        if anterior.get("nivel_atual_cm") is not None:
+            anterior.update(ultima_tentativa_em=pacote["consultado_em"], ultima_tentativa_status="falha",
+                            ultima_tentativa_motivo=pacote["status"])
+            with open(SAIDA, "w", encoding="utf-8") as f:
+                json.dump(anterior, f, ensure_ascii=False, indent=1)
+            print("sem telemetria; rodada anterior mantida em", SAIDA)
+            return
     hist = atualizar_historico(previsao, series)
     pacote["auditoria"] = resumo_auditoria(hist)
     pacote["serie_observada_ana"] = serie_publica(series)

@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'">
 <style>
 *{box-sizing:border-box}html,body,#map{height:100%;margin:0}body{font:14px/1.45 system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#18332a;background:#e6e9e2}
-#map{position:fixed;inset:0}.leaflet-container{background:#e6e9e2}
+#map{position:fixed;inset:0}#map:focus-visible{outline:3px solid #d7932e;outline-offset:-3px}.leaflet-container{background:#e6e9e2}
 .hud{position:absolute;z-index:800;top:12px;left:12px;width:360px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;border-radius:14px;background:rgba(255,255,255,.98);box-shadow:0 4px 20px #0003;padding:14px 16px}
 h1{font-size:18px;line-height:1.23;margin:0 35px 5px 0}p{margin:5px 0 9px}.small{font-size:12px;color:#51665a}
 .header{color:#0d6549;font-weight:700;letter-spacing:.025em;font-size:11px}
@@ -330,6 +330,7 @@ function desenha(){
       .on('click',e=>{L.DomEvent.stopPropagation(e);mostra(c[F.lat],c[F.lon],casa);}).addTo(map);});
   marcas=L.layerGroup().addTo(map);marcaPontos();
   if(b.isValid())map.fitBounds(b.pad(.04));
+  map.getContainer().addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target===map.getContainer()){ev.preventDefault();const c=map.getCenter();mostra(c.lat,c.lng,null);}});
   map.on('click',e=>mostra(e.latlng.lat,e.latlng.lng,null));}
 fetch('assets/data/rota_fuga/'+CID+'_pontos_encontro_'+VER+'.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{D=d;
   document.getElementById('manchaTitulo').textContent=D.mancha_titulo;document.getElementById('manchaEvento').textContent=D.evento;

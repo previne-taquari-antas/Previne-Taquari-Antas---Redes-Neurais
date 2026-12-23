@@ -391,6 +391,8 @@ function fmtDist(m){
 }
 map.getContainer().style.cursor='crosshair';
 const LONGE_DA_RUA_M=150;
+// teclado: Enter no mapa escolhe o ponto sob a mira do centro
+map.getContainer().addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target===map.getContainer()&&modo==='rotas'){ev.preventDefault();map.fire('click',{latlng:map.getCenter()});}});
 map.on('click',e=>{if(modo!=='rotas')return;ultimoToque=e.latlng;mostraFuga(e.latlng,true);});
 function limpaFuga(){[cam,orig,safeMark,snapLine].forEach(l=>{if(l)map.removeLayer(l);});cam=orig=safeMark=snapLine=null;}
 function mostraFuga(ll,novo){limpaFuga();const el=document.getElementById('rota'),rt=document.getElementById('resumoToque');if(!el)return;

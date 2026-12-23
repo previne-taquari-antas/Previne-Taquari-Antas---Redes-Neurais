@@ -63,9 +63,9 @@ function drawCotaChart(nowCm, foreCm, labelPrev){
 }
 const set=(id,t)=>{const e=document.getElementById(id); if(e)e.textContent=t;};
 // margem de incerteza (m) por horizonte — cresce com o lead
-const UNCERT={'2h':0.3,'2h_versao_b':0.3,'4h':0.5,'8h':0.8,'8h_v002':0.8,'12h':1.5,'—':0};
-const CONF={'2h':['Principal · pesquisa','#1b7a5a'],'2h_versao_b':['Comparativa · B','#6f4aa1'],'4h':['V11 cascata · pesquisa','#c98a1a'],'8h':['Principal · pesquisa','#c78d00'],'8h_v002':['Comparativa · V2','#6f4aa1'],'12h':['Principal · pesquisa','#6f4aa1'],'—':['—','#999']};
-function hzLabel(hz){ return hz==='2h_versao_b'?'2h versao B (VFINAL)':hz==='8h_v002'?'8h V002':(hz||'—'); }
+const UNCERT={'2h':0.3,'2h_versao_b':0.3,'4h':0.5,'8h':0.8,'8h_v002':0.8,'—':0};
+const CONF={'2h':['Principal · pesquisa','#1b7a5a'],'2h_versao_b':['Comparativa · B','#6f4aa1'],'4h':['V11 cascata · pesquisa','#c98a1a'],'8h':['Experimental · pesquisa','#c78d00'],'8h_v002':['Comparativa · V2','#6f4aa1'],'—':['—','#999']};
+function hzLabel(hz){ return hz==='2h_versao_b'?'2h versao B (VFINAL)':hz==='8h_v002'?'8h V002':hz==='8h'?'8h V001':(hz||'—'); }
 function hzHours(hz,D){ return D&&D.horizonte_h?String(D.horizonte_h):(String(hz||'').match(/\d+/)||['—'])[0]; }
 function parseLocalWhen(s){
   if(!s) return null;
@@ -95,84 +95,13 @@ let bankfull=160, tIdx=0, playing=false, timer=null, map=null, curS=null;
 const calibByEvent={};
 const LIVE_PAGE_URL='previsao_ao_vivo.json';
 const LIVE_RAW_URL='https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/previsao_ao_vivo.json';
-// Nuvem de curvas do gráfico (como em Muçum): todos os robôs calibrados em teste da última rodada da sombra de
-// Santa Tereza (previsao_sombra_santa_tereza.json: misturas v4t, partes delas e RNAs MATLAB N1..N5), em cinza ao fundo.
-// Cada curva parte do nível na hora-base e passa pelos horizontes +4/+8/+12 h em que o robô existe. Não muda o número principal.
-const SOMBRA_SOURCES=[
-  {label:'sombra publicada',url:'previsao_sombra_santa_tereza.json'},
-  {label:'sombra GitHub Raw',url:'https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/previsao_sombra_santa_tereza.json'}
-];
-let sombraReq=null, sombraAt=0;
-function fetchSombraStz(){
-  const now=Date.now();
-  if(sombraReq&&now-sombraAt<5*60000) return sombraReq;
-  sombraAt=now;
-  sombraReq=PrevineLiveFeed.fetchNewest(SOMBRA_SOURCES).catch(()=>null);
-  return sombraReq;
-}
-function comSegundos(s){ s=String(s||''); return s.length===16?s+':00':s; }
-// +8 h / +12 h principais: a hierarquia validada prioriza a mistura xgboost + GRU + ridge
-// com todos os postos; quando faltam Ituim/86470800, usa a versão treinada sem eles.
-// Apenas uma saída por horizonte; componentes e reservas MATLAB permanecem nas curvas cinzentas.
-// Precisa de hora-base recente e hora-alvo no futuro; senão o botão fica oculto.
-const SOMBRA_JANELA_H={'8h':4,'12h':4};
-function horizonteEmTeste(key,S,live){
-  if(!['8h','12h'].includes(key)||!S||String(S.alvo)!=='86472600') return null;
-  const hz=S&&S.horizontes&&S.horizontes[key];
-  const p=hz&&hz.previsao;
-  if(!p||![1,2].includes(Number(hz.nivel_usado))||!/xgboost/i.test(String(p.nome_exibicao||''))) return null;
-  if(p.disponivel===false||p.status!=='ok'||p.fora_do_treino===true) return null;
-  const prev=firstNumber(p.nivel_previsto_cm), base=firstNumber(p.nivel_base_cm);
-  if(prev===null||base===null) return null;
-  const hm=comSegundos(p.hora_modelo), ha=comSegundos(p.hora_alvo);
-  const baseMs=parseBrtMs(hm), alvoMs=parseBrtMs(ha), now=Date.now();
-  if(Number(p.horizonte_h)!==Number(key.replace('h',''))||alvoMs-baseMs!==Number(p.horizonte_h)*3600000) return null;
-  if(!Number.isFinite(baseMs)||!Number.isFinite(alvoMs)||alvoMs<=now||baseMs>now+5*60000||now-baseMs>SOMBRA_JANELA_H[key]*3600000) return null;
-  const prevCm=Math.round(prev);
-  return {
-    modo:'ao_vivo', local:'Santa Tereza', estacao:'86472600', horizonte:key, rotulo:key,
-    horizonte_h:p.horizonte_h, tipo:'ALT', modelo:p.modelo, combo:p.modelo, nome_exibicao:p.nome_exibicao,
-    modelo_papel:'principal', origem:'sombra_v4t', disponivel:true, status:'ok',
-    gerado_em:S.gerado_em, hora_modelo:hm, hora_alvo:ha,
-    nivel_modelo_cm:base, nivel_base_cm:base, nivel_previsto_cm:prevCm, delta_previsto_cm:Math.round(prev-base),
-    faixa_incerteza:p.faixa_incerteza||null, antecedencia_efetiva_h:p.antecedencia_efetiva_h,
-    bankfull_cm:live&&live.bankfull_cm, telemetria_ultima_em:live&&live.telemetria_ultima_em,
-    nivel_rio_agora_cm:live&&live.nivel_rio_agora_cm, nivel_rio_agora_em:live&&live.nivel_rio_agora_em,
-    passos:[[hm,base,base,prevCm]],
-    aviso:'Previsão de nível de Santa Tereza.'
-  };
-}
-function nuvemDaSombra(S){
-  const curvas=new Map(), now=Date.now();
-  Object.values((S&&S.horizontes)||{}).forEach(hz=>{
-    if(![4,8,12].includes(Number(hz&&hz.horizonte_h))) return;
-    (hz.niveis||[]).forEach(m=>{
-      if(!m||m.status!=='ok'||m.disponivel===false||m.papel==='controle') return;
-      const prev=Number(m.nivel_previsto_cm), base=Number(m.nivel_base_cm);
-      const bMs=parseBrtMs(comSegundos(m.hora_modelo)), aMs=parseBrtMs(comSegundos(m.hora_alvo));
-      if(![prev,base,bMs,aMs].every(Number.isFinite)||now-bMs>3*3600000||aMs<=now) return;
-      const nome=m.nome_exibicao||m.modelo||'modelo';
-      if(!curvas.has(nome)) curvas.set(nome,{nome,pts:[{t:bMs,cm:base}]});
-      curvas.get(nome).pts.push({t:aMs,cm:prev});
-    });
-  });
-  return [...curvas.values()].map(c=>({nome:c.nome,pts:c.pts.sort((a,b)=>a.t-b.t)}));
-}
 async function fetchLiveJson(){
   try{
-    const [data,S]=await Promise.all([PrevineLiveFeed.fetchLive(LIVE_PAGE_URL),fetchSombraStz()]);
-    window.PREVINE_NUVEM={curvas:S?nuvemDaSombra(S):[]};
+    const data=await PrevineLiveFeed.fetchLive(LIVE_PAGE_URL);
     liveFetchLastOkMs=Date.now();
     liveFetchLastErrorMs=0;
     liveFetchLastError='';
-    if(!data) return data;
-    const hs=Object.assign({},data.horizontes||{});
-    ['8h','12h'].forEach(key=>{
-      const item=horizonteEmTeste(key,S,data);
-      if(item) hs[key]=item;
-      else delete hs[key];
-    });
-    return Object.assign({},data,{horizontes:hs});
+    return data;
   }catch(err){
     liveFetchLastErrorMs=Date.now();
     liveFetchLastError=String(err&&err.message||err||'falha de rede');
@@ -342,7 +271,7 @@ function pointFloodStatus(point,levelCm,zeroCm){
 }
 function mapForecastHorizons(){
   const hs=liveData&&liveData.horizontes?liveData.horizontes:{};
-  const keys=['2h','4h','8h','12h'];
+  const keys=['2h','4h','8h'];
   // O popup precisa tornar os três horizontes auditáveis. Não esconder uma
   // saída vencida/incompleta como se ela fosse uma previsão de não inundação.
   const rows=keys.map(key=>({key,D:hs[key],ready:liveHorizonReady(key,hs[key])}));
@@ -445,7 +374,15 @@ function renderFrame(){
   const growth=areaNow>0?(areaFore-areaNow)/areaNow*100:null;
   const targetLabels=forecastTargetLabels(ev,s,activeD);
   const telemetryForLabel=(activeD&&activeD.telemetria_ultima_em)||(liveData&&liveData.telemetria_ultima_em);
-  const currentLabel=(liveMode&&telemetryForLabel&&ageMin(telemetryForLabel)>30)?'Último nível observado · telemetria com atraso':'Nível do rio agora';
+  const currentLabel=(liveMode&&telemetryForLabel&&ageMin(telemetryForLabel)>30)?'Último nível observado · telemetria com atraso':liveMode?'Nível do rio agora':'Nível do rio no exemplo';
+  // Sem dado ao vivo, a página mostra um evento passado: isso precisa estar escrito junto dos números.
+  const exemplo=document.getElementById('replay-note');
+  if(exemplo){
+    const quando=parseLocalWhen(s[0]);
+    exemplo.textContent='Exemplo histórico'+(quando?' de '+quando.toLocaleDateString('pt-BR'):'')+'. Os números abaixo e a água no mapa não são a situação de agora.';
+    exemplo.style.display=liveMode?'none':'';
+  }
+  set('s-falta-label',liveMode?'Agora':'No exemplo');
   set('s-now-label',currentLabel); set('r-now-label',currentLabel);
   set('s-hz', targetLabels.simple);
   set('hz', targetLabels.tech);
@@ -491,7 +428,6 @@ function renderFrame(){
   set('tlab', s[0]);
   document.getElementById('time').setAttribute('aria-valuetext',s[0]);
   drawHydro();
-  window.PREVINE_PUBLIC.update({live:liveMode?liveData:null,selected:activeD,nowCm,forecastCm:hasFore?foreCm:null,horizon:liveHz,readyKeys:['2h','4h','8h','12h'].filter(key=>liveHorizonReady(key,liveData&&liveData.horizontes&&liveData.horizontes[key]))});
 }
 
 function drawHydro(){
@@ -558,9 +494,18 @@ function horizonHasForecast(D){
   return Array.isArray(D.passos) && D.passos.some(P=>Array.isArray(P)&&P.length>=3&&P[2]!==null&&P[2]!==undefined&&P[2]!=='');
 }
 function liveHorizonReady(key,D){
-  return window.PREVINE_PUBLIC.isReady(key,D);
+  if(!D || D.disponivel===false || !horizonHasForecast(D)) return false;
+  const status=String(D.status||'').toLowerCase();
+  if(/sem hora valida|sem hora válida|sem previsao|sem previsão|inputs incompletos|indisponivel|indisponível/.test(status)) return false;
+  // Replays têm passos próprios e não precisam de hora-alvo no objeto-raiz.
+  if(String(D.modo||'').toLowerCase()==='replay') return true;
+  const base=parseLocalWhen(D.hora_modelo), alvo=parseLocalWhen(D.hora_alvo);
+  if(!(base&&alvo)) return false;
+  // Horizonte "ao vivo" precisa ter alvo realmente futuro. Saídas cujo
+  // horário-alvo já passou continuam auditáveis no histórico, mas não podem
+  // aparecer como +4 h/+8 h a partir de agora.
+  return alvo.getTime()>Date.now();
 }
-
 function horizonUnavailableReason(D){
   if(!D) return 'sem registro';
   if(D.disponivel===false){
@@ -582,24 +527,43 @@ function horizonUnavailableReason(D){
 const LIVE_HZ_LABELS={
   '2h':'2 h',
   '2h_versao_b':'2 h — comparativa',
-  '4h':'4 h V11',
-  '8h':'8 h',
-  '8h_v002':'8 h — comparativa',
-  '12h':'12 h'
+  '4h':'4 h',
+  '8h':'8 h V1',
+  '8h_v002':'8 h — comparativa'
 };
 function updateLiveHzButtons(){
-  window.PREVINE_PUBLIC.renderHorizons(liveData,liveHz,liveHorizonReady);
+  const hs=liveData&&liveData.horizontes?liveData.horizontes:{};
+  document.querySelectorAll('[data-live-hz]').forEach(b=>{
+    const key=b.dataset.liveHz;
+    const D=hs[key];
+    const ok=liveHorizonReady(key,D);
+    b.style.display=ok?'':'none';
+    const cm=firstNumber(D&&D.nivel_previsto_cm);
+    b.textContent=LIVE_HZ_LABELS[key]+(cm!=null?' · '+fmtNivel(cm):'');
+    b.title=cm!=null?('Previsão '+fmtNivel(cm)+' · '+(D&&D.hora_alvo?fmtWhen(D.hora_alvo):'horário-alvo indisponível')):'Previsão indisponível';
+    const active=key===liveHz;b.classList.toggle('on',active);b.setAttribute('aria-pressed',active?'true':'false');
+  });
+  const status=document.getElementById('live-horizon-status');
+  if(status){
+    const missing=Object.entries(hs).filter(([key,D])=>!liveHorizonReady(key,D)).map(([key,D])=>{
+      const falt=D&&D.inputs_faltantes_n>0?` · faltam ${D.inputs_faltantes_n}/${D.inputs_total||15} inputs`:'';
+      return `${String(key).match(/\d+/)?.[0]||key} h indisponível · ${horizonUnavailableReason(D)}${falt}`;
+    });
+    // Versões do mesmo horizonte (ex.: 8h e 8h_versao_b) com o mesmo motivo viram uma linha só.
+    const unicos=[...new Set(missing)];
+    status.textContent=unicos.length?unicos.join(' · '):'';
+    status.style.display=unicos.length?'':'none';
+  }
 }
-
 function prepareLiveData(d){
   const hs=Object.assign({},d.horizontes||{});
-  if(!hs[d.horizonte||'2h'] && horizonHasForecast(d)) hs[d.horizonte||'2h']=d;
+  if(Array.isArray(d.passos)) hs[d.horizonte||'2h']=d;
   if((d.modo||'replay')==='replay'){
     const h2=liveFromEvent('mai24_2h','ALT');
     if(h2) hs['2h']=h2;
   }
   d.horizontes=hs;
-  const preferidos=[liveHz,d.horizonte,'2h','4h','8h','12h'];
+  const preferidos=[liveHz,d.horizonte,'2h',...Object.keys(hs)];
   liveHz=preferidos.find(key=>key&&liveHorizonReady(key,hs[key]))||null;
   updateLiveHzButtons();
 }
@@ -822,15 +786,12 @@ function temPrevisao(x){
 // Ancorado na previsão (e não em 'horizontes'), que o prepareLiveData pode
 // sintetizar vazio a partir de 'passos' — vale igual na 1ª carga e no refresh de 60 s.
 function liveSemDado(){
-  if(!liveData) return false;
+  if(!liveData || liveData.modo==='replay') return false;
   const hs=liveData.horizontes||{};
   const algum = Object.keys(hs).length ? Object.entries(hs).some(([key,D])=>liveHorizonReady(key,D)) : temPrevisao(liveData);
   return !algum;
 }
 function renderLiveStep(){
-  const horizons=liveData&&liveData.horizontes||{};
-  if(!liveHorizonReady(liveHz,horizons[liveHz])) liveHz=['2h','4h','8h','12h'].find(key=>liveHorizonReady(key,horizons[key]))||null;
-  updateLiveHzButtons();
   if(liveSemDado()){                 // Sem previsao valida: apresentar a telemetria observada e a causa do bloqueio.
     document.body.classList.add('live');
     const now=liveNowCm(liveData);
@@ -966,7 +927,6 @@ async function enterLive(){
         // Mantém o último snapshot visível, mas deixa claro que o navegador
         // não conseguiu confirmar o estado atual — sem culpar o robô.
         renderLiveStep();
-        window.PREVINE_PUBLIC.failed(false);
       }
     }, 30000);
   }
@@ -995,6 +955,8 @@ async function init(){
   if(window.PREVINE_PANORAMA)PREVINE_PANORAMA.init({
     historyRawUrl:LIVE_RAW_URL.replace('previsao_ao_vivo','historico_previsoes_ao_vivo'),
     historyFile:'historico_previsoes_ao_vivo.json',
+    shadowFile:'previsao_sombra_santa_tereza_recente.json',
+    shadowRawUrl:'https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/previsao_sombra_santa_tereza_recente.json',
     stationCode:'86472600',
     cotaInundCm:COTA_INUND,
     onLayout:()=>{if(map)setTimeout(()=>map.invalidateSize(),50);}
@@ -1018,13 +980,13 @@ async function init(){
 
   const spatialReady=Promise.all([loadContornos(), loadElevation()]);
   if(typeof L!=='undefined'){
-    map=L.map('map',{scrollWheelZoom:false}).fitBounds(BOUNDS);
+    map=L.map('map',{scrollWheelZoom:true}).fitBounds(BOUNDS);
     const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:19,attribution:'© Esri, Maxar'});
     const labels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:19});
     const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
     PrevineSiteRuntime.installTileFallback(map,sat,osm);
     sat.addTo(map); labels.addTo(map);
-    if(window.PREVINE_CITY_MAP) PREVINE_CITY_MAP.init({map:map,city:'santa_tereza',bounds:BOUNDS,variant:'completa'});
+    if(window.PREVINE_CITY_MAP) PREVINE_CITY_MAP.init({map:map,city:'santa_tereza',bounds:BOUNDS,variant:'usuario'});
     telemetryLayer=L.layerGroup().addTo(map);
     const layerControl=L.control.layers(
       {'Satélite':sat,'Ruas':osm},
@@ -1110,7 +1072,6 @@ async function init(){
       const statusClass=value=>value==='SIM'?'color:#b42318':(value==='NÃO'?'color:#087f5b':'color:#6b7280');
       const keys=['2h','4h'];
       if(liveMode&&liveHorizonReady('8h',(liveData&&liveData.horizontes||{})['8h'])) keys.push('8h');
-      if(liveMode&&liveHorizonReady('12h',(liveData&&liveData.horizontes||{})['12h'])) keys.push('12h');
       const rows=keys.map(key=>{
         const value=floodSimple(horizons.get(key));
         return '<div style="display:flex;justify-content:space-between;gap:18px;padding:5px 0;border-top:1px solid #edf1ee"><span>Água em +'+key.replace('h',' h')+'</span><b style="'+statusClass(value)+'">'+value+'</b></div>';

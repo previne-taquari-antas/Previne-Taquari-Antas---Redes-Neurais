@@ -260,7 +260,7 @@
       return;
     }
     const rows=state.weather?.horizons||[];
-    table.innerHTML=`<thead><tr><th>Horizonte</th><th>${station==='mucum'?'IFS no ponto':'Chuva no recorte'} (mm)</th><th>ECMWF direto (mm)</th><th>Proxy GEFS (mm)</th><th>Cobertura</th></tr></thead><tbody>${rows.map(h=>`<tr><td>${labelHours(h.hours)}</td><td>${mm(h.rain)}</td><td>${mm(h.ecmwf_direct)}</td><td>${mm(h.proxy_gefs)}</td><td>${h.raw?.rain_hours_available==null?'—':`${h.raw.rain_hours_available}/${h.hours} h`}</td></tr>`).join('')||'<tr><td colspan="5">Feed meteorológico indisponível.</td></tr>'}</tbody>`;
+    table.innerHTML=`<thead><tr><th>Horizonte</th><th>${station==='mucum'?'IFS no ponto':'Chuva no ponto da estação'} (mm)</th><th>ECMWF direto (mm)</th><th>Proxy GEFS (mm)</th><th>Cobertura</th></tr></thead><tbody>${rows.map(h=>`<tr><td>${labelHours(h.hours)}</td><td>${mm(h.rain)}</td><td>${mm(h.ecmwf_direct)}</td><td>${mm(h.proxy_gefs)}</td><td>${h.raw?.rain_hours_available==null?'—':`${h.raw.rain_hours_available}/${h.hours} h`}</td></tr>`).join('')||'<tr><td colspan="5">Feed meteorológico indisponível.</td></tr>'}</tbody>`;
   }
   function renderSummary(){
     const w=state.weather, hs=w?.horizons||[], h24=hs.find(h=>h.hours===24)||hs[0], h72=hs.find(h=>h.hours===72)||hs[hs.length-1], h168=hs.find(h=>h.hours===168)||hs[hs.length-1], rain=h168?.basin??h168?.rain, fresh=state.probability&&ageHours(state.probability.generated)<=36;
