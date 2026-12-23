@@ -1971,7 +1971,7 @@
   })();
 
   /* ---------------- base auditável (séries ponto a ponto) ---------------- */
-  const WB_RAW='https://github.com/login?return_to=https%3A%2F%2Fgithub.com%2Fprevine-taquari-antas%2FPrevine-Taquari-Antas---Redes-Neurais-cientifico%2Fraw%2Fmain%2F';
+  const WB_RAW='https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/';
   const wbHref=u=>u? (u.startsWith('http')?u:WB_RAW+u) : '';
   const AUDIT_URL='assets/data/auditaveis_series.json';
   const NOVOS_URL='assets/data/novos_series.json';
@@ -1997,7 +1997,6 @@
     }
     return AUDIT_LOADING;
   }
-  setTimeout(loadAudit, 1200);
   function auditFor(m){
     if(!AUDIT_IDX) return null;
     const cands=[m.modelo, m.combo_id, m.modelo.replace(/^.*?_(?=\d)/,'')];

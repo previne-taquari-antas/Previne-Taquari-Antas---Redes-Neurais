@@ -983,7 +983,10 @@
 
   <script>
   (function(){
-    fetch('assets/data/eventos_analise.json',{cache:'no-store'}).then(r=>r.json()).then(D=>{
+    new Promise(ok=>{ const alvo=document.getElementById('sec-eventos');
+      if(!('IntersectionObserver' in window)||!alvo) return ok();
+      const ver=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ ver.disconnect(); ok(); } },{rootMargin:'600px'}); ver.observe(alvo);
+    }).then(()=>fetch('assets/data/eventos_analise.json')).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(D=>{
       var f2=v=>v==null?'—':v.toFixed(2), mes=d=>{var p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0];};
       document.getElementById('ev-curios').innerHTML=D.curiosidades.map(c=>'<div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--ink-2)">'+c+'</div>').join('');
       var tb=document.querySelector('#ev-tab tbody');
@@ -1171,10 +1174,10 @@
 <div id="tip" role="tooltip"></div>
 
 <script id="data" type="application/json"></script>
-<script src="assets/generated/3b2e55a6d67e2e83ca72598f.js"></script>
+<script src="assets/generated/b0eab79389c094554541524b.js"></script>
 <script id="data-mucum" type="application/json"></script>
 <script src="assets/generated/a0b67a808b8104a5fad3d9ac.js"></script>
-<script src="assets/generated/a6cf03fbd3806bcac3496e45.js"></script>
+<script src="assets/generated/1e00b5b8c0e3798e5a975957.js"></script>
 
 <script>
 /* ---------------- painel de Muçum — mesmo motor do Santa Tereza, dados próprios ---------------- */
@@ -1213,7 +1216,6 @@
     }
     return AUDIT_LOADING;
   }
-  setTimeout(loadAudit, 1500);
   const CONJ_LABEL={'Treino':'Treino','Validacao':'Validação','Teste':'Teste','Outro':'Outro'};
   function adaptAudit(raw){
     if(!raw || !raw.series) return null;
@@ -1503,7 +1505,10 @@
   });
 
   /* ---------------- eventos sob a lupa ---------------- */
-  fetch('assets/data/mucum_eventos_analise.json',{cache:'no-store'}).then(r=>r.json()).then(D=>{
+  new Promise(ok=>{ const alvo=document.getElementById('mucum-sec-eventos');
+    if(!('IntersectionObserver' in window)||!alvo) return ok();
+    const ver=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ ver.disconnect(); ok(); } },{rootMargin:'600px'}); ver.observe(alvo);
+  }).then(()=>fetch('assets/data/mucum_eventos_analise.json')).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(D=>{
     var f2=v=>v==null?'—':v.toFixed(2), mes=d=>{var p=d.split('-');return p[2]+'/'+p[1]+'/'+p[0];};
     document.getElementById('mucum-ev-curios').innerHTML=(D.curiosidades||[]).map(c=>'<div style="background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--ink-2)">'+c+'</div>').join('');
     var tb=document.querySelector('#mucum-ev-tab tbody');
