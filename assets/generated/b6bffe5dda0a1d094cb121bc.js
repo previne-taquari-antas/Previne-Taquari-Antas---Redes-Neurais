@@ -69,7 +69,7 @@ function nivelAtual(){return Math.max(BANKFULL_M,Math.min(NVMAX,Number(sld.value
 function renderRotas(){const nivel=nivelAtual(),h=Math.max(0,nivel-BANKFULL_M);
   ruas.forEach(r=>{const a=D.cota_no[r.a],c=D.cota_no[r.c],wet=(cotaPublicada(a)&&a<=h)||(cotaPublicada(c)&&c<=h);r.pl.setStyle({color:wet?'#1e5fbf':'#8fa7b8',weight:wet?1.45:.9,opacity:wet?.78:.38});});
   document.getElementById('nvtxt').textContent=nivel.toFixed(1)+' m';
-  document.getElementById('painel').innerHTML='<div class="sub"><b>Clique em qualquer ponto do mapa.</b> Linhas finas não bloqueiam o clique. O cenário usa, para triagem, HAND ≈ nível da régua − 5 m.</div><div class="rota" id="rota">Clique no mapa para calcular.</div>';
+  document.getElementById('painel').innerHTML='<div class="sub"><b>Clique em qualquer ponto do mapa.</b> Linhas finas não bloqueiam o clique. O cenário usa, para triagem, HAND ≈ nível da régua − 5 m.</div><div class="rota" id="rota" role="status" aria-live="polite">Clique no mapa para calcular. No teclado: mova o mapa com as setas e aperte Enter para escolher o ponto do centro.</div>';
 }
 function renderMargem(){const nivel=nivelAtual(),cnt={alagada:0,rota_comprometida:0,critica:0,apertada:0,atencao:0,confortavel:0,alto:0,sem_dado:0};
   const cl=D.nos.map((_,i)=>classe(D.cota_no[i],rotaInfo[i]&&rotaInfo[i].cota,D.dist_m[i],nivel));cl.forEach(k=>cnt[k]++);
@@ -90,6 +90,8 @@ function rotaIndices(inicio){const out=[],seen=new Set();let cur=inicio,g=0;whil
 function distTrecho(indices,ate){const a=Number(D.dist_m[indices[0]]),b=Number(D.dist_m[indices[ate]]);if(Number.isFinite(a)&&Number.isFinite(b)&&a>=b)return Math.max(0,a-b);let total=0;for(let j=1;j<=ate;j++){const p=D.nos[indices[j-1]],q=D.nos[indices[j]],lat=((p[0]+q[0])/2)*Math.PI/180,dy=(q[0]-p[0])*111320,dx=(q[1]-p[1])*111320*Math.cos(lat);total+=Math.hypot(dx,dy);}return total;}
 function saidaDaMancha(inicio,nivelRegua){const h=Math.max(0,nivelRegua-BANKFULL_M),inds=rotaIndices(inicio);let ultimo=-1;inds.forEach((idx,j)=>{const c=D.cota_no[idx];if(cotaPublicada(c)&&c<=h)ultimo=j;});if(ultimo<0)return {dist_m:0,node:inicio,status:'rota_seca'};if(ultimo>=inds.length-1)return {dist_m:null,node:null,status:'sem_saida_seca'};const pos=ultimo+1;return {dist_m:distTrecho(inds,pos),node:inds[pos],status:'trecho_seco_continuo'};}
 function fmtDist(m){if(m===null||m===undefined||!Number.isFinite(Number(m)))return 'não identificado';m=Math.max(0,Number(m));return m<1000?Math.round(m)+' m':(m/1000).toFixed(2)+' km';}
+// teclado: Enter no mapa escolhe o ponto sob a mira do centro
+map.getContainer().addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target===map.getContainer()&&modo==='rotas'){ev.preventDefault();map.fire('click',{latlng:map.getCenter()});}});
 map.on('click',e=>{if(modo!=='rotas')return;let best=-1,bd=1e18;for(let i=0;i<D.nos.length;i++){const dy=e.latlng.lat-D.nos[i][0],dx=(e.latlng.lng-D.nos[i][1])*Math.cos(e.latlng.lat*Math.PI/180),dd=dy*dy+dx*dx;if(dd<bd){bd=dd;best=i;}}
   const inds=rotaIndices(best),pts=inds.map(idx=>D.nos[idx]);if(cam)map.removeLayer(cam);if(orig)map.removeLayer(orig);if(safeMark)map.removeLayer(safeMark);if(snapLine)map.removeLayer(snapLine);
   const no0=D.nos[best],latm=((e.latlng.lat+no0[0])/2)*Math.PI/180,snapM=Math.hypot((e.latlng.lat-no0[0])*111320,(e.latlng.lng-no0[1])*111320*Math.cos(latm));
@@ -105,7 +107,7 @@ map.on('click',e=>{if(modo!=='rotas')return;let best=-1,bd=1e18;for(let i=0;i<D.
 });
 // troca de aba
 function setModo(m){modo=m;
-  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.m===m));
+  document.querySelectorAll('.tabs button').forEach(x=>{const on=x.dataset.m===m;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));});
   document.getElementById('sliders').classList.remove('hide');
   [manchaLayer,ruasLayer,cellsLayer].forEach(l=>map.removeLayer(l));
   if(cam){map.removeLayer(cam);cam=null;} if(orig){map.removeLayer(orig);orig=null;} if(safeMark){map.removeLayer(safeMark);safeMark=null;} if(snapLine){map.removeLayer(snapLine);snapLine=null;}

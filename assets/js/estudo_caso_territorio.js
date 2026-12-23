@@ -537,6 +537,13 @@
   }
 
   function drawMancha(bundle) {
+    // sem o arquivo da camada, a legenda não promete o que o mapa não mostra
+    [['mancha', !!(bundle.mancha || bundle.historicalSpatial), 'Mancha não publicada para esta cidade'],
+      ['rota', !!bundle.rota, 'Rota não publicada para esta cidade']].forEach(function (x) {
+      var leg = $('leg-' + x[0]), box = $('ly-' + x[0]);
+      if (leg) leg.style.display = x[1] ? '' : 'none';
+      if (box) { box.disabled = !x[1]; box.title = x[1] ? '' : x[2]; }
+    });
     state.layers.mancha.clearLayers();
     var feat = manchaFeature(bundle);
     if (!feat) return;

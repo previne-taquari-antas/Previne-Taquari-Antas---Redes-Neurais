@@ -25,7 +25,9 @@ function roleLabel(r){return({upper_antas:"Antas principal",prata:"Prata",carrei
 function controlClass(c){if(c&&c.fresh_for_state)return"fresh";if(c&&c.fetch_ok)return"late";return"bad"}
 function levelText(c){return c&&c.latest_level_source_unit!=null?fmt(c.latest_level_source_unit,1):"—"}
 function qText(c){return c&&c.latest_flow_m3s!=null?fmt(c.latest_flow_m3s,0)+" m³/s":"—"}
-function ageText(c){return c&&c.age_minutes!=null?fmt(c.age_minutes,0)+" min":"—"}
+let PACOTE_MS=NaN; // hora do pacote: a idade mostrada é a de agora, não a do momento em que ele foi gerado
+function packageAgeMin(){return Number.isFinite(PACOTE_MS)?Math.max(0,(Date.now()-PACOTE_MS)/60000):0}
+function ageText(c){if(!c||c.age_minutes==null)return"—";const m=Number(c.age_minutes)+packageAgeMin();return m<120?fmt(m,0)+" min":m<2880?fmt(m/60,0)+" h":fmt(m/1440,0)+" dias"}
 
 (async function boot(){
  const names=["branch","hydro","rain","cal","adaptive","arch","dual"];
@@ -41,10 +43,11 @@ function ageText(c){return c&&c.age_minutes!=null?fmt(c.age_minutes,0)+" min":"�
 
  const hs=hydro.summary||{};
  $("statusHydro").textContent=hydro.generated_at_utc?fmt(hs.fetch_ok_count,0)+"/"+fmt(hs.control_count,0)+" controles com coleta · pacote "+when(hydro.generated_at_utc):"pacote indisponível";
- dot("hydroDot",hydro.generated_at_utc?(hs.fresh_state_count>0?"ok":"wait"):"off");
+ PACOTE_MS=Date.parse(hydro.generated_at_utc||"");const velho=v=>Date.now()-Date.parse(v||"")>6*3600000;
+ dot("hydroDot",hydro.generated_at_utc?(hs.fresh_state_count>0&&!velho(hydro.generated_at_utc)?"ok":"wait"):"off");
  const rg=rain.gates||{};
  $("statusRain").textContent=rain.generated_at_utc?fmt(rg.merged_full_grid_cells||((rain.grid_contract||{}).cells),0)+" células · 120 h previstos · pacote "+when(rain.generated_at_utc):"pacote indisponível";
- dot("rainDot",rain.generated_at_utc?(rg.merged_full_grid_forecast_complete?"ok":"wait"):"off");
+ dot("rainDot",rain.generated_at_utc?(rg.merged_full_grid_forecast_complete&&!velho(rain.generated_at_utc)?"ok":"wait"):"off");
  $("statusModel").textContent=cal.generated_at_utc?statusText(cal.status)+" · pacote "+when(cal.generated_at_utc):"pacote indisponível";
  dot("modelDot",cal.generated_at_utc?(cal.promotion_allowed?"ok":"wait"):"off");
 
@@ -91,7 +94,7 @@ function ageText(c){return c&&c.age_minutes!=null?fmt(c.age_minutes,0)+" min":"�
  }
  function selectNode(code,focus){
    const n=nodes.find(x=>x.code===String(code));if(!n)return;active=n.code;const c=n.live||{};
-   $("nodeDetail").innerHTML="<h3>"+safe(n.name)+" <span style='font:600 9px ui-monospace;color:var(--muted)'>"+safe(n.code)+"</span></h3><p>"+safe(roleLabel(n.role))+" · "+safe(n.ug||"UG não informada")+" · área drenante "+fmt(n.area,0)+" km²</p><div class='node-kpis'><div class='node-kpi'><span>Vazão publicada</span><b>"+qText(c)+"</b><small>"+safe(c.latest_flow_at_utc?when(c.latest_flow_at_utc):"sem Q compatível")+"</small></div><div class='node-kpi'><span>Nível bruto da fonte</span><b>"+levelText(c)+"</b><small>unidade original; sem conversão presumida</small></div><div class='node-kpi'><span>Idade no pacote</span><b class='"+controlClass(c)+"'>"+ageText(c)+"</b><small>"+safe(c.last_observation_utc?when(c.last_observation_utc):"sem leitura")+"</small></div><div class='node-kpi'><span>Uso no modelo</span><b>"+safe(n.mass?"balanço":"controle")+"</b><small>"+safe(n.branch||"")+"</small></div></div><svg class='spark' id='sparkQ' viewBox='0 0 800 125' preserveAspectRatio='none'></svg>";
+   $("nodeDetail").innerHTML="<h3>"+safe(n.name)+" <span style='font:600 9px ui-monospace;color:var(--muted)'>"+safe(n.code)+"</span></h3><p>"+safe(roleLabel(n.role))+" · "+safe(n.ug||"UG não informada")+" · área drenante "+fmt(n.area,0)+" km²</p><div class='node-kpis'><div class='node-kpi'><span>Vazão publicada</span><b>"+qText(c)+"</b><small>"+safe(c.latest_flow_at_utc?when(c.latest_flow_at_utc):"sem Q compatível")+"</small></div><div class='node-kpi'><span>Nível bruto da fonte</span><b>"+levelText(c)+"</b><small>unidade original; sem conversão presumida</small></div><div class='node-kpi'><span>Idade da leitura</span><b class='"+controlClass(c)+"'>"+ageText(c)+"</b><small>"+safe(c.last_observation_utc?when(c.last_observation_utc):"sem leitura")+"</small></div><div class='node-kpi'><span>Uso no modelo</span><b>"+safe(n.mass?"balanço":"controle")+"</b><small>"+safe(n.branch||"")+"</small></div></div><svg class='spark' id='sparkQ' viewBox='0 0 800 125' preserveAspectRatio='none'></svg>";
    drawSpark(n);renderNodeList();
    $("mapReadout").textContent=n.name+" · "+qText(c)+" · leitura "+(c.last_observation_utc?when(c.last_observation_utc):"indisponível");
    if(focus&&n.lat!=null&&n.lon!=null){map.setView([n.lat,n.lon],10,{animate:true});if(markers[n.code])markers[n.code].openTooltip()}

@@ -6,6 +6,7 @@
  html,body{height:100%;margin:0}
  body{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#12211b}
  #map{position:fixed;top:0;left:0;width:100vw;height:100vh}
+ #map:focus-visible{outline:3px solid #d7932e;outline-offset:-3px}
  .hud{position:absolute;z-index:500;top:10px;left:10px;width:310px;max-width:calc(100vw - 24px);
       background:#fff;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.22);padding:0 0 12px}
  .hud h1{font:600 16px Georgia,serif;margin:0;padding:12px 14px 8px}
@@ -36,15 +37,15 @@
 </div>
 <!-- /PREVINE: institutional signature -->
 
-<div id="map"></div>
+<div id="map" role="application" aria-label="Mapa de Muçum: ruas, abrigos e simulação da água"></div>
 <div class="hud">
   <h1>Evacuação · <span id="cid"></span></h1>
   <div class="canais-oficiais" style="font-size:12px;color:#4a5a52;padding:0 14px 8px">Em emergência: <b>193</b> (Bombeiros) · <b>199</b> (Defesa Civil) · alertas por SMS: envie seu CEP para <b>40199</b>.</div>
   <div class="selo-exercicio" style="margin:0 14px 8px;padding:6px 9px;border-radius:8px;background:#fff4e5;border:1px solid #f0c48a;color:#7a4b00;font-size:12px"><b>Exercício de pesquisa.</b> Zero da régua operacional (HAND 0 ≈ 5,0 m, sem nivelamento oficial): ±1 m muda muito a contagem de casas. Não é alerta nem ordem de evacuação.</div>
-  <div class="tabs">
-    <button data-m="rotas" class="on">Rotas</button>
-    <button data-m="margem">Margem</button>
-    <button data-m="impacto">Quem sai</button>
+  <div class="tabs" role="group" aria-label="Visões do painel">
+    <button data-m="rotas" class="on" aria-pressed="true">Rotas</button>
+    <button data-m="margem" aria-pressed="false">Margem</button>
+    <button data-m="impacto" aria-pressed="false">Quem sai</button>
   </div>
   <div class="bd">
     <div id="sliders" class="hide">
@@ -54,8 +55,8 @@
       <div class="sub">Velocidade: <span class="lv" id="taxatxt"></span> cm/h <span id="taxacen" style="color:#7a5b00;font-size:11px"></span></div>
       <input type="range" id="sldTaxa" min="10" max="200" value="90" step="5" aria-label="velocidade de subida do rio, em centímetros por hora">
     </div>
-    <div id="painel"></div>
+    <div id="painel" role="main" tabindex="-1"></div>
   </div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="assets/generated/803ecc74f1c59dbd126a6381.js"></script></body></html>
+<script src="assets/generated/b6bffe5dda0a1d094cb121bc.js"></script></body></html>

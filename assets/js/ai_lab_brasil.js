@@ -107,6 +107,9 @@
   }
   function classifyFreshness(current){
     if(!current) return {label:'sem dado',cls:'neutral'};
+    // a página pode ser lida horas depois de o arquivo ser gerado: vale a idade de agora
+    var lido=Date.parse(current.observed_at_utc || current.time_utc || current.observed_at || current.time || '');
+    if(Number.isFinite(lido) && Date.now()-lido>3*3600000) return {label:'atrasado',cls:'warn'};
     if(current.state==='fresh') return {label:'atual',cls:'good'};
     if(current.state==='stale') return {label:'atrasado',cls:'warn'};
     return {label:current.state || 'incerto',cls:'neutral'};
@@ -324,8 +327,9 @@
   function renderShadowLive(data){
     var pred=data.prediction || {};
     var metrics=data.live_audit_metrics || {};
-    var running=data.status==='SHADOW_RUNNING';
-    setPill(el('shadow-live-status'),{label:running?'rodando':'aguardando',cls:running?'good':'warn'});
+    var geradoMs=Date.parse(data.generated_at_utc || ''), parada=Number.isFinite(geradoMs) && Date.now()-geradoMs>6*3600000;
+    var running=data.status==='SHADOW_RUNNING' && !parada;
+    setPill(el('shadow-live-status'),{label:running?'rodando':parada?'parada desde '+new Date(geradoMs).toLocaleDateString('pt-BR'):'aguardando',cls:running?'good':'warn'});
     text('shadow-live-current',pred.nivel_atual_cm!==undefined ? fmtLevel(pred.nivel_atual_cm) : '—');
     text('shadow-live-base-time',pred.hora_modelo ? 'base '+fmtTime(pred.hora_modelo) : '—');
     text('shadow-live-temporal',pred.temporal_previsto_cm!==undefined ? fmtLevel(pred.temporal_previsto_cm) : '—');

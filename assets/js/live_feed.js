@@ -170,6 +170,31 @@
     return Object.assign({}, feed, {horizontes:horizons});
   }
 
+  // Rodada em que a ANA não devolveu leitura: sem nível e sem nenhuma previsão. Não pode apagar a anterior.
+  function isEmptyRun(feed) {
+    if (!feed || !feed.horizontes || typeof feed.horizontes !== 'object') return false;
+    const level = [feed.nivel_rio_agora_cm, feed.telemetria_ultima_nivel_cm, feed.nivel_atual_cm]
+      .some(function (v) { return v != null && Number.isFinite(Number(v)); });
+    return !level && !Object.values(feed.horizontes).some(function (h) { return h && h.disponivel; });
+  }
+
+  // Última versão gravada do arquivo que tem dados, pelo histórico do repositório (até 6 h atrás).
+  const HISTORY_COOLDOWN_MS=5*60000;
+  const historyAttempts=new Map();
+  function lastFilledRun(file) {
+    const now=Date.now(), cached=historyAttempts.get(file);
+    if(cached && now-cached.at<HISTORY_COOLDOWN_MS) return cached.promise;
+    const promise=(async function () {
+      const commits=await fetchJson('https://api.github.com/repos/'+REPO+'/commits?sha=main&per_page=8&path='+encodeURIComponent(file));
+      const runs=await Promise.all((Array.isArray(commits)?commits:[]).map(function (c) {
+        return fetchJson('https://raw.githubusercontent.com/'+REPO+'/'+c.sha+'/'+file).catch(function () { return null; });
+      }));
+      return pickNewest(runs.filter(function (run) { return run && !isEmptyRun(run) && Date.now()-stampMs(run)<6*3600000; }));
+    })().catch(function () { return null; });
+    historyAttempts.set(file,{at:now,promise:promise});
+    return promise;
+  }
+
   function needsRefresh(feed) {
     const revision=stampMs(feed);
     if(!Number.isFinite(revision)||Date.now()-revision>MAX_REVISION_AGE_MS) return true;
@@ -199,11 +224,16 @@
       }
     }
     if(!feed) throw primaryError||new Error('fontes indisponíveis');
+    if(isEmptyRun(feed)) {
+      const filled=await lastFilledRun(key);
+      if(filled) feed=Object.assign({},filled,{ultima_tentativa_em:feed.consultado_em||feed.gerado_em,ultima_tentativa_status:'falha'});
+    }
     return await mergeStz8h(selectPublicMucum4h(feed, isPublicMucumPage(path)), path);
   }
 
   return {
     needsRefresh: needsRefresh,
+    isEmptyRun: isEmptyRun,
     stampMs: stampMs,
     pickNewest: pickNewest,
     sourcesFor: sourcesFor,

@@ -61,8 +61,8 @@ function drawCotaChart(nowCm, foreCm, labelPrev){
 }
 const set=(id,t)=>{const e=document.getElementById(id); if(e)e.textContent=t;};
 // margem de incerteza (m) por horizonte — cresce com o lead
-const UNCERT={'2h':0.3,'4h':0.5,'4h_versao_b':0.5,'8h':1.0,'8h_versao_b':1.0,'—':0};
-const CONF={'2h':['Principal · pesquisa','#1b7a5a'],'4h':['Comparativa · pesquisa','#c98a1a'],'4h_versao_b':['Comparativa · pesquisa','#c98a1a'],'8h':['Experimental · pesquisa','#6f4aa1'],'8h_versao_b':['Experimental · pesquisa','#6f4aa1'],'—':['—','#999']};
+const UNCERT={'2h':0.3,'4h':0.5,'4h_versao_b':0.5,'8h':1.0,'8h_versao_b':1.0,'12h':1.5,'—':0};
+const CONF={'2h':['Principal · pesquisa','#1b7a5a'],'4h':['Comparativa · pesquisa','#c98a1a'],'4h_versao_b':['Comparativa · pesquisa','#c98a1a'],'8h':['Experimental · pesquisa','#6f4aa1'],'8h_versao_b':['Experimental · pesquisa','#6f4aa1'],'12h':['Experimental · em teste','#6f4aa1'],'—':['—','#999']};
 function hzLabel(hz){ return hz||'—'; }
 function hzHours(hz,D){ return D&&D.horizonte_h?String(D.horizonte_h):(String(hz||'').match(/\d+/)||['—'])[0]; }
 function parseLocalWhen(s){
@@ -93,8 +93,79 @@ let bankfull=500, tIdx=0, playing=false, timer=null, map=null, curS=null;
 const calibByEvent={};
 const LIVE_PAGE_URL='previsao_ao_vivo_mucum.json';
 const LIVE_RAW_URL='https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/previsao_ao_vivo_mucum.json';
+// 4 h / 8 h / 12 h: modelo principal da versão v4t (robô em teste, previsao_sombra_mucum.json).
+// Entra só quando a RNA publicada do mesmo horizonte não está válida; 2 h segue sempre a RNA publicada.
+// Cada previsão em teste precisa de hora-base recente e hora-alvo no futuro; senão o botão fica oculto/indisponível.
+const SOMBRA_SOURCES=[
+  {label:'sombra publicada',url:'previsao_sombra_mucum.json'},
+  {label:'sombra GitHub Raw',url:'https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/previsao_sombra_mucum.json'}
+];
+const SOMBRA_JANELA_H={'4h':2,'8h':3,'12h':3};
+let sombraReq=null, sombraAt=0;
+function fetchSombraMucum(){
+  const now=Date.now();
+  if(sombraReq&&now-sombraAt<5*60000) return sombraReq;
+  sombraAt=now;
+  sombraReq=PrevineLiveFeed.fetchNewest(SOMBRA_SOURCES).catch(()=>null);
+  return sombraReq;
+}
+function comSegundos(s){ s=String(s||''); return s.length===16?s+':00':s; }
+// O robô desligou o modelo publicado deste horizonte (suspensão ou erro recente acima do limite)?
+function horizonteSuspenso(live,key){
+  const h=live&&live.horizontes&&live.horizontes[key];
+  return !!h&&h.disponivel===false&&/suspens|nao publicar|não publicar|guardrail/i.test(String(h.status||''));
+}
+function horizonteEmTeste(key,S,live){
+  const hz=S&&S.horizontes&&S.horizontes[key];
+  const p=hz&&hz.previsao;
+  if(!p||p.disponivel===false||p.status!=='ok'||p.papel!=='principal'||p.fora_do_treino===true) return null;
+  const prev=Number(p.nivel_previsto_cm), base=Number(p.nivel_base_cm);
+  if(!Number.isFinite(prev)||!Number.isFinite(base)) return null;
+  const hm=comSegundos(p.hora_modelo), ha=comSegundos(p.hora_alvo);
+  const baseMs=parseBrtMs(hm), alvoMs=parseBrtMs(ha), now=Date.now();
+  if(!Number.isFinite(baseMs)||!Number.isFinite(alvoMs)||alvoMs<=now||baseMs>now+5*60000||now-baseMs>SOMBRA_JANELA_H[key]*3600000) return null;
+  const prevCm=Math.round(prev);
+  return {
+    modo:'ao_vivo', local:'Muçum', estacao:'86510000', horizonte:key, rotulo:key+' · em teste',
+    horizonte_h:p.horizonte_h, tipo:'ALT', modelo:p.modelo, combo:p.modelo, nome_exibicao:p.nome_exibicao,
+    modelo_papel:'em_teste', origem:'sombra_v4t', horizonte_suspenso:horizonteSuspenso(live,key), disponivel:true, status:'ok',
+    gerado_em:S.gerado_em, hora_modelo:hm, hora_alvo:ha,
+    nivel_modelo_cm:base, nivel_base_cm:base, nivel_previsto_cm:prevCm, delta_previsto_cm:Math.round(prev-base),
+    faixa_incerteza:p.faixa_incerteza||null, antecedencia_efetiva_h:p.antecedencia_efetiva_h,
+    bankfull_cm:live&&live.bankfull_cm, telemetria_ultima_em:live&&live.telemetria_ultima_em,
+    nivel_rio_agora_cm:live&&live.nivel_rio_agora_cm, nivel_rio_agora_em:live&&live.nivel_rio_agora_em,
+    passos:[[hm,base,base,prevCm]],
+    aviso:'EM TESTE — modelo xgboost + GRU + ridge (versão v4t, 25/11/2026), em acompanhamento. Não é alerta oficial.'
+  };
+}
+// Nuvem de curvas do gráfico: todos os outros modelos em teste da mesma rodada (cinza, ao fundo).
+// Cada curva parte do nível na hora-base e passa pelos horizontes em que o modelo existe.
+function nuvemDaSombra(S){
+  const curvas=new Map(), now=Date.now();
+  Object.values((S&&S.horizontes)||{}).forEach(hz=>{
+    (hz&&hz.niveis||[]).forEach(m=>{
+      if(!m||m.status!=='ok'||m.disponivel===false||m.papel==='controle'||m.papel==='principal') return;
+      const prev=Number(m.nivel_previsto_cm), base=Number(m.nivel_base_cm);
+      const bMs=parseBrtMs(comSegundos(m.hora_modelo)), aMs=parseBrtMs(comSegundos(m.hora_alvo));
+      if(![prev,base,bMs,aMs].every(Number.isFinite)||now-bMs>3*3600000||aMs<=now) return;
+      const nome=m.nome_exibicao||m.modelo||'modelo';
+      if(!curvas.has(nome)) curvas.set(nome,{nome,pts:[{t:bMs,cm:base}]});
+      curvas.get(nome).pts.push({t:aMs,cm:prev});
+    });
+  });
+  return [...curvas.values()].map(c=>({nome:c.nome,pts:c.pts.sort((a,b)=>a.t-b.t)}));
+}
 async function fetchLiveJson(){
-  return PrevineLiveFeed.fetchLive(LIVE_PAGE_URL);
+  const [feed,S]=await Promise.all([PrevineLiveFeed.fetchLive(LIVE_PAGE_URL),fetchSombraMucum()]);
+  window.PREVINE_NUVEM={curvas:S?nuvemDaSombra(S):[]};
+  if(!feed||!S) return feed;
+  const hs=Object.assign({},feed.horizontes||{});
+  ['4h','8h','12h'].forEach(key=>{
+    if(window.PREVINE_PUBLIC&&window.PREVINE_PUBLIC.isReady(key,hs[key])) return;
+    const item=horizonteEmTeste(key,S,feed);
+    if(item) hs[key]=item;
+  });
+  return Object.assign({},feed,{horizontes:hs});
 }
 function fmtWhen(s){ return PrevineFmtQuando.fmtWhen(s); }
 function fmtClock(s){ return PrevineFmtQuando.fmtClock(s); }
@@ -331,6 +402,7 @@ function renderFrame(){
   } else vb.style.display='none';
   set('tlab', s[0]);
   drawHydro();
+  window.PREVINE_PUBLIC.update({live:liveMode?liveData:null,selected:activeD,nowCm,forecastCm:hasFore?foreCm:null,horizon:liveHz,readyKeys:['2h','4h','8h','12h'].filter(key=>liveHorizonReady(key,liveData&&liveData.horizontes&&liveData.horizontes[key]))});
 }
 
 function drawHydro(){
@@ -395,13 +467,9 @@ function horizonHasForecast(D){
   return Array.isArray(D.passos) && D.passos.some(P=>Array.isArray(P)&&P.length>=3&&P[2]!==null&&P[2]!==undefined&&P[2]!=='');
 }
 function liveHorizonReady(key,D){
-  if(!D || D.disponivel===false || !horizonHasForecast(D)) return false;
-  const status=String(D.status||'').toLowerCase();
-  if(/sem hora valida|sem hora válida|sem previsao|sem previsão|inputs incompletos|indisponivel|indisponível/.test(status)) return false;
-  if(String(D.modo||'').toLowerCase()==='replay') return true;
-  const base=parseLocalWhen(D.hora_modelo), alvo=parseLocalWhen(D.hora_alvo);
-  return !!(base&&alvo&&alvo.getTime()>Date.now());
+  return window.PREVINE_PUBLIC.isReady(key,D);
 }
+
 function horizonUnavailableReason(D){
   if(!D) return 'sem registro';
   if(D.disponivel===false){
@@ -418,36 +486,18 @@ function horizonUnavailableReason(D){
   return falt.join('; ')||'conjunto incompleto';
 }
 function updateLiveHzButtons(){
-  const hs=liveData&&liveData.horizontes?liveData.horizontes:{};
-  document.querySelectorAll('[data-live-hz]').forEach(b=>{
-    const D=hs[b.dataset.liveHz];
-    // Horizontes indisponíveis ficam ocultos; ausência de previsão não vira
-    // automaticamente uma conclusão de normalidade.
-    const ok=liveHorizonReady(b.dataset.liveHz,D);
-    b.style.display=ok?'':'none';
-    const active=b.dataset.liveHz===liveHz;b.classList.toggle('on',active);b.setAttribute('aria-pressed',active?'true':'false');
-  });
-  const status=document.getElementById('live-horizon-status');
-  if(status){
-    const missing=Object.entries(hs).filter(([key,D])=>!liveHorizonReady(key,D)).map(([key,D])=>{
-      const falt=D&&D.inputs_faltantes_n>0?` · faltam ${D.inputs_faltantes_n}/${D.inputs_total||15} inputs`:'';
-      return `${String(key).match(/\d+/)?.[0]||key} h indisponível · ${horizonUnavailableReason(D)}${falt}`;
-    });
-    // Versões do mesmo horizonte (ex.: 8h e 8h_versao_b) com o mesmo motivo viram uma linha só.
-    const unicos=[...new Set(missing)];
-    status.textContent=unicos.length?unicos.join(' · '):'';
-    status.style.display=unicos.length?'':'none';
-  }
+  window.PREVINE_PUBLIC.renderHorizons(liveData,liveHz,liveHorizonReady);
 }
+
 function prepareLiveData(d){
   const hs=Object.assign({},d.horizontes||{});
-  if(Array.isArray(d.passos)) hs[d.horizonte||'2h']=d;
+  if(!hs[d.horizonte||'2h'] && horizonHasForecast(d)) hs[d.horizonte||'2h']=d;
   if((d.modo||'replay')==='replay'){
     const h2=liveFromEvent('ev27_2h','ALT');
     if(h2) hs['2h']=h2;
   }
   d.horizontes=hs;
-  const preferidos=[liveHz,d.horizonte,'2h',...Object.keys(hs)];
+  const preferidos=[liveHz,d.horizonte,'2h','4h','8h','12h'];
   liveHz=preferidos.find(key=>key&&liveHorizonReady(key,hs[key]))||null;
   updateLiveHzButtons();
 }
@@ -604,8 +654,8 @@ function updateMapAccessibleSummary(D,hz){
   const box=document.getElementById('map-accessible-summary'); if(!box) return;
   const root=liveData||D||{};
   const cm=liveNowCm(root);
-  const keys=root.horizontes?Object.keys(root.horizontes).filter(k=>/^(2h|4h|8h)/.test(k)).join(', '):(hz||'nenhum');
-  box.textContent=`Resumo acessível do mapa: nível observado ${fmtNivel(cm)}; horizonte selecionado ${hz||'—'}; horizontes publicados: ${keys||'nenhum'}. Cota oficial: ${fmtNivel(COTA_INUND)}. A mancha é estimativa de pesquisa e não é alerta oficial.`;
+  const keys=root.horizontes?Object.keys(root.horizontes).filter(k=>/^(2h|4h|8h|12h)/.test(k)).join(', '):(hz||'nenhum');
+  box.textContent=`Resumo acessível do mapa: nível observado ${fmtNivel(cm)}; horizonte selecionado ${hz||'—'}; horizontes publicados: ${keys||'nenhum'}. Cota de inundação: ${fmtNivel(COTA_INUND)}. A mancha é estimativa de pesquisa e não é alerta oficial.`;
 }
 function liveWhenText(D,P){
   const base=fmtWhen(D.telemetria_ultima_em||D.hora_modelo||D.consultado_em||P[0]);
@@ -634,28 +684,23 @@ function temPrevisao(x){
 // Ancorado na previsão (e não em 'horizontes'), que o prepareLiveData pode
 // sintetizar vazio a partir de 'passos' — vale igual na 1ª carga e no refresh de 60 s.
 function liveSemDado(){
-  if(!liveData || liveData.modo==='replay') return false;
+  if(!liveData) return false;
   const hs=liveData.horizontes||{};
   const algum = Object.keys(hs).length ? Object.entries(hs).some(([key,D])=>liveHorizonReady(key,D)) : temPrevisao(liveData);
   return !algum;
 }
 function renderLiveStep(){
-  if(liveSemDado()){                 // estado honesto: não inventa cenário de 12h
+  const horizons=liveData&&liveData.horizontes||{};
+  if(!liveHorizonReady(liveHz,horizons[liveHz])) liveHz=['2h','4h','8h','12h'].find(key=>liveHorizonReady(key,horizons[key]))||null;
+  updateLiveHzButtons();
+  if(liveSemDado()){
     document.body.classList.add('live');
-    const bar=document.getElementById('live-bar'); if(bar){ bar.style.display=''; bar.classList.add('stale'); }
-    const hzsel=document.getElementById('live-hz'); if(hzsel) hzsel.style.display='none';
-    set('live-kind','estação ANA'); set('live-when','sem dado recente agora');
-    const q=liveData.telemetria_ultima_em;
-    const note=document.getElementById('live-note');
-    if(note){ note.style.display='';
-      note.textContent='Estação de Muçum sem dado recente da ANA neste momento'
-        + (q?(' (última leitura '+fmtWhen(q)+')'):'')
-        + ' — a previsão de 2h/4h/8h volta assim que a telemetria retornar; o robô tenta a cada ~5 min.'; }
+    // A leitura observada continua válida como leitura, mesmo sem uma previsão.
+    const now=liveNowCm(liveData);
+    EVENTS['__live__']={label:'AO VIVO',horizonte:'—',combo:'—',pers:null,ilustra:false,estatico:false,n:1,pico_obs_cm:now,series:[[liveData.telemetria_ultima_em||liveData.gerado_em,now,null,null]]};
+    curEv='__live__'; tIdx=0;
     updateMapAccessibleSummary(liveData,'indisponível');
-    // limpa a mancha e os números do cenário que ficaram na tela
-    ['s-now','s-fore','s-drio','s-newarea','s-atot','s-conf','s-hz2','s-hz','s-falta-now','s-falta-fore'].forEach(id=>{ const e=document.getElementById(id); if(e) e.textContent='—'; });
-    const csvg=document.getElementById('s-cota-chart'); if(csvg)csvg.innerHTML='';
-    if(uncLayer) uncLayer.clearLayers(); if(foreLayer) foreLayer.clearLayers(); if(nowLayer) nowLayer.clearLayers(); if(foreOutlineLayer) foreOutlineLayer.clearLayers();
+    renderFrame();
     return;
   }
   const L=activeLiveData();
@@ -732,7 +777,7 @@ async function enterLive(){
   liveData=d; prepareLiveData(liveData); updateTelemetryMarkers(liveData); if(window.PREVINE_PANORAMA)PREVINE_PANORAMA.update(liveData,activeLiveData()); liveMode=true; document.body.classList.add('live'); liveIdx=0; const toggle=document.getElementById('live-btn'); if(toggle){toggle.textContent='⏹ Desativar previsão ao vivo · voltar ao histórico';toggle.setAttribute('aria-pressed','true');}
   document.getElementById('live-bar').style.display='';
   document.getElementById('live-hz').style.display='flex';
-  const note=document.getElementById('live-note'); note.style.display=''; note.textContent=d.aviso||'EXPERIMENTAL — não é alerta oficial.';
+  const note=document.getElementById('live-note'); note.style.display=''; note.textContent=d.aviso||'Previsão experimental.';
   if(playing){playing=false; clearTimeout(timer); document.getElementById('play').textContent='▶';}
   if(d.modo==='replay' && Array.isArray(d.passos)){
     renderLiveStep(); clearInterval(liveTimer);
@@ -741,7 +786,7 @@ async function enterLive(){
     if(semHorizontes(d)) liveData.passos=[[d.gerado_em, liveNowCm(d), d.nivel_previsto_cm]];
     renderLiveStep();
     clearInterval(liveTimer);
-    liveTimer=setInterval(async()=>{ try{const j=await fetchLiveJson(); if(window.PREVINE_PUBLIC) window.PREVINE_PUBLIC.recovered(); liveData=j; if(semHorizontes(j)) liveData.passos=[[j.gerado_em,liveNowCm(j),j.nivel_previsto_cm]]; prepareLiveData(liveData); updateTelemetryMarkers(liveData); if(window.PREVINE_PANORAMA)PREVINE_PANORAMA.update(liveData,activeLiveData()); liveIdx=0; renderLiveStep();}catch(e){} }, 60000);
+    liveTimer=setInterval(async()=>{ try{const j=await fetchLiveJson(); if(window.PREVINE_PUBLIC) window.PREVINE_PUBLIC.recovered(); liveData=j; if(semHorizontes(j)) liveData.passos=[[j.gerado_em,liveNowCm(j),j.nivel_previsto_cm]]; prepareLiveData(liveData); updateTelemetryMarkers(liveData); if(window.PREVINE_PANORAMA)PREVINE_PANORAMA.update(liveData,activeLiveData()); liveIdx=0; renderLiveStep();}catch(e){renderLiveStep();window.PREVINE_PUBLIC.failed(false);} }, 60000);
   }
 }
 function exitLive(){ liveMode=false; clearInterval(liveTimer); liveTimer=null; document.body.classList.remove('live');
@@ -768,8 +813,6 @@ async function init(){
   if(window.PREVINE_PANORAMA)PREVINE_PANORAMA.init({
     historyRawUrl:LIVE_RAW_URL.replace('previsao_ao_vivo','historico_previsoes_ao_vivo'),
     historyFile:'historico_previsoes_ao_vivo_mucum.json',
-    shadowFile:'previsao_sombra_mucum_recente.json',
-    shadowRawUrl:'https://raw.githubusercontent.com/previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais/main/previsao_sombra_mucum_recente.json',
     auditCatalogUrl:'assets/data/mucum_auditaveis_series.json',
     auditCatalogModelIds:[
       '020_alt_MUC_H04_V30_LJJ_CA_CHUVA_AUDITADO_SEM32_R05_T33_V18-20-21',
@@ -800,13 +843,13 @@ async function init(){
 
   const spatialReady=Promise.all([loadHand(), loadContornos(), loadElevation()]);
   if(typeof L!=='undefined'){
-    map=L.map('map',{scrollWheelZoom:true}).fitBounds(BOUNDS);
+    map=L.map('map',{scrollWheelZoom:false}).fitBounds(BOUNDS);
     const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:19,attribution:'© Esri, Maxar'});
     const labels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,maxNativeZoom:19});
     const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
     PrevineSiteRuntime.installTileFallback(map,sat,osm);
     sat.addTo(map); labels.addTo(map);
-    if(window.PREVINE_CITY_MAP) PREVINE_CITY_MAP.init({map:map,city:'mucum',bounds:BOUNDS,variant:'usuario'});
+    if(window.PREVINE_CITY_MAP) PREVINE_CITY_MAP.init({map:map,city:'mucum',bounds:BOUNDS,variant:'completa'});
     telemetryLayer=L.layerGroup().addTo(map);
     const layerControl=L.control.layers(
       {'Satélite':sat,'Ruas':osm},
@@ -885,6 +928,7 @@ async function init(){
       };
       const keys=['2h','4h'];
       if(liveMode&&liveHorizonReady('8h',horizons['8h'])) keys.push('8h');
+      if(liveMode&&liveHorizonReady('12h',horizons['12h'])) keys.push('12h');
       const statusClass=value=>value==='SIM'?'color:#b42318':(value==='NÃO'?'color:#087f5b':'color:#6b7280');
       const rows=keys.map(key=>{
         const value=floodSimple(key);

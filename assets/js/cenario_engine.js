@@ -885,7 +885,8 @@
     if (!pedestrianAccess(p, options)) return true;
     const barrier = p.barrier;
     if (p.locked === "yes") return true;
-    return !!barrier && !["no", "entrance", "bollard", "cycle_barrier", "kerb", "cattle_grid"].includes(barrier) &&
+    // Só obstáculos contínuos param quem anda a pé; portão, catraca, jardineira e limitador de altura não.
+    return ["wall", "fence", "hedge", "retaining_wall", "city_wall", "ditch", "guard_rail", "debris"].includes(barrier) &&
       !p.foot && !p.access;
   }
   function graph(features, options = {}) {
@@ -1169,7 +1170,8 @@
   // t = custo (o tempo, mais caro dentro da mancha); s = tempo real a pé, em segundos.
   // Com fast, a árvore é a do menor tempo real (t continua sendo o custo desse caminho).
   function shortest(adj, start, fast = false, maxSeconds = Infinity) {
-    const t = new Float32Array(adj.length).fill(Infinity),
+    // Float64: com Float32 o custo arredondado difere do valor na fila e o nó volta a ser expandido.
+    const t = new Float64Array(adj.length).fill(Infinity),
       s = new Float64Array(adj.length).fill(Infinity),
       next = new Int32Array(adj.length).fill(-1),
       h = new Heap();
@@ -1345,18 +1347,33 @@
     )
       throw Error("Tempo, velocidade e afastamento inválidos.");
     const inArea = (p) => !aoi.length || aoi.some((f) => inside(p, f.geometry));
+    // Rede e destinos podem ir além da área de interesse (a demanda não): o terreno alto muitas vezes
+    // fica logo fora dela. Só com cobertura da mancha calculada, que diz o que é seco lá fora.
+    const networkMargin = Number(o.networkMargin ?? 0);
+    if (!Number.isFinite(networkMargin) || networkMargin < 0) throw Error("Margem da rede inválida.");
+    const networkAreas = !aoi.length || !networkMargin || !data.flood?.coverage ? aoi : aoi.map((f) => {
+      let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+      for (const line of lines(f.geometry)) for (const [x, y] of line) {
+        w = Math.min(w, x); s = Math.min(s, y); e = Math.max(e, x); n = Math.max(n, y);
+      }
+      const dy = networkMargin / 110570,
+        dx = networkMargin / (111320 * Math.max(0.01, Math.cos(Math.max(Math.abs(s), Math.abs(n)) * rad)));
+      w = Math.max(-180, w - dx); e = Math.min(180, e + dx); s = Math.max(-90, s - dy); n = Math.min(90, n + dy);
+      return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } };
+    });
+    const inNetwork = (p) => !networkAreas.length || networkAreas.some((f) => inside(p, f.geometry));
     function withinArea(p, q) {
       if (!aoi.length) return true;
-      if (!inArea(p) || !inArea(q)) return false;
+      if (!inNetwork(p) || !inNetwork(q)) return false;
       const ts = [0, 1];
-      for (const f of aoi)
+      for (const f of networkAreas)
         for (const l of lines(f.geometry))
           for (let i = 1; i < l.length; i++) {
             const cross = intersects(p, q, l[i - 1], l[i]);
             if (cross) ts.push(cross.t);
           }
       ts.sort((a, b) => a - b);
-      return ts.every((t, i) => !i || inArea(lerp(p, q, (t + ts[i - 1]) / 2)));
+      return ts.every((t, i) => !i || inNetwork(lerp(p, q, (t + ts[i - 1]) / 2)));
     }
     const wetIndex=flood.length?pointIndex(flood):null,wetCoverage=floodCoverageNearIndex(floodLayer),
       unknownCoverage=floodLayer?.coverage?.classes.includes(0)?floodCoverageNearIndex(floodLayer,0):null,
@@ -1383,7 +1400,7 @@
     ])})).sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0).map(x=>x.f) : focused;
     const g = !origins.length || !roads.length ? {nodes:[],edges:[],nodeMeta:[],edgeMeta:[],barriers:[]} : graph(roads, {
         ...o,
-        clipAreas: aoi,
+        clipAreas: networkAreas,
         roadTypes:
           typeof o.roadTypes === "string"
             ? o.roadTypes
@@ -1439,6 +1456,30 @@
       }
     }
     indexSnapEdges(activeEdges);
+    // Cursos d'água: a ligação da casa à rua não atravessa rio nem canal. Córrego só se não houver
+    // rua do mesmo lado (muitos são canalizados sob o lote), e a casa fica marcada.
+    const waterGrid = new Map(), waterCell = 0.002;
+    for (const course of o.watercourses || []) for (let i = 1; i < course.line.length; i++) {
+      const a = course.line[i - 1], b = course.line[i], item = { a, b, stream: course.kind === "stream" };
+      for (let x = Math.floor(Math.min(a[0], b[0]) / waterCell); x <= Math.floor(Math.max(a[0], b[0]) / waterCell); x++)
+        for (let y = Math.floor(Math.min(a[1], b[1]) / waterCell); y <= Math.floor(Math.max(a[1], b[1]) / waterCell); y++) {
+          const key = x + "," + y;
+          if (!waterGrid.has(key)) waterGrid.set(key, []);
+          waterGrid.get(key).push(item);
+        }
+    }
+    // 0 = não cruza água; 1 = cruza córrego; 2 = cruza rio ou canal
+    function waterCrossing(p, q) {
+      let level = 0;
+      if (!waterGrid.size) return level;
+      for (let x = Math.floor(Math.min(p[0], q[0]) / waterCell); x <= Math.floor(Math.max(p[0], q[0]) / waterCell); x++)
+        for (let y = Math.floor(Math.min(p[1], q[1]) / waterCell); y <= Math.floor(Math.max(p[1], q[1]) / waterCell); y++)
+          for (const { a, b, stream } of waterGrid.get(x + "," + y) || []) if (intersects(p, q, a, b)) {
+            if (!stream) return 2;
+            level = 1;
+          }
+      return level;
+    }
     function accessAllowed(p, q, props) {
       const grade = String(Number(props.layer ?? 0))+"|"+String(props.level ?? 0),
         bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no",
@@ -1458,8 +1499,10 @@
           for (const edge of snapGrid.get(x + "," + y) || []) candidates.add(edge);
       const consider = (edge, t, q, meta) => {
         const d = distance(p, q);
-        if (d > snapMax + 1e-6 || (best && d >= best.d - 1e-8) || !accessAllowed(p, q, props)) return;
-        best = { edge, t, q, d, node: -1,
+        if (d > snapMax + 1e-6 || (best && !best.crossesStream && d >= best.d - 1e-8)) return;
+        const water = waterCrossing(p, q);
+        if (water === 2 || (water && best && (!best.crossesStream || d >= best.d - 1e-8)) || !accessAllowed(p, q, props)) return;
+        best = { edge, t, q, d, node: -1, crossesStream: water === 1,
           accessCost: d / speed * (1 + (wetCost - 1) * wetShare(p, q, d)) };
       };
       for (const edge of [...candidates].sort((a, b) => a - b)) {
@@ -1594,7 +1637,7 @@
       };
     });
     const safe = (p) =>
-      inArea(p) &&
+      inNetwork(p) &&
       hazardClass(p) === "dry" &&
       !nearFlood(p, Math.max(0.01, margin)) &&
       !near(p, blocks, 15) &&
@@ -1636,6 +1679,9 @@
     }
     let automaticNodes = [];
     const sameAutomaticLocation=(d,c)=>d.capacityArea && inside(c.p,d.capacityArea) ||
+      // Até 30 m de um local cadastrado, na mesma rede, é o mesmo lugar para quem chega a pé: um ponto
+      // improvisado sem limite ali do lado tirava todo mundo do abrigo com vagas.
+      d.origin==="usuario" && component[d.node]===component[c.node] && distance(d.p,c.p)<30 ||
       d.node===c.node && d.d<.05 && distance(d.p,c.p)<.05;
     if (hasDemand && o.mode !== "manual") {
       const nodes = g.nodes
@@ -1721,7 +1767,7 @@
       return w &&
         (!higherGround || d.origin === "usuario" || verifiedGain(d,b)) &&
         (!o.enforceCapacity || (d.capacity !== null && d.occupancy !== null))
-        ? w
+        ? { ...w, choice: choiceCost(w) }
         : null;
     }
     // Families compete only with origins sharing an individually usable shelter.
@@ -1790,13 +1836,14 @@
       if (d.capacity !== null) d.remaining -= b.people;
       b.destination = selected.indexOf(d);
       b.seconds = w.sec;
+      b.choice = w.choice;
       b.via = w.via;
     }
     function take(d) {
       const order = [...pending]
         .map((i) => [i, feasible(d, buildings[i])])
         .filter((x) => x[1])
-        .sort((a, b) => a[1].sec - b[1].sec || (balanced?buildingOrder(a[0],b[0]):0));
+        .sort((a, b) => (balanced ? a[1].choice - b[1].choice : a[1].sec - b[1].sec) || (balanced?buildingOrder(a[0],b[0]):0));
       for (const [i] of order) {
         const w = feasible(d, buildings[i]);
         if (!w) continue;
@@ -2004,9 +2051,9 @@
       pending.clear();
       for(let r=0;r<count;r++) {
         const i=ids[r],b=buildings[i],c=evaluated.owners[r];
-        delete b.destination;delete b.seconds;delete b.via;
+        delete b.destination;delete b.seconds;delete b.choice;delete b.via;
         if(c<0)pending.add(i);
-        else put(destinations[c],i,{sec:times[c][r],via:fast[c][r]?"fast":"route"});
+        else put(destinations[c],i,{sec:times[c][r],choice:costs[c][r],via:fast[c][r]?"fast":"route"});
       }
     }
     if (balanced && selected.some(d=>d.capacity!==null)) {
@@ -2035,7 +2082,7 @@
                 const k=selected.indexOf(alternative);
                 if(k===ti || free[k]<household.people)continue;
                 const route=permittedWay(selected[k],household);
-                const cost=route?(route.sec-household.seconds)*household.people:Infinity;
+                const cost=route?(route.choice-household.choice)*household.people:Infinity;
                 if(cost<extra){extra=cost;best={j,k,route};}
               }
             }
@@ -2066,7 +2113,7 @@
           const b=buildings[i];
           for(const state of [...states.values()]) {
             if(--packingBudget<0)break outer;
-            const people=state.people+b.people,total=state.total+b.people*w.sec;
+            const people=state.people+b.people,total=state.total+b.people*w.choice;
             if(people>room || (states.has(people) && states.get(people).total<=total))continue;
             const next={people,total,previous:state,i,w};states.set(people,next);
             if(people>target.used && (!best || people>best.people || (people===best.people && total<best.total)))best=next;
@@ -2075,7 +2122,7 @@
         if(!best)continue;
         for(const i of target.assigned.slice()) {
           release(target,i);pending.add(i);
-          delete buildings[i].destination;delete buildings[i].seconds;delete buildings[i].via;
+          delete buildings[i].destination;delete buildings[i].seconds;delete buildings[i].choice;delete buildings[i].via;
         }
         const recovered=[];
         for(let state=best;state.previous;state=state.previous)recovered.push(state);
@@ -2089,20 +2136,20 @@
           for(const d of allocationSites) {
             if(d===current)continue;
             const w=feasible(d,b);
-            if(w && w.sec<b.seconds-1e-6 && (!bestWay || w.sec<bestWay.sec)){best=d;bestWay=w;}
+            if(w && w.choice<b.choice-1e-6 && (!bestWay || w.choice<bestWay.choice)){best=d;bestWay=w;}
           }
           if(best){release(current,i);put(best,i,bestWay);changed=true;}
         }
         // Trocas entre locais lotados também podem diminuir a média.
         let swaps=50000;
         for(let x=0;x<selected.length && swaps>0;x++)for(let y=x+1;y<selected.length && swaps>0;y++) {
-          const a=allocationSites[x],b=allocationSites[y],ai=selected.indexOf(a),bi=selected.indexOf(b),left=a.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds || buildingOrder(i,j)).slice(0,32),right=b.assigned.slice().sort((i,j)=>buildings[j].seconds-buildings[i].seconds || buildingOrder(i,j)).slice(0,32);
+          const a=allocationSites[x],b=allocationSites[y],ai=selected.indexOf(a),bi=selected.indexOf(b),left=a.assigned.slice().sort((i,j)=>buildings[j].choice-buildings[i].choice || buildingOrder(i,j)).slice(0,32),right=b.assigned.slice().sort((i,j)=>buildings[j].choice-buildings[i].choice || buildingOrder(i,j)).slice(0,32);
           for(const i of left)for(const j of right) {
             if(--swaps<0)break;
             const u=buildings[i],v=buildings[j];
             if(u.destination!==ai || v.destination!==bi || a.remaining+u.people<v.people || b.remaining+v.people<u.people)continue;
             const uw=permittedWay(b,u),vw=permittedWay(a,v);
-            if(uw && vw && u.people*uw.sec+v.people*vw.sec<u.people*u.seconds+v.people*v.seconds-1e-6){release(a,i);release(b,j);put(b,i,uw);put(a,j,vw);changed=true;}
+            if(uw && vw && u.people*uw.choice+v.people*vw.choice<u.people*u.choice+v.people*v.choice-1e-6){release(a,i);release(b,j);put(b,i,uw);put(a,j,vw);changed=true;}
           }
         }
         for(const d of allocationSites)take(d);
@@ -2128,7 +2175,7 @@
         let best={people:0,total:0,sites:fixed,owners:baselineOwners},visited=0;
         const baselineAutomatic=new Set();
         for(const [k,j] of baselineOwners.entries())if(j>=0){
-          const b=buildings[rows[k].i];best.people+=b.people;best.total+=b.people*b.seconds;
+          const b=buildings[rows[k].i];best.people+=b.people;best.total+=b.people*b.choice;
           if(allocationSites[j].origin!=='usuario')baselineAutomatic.add(j);
         }
         best.sites+=baselineAutomatic.size;
@@ -2145,12 +2192,12 @@
             return;
           }
           const {i,ways}=rows[k],b=buildings[i],choices=ways.map((w,j)=>w && free[j]>=b.people?j:-1)
-            .filter(j=>j>=0).sort((a,c)=>Number(!used[a])-Number(!used[c]) || ways[a].sec-ways[c].sec || a-c);
+            .filter(j=>j>=0).sort((a,c)=>Number(!used[a])-Number(!used[c]) || ways[a].choice-ways[c].choice || a-c);
           for(const j of choices){
             if(visited>=visitLimit)break;
             const extraSite=!used[j] && allocationSites[j].origin!=='usuario'?1:0;
             free[j]-=b.people;used[j]+=b.people;owners[k]=j;
-            search(k+1,people+b.people,total+b.people*ways[j].sec,sites+extraSite);
+            search(k+1,people+b.people,total+b.people*ways[j].choice,sites+extraSite);
             free[j]+=b.people;used[j]-=b.people;owners[k]=-1;
           }
           if(visited<visitLimit)search(k+1,people,total,sites);
@@ -2163,7 +2210,7 @@
         }
         visitsRemaining-=Math.min(visited,visitLimit);
         for(const [k,{i,ways}] of rows.entries()){
-          const b=buildings[i],j=best.owners[k];delete b.destination;delete b.seconds;delete b.via;
+          const b=buildings[i],j=best.owners[k];delete b.destination;delete b.seconds;delete b.choice;delete b.via;
           if(j<0)pending.add(i);else { put(allocationSites[j],i,ways[j]); pending.delete(i); }
         }
       }
@@ -2183,6 +2230,7 @@
     // Comparação com os outros pontos escolhidos ao alcance, para o morador ver por que foi
     // para este: tempo a pé e metros estimados dentro da mancha, pelo mesmo custo da escolha.
     for (const b of buildings) {
+      delete b.choice;
       delete b.options;
       if (b.destination == null || selected.length < 2) continue;
       const options = [];
