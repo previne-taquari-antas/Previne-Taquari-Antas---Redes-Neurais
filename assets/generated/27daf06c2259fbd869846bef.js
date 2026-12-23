@@ -73,6 +73,10 @@ const txtNivel=h=>ZR!=null?`régua ${fm(h+ZR)} m (HAND ${fm(h)})`:`HAND ${fm(h)}
 const CHEIAS=ZR!=null?(M.cheias_ref||[]):[];
 const HIST=CHEIAS.filter(c=>c.tipo!=='cota_oficial');
 const PIOR=HIST.reduce((p,c)=>!p||c.regua_m>p.regua_m?c:p,null);
+// Dentro da área diretamente atingida em 2024 (Mapa Único, assets/data/rota_fuga/mup_rs_ada_mucum.geojson).
+// O modelo de altura pode dizer "seco" para eles; o mapeamento da cheia real vale mais.
+const ATINGIDOS_2024=new Set(['mucum_hospital_nsa_aparecida','mucum_igreja_matriz_purificacao','mucum_salao_jose_marcolin','mucum_ctg_sentinela','candidato_1','candidato_2','candidato_3','candidato_4']);
+function txtAtingido(l){return l&&ATINGIDOS_2024.has(l.id)?'<br><b style="color:#9e1b1b">Fica na área diretamente atingida na cheia de 2024 (Mapa Único).</b>':'';}
 function txtValidade(cota){
   let t=cota==null?`<br>Não inunda até ${txtNivel(M.nivel_max_m)} (topo do modelo).`:`<br>Inunda a partir de ${txtNivel(cota)}.`;
   if(HIST.length)t+='<br><span style="font-size:12px">Nas cheias registradas: '+HIST.map(c=>{const h=c.regua_m-ZR;
@@ -266,13 +270,13 @@ const txtDemanda=dm=>!dm?'':`<br>Demanda no cenário: ~<b>${dm.pessoas}</b> pess
 const MOT={tempo:m=>`${m} passam de ${M.tempo_max_min||30} min até o abrigo oficial`,sem_rota:m=>`${m} sem caminho até abrigo oficial`,ilhada:m=>`${m} ilhadas (rota cruza água)`};
 const txtMotivos=cd=>Object.entries(cd.motivos||{}).map(([k,v])=>(MOT[k]||(m=>m+' '+k))(v)).join(', ');
 const abrigos=L.layerGroup(D.abrigos.map(a=>L.marker([a.lat,a.lon],{title:a.nome,alt:a.nome}).bindPopup('<b>'+esc(a.nome)+'</b><br>'+(AB_OFICIAL?'abrigo / ponto de encontro oficial':'ponto de referência do município — <b>não confirmado pela Defesa Civil</b>')+
-  txtValidade(a.cota_alaga_m)+txtDemanda(a.demanda)+txtCapacidade(a))));
+  txtValidade(a.cota_alaga_m)+txtAtingido(a)+txtDemanda(a.demanda)+txtCapacidade(a))));
 D.abrigos.forEach(a=>b.extend([a.lat,a.lon]));
 const candLayer=L.layerGroup((D.candidatos||[]).map(cd=>L.circleMarker([cd.lat,cd.lon],{radius:10,color:'#5b2a86',weight:3,dashArray:'4 3',fillColor:'#d9c6f0',fillOpacity:.7})
   .bindPopup(`<b>Local candidato</b> (não oficial)<br>Grupo de ${cd.n_casas} casas: ${txtMotivos(cd)}.<br>`+
     (cd.pior_antes_min!=null&&cd.pior_depois_min!=null?`Pior tempo: ${Math.round(cd.pior_antes_min)} → ${Math.round(cd.pior_depois_min)} min.<br>`:
      cd.pior_depois_min!=null?`Pior tempo até aqui: ${Math.round(cd.pior_depois_min)} min.<br>`:'')+
-    `Rampa ${Math.round((cd.rampa||0)*100)}%`+txtValidade(cd.cota_alaga_m)+
+    `Rampa ${Math.round((cd.rampa||0)*100)}%`+txtValidade(cd.cota_alaga_m)+txtAtingido(cd)+
     txtDemanda(cd.demanda)+`<br><i>Capacidade não avaliada. Validar com a Defesa Civil.</i>`)));
 // locais altos (locais_altos.py): o que ficou fora da mancha da maior cheia registrada, visto no
 // MDT; terreno "alto" = pelo menos meta.folga_m acima do nível da água
@@ -500,7 +504,9 @@ function enquadra(){const hud=document.getElementById('hud'),cel=innerWidth<=700
 function mostraCasa(ci,novo){desenhaCasa(ci);if(novo)enquadra();}
 aoMudarRio=()=>{if(modo==='rotas'&&casaSel>=0)mostraCasa(casaSel,false);};
 // o abrigo de destino também pode inundar: avisa no cartão da casa, não só no marcador do mapa
-function avisoDestino(ab){const z=ab?ab.cota_alaga_m:null;if(z==null)return '';
+function avisoDestino(ab){const z=ab?ab.cota_alaga_m:null,at=ab&&ATINGIDOS_2024.has(ab.id);
+  if(at)return `<br><span style="color:#9e1b1b"><b>Atenção:</b> este abrigo fica na área diretamente atingida na cheia de 2024${z!=null?` e inunda a partir de ${txtNivel(z)}`:''}. Numa cheia grande, confirme outro abrigo com a Defesa Civil (199).</span>`;
+  if(z==null)return '';
   const M1=1,em=HIST.filter(c=>z<=c.regua_m-ZR+M1).map(c=>c.rotulo);if(!em.length)return '';
   return `<br><span style="color:#9e1b1b"><b>Atenção:</b> este abrigo inunda a partir de ${txtNivel(z)} (inundaria ou ficaria no limite em ${em.join(', ')}). Numa cheia grande, confirme outro abrigo com a Defesa Civil (199).</span>`;}
 function desenhaCasa(ci){const casa=D.casas[ci];limpaCasa();casaSel=ci;
@@ -512,7 +518,7 @@ function desenhaCasa(ci){const casa=D.casas[ci];limpaCasa();casaSel=ci;
   let txtC='',candInundou=false;
   if(casa[CF.cand]&&D.rota_cand&&casa[CF.no_cand]!=null){camC=L.polyline(cadeia(casa[CF.no_cand],D.rota_cand.prox,base()),{color:'#5b2a86',weight:4,opacity:.9,dashArray:'6 6'}).addTo(map);
     const cd=(D.candidatos||[]).find(x=>x.id===casa[CF.cand]),cz=cd?cd.cota_alaga_m:null;
-    const alagou=cz==null?[]:HIST.filter(c=>cz<=c.regua_m-ZR).map(c=>c.rotulo);candInundou=alagou.length>0;
+    const alagou=cz==null?[]:HIST.filter(c=>cz<=c.regua_m-ZR).map(c=>c.rotulo);candInundou=alagou.length>0||ATINGIDOS_2024.has(casa[CF.cand]);
     txtC=`<br><span style="color:#4b2c78">Até o local candidato (linha roxa, não oficial; capacidade não avaliada): <b>${fmin(casa[CF.tempo_cand_s])}</b>.</span>`+
       (cz!=null?`<br><span style="color:#9e1b1b"><b>Atenção:</b> este local inunda a partir de ${txtNivel(cz)}`+(alagou.length?` (teria inundado em ${alagou.join(', ')})`:'')+
         '. Só serve em cheias menores: numa cheia grande, vá ao abrigo oficial ou siga a Defesa Civil (199).</span>':'');}
@@ -568,7 +574,7 @@ document.getElementById('taxatxt').textContent=taxaCmH;document.getElementById('
 if(M.abrigos_alagados.length){const e=document.getElementById('alertas');e.classList.remove('hide');
   e.textContent='No cenário, inunda(m): '+M.abrigos_alagados.join(', ')+'. Nos níveis em que um abrigo inunda, ele sai das rotas.';}
 let carregouContornos=false;
-const mIni=location.hash.slice(1);setModo(M.modos.includes(mIni)?mIni:AL?'rotas':M.modos.includes('impacto')?'impacto':M.modos[0]); aj(); setTimeout(aj,300);
+const mIni=location.hash.slice(1);setModo(M.modos.includes(mIni)?mIni:M.modos.includes('rotas')?'rotas':M.modos.includes('impacto')?'impacto':M.modos[0]); aj(); setTimeout(aj,300);
 // girar a tela ou dar zoom no navegador não tira a casa escolhida do mapa
 let tRz=null;window.addEventListener('resize',()=>{clearTimeout(tRz);tRz=setTimeout(()=>{if(orig)map.invalidateSize();else aj();},200);});
 if(innerWidth<=700)dobra(false);
