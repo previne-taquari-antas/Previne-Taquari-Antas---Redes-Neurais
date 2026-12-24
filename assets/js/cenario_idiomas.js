@@ -1093,6 +1093,16 @@
   ];
   FRASES.unshift(...EXATAS.map(([pt, en, es]) => [new RegExp("^" + pt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), en, es]));
   FRASES.unshift(...[
+    ["Ponto " + N + " recebe " + N + " pessoas e não tem capacidade informada\\.", "Point $1 receives $2 people and has no stated capacity.", "El punto $1 recibe $2 personas y no tiene capacidad informada."],
+    ["Para abrigar todas seriam necessários cerca de " + N + " m² cobertos \\(3,5 m² por pessoa, padrão Esfera\\)\\.", "Sheltering everyone would take about $1 m² of covered space (3.5 m² per person, Sphere standard).", "Para albergar a todas harían falta unos $1 m² cubiertos (3,5 m² por persona, norma Esfera)."],
+    ["Confira o espaço ou cadastre mais pontos\\.", "Check the space or register more points.", "Verifique el espacio o registre más puntos."],
+    ["Nenhum ponto fora da mancha é alcançado a pé nesse tempo pelas ruas carregadas\\.", "No point outside the flood area is reachable on foot in that time along the loaded streets.", "Ningún punto fuera de la mancha es alcanzable a pie en ese tiempo por las calles cargadas."],
+    ["Se há terreno alto por perto, amplie a área ou confira se falta rua ou ponte no mapa; se não há, preveja transporte\\.", "If there is high ground nearby, enlarge the area or check whether a street or bridge is missing from the map; if not, plan for transport.", "Si hay terreno alto cerca, amplíe el área o verifique si falta una calle o puente en el mapa; si no, prevea transporte."],
+    [N + " trechos de rua ficaram fora da rede \\(fora da área calculada, bloqueados, inundados ou sem avaliação da mancha\\)\\.", "$1 street segments were left out of the network (outside the calculated area, blocked, flooded or without flood assessment).", "$1 tramos de calle quedaron fuera de la red (fuera del área calculada, bloqueados, inundados o sin evaluación de la mancha)."],
+    [N + " edificaç(?:ão|ões): Cobertura de inundação indeterminada na origem\\.", "$1 building(s): flood coverage undetermined at the origin.", "$1 edificación(es): cobertura de inundación indeterminada en el origen."],
+    ["Revise a drenagem ou importe uma mancha validada; a altitude não resolve essa ausência de avaliação\\.", "Review the drainage or import a validated flood area; elevation does not resolve this missing assessment.", "Revise el drenaje o importe una mancha validada; la altitud no resuelve esta falta de evaluación."],
+    ["Município não identificado", "Municipality not identified", "Municipio no identificado"],
+    ["Resultado · Município não identificado", "Result · Municipality not identified", "Resultado · Municipio no identificado"],
     ["Espaçamento da grade: cerca de " + N + " × " + N + " m\\.", "Grid spacing: about $1 × $2 m.", "Espaciado de la cuadrícula: unos $1 × $2 m."],
     ["A área foi preservada, mas a base excede o orçamento de download: " + N + " edificações e " + N + " trechos\\. Use até 100 mil edificações e 100 mil trechos ou organize os dados por setores\\.", "The area was preserved, but the dataset exceeds the download budget: $1 buildings and $2 segments. Use up to 100 thousand buildings and 100 thousand segments or organize the data by sector.", "Se conservó el área, pero la base supera el presupuesto de descarga: $1 edificaciones y $2 tramos. Use hasta 100 mil edificaciones y 100 mil tramos u organice los datos por sectores."],
     ["A área selecionada foi mantida, mas tem dados demais para o cálculo: " + N + " edificações e " + N + " trechos de rua\\. Os limites são 10 mil edificações e 15 mil trechos\\. Selecione uma área menor ou importe bases compatíveis com esses limites\\.", "The selected area was preserved, but it has too much data to calculate: $1 buildings and $2 street segments. The limits are 10 thousand buildings and 15 thousand segments. Select a smaller area or import datasets within these limits.", "Se conservó el área seleccionada, pero tiene demasiados datos para el cálculo: $1 edificaciones y $2 tramos de calle. Los límites son 10 mil edificaciones y 15 mil tramos. Seleccione un área menor o importe bases compatibles con estos límites."],
@@ -1144,8 +1154,8 @@
     [N + " células sem ligação com a drenagem conhecida: não podem ser consideradas secas\\.", "$1 cells have no link to known drainage: they cannot be considered dry.", "$1 celdas sin vínculo con drenaje conocido: no pueden considerarse secas."],
     [N + "/" + N + " · ocupação não informada", "$1/$2 · occupancy not stated", "$1/$2 · ocupación no informada"],
     ["inundação simulada \\(HAND " + N + " m\\)", "simulated flooding (HAND $1 m)", "inundación simulada (HAND $1 m)"],
-    ["Ponto " + N + "(.*)", "Point $1$2", "Punto $1$2"],
-    ["Edificação (.+)", "Building $1", "Edificación $1"],
+    ["Ponto " + N + "(?![\\d.,]* recebe)(.*)", "Point $1$2", "Punto $1$2"],
+    ["Edificação (?!anterior)(.+)", "Building $1", "Edificación $1"],
     [N + " pessoas \\(estimadas\\)", "$1 people (estimated)", "$1 personas (estimadas)"],
     [N + " pessoas", "$1 people", "$1 personas"],
     ["capacidade não informada", "capacity not stated", "capacidad no informada"],
