@@ -22,6 +22,7 @@ button{cursor:pointer;border-radius:8px;border:1px solid #b9cfc2;background:#f2f
 .intro{font-size:13.5px;margin:6px 0 8px}.aviso a{font-weight:700}
 .passo{border:1px solid #cfe0d6;border-radius:10px;padding:8px 11px 10px;margin:10px 0;background:#f7fbf9;min-width:0;max-width:100%}
 .passo legend,.res h2{font-weight:700;font-size:14px;padding:0 4px;margin:0}.res h2{padding:0 0 4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#155b42;color:#fff;font-size:12px;margin-right:4px}
 .tval{display:block;font-size:13px;margin:4px 0 0}.tval output{font-size:18px;font-weight:800;color:#155b42;font-variant-numeric:tabular-nums}
 .opc{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border:1px solid #d6e4dc;border-radius:8px;margin:6px 0;background:#fff;cursor:pointer}
@@ -92,6 +93,7 @@ a{color:#08724d}.emerg a{font-weight:700}
     <div id="resultado" aria-live="polite">Carregando…</div>
     <h2 class="sub" id="pontosTit">Os pontos de encontro</h2>
     <p class="small">Toque num ponto para vê-lo no mapa. Toque numa casa no mapa para ver o caminho dela.</p>
+    <p class="small" id="rotNota"></p>
     <ol id="lista"></ol>
     <div class="baixar" id="baixar" hidden>
       <button id="csvCasas" type="button">Baixar planilha por casa</button>
@@ -162,8 +164,17 @@ function chips(p){const c=[];if(p.origem==='plano')c.push('<span class="chip of"
   if(p.lugar)c.push('<span class="chip">perto de '+esc(p.lugar.tipo)+'</span>');
   if(p.via)c.push('<span class="chip">passa carro</span>');
   if(p.ilhado)c.push('<span class="chip ilha">fica ilhado na cheia</span>');return c.join('');}
-function lista(){const el=document.getElementById('lista');
-  el.innerHTML=D.pontos.length?D.pontos.map((p,i)=>'<li tabindex="0" data-i="'+i+'"><div class="pt-tit"><i class="pe-ic sm'+(p.origem==='plano'?' of':'')+'" aria-hidden="true">'+(i+1)+'</i><b>'+(nomePonto(p)||'Rua sem nome')+'</b></div>'+
+// Santa Tereza: o número é do lugar, o mesmo dos pontos altos do painel casa a casa, da simulação e das rotas altas.
+// Ponto deste plano no mesmo lugar (até 30 m) leva o mesmo número; os outros levam letra. Sem a lista, só letras.
+let ALTOS=[];const MESMO_LUGAR_M=30,LETRAS='ABCDEFGHJKLMNPQRSTUVWXYZ';
+function rotula(){if(CID!=='santa_tereza'){D.pontos.forEach((p,i)=>{p.rot=String(i+1);p.alto=false;});return;}
+  D.pontos.forEach(p=>{p.rot='';p.alto=false;});
+  D.pontos.flatMap((p,i)=>ALTOS.map((a,j)=>[metros([p.lat,p.lon],[a.lat,a.lon]),i,String(j+1)])).filter(x=>x[0]<=MESMO_LUGAR_M).sort((x,y)=>x[0]-y[0])
+    .forEach(([,i,n])=>{if(!D.pontos[i].rot&&!D.pontos.some(p=>p.rot===n)){D.pontos[i].rot=n;D.pontos[i].alto=true;}});
+  let k=0;D.pontos.forEach(p=>{if(!p.rot){p.rot=(k>=LETRAS.length?LETRAS[Math.floor(k/LETRAS.length)-1]:'')+LETRAS[k%LETRAS.length];k++;}});
+  document.getElementById('rotNota').textContent=!ALTOS.length?'As letras valem só nesta página: a numeração do painel casa a casa não carregou.':'Número: mesmo lugar do ponto alto com esse número no painel casa a casa. Letra: lugar que só existe nesta página, e que pode mudar quando você troca o tempo.';}
+function lista(){rotula();const el=document.getElementById('lista');
+  el.innerHTML=D.pontos.length?D.pontos.map((p,i)=>'<li tabindex="0" data-i="'+i+'"><div class="pt-tit"><i class="pe-ic sm'+(p.origem==='plano'?' of':'')+'" aria-hidden="true">'+p.rot+'</i><b><span class="sr">Ponto '+p.rot+': </span>'+(nomePonto(p)||'Rua sem nome')+'</b></div>'+
     '<div class="pt-num">'+(p.n_casas?plural(p.n_casas,'casa','casas')+' · metade chega em até '+minTxt(p.tempo_mediano_min)+' · a mais longe, '+minTxt(p.tempo_max_min):'nenhuma casa vem para cá primeiro')+'</div>'+
     '<div class="chips">'+chips(p)+'</div>'+(p.ilhado?'<div class="small">Seco, mas as ruas para fora passam pela água: vá antes de a água subir e leve água, comida e remédios.</div>':'')+'</li>').join(''):'<li>Nenhum ponto neste plano.</li>';
   el.querySelectorAll('li[data-i]').forEach(li=>{const ir=()=>{const k=Number(li.dataset.i);if(map&&MK[k]){map.setView(MK[k].getLatLng(),Math.max(map.getZoom(),16));MK[k].openPopup();}};
@@ -222,15 +233,15 @@ function mostra(lat,lon,casa){limpa();box.className='';ultimo=[lat,lon,casa];
   trechos.push(L.circleMarker([lat,lon],{radius:7,color:'#fff',weight:2,fillColor:'#5b2a86',fillOpacity:1,interactive:false}));
   cam=L.featureGroup(trechos).addTo(map);
   box.innerHTML=(naMancha?'<b>Esta casa fica na área que inunda</b> ('+(D.mancha_observada?'área atingida em ':'cheia de ')+esc(D.evento_curto)+').':'<b>Esta casa fica a menos de '+f0(D.offset_m)+' m da área que inunda.</b>')+
-    '<br>Vá para o <b>ponto '+(k+1)+'</b>'+(nomePonto(p)?' ('+nomePonto(p)+')':'')+': '+fmtDist(dm)+', '+(acima?'pouco mais de '+fmtMin(t):'cerca de '+fmtMin(t))+' a pé no passo de um idoso. O caminho está em roxo no mapa; o trecho tracejado liga a casa à rua.'+
+    '<br>Vá para o <b>ponto '+p.rot+'</b>'+(nomePonto(p)?' ('+nomePonto(p)+')':'')+': '+fmtDist(dm)+', '+(acima?'pouco mais de '+fmtMin(t):'cerca de '+fmtMin(t))+' a pé no passo de um idoso. O caminho está em roxo no mapa; o trecho tracejado liga a casa à rua.'+
     (p.ilhado?'<br>Esse ponto fica <b>ilhado</b> na cheia: vá antes de a água subir e leve água, comida e remédios.':'')+
     (acima?'<br><b>Passa do tempo máximo de '+f0(PL.tempo_max_min)+' min</b>'+(PL.modo==='algoritmo'?': nenhum lugar seguro fica mais perto que isso daqui.':' com os pontos deste plano.')+' Saia mais cedo ou combine transporte com a Defesa Civil.':'')+
     '<br>Saia antes de a água chegar às ruas (a área azul é onde ela chega na cheia de '+esc(D.evento_curto)+').'+pe;
   enquadra(cam.getBounds().extend([lat,lon]));}
 function marcaPontos(){if(!marcas)return;marcas.clearLayers();
-  MK=D.pontos.map((p,i)=>L.marker([p.lat,p.lon],{title:'Ponto de encontro '+(i+1),alt:'Ponto de encontro '+(i+1),
-    icon:L.divIcon({className:'pe-ic'+(p.origem==='plano'?' of':''),html:String(i+1),iconSize:[24,24]})}).bindPopup('<b>Ponto de encontro '+(i+1)+'</b>'+(p.origem==='plano'?' · Plano de Contingência':' · sugerido pelo PREVINE')+(nomePonto(p)?'<br>'+nomePonto(p):'')+
-    '<br>'+(p.n_casas?plural(p.n_casas,'casa vem','casas vêm')+' para cá. ':'')+'A '+f0(p.dist_mancha_m)+' m da área que inunda'+(p.dist_deslizamento_m!=null?' e a '+f0(p.dist_deslizamento_m)+' m do deslizamento mais perto':'')+'.<div class=\"chips\">'+chips(p)+'</div>'+(p.ilhado?'Vá antes de a água subir e leve água, comida e remédios.<br>':'')+'<b>Não é abrigo oficial</b>: sem garantia de espaço, cobertura ou atendimento.').addTo(marcas));}
+  MK=D.pontos.map((p,i)=>L.marker([p.lat,p.lon],{title:'Ponto de encontro '+p.rot,alt:'Ponto de encontro '+p.rot,
+    icon:L.divIcon({className:'pe-ic'+(p.origem==='plano'?' of':''),html:p.rot,iconSize:[24,24]})}).bindPopup('<b>Ponto de encontro '+p.rot+'</b>'+(p.origem==='plano'?' · Plano de Contingência':' · sugerido pelo PREVINE')+(nomePonto(p)?'<br>'+nomePonto(p):'')+
+    (p.alto?'<br>É o ponto alto '+p.rot+' do painel casa a casa.':'')+'<br>'+(p.n_casas?plural(p.n_casas,'casa vem','casas vêm')+' para cá. ':'')+'A '+f0(p.dist_mancha_m)+' m da área que inunda'+(p.dist_deslizamento_m!=null?' e a '+f0(p.dist_deslizamento_m)+' m do deslizamento mais perto':'')+'.<div class=\"chips\">'+chips(p)+'</div>'+(p.ilhado?'Vá antes de a água subir e leve água, comida e remédios.<br>':'')+'<b>Não é abrigo oficial</b>: sem garantia de espaço, cobertura ou atendimento.').addTo(marcas));}
 // plano: a página refaz no navegador a mesma conta do Python (assets/js/pontos_plano.js) com o tempo e a origem escolhidos
 function oficiaisSeguros(){const v=new Set();return D.plano.oficiais.filter(o=>o.seguro&&!v.has(o.no)&&v.add(o.no));}
 function aplica(r){const R=D.plano,teto=r.tempo_max_min*600,seg=oficiaisSeguros(),F={};D.casas_campos.forEach((k,i)=>F[k]=i);
@@ -290,12 +301,12 @@ const SIT={mancha:'na mancha',faixa:'na faixa de afastamento',fora:'fora (não p
 function relatorio_por_casa(){const F={};D.casas_campos.forEach((k,i)=>F[k]=i);const T=PL.tempo_max_min;
   const L0=[['casa','latitude','longitude','situacao','ponto','ponto_local','tempo_min','distancia_m','ate_o_tempo_maximo','pontos_ao_alcance','tempo_maximo_min','modo','mancha']];
   D.casas.forEach((c,i)=>{const k=c[F.ponto],p=k>=0?D.pontos[k]:null,est=D.estados[c[F.estado]],ds=PL.casas[i][1];  // décimos de s, sem arredondar
-    L0.push([i+1,c[F.lat],c[F.lon],SIT[est]||est,p?k+1:'',p?(p.nome||p.rua||'rua sem nome'):'',ds==null?'':Math.round(ds/60)/10,c[F.dist_m]==null?'':Math.round(c[F.dist_m]),
+    L0.push([i+1,c[F.lat],c[F.lon],SIT[est]||est,p?p.rot:'',p?(p.nome||p.rua||'rua sem nome'):'',ds==null?'':Math.round(ds/60)/10,c[F.dist_m]==null?'':Math.round(c[F.dist_m]),
       est==='fora'||est==='sem_via'?'':ds!=null&&ds<=T*600?'sim':'não',F.alcance!=null&&est!=='fora'?c[F.alcance]:'',T,PL.modo,D.mancha_rotulo]);});
   csv(L0,'relatorio_casas_'+CID+'_'+VER+'_'+T+'min.csv');}
 function relatorio_pontos(){const T=PL.tempo_max_min;
   const L0=[['ponto','origem','nome_ou_rua','latitude','longitude','casas','casas_ate_o_tempo_maximo','pessoas','tempo_mediano_min','tempo_max_min','lugar_de_reuniao','via','deslizamento_mais_perto_m','distancia_da_mancha_m']];
-  D.pontos.forEach((p,i)=>L0.push([i+1,p.origem==='plano'?'plano de contingência':'algoritmo',p.nome||p.rua||'rua sem nome',p.lat,p.lon,p.n_casas,p.n_casas_no_limite,p.pessoas,p.tempo_mediano_min,p.tempo_max_min,
+  D.pontos.forEach(p=>L0.push([p.rot,p.origem==='plano'?'plano de contingência':'algoritmo',p.nome||p.rua||'rua sem nome',p.lat,p.lon,p.n_casas,p.n_casas_no_limite,p.pessoas,p.tempo_mediano_min,p.tempo_max_min,
     p.lugar?p.lugar.tipo+(p.lugar.nome?' ('+p.lugar.nome+')':''):'',p.via||'',p.dist_deslizamento_m,p.dist_mancha_m]));
   csv(L0,'pontos_'+CID+'_'+VER+'_'+T+'min.csv');}
 function preparaPlano(){if(!D.plano||!window.PontosPlano)return;const P=D.plano;document.getElementById('plano').hidden=false;document.getElementById('plano2').hidden=false;
@@ -332,11 +343,13 @@ function desenha(){
   if(b.isValid())map.fitBounds(b.pad(.04));
   map.getContainer().addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target===map.getContainer()){ev.preventDefault();const c=map.getCenter();mostra(c.lat,c.lng,null);}});
   map.on('click',e=>mostra(e.latlng.lat,e.latlng.lng,null));}
-fetch('assets/data/rota_fuga/'+CID+'_pontos_encontro_'+VER+'.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{D=d;
+const altos=CID!=='santa_tereza'?null:fetch('assets/data/rota_fuga/santa_tereza_rotas_altas_set2023.json',{cache:'no-cache',signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined}).then(r=>r.ok?r.json():null).then(d=>d&&Array.isArray(d.locais)?d.locais:[]).catch(()=>[]);
+fetch('assets/data/rota_fuga/'+CID+'_pontos_encontro_'+VER+'.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(async d=>{D=d;
   document.getElementById('manchaTitulo').textContent=D.mancha_titulo;document.getElementById('manchaEvento').textContent=D.evento;
   document.getElementById('legMancha').textContent='área que inunda ('+D.evento_curto+')';
   document.getElementById('aviso').textContent=D.aviso;
   document.getElementById('fonte').innerHTML='Fontes: '+esc(D.fonte_mancha)+'. Ruas: OpenStreetMap'+(D.criterios==='v2'||D.criterios==='v3'?'; tipo das ruas e lugares de reunião também do OpenStreetMap, escolas do cadastro estadual, pontos da Defesa Civil e marcas de deslizamento de 2024':'')+'.';
+  if(CID==='santa_tereza')ALTOS=await altos;
   lista();preparaPlano();
   if(!window.L){box.className='bad';box.innerHTML='O mapa não carregou (sem internet ou bloqueio). A lista dos pontos está abaixo. Em emergência: 199 ou 193.';return;}
   if(!ultimo)box.textContent='Toque numa casa ou perto da sua rua no mapa para ver o caminho até o ponto.';desenha();lista();
