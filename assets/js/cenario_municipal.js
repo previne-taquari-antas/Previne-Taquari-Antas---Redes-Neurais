@@ -312,6 +312,7 @@
   }
   function invalidate() {
     state.buildingDownload?.abort();
+    paraSonda();
     const key = JSON.stringify(state.layers.aoi || null);
     if (state.areaKey !== key) {
       state.areaKey = key;
@@ -1709,8 +1710,7 @@
   let worker = null,
     request = 0;
   const jobs = new Map();
-  function compute(type, data, opts) {
-    if (!worker) {
+  function workerUrl() {
       const version = [...document.scripts]
         .filter((script) =>
           /\/cenario_(engine|terreno|municipal)\.js(?:\?|$)/.test(script.src),
@@ -1719,12 +1719,68 @@
           (script) => new URL(script.src).searchParams.get("v") || "audit-v2",
         )
         .join("-");
-      const workerUrl = new URL(
+      const url = new URL(
         "assets/js/cenario_worker.js",
         document.baseURI,
       );
-      workerUrl.searchParams.set("v", version || "audit-v2");
-      worker = new Worker(workerUrl);
+      url.searchParams.set("v", version || "audit-v2");
+      return url;
+  }
+  // Quando menos da metade chega, refaz o cálculo à parte, uma mudança por vez, para dizer o que
+  // mudaria o resultado. Usa outro worker: "Calcular" não espera por ele, e qualquer alteração o encerra.
+  let sonda = null;
+  function paraSonda() { sonda?.terminate(); sonda = null; }
+  const FOLGA_MENOR = 30; // m; tamanho aproximado da célula do relevo mundial
+  async function sondaMudancas(r, layers, o) {
+    paraSonda();
+    const casos = [], minutos = Number(o.minutes);
+    if (Number(o.margin) > FOLGA_MENOR) casos.push({ campo: "margin", de: Number(o.margin), para: FOLGA_MENOR });
+    if (minutos < 120) casos.push({ campo: "minutes", de: minutos, para: minutos * 2 });
+    const w = casos.length ? (sonda = new Worker(workerUrl())) : null, achados = [];
+    for (const [id, c] of casos.entries()) {
+      const s = await new Promise((ok) => {
+        w.onmessage = (e) => ok(e.data.result?.summary || null);
+        w.onerror = () => ok(null);
+        w.postMessage({ id, type: "resumo", data: layers, options: { ...o, [c.campo]: String(c.para), pointAlternative: "0" } });
+      });
+      if (sonda !== w || state.result !== r) return;
+      // só vale mostrar o que leva pelo menos mais 5% das pessoas
+      if (s && s.served - r.summary.served >= s.people * 0.05) achados.push({ ...c, served: s.served });
+    }
+    paraSonda();
+    r.mudancas = { testadas: casos.length, achados };
+    mostraMudancas(r);
+  }
+  function mostraMudancas(r) {
+    const box = $("avisoLonge");
+    if (!box) return;
+    const p = (cls, t) => { const e = document.createElement("p"); if (cls) e.className = cls; e.style.margin = "4px 0"; e.textContent = t; return e; },
+      n0 = (v) => Number(v).toLocaleString(LOC()), m = r.mudancas,
+      saida = "Teste uma área maior. Se não mudar, preveja transporte ou abrigo em prédio alto.";
+    box.replaceChildren();
+    if (!m) box.append(p("", "Menos da metade chega a pé. Verificando o que mudaria o resultado…"));
+    else if (!m.achados.length)
+      box.append(p("", (m.testadas ? "Menos da metade chega a pé, mesmo com pontos mais perto da água ou mais tempo de caminhada. " : "Menos da metade chega a pé. ") + saida));
+    else {
+      box.append(p("", "Menos da metade chega a pé. O que mudaria o resultado:"));
+      for (const c of m.achados) {
+        const b = document.createElement("button");
+        b.type = "button"; b.dataset.mudanca = c.campo;
+        b.style.cssText = "display:block;width:100%;text-align:left;margin:6px 0";
+        b.textContent = c.campo === "margin"
+          ? `Aceitar ponto a ${n0(c.para)} m da água (hoje ${n0(c.de)} m): ${n0(c.served)} pessoas chegam`
+          : `Caminhar até ${n0(c.para)} min (hoje ${n0(c.de)} min): ${n0(c.served)} pessoas chegam`;
+        b.onclick = () => { $(c.campo).value = c.para; invalidate(); $("calculate").onclick(); };
+        box.append(b);
+      }
+      if (m.achados.some((c) => c.campo === "margin"))
+        box.append(p("muted", "Ponto mais perto da água tem menos segurança: confira a altura no local."));
+    }
+    I.aplica([box], LANG);
+  }
+  function compute(type, data, opts) {
+    if (!worker) {
+      worker = new Worker(workerUrl());
       worker.onmessage = (e) => {
         const job = jobs.get(e.data.id);
         if (!job) return;
@@ -1845,9 +1901,10 @@
         return;
       }
       updateBlockedRoads();
+      if (poucosChegam(r)) sondaMudancas(r, snapshot.layers, o);
       // sem ponto de encontro o plano não está pronto: aviso em vez de "calculado"
       if (!r.destinations.length && r.summary.required)
-        status("Cenário calculado, sem ponto de encontro. Nenhum ponto de encontro a pé nesta área: não há terreno mais alto, fora da mancha, que dê para alcançar no tempo escolhido. Preveja transporte para fora, abrigo em prédio alto, ou marque uma área maior que inclua terreno alto.", "aviso");
+        status(`Cenário calculado, sem ponto de encontro. ${semPonto(r)}`, "aviso");
       else {
         // resumo curto no aviso (o leitor de tela lê o aviso, não o resultado inteiro)
         const n = (v) => Number(v || 0).toLocaleString(LOC()), d = r.destinations.length;
@@ -1856,6 +1913,10 @@
         );
       }
     });
+  const semPonto = (r) => `Nenhum ponto de encontro a pé nesta área: não há terreno mais alto, a pelo menos ${Number(r.scenarioSnapshot.options.margin)} m da mancha, que dê para alcançar no tempo escolhido. Preveja transporte para fora, abrigo em prédio alto, ou marque uma área maior que inclua terreno alto.`;
+  // Com pontos ou vagas definidos pela pessoa, o motivo pode ser outro: a comparação não se aplica.
+  const poucosChegam = (r) => r.summary.required > 0 && r.summary.served < r.summary.people / 2 &&
+    !r.scenarioSnapshot.options.enforceCapacity && r.scenarioSnapshot.options.mode !== "manual";
   function showResults(r, inspectorState = null) {
     function el(tag, cls, text) {
       const e = document.createElement(tag);
@@ -2033,6 +2094,15 @@
           : `de ${n0(s.people)} pessoas chegam a um ponto em até ${minutos} min a pé`,
       ),
     );
+    // Logo abaixo do número de pessoas: o tempo calculado só vale enquanto a água não chegou ao caminho.
+    if (s.crossingPeople) {
+      const saida = el("p", "alerta", `Destas, ${n0(s.crossingPeople)} passam no caminho pela área que inunda. O tempo só vale se saírem antes de a água chegar.`);
+      saida.id = "avisoSaida"; box.append(saida);
+    }
+    if (poucosChegam(r)) {
+      const longe = el("div", "alerta"); longe.id = "avisoLonge"; box.append(longe);
+      mostraMudancas(r);
+    }
     if(s.indeterminateBuildings)
       box.append(el("p","alerta",`${n0(s.indeterminatePeople)} pessoas em ${n0(s.indeterminateBuildings)} edificações têm exposição indeterminada e não entram no total de demanda conhecida. Confira as áreas em roxo no mapa.`));
     if(s.unknownCoverageBuildings && !s.indeterminateBuildings)
@@ -2046,12 +2116,14 @@
     }
     if (s.objective === "balanced") {
       box.append(el("p", "notice", "Objetivo: atender mais pessoas, usar poucos locais e reduzir o tempo médio por pessoa. A altitude funciona como filtro. Pessoas sem atendimento não entram nessa média."));
-      if (r.alternatives?.length > 1) {
+      // só entra na comparação a opção que muda o tempo médio mostrado (0,1 min); a escolhida fica sempre
+      const reduz=a=>r.alternatives[0].meanSeconds-a.meanSeconds>0 && walkMinutes(r.alternatives[0].meanSeconds-a.meanSeconds)!==walkMinutes(0),
+        opcoes=(r.alternatives||[]).filter(a=>a.meanSeconds!==null && (!a.extraPoints || a.extraPoints===s.selectedAlternative || reduz(a)));
+      if (opcoes.length > 1) {
         const comparison=el("fieldset", ""),title=el("legend", "", "Comparar quantidade de locais e tempo médio");
         comparison.id="pointTradeoffs";comparison.append(title);
         comparison.append(el("p", "muted", "Estas opções mantêm a mesma cobertura calculada. Mais locais podem reduzir a caminhada."));
-        for (const a of r.alternatives) {
-          if (a.meanSeconds === null) continue;
+        for (const a of opcoes) {
           const option=el("div","point-option");option.dataset.walkOption=a.extraPoints;
           const button=el("button", "", `${a.points} locais · ${(a.meanSeconds/60).toLocaleString(LOC(),{maximumFractionDigits:1})} min em média`);
           button.type="button";button.dataset.extraPoints=a.extraPoints;
@@ -2061,8 +2133,10 @@
           button.onclick=()=>{if(a.extraPoints === s.selectedAlternative)return;$("pointAlternative").value=a.extraPoints;invalidate();$("calculate").onclick();};
           option.append(button,el("p","muted",`${n0(a.served)} pessoas atendidas · 90% em até ${walkMinutes(a.p90Seconds)} min · maior caminhada ${walkMinutes(a.maxSeconds)} min`));
           const base=r.alternatives[0];
-          if(a.extraPoints && a.meanSeconds<base.meanSeconds)
+          if(a.extraPoints && reduz(a))
             option.append(el("p","muted",`Reduz ${walkMinutes(base.meanSeconds-a.meanSeconds)} min por pessoa em relação à opção com menos locais.`));
+          else if(a.extraPoints)
+            option.append(el("p","muted","O tempo médio não diminui: esta opção reduz o trecho de caminhada dentro da área que inunda."));
           comparison.append(option);
         }
         box.append(comparison);
@@ -2113,7 +2187,7 @@
           "p",
           "alerta",
           !state.layers.destinations?.features.length
-            ? "Nenhum ponto de encontro a pé nesta área: não há terreno mais alto, fora da mancha, que dê para alcançar no tempo escolhido. Preveja transporte para fora, abrigo em prédio alto, ou marque uma área maior que inclua terreno alto."
+            ? semPonto(r)
             : "Nenhum destino elegível foi selecionado. Revise os pontos cadastrados, as vagas, o afastamento da mancha e os acessos à rede.",
         ),
       );

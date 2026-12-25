@@ -45,6 +45,9 @@
     for (const [name, value] of fields) out[name] = value;
     return out;
   }
+  // Limite da rede de ruas do cálculo. Um recorte de 2,7 km em cidade muito densa (Jacarta) passa de 36 mil nós.
+  const MAX_REDE = 60000,
+    REDE_GRANDE = "A rede de ruas desta área passa de 60 mil nós, o limite do cálculo. Marque uma área menor.";
   function distance(a, b) {
     const x =
       Math.sin(((b[1] - a[1]) * rad) / 2) ** 2 +
@@ -1017,8 +1020,8 @@
             );
             if (cross) segment.ts.push(cross.t);
           }
-    if (segments.length > 30000)
-      throw Error("A rede próxima das edificações expostas excede 30 mil segmentos. Planeje por setores ou importe uma rede viária revisada.");
+    if (segments.length > MAX_REDE)
+      throw Error("A rede próxima das edificações expostas excede 60 mil segmentos. Planeje por setores ou importe uma rede viária revisada.");
     // Grade espacial para dividir cruzamentos no mesmo nível; pontes não viram cruzamentos em nível.
     const grid = new Map(),
       cell = 0.002;
@@ -1106,8 +1109,8 @@
           )
         )
           continue;
-        if (n > 30000 || nodes.length + n > 30000)
-          throw Error("Recorte a rede para até 30 mil nós.");
+        if (n > MAX_REDE || nodes.length + n > MAX_REDE)
+          throw Error(REDE_GRANDE);
         for (let j = 0; j < n; j++) {
           const p = lerp(a, b, j / n),
             q = lerp(a, b, (j + 1) / n);
@@ -1126,7 +1129,7 @@
     }
     if (!edges.length && (!options.clipAreas?.length || !segments.length))
       throw Error("Nenhuma via utilizável com os filtros escolhidos.");
-    if (nodes.length > 30000)
+    if (nodes.length > MAX_REDE)
       throw Error("Rede muito grande. Reduza a área de interesse.");
     return { nodes, edges, nodeMeta, edgeMeta, barriers };
   }
@@ -1480,11 +1483,18 @@
           }
       return level;
     }
+    // Barreiras separadas por nível, ponte e túnel, com índice: cada acesso só olha as que estão perto dele.
+    const barreirasPorNivel = new Map();
+    function barreirasEm(grade, bridge, tunnel) {
+      const k = grade + "|" + bridge + "|" + tunnel;
+      if (!barreirasPorNivel.has(k))
+        barreirasPorNivel.set(k, hitIndex(g.barriers.filter(b => b.grade === grade && b.bridge === bridge && b.tunnel === tunnel), 0.05));
+      return barreirasPorNivel.get(k);
+    }
     function accessAllowed(p, q, props) {
       const grade = String(Number(props.layer ?? 0))+"|"+String(props.level ?? 0),
-        bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no",
-        barriers = g.barriers.filter(b => b.grade === grade && b.bridge === bridge && b.tunnel === tunnel);
-      return withinArea(p, q) && !cruzaBloqueio(p, q) && !hit(p, q, barriers, 0.05) &&
+        bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no";
+      return withinArea(p, q) && !cruzaBloqueio(p, q) && !barreirasEm(grade, bridge, tunnel)(p, q) &&
         !hazardUnknown(p, q) && (!o.excludeFlood ||
           !(cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q)));
     }
@@ -1536,7 +1546,7 @@
         if (!projections.has(best.edge)) projections.set(best.edge, new Map());
         const cutKey = best.t.toFixed(12), cuts = projections.get(best.edge);
         if (!cuts.has(cutKey)) {
-          if (g.nodes.length >= 30000) throw Error("Recorte a rede para até 30 mil nós.");
+          if (g.nodes.length >= MAX_REDE) throw Error(REDE_GRANDE);
           const node = g.nodes.length;
           g.nodes.push(best.q);
           const meta = g.edgeMeta[best.edge];
@@ -2397,6 +2407,7 @@
         assigned: assigned.length,
         unassigned: pending.size,
         crossing: assigned.filter((b) => b.crossesFlood).length,
+        crossingPeople: assigned.reduce((n, b) => n + (b.crossesFlood ? b.people : 0), 0),
         people: required.reduce((s, b) => s + b.people, 0),
         served: assigned.reduce((s, b) => s + b.people, 0),
         estimated: required.filter((b) => b.estimated).length,
