@@ -2059,12 +2059,13 @@
           const now=evaluate(set), people=now.people;
           let moved=0;
           for(let r=0;r<count;r++)if(now.owners[r]===c)moved+=weights[r];
-          // no máximo 2 min a mais por pessoa daquele ponto; o lugar novo precisa ser usado por alguém
+          // no máximo 2 min a mais por pessoa daquele ponto; nenhum ponto pode ficar sem ninguém por causa da troca
+          const inUse=v=>new Set(v.owners.filter(x=>x>=0)).size, used=inUse(now);
           let best=null, total=now.total+120*moved+1e-6;
           for(const k of goodNear(c)) {
             if(set.includes(k))continue;
             const trial=set.map(x=>x===c?k:x), v=evaluate(trial);
-            if(v.people===people && v.total<total && v.owners.includes(k)){best=trial;total=v.total;}
+            if(v.people===people && v.total<total && inUse(v)>=used){best=trial;total=v.total;}
           }
           if(best)set=best;
         }
