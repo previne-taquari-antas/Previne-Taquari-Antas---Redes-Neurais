@@ -1453,7 +1453,7 @@
       query: $("placeQuery").value.trim() }, q = context.query;
     $("placeSearch").disabled = true;
     try {
-      if (q.length < 3) throw Error("Escreva o nome do lugar.");
+      if (!/[\p{L}\d]/u.test(q)) throw Error("Escreva o nome do lugar.");
       status("Procurando “" + q + "”…");
       let lista;
       try {
