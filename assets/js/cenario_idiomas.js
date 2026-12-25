@@ -793,9 +793,9 @@
     ],
     ["Perto de (.+)", "Near $1", "Cerca de $1"],
     [
-      "Fica em via movimentada, ponte, escada ou acesso particular, e não havia outro lugar que atendesse. Procure um espaço seguro ao lado.",
-      "It is on a busy road, bridge, stairs or private access, and no other place would serve. Look for a safe space beside it.",
-      "Queda en una vía transitada, puente, escalera o acceso privado, y no había otro lugar que sirviera. Busque un espacio seguro al lado.",
+      "Fica em avenida, ponte, escada ou acesso particular, e não achamos lugar melhor por perto. Procure um espaço seguro ao lado.",
+      "It is on a main road, bridge, stairs or private access, and we found no better place nearby. Look for a safe space beside it.",
+      "Queda en una avenida, puente, escalera o acceso privado, y no encontramos un lugar mejor cerca. Busque un espacio seguro al lado.",
     ],
     [
       "Nenhuma edificação da área fica na mancha nem a menos de " +

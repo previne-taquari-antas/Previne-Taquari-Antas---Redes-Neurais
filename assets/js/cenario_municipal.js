@@ -2297,7 +2297,7 @@
         if(column===0 && d.originElevation.minGain!==null)
           td.append(el("div","muted terrain-evidence",`Desnível mínimo: ${elevationText(d.originElevation.minGain)} m`));
         if(column===0 && d.origin==="algoritmo" && d.good===false)
-          td.append(el("div","ponto-ruim","Fica em via movimentada, ponte, escada ou acesso particular, e não havia outro lugar que atendesse. Procure um espaço seguro ao lado."));
+          td.append(el("div","ponto-ruim","Fica em avenida, ponte, escada ou acesso particular, e não achamos lugar melhor por perto. Procure um espaço seguro ao lado."));
         if(column===0 && vizinhos[i].length)
           td.append(el("div","muted ponto-vizinho",`Fica a menos de ${PERTO_M} m do ponto ${vizinhos[i].join(", ")}: na prática, podem ser o mesmo local.`));
         tr.append(td);
