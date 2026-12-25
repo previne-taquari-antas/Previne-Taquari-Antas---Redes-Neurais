@@ -1178,9 +1178,12 @@
       s = new Float64Array(adj.length).fill(Infinity),
       next = new Int32Array(adj.length).fill(-1),
       h = new Heap();
-    t[start] = 0;
-    s[start] = 0;
-    h.push([0, start]);
+    // start pode ser uma lista: distância até o mais próximo deles
+    for (const i of [].concat(start)) {
+      t[i] = 0;
+      s[i] = 0;
+      h.push([0, i]);
+    }
     while (h.h.length) {
       const [v, u] = h.pop();
       if (v !== (fast ? s : t)[u]) continue;
@@ -1908,10 +1911,12 @@
     if (balanced && o.mode !== "manual" && !o.enforceCapacity && pending.size) {
       const groups=new Map();
       for(const c of automaticNodes){const k=component[c.node];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
-      const missing=[...pending].sort(buildingOrder);
+      const missing=[...pending].sort(buildingOrder),
+        // tempo de cada nó até o candidato mais próximo: quem não alcança nenhum não precisa de busca própria
+        nearest=shortest(reverseAdj,automaticNodes.map(c=>c.node),true,limit).s;
       for(const i of missing){
         if(!pending.has(i) || destinations.length>=300)continue;
-        const b=buildings[i];if(b.node<0)continue;
+        const b=buildings[i];if(b.node<0 || !withinTimeLimit(nearest[b.node]+b.d/speed,limit+1e-3))continue;
         const eligible=(groups.get(component[b.node])||[]).filter(c=>(!higherGround || verifiedGain(c,b)) &&
           !destinations.some(d=>sameAutomaticLocation(d,c)));
         if(!eligible.length)continue;
