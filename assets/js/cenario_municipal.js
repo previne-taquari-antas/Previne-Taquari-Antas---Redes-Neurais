@@ -390,23 +390,13 @@
     if (!Number.isInteger(index) || !r.destinations[index]) return null;
     if (!destinationLabels.has(r)) {
       const roads = (r.scenarioSnapshot?.layers.roads?.features || []).filter(f =>
-        f.properties?.name && f.geometry?.type === "LineString"),
-        // sem rua com nome por perto, serve de referência uma edificação com nome (escola, igreja, mercado)
-        marcos = (r.scenarioSnapshot?.layers.buildings?.features || []).filter(f => f.properties?.name)
-          .map(f => ({name:f.properties.name,p:E.representative(f.geometry)}));
+        f.properties?.name && f.geometry?.type === "LineString");
       destinationLabels.set(r, r.destinations.map((d,i) => {
         const generated = d.origin === "algoritmo" && /^Ponto sugerido \d+$/.test(String(d.name));
         let road = null, nearest = 150;
-        if (generated) for (const f of roads) {
-          const c = f.geometry.coordinates;
-          for (let j=1;j<c.length;j++) {
-            const distance = E.project(d.p,c[j-1],c[j]).d;
-            if (distance < nearest) { road = f.properties.name; nearest = distance; }
-          }
-        }
-        if (generated && !road) for (const m of marcos) {
-          const distance = E.distance(d.p,m.p);
-          if (distance < nearest) { road = m.name; nearest = distance; }
+        if (generated) for (const f of roads) for (const p of f.geometry.coordinates) {
+          const distance = E.distance(d.p,p);
+          if (distance < nearest) { road = f.properties.name; nearest = distance; }
         }
         return { generated, id: "ponto-"+(i+1), numero:i+1,
           nome: generated ? road ? "Perto de "+road : "Sugerido pelo cálculo" : d.name,
@@ -2271,8 +2261,6 @@
       head.append(th);
     }
     thead.append(head); table.append(thead,tbody);
-    const PERTO_M = 40, vizinhos = r.destinations.map((d,i) => r.destinations.flatMap((o,j) =>
-      j !== i && E.distance(d.p,o.p) < PERTO_M ? [j+1] : []));
     r.destinations.forEach((d, i) => {
       const tr = document.createElement("tr");
       tr.dataset.i = i;
@@ -2296,10 +2284,6 @@
           td.append(el("div","muted walk-times",`Média: ${walkMinutes(d.walking.meanSeconds)} min · Maior: ${walkMinutes(d.walking.maxSeconds)} min`));
         if(column===0 && d.originElevation.minGain!==null)
           td.append(el("div","muted terrain-evidence",`Desnível mínimo: ${elevationText(d.originElevation.minGain)} m`));
-        if(column===0 && d.origin==="algoritmo" && d.good===false)
-          td.append(el("div","ponto-ruim","Fica em avenida, ponte, escada ou acesso particular, e não achamos lugar melhor por perto. Procure um espaço seguro ao lado."));
-        if(column===0 && vizinhos[i].length)
-          td.append(el("div","muted ponto-vizinho",`Fica a menos de ${PERTO_M} m do ponto ${vizinhos[i].join(", ")}: na prática, podem ser o mesmo local.`));
         tr.append(td);
       }
       for (const [column,td] of [...tr.children].entries()) {
