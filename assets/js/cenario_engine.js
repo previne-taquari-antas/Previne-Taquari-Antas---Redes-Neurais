@@ -459,38 +459,12 @@
     function polygon(c) {
       if (!Array.isArray(c) || !c.length) throw Error("Polígono vazio.");
       const rings = c.map((r) => simpleRing(line(r, 4)));
-      if (rings.length === 1) return rings;
-      // Só trechos vizinhos podem se tocar: prédio com muitos pátios ou mancha com muitas ilhas
-      // não gasta o limite de trabalho da camada comparando anéis distantes entre si.
-      const PAD = 1e-7, boxes = new Map(rings.map((r) => {
-        const b = [Infinity, Infinity, -Infinity, -Infinity];
-        for (const [x, y] of r) {
-          if (x < b[0]) b[0] = x;
-          if (y < b[1]) b[1] = y;
-          if (x > b[2]) b[2] = x;
-          if (y > b[3]) b[3] = y;
-        }
-        return [r, [b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD]];
-      }));
-      const apart = (a, b) => {
-        const p = boxes.get(a), q = boxes.get(b);
-        return p[0] > q[2] || q[0] > p[2] || p[1] > q[3] || q[1] > p[3];
-      };
-      function segmentsNear(r, other) {
-        const [w, s, e, n] = boxes.get(other), out = [];
-        work += r.length / 8;
-        for (let i = 1; i < r.length; i++) {
-          const p = r[i - 1], q = r[i];
-          if (Math.max(p[0], q[0]) >= w && Math.min(p[0], q[0]) <= e && Math.max(p[1], q[1]) >= s && Math.min(p[1], q[1]) <= n) out.push(i);
-        }
-        return out;
-      }
       // A hole may touch its shell at one isolated point (valid OGC geometry).
       function relation(a, b) {
         let invalid = false;
-        const contacts = new Set(), near = segmentsNear(b, a);
-        for (const i of segmentsNear(a, b))
-          for (const j of near) {
+        const contacts = new Set();
+        for (let i = 1; i < a.length; i++)
+          for (let j = 1; j < b.length; j++) {
             if (++work > 3000000)
               throw Error("Polígono muito complexo. Simplifique a camada.");
             const p = a[i - 1],
@@ -542,10 +516,10 @@
         return invalid || contacts.size > 1;
       }
       function samples(a, b) {
-        const out = a.slice(0, -1), near = segmentsNear(b, a);
+        const out = a.slice(0, -1);
         for (let i = 1; i < a.length; i++) {
           const ts = [0, 1];
-          for (const j of near) {
+          for (let j = 1; j < b.length; j++) {
             if (++work > 3000000)
               throw Error("Polígono muito complexo. Simplifique a camada.");
             const cross = intersects(a[i - 1], a[i], b[j - 1], b[j]);
@@ -568,11 +542,11 @@
           throw Error("Furo fora do anel exterior ou cruzando seu limite.");
         for (let j = 1; j < i; j++)
           if (
-            !apart(rings[i], rings[j]) && (relation(rings[i], rings[j]) ||
+            relation(rings[i], rings[j]) ||
             samples(rings[i], rings[j]).some((p) =>
               strictlyInside(p, rings[j]),
             ) ||
-            samples(rings[j], rings[i]).some((p) => strictlyInside(p, rings[i])))
+            samples(rings[j], rings[i]).some((p) => strictlyInside(p, rings[i]))
           )
             throw Error("Furos sobrepostos ou aninhados no polígono.");
       }
@@ -1535,7 +1509,7 @@
         !hazardUnknown(p, q) && (!o.excludeFlood ||
           !(cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q)));
     }
-    function prepareSnap(p, props = {}, accepts = null) {
+    function prepareSnap(p, props = {}) {
       const key = requestKey(p, props);
       if (snapResults.has(key)) return;
       let best = null;
@@ -1553,7 +1527,6 @@
           accessCost: d / speed * (1 + (wetCost - 1) * wetShare(p, q, d)) };
       };
       for (const edge of [...candidates].sort((a, b) => a - b)) {
-        if (accepts && !accepts(edge)) continue;
         const [a, b] = g.edges[edge], meta = g.edgeMeta[edge],
           hasExplicitGrade = props.layer != null || props.level != null,
           explicitGrade = hasExplicitGrade &&
@@ -1595,9 +1568,9 @@
       }
       snapResults.set(key, best);
     }
-    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required).map(f => [f, false]),
-      ...(o.mode !== "automatico" ? data.destinations?.features || [] : []).map(f => [f, true])]
-      .map(([f, destination]) => ({ p: representative(f.geometry), props: f.properties || {}, destination }))
+    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required),
+      ...(o.mode !== "automatico" ? data.destinations?.features || [] : [])]
+      .map(f => ({ p: representative(f.geometry), props: f.properties || {} }))
       .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
       .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
     for (const request of snapRequests) prepareSnap(request.p, request.props);
@@ -1676,89 +1649,28 @@
       return safeNodes.get(p);
     };
     let {component,componentSizes}=components();
-    // Casa ligada a um trecho solto do mapa que não tem, para ela, nenhum ponto possível (seco, mais alto
-    // quando isso é exigido, dentro do tempo) nunca teria destino. Procura outra rua, também até o limite
-    // de acesso, de onde exista um. Sem outra, fica onde estava.
+    // Casa ligada a um trecho solto do mapa, sem nenhum local aceito para ponto, nunca teria destino.
+    // Procura outra rua, também até o limite de acesso, numa rede que tenha.
     if (componentSizes.length > 1) {
-      const goals = new Map(), highest = new Map();
-      const goal = (node, elevation, extra) => {
-        if (!goals.has(node)) goals.set(node, []);
-        goals.get(node).push({ elevation, extra });
-        highest.set(component[node], Math.max(highest.get(component[node]) ?? -Infinity, elevation));
-      };
-      // Local cadastrado vale em qualquer cota: a exigência de ser mais alto é só dos sugeridos.
+      const useful = new Set();
       if (o.mode !== "automatico") for (const f of data.destinations?.features || []) {
         const p = representative(f.geometry), s = snapResults.get(requestKey(p, f.properties || {}));
-        if (s && s.node >= 0 && safe(p)) goal(s.node, Infinity, s.d / speed);
+        if (s && s.node >= 0 && safe(p)) useful.add(component[s.node]);
       }
-      if (o.mode !== "manual" && !o.enforceCapacity) for (let i = 0; i < g.nodes.length; i++)
-        if (g.nodeMeta[i].ground && incidence[i].length && safeNode(g.nodes[i])) {
-          const elevation = higherGround ? heightAt(g.nodes[i]) : Infinity;
-          if (elevation !== null) goal(i, elevation, 0);
-        }
-      const suits = (elevation, base) => elevation === Infinity ||
-          base !== null && elevation > base && elevation - base >= minimumGain,
-        requests = snapRequests.filter(r => !r.destination && snapResults.get(r.key)?.node >= 0)
-          .map(request => ({ request, base: higherGround ? heightAt(request.p) : null })),
-        // Tempo mínimo de cada nó a um ponto, por faixa de cota das casas. A faixa começa na cota mais baixa
-        // dela, então o tempo nunca é maior que o real e serve para descartar buscas inúteis.
-        bases = requests.map(r => r.base).filter(b => b !== null).sort((a, b) => a - b),
-        floors = [...new Set(Array.from({ length: 12 }, (_, i) => bases[Math.floor(i * bases.length / 12)]).filter(b => b !== undefined))],
-        nearestBy = new Map(),
-        nearest = (base) => {
-          let floor = null;
-          if (base !== null) for (const f of floors) if (f <= base) floor = f;
-          if (!nearestBy.has(floor)) nearestBy.set(floor, shortest(reverseAdj,
-            [...goals].filter(([, list]) => list.some(c => suits(c.elevation, floor))).map(([node]) => node), true, limit).s);
-          return nearestBy.get(floor);
-        },
-        hopeful = (node, base) => suits(highest.get(component[node]) ?? -Infinity, base) && Number.isFinite(nearest(base)[node]);
-      // Busca exata a partir da casa; para no primeiro ponto que serve. O total de nós visitados é
-      // limitado; passado o limite, a resposta é null e vale a estimativa por faixa.
-      let budget = 4000000;
-      function reaches(starts, base) {
-        const least = nearest(base);
-        const seconds = new Map(), h = new Heap();
-        for (const [node, sec] of starts)
-          if (withinTimeLimit(sec + least[node], limit + 1e-3) && sec < (seconds.get(node) ?? Infinity)) { seconds.set(node, sec); h.push([sec, node]); }
-        while (h.h.length) {
-          const [sec, u] = h.pop();
-          if (sec !== seconds.get(u)) continue;
-          if (--budget < 0) return null;
-          for (const c of goals.get(u) || []) if (suits(c.elevation, base) && withinTimeLimit(sec + c.extra, limit)) return true;
-          for (const [n, , w] of adj[u]) {
-            const next = sec + w;
-            if (withinTimeLimit(next + least[n], limit + 1e-3) && next < (seconds.get(n) ?? Infinity)) { seconds.set(n, next); h.push([next, n]); }
-          }
-        }
-        return false;
-      }
-      if (goals.size) {
-        const moving = [];
-        for (const { request, base } of requests) {
-          const s = snapResults.get(request.key);
-          if (hopeful(s.node, base) && reaches([[s.node, s.d / speed]], base) !== false) continue;
-          moving.push({ request, base, before: s });
-        }
-        if (moving.length) indexSnapEdges(usableEdgeIds);
-        for (const { request, base, before } of moving) {
-          const own = component[before.node], tried = new Set();
-          let found = false;
-          while (!found && tried.size < 40) {
-            snapResults.delete(request.key);
-            prepareSnap(request.p, request.props, edge => {
-              const [a, b] = g.edges[edge];
-              return component[a] !== own && !tried.has(edge) && (hopeful(a, base) || hopeful(b, base));
-            });
-            const s = snapResults.get(request.key);
-            if (s.node < 0) break;
-            const [a, b, length] = g.edges[s.edge], meta = g.edgeMeta[s.edge], access = s.d / speed, starts = [];
-            if (s.t < 1e-10 || meta.backward !== false) starts.push([a, access + s.t * length / speed]);
-            if (s.t > 1 - 1e-10 || meta.forward !== false) starts.push([b, access + (1 - s.t) * length / speed]);
-            found = reaches(starts, base) !== false;
-            tried.add(s.edge);
-          }
-          if (!found) snapResults.set(request.key, before);
+      if (o.mode !== "manual") for (let i = 0; i < g.nodes.length; i++)
+        if (!useful.has(component[i]) && g.nodeMeta[i].ground && incidence[i].length && safeNode(g.nodes[i]) &&
+          (!higherGround || heightAt(g.nodes[i]) !== null)) useful.add(component[i]);
+      const stranded = !useful.size ? [] : snapRequests.filter(request => {
+        const s = snapResults.get(request.key);
+        return s && s.node >= 0 && !useful.has(component[s.node]);
+      });
+      if (stranded.length) {
+        indexSnapEdges(usableEdgeIds.filter(edge => useful.has(component[g.edges[edge][0]])));
+        for (const request of stranded) {
+          const before = snapResults.get(request.key);
+          snapResults.delete(request.key);
+          prepareSnap(request.p, request.props);
+          if (snapResults.get(request.key).node < 0) snapResults.set(request.key, before);
         }
         if (projections.size) { installProjections(); ({component,componentSizes}=components()); }
       }
