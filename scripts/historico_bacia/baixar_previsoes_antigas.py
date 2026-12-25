@@ -73,6 +73,10 @@ BUCKET_ECMWF = "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com"
 # desde o inicio de 2023. Layouts: AAAAMMDD/00z/ifs/0p25/oper/ (atual) e
 # AAAAMMDD/00z/0p4-beta/oper/ (inicio). tp acumulado desde 0 h, em metros.
 INICIO_ECMWF = dt.date(2023, 1, 1)
+# Dias locais que cada fonte consegue fechar (ECMWF: 6-7 dependem de 147/171 h,
+# que o IFS nao publica). Rodada com menos que isso e refeita, ate 3 tentativas.
+DIAS_ESPERADOS = {"reforecast": 7, "operacional": 7, "ecmwf": 5}
+MAX_TENTATIVAS = 3
 MEMBROS = ["c00", "p01", "p02", "p03", "p04"]
 DIAS_ANTEC = 7                 # dias locais 1..7 (passos ate 171 h)
 INICIO_REFC = dt.date(2000, 1, 1)   # o reprocessamento GEFSv12 cobre 2000-2019
@@ -430,7 +434,17 @@ def main(argv=None) -> int:
                 "rodada_utc": f"{d.isoformat()}T00Z", "fonte": fonte, "membro": m,
                 "dia_local": (d + dt.timedelta(days=k - 1)).isoformat(),
                 "antecedencia_dias": k, "chuva_mm": mm}
-        man["feitas"][chave] = len(dias)
+        esperados = DIAS_ESPERADOS[fonte]
+        tent = man.setdefault("tentativas", {})
+        tent[chave] = tent.get(chave, 0) + 1
+        if len(dias) >= esperados or tent[chave] >= MAX_TENTATIVAS:
+            # completa, ou incompleta de forma persistente na fonte: nao insiste mais
+            man["feitas"][chave] = len(dias)
+            man.setdefault("parciais", {}).pop(chave, None)
+            if len(dias) < esperados:
+                man.setdefault("parciais", {})[chave] = f"{len(dias)}/{esperados} dias apos {tent[chave]} tentativas"
+        else:
+            man.setdefault("parciais", {})[chave] = f"{len(dias)}/{esperados} dias; tenta de novo na proxima rodada"
         man["erros"].pop(chave, None)
         novas += 1
         print(f"[{fonte}] {d} {m}: {dias}")

@@ -72,6 +72,13 @@ def test_janelas_por_calendario():
     assert C.episodios(s, {}, pd.DataFrame(), "x").empty                  # lacunas nao somam
 
 
+def test_antecedente_no_inicio_da_serie_fica_vazio():
+    s = pd.Series(0.0, index=pd.date_range("2020-01-01", "2020-02-28", freq="D"))
+    s.loc["2020-01-10":"2020-01-12"] = [40.0, 40.0, 40.0]
+    ep = C.episodios(s, {}, pd.DataFrame(), "x")
+    assert len(ep) == 1 and np.isnan(ep.loc[0, "ante_5_35d_mm"]), ep   # so 5 dos 31 dias existem
+
+
 def test_era5_cobertura_total():
     with tempfile.TemporaryDirectory() as t:
         b = Path(t)

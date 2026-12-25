@@ -86,11 +86,15 @@ jobs:
           git config user.name "previne-historico-bacia-bot"
           git config user.email "previne-historico-bacia-bot@users.noreply.github.com"
           BASE="assets/data/historico_bacia"
-          rm -rf /tmp/hist && cp -r "$BASE" /tmp/hist
+          # previsoes/ e do outro robo (previsoes-antigas-bacia): nunca e copiada
+          # nem apagada aqui, para nao sobrescrever uma publicacao dele.
+          tar -C "$BASE" --exclude='./previsoes' -cf /tmp/hist.tar .
           for attempt in 1 2 3 4 5; do
             git fetch origin main
             git reset --hard origin/main
-            rm -rf "$BASE" && mkdir -p "$(dirname "$BASE")" && cp -r /tmp/hist "$BASE"
+            mkdir -p "$BASE"
+            find "$BASE" -mindepth 1 -maxdepth 1 ! -name previsoes -exec rm -rf {} +
+            tar -C "$BASE" -xf /tmp/hist.tar
             git add -- "$BASE"
             if git diff --cached --quiet; then echo "nada novo"; exit 0; fi
             git commit -m "bot: historico de forcantes da bacia (ANA + ERA5-Land) [skip ci] [skip pages]"

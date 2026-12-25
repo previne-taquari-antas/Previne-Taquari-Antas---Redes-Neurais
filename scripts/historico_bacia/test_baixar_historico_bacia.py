@@ -130,6 +130,13 @@ def test_csv_gz_deterministico():
         assert R.ler_csv_gz(p, "data")["2024-01-02"]["v"] == "1"
 
 
+def test_ordem_tarefas_diario():
+    tarefas = [("2851001", "a", "chuva"), ("2851002", "b", "chuva"), ("86510000", "m", "cota")]
+    man = {"series": {"ana_diario/chuva/2851001": {"consultado_ate": "2026-12-01", "ultima_tentativa": "2026-12-01T00:00:00Z"}}}
+    ordem = [t[0] for t in R.ordenar_tarefas_diario(tarefas, man)]
+    assert ordem == ["86510000", "2851002", "2851001"], ordem   # nunca consultadas primeiro, cota antes
+
+
 def test_pluviometros():
     cods = R.codigos_pluviometricos_ana()
     assert len(cods) >= 100 and all(len(c) in (7, 8) for c, _ in cods)

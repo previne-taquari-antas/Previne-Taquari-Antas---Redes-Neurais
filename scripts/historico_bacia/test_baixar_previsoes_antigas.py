@@ -79,6 +79,39 @@ def test_passos_ecmwf():
     assert P.chuva_diaria(msgs) == {k: 8.0 for k in range(1, 6)}
 
 
+def test_rodada_incompleta_e_refeita():
+    """Rodada que volta com so parte dos dias nao fica marcada como feita."""
+    import json
+    import tempfile
+    orig = {k: getattr(P, k) for k in ("SAIDA", "ARQ", "MANIFESTO", "MEMBROS", "INICIO_ECMWF",
+                                         "rodadas_de_interesse", "descobrir", "baixar_reforecast", "anel_mascara")}
+    chamadas = []
+
+    def falso(d, m, anel, cache):
+        chamadas.append(d)
+        return {1: 5.0} if len(chamadas) == 1 else {k: 5.0 for k in range(1, 8)}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            P.SAIDA = Path(tmp); P.ARQ = Path(tmp) / "x.csv.gz"; P.MANIFESTO = Path(tmp) / "m.json"
+            P.MEMBROS = ["c00"]; P.INICIO_ECMWF = dt.date(2099, 1, 1)
+            P.rodadas_de_interesse = lambda: [dt.date(2011, 7, 18)]
+            P.descobrir = lambda: {}
+            P.baixar_reforecast = falso
+            P.anel_mascara = lambda: []
+            P.main(["--orcamento-min", "5"])
+            man = json.loads(P.MANIFESTO.read_text())
+            assert "2011-07-18|c00" not in man["feitas"] and "2011-07-18|c00" in man["parciais"]
+            P.main(["--orcamento-min", "5"])
+            man = json.loads(P.MANIFESTO.read_text())
+            assert len(chamadas) == 2 and man["feitas"]["2011-07-18|c00"] == 7 and not man["parciais"]
+            P.main(["--orcamento-min", "5"])
+            assert len(chamadas) == 2                                   # completa: nao baixa de novo
+        finally:
+            for k, v in orig.items():
+                setattr(P, k, v)
+
+
 def test_mascara():
     anel = P.anel_mascara()
     assert P.dentro(-51.75, -29.15, anel)        # Muçum/Santa Tereza: dentro

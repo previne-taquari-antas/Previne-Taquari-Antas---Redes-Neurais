@@ -291,10 +291,26 @@ def codigos_pluviometricos_ana() -> list:
     return sorted(set(cods))
 
 
+def ordenar_tarefas_diario(tarefas: list, manifesto: dict) -> list:
+    """Series nunca consultadas vem primeiro (cotas antes de chuva, porque o
+    catalogo de cheias depende delas); depois as ja consultadas, da tentativa
+    mais antiga para a mais recente. Assim o orcamento de tempo nao fica preso
+    re-atualizando sempre as mesmas estacoes."""
+    prioridade_tipo = {"cota": 0, "vazao": 1, "chuva": 2}
+
+    def chave(t):
+        reg = manifesto["series"].get(f"ana_diario/{t[2]}/{t[0]}", {})
+        ja = bool(reg.get("consultado_ate"))
+        return (ja, reg.get("ultima_tentativa") or "", prioridade_tipo[t[2]])
+
+    return sorted(tarefas, key=chave)
+
+
 def rodar_ana_diario(inicio, fim, orc, manifesto):
     tarefas = [(c, n, "chuva") for c, n in codigos_pluviometricos_ana()]
     for c, n in FLUVIO_CHAVE.items():
         tarefas += [(c, n, "cota"), (c, n, "vazao")]
+    tarefas = ordenar_tarefas_diario(tarefas, manifesto)
     for cod, nome, tipo in tarefas:
         if orc.esgotado():
             print("[ana-diario] orcamento de tempo esgotado; continua na proxima rodada")

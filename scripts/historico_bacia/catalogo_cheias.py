@@ -132,7 +132,8 @@ def episodios(chuva: pd.Series, cotas: dict, era5: pd.DataFrame, fonte: str) -> 
     for _, g in cand.groupby(grupo):
         fim = g.idxmax()                      # dia em que P3 e maximo
         ini = fim - pd.Timedelta(days=2)
-        ante = chuva.loc[ini - pd.Timedelta(days=35): ini - pd.Timedelta(days=5)]
+        # janela completa de 31 dias de calendario: dia fora da serie conta como lacuna
+        ante = chuva.reindex(pd.date_range(ini - pd.Timedelta(days=35), ini - pd.Timedelta(days=5), freq="D"))
         linha = {
             "fonte_chuva": fonte, "inicio": ini.date(), "dia_p3_max": fim.date(),
             "p3_mm": round(g.max(), 1), "p5_mm": round(p5.get(fim, np.nan), 1),
