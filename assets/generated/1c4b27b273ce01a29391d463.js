@@ -507,8 +507,8 @@ function enquadra(){const hud=document.getElementById('hud'),cel=innerWidth<=700
 function mostraCasa(ci,novo){desenhaCasa(ci);if(novo)enquadra();}
 // ---------- busca por rua (nomes do OpenStreetMap): mostra a rua; quem escolhe a casa é a pessoa ----------
 const RAIO_RUA=45,URL_RUAS='assets/data/rota_fuga/osm_nomes_'+(M.municipio==='Muçum'?'mucum':'santa_tereza')+'.json';
-let RUAS=[],ruaL=null;
-function tiraRua(){if(ruaL)map.removeLayer(ruaL);ruaL=null;}
+let RUAS=[],ruaL=null,ruaSel=null;
+function tiraRua(){if(ruaL)map.removeLayer(ruaL);ruaL=ruaSel=null;}
 // <busca>
 const semAcento=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const ABREV={r:'rua',av:'avenida',dr:'doutor',pres:'presidente',mal:'marechal',gal:'general',gen:'general',pe:'padre',est:'estrada',rod:'rodovia',gov:'governador'};
@@ -529,12 +529,14 @@ function renderBusca(){const q=document.getElementById('buscaRua').value,ops=doc
   msg.textContent=semAcento(q).length<2?'':!itens.length?'Não achei essa rua. Algumas não têm nome no mapa: aproxime o mapa e toque na sua casa.':
     perto?'Não achei esse nome. Parecidas:':itens.length>MAX?`${itens.length} ruas; aqui estão ${MAX}. Escreva mais do nome.`:itens.length===1?'1 rua. Toque nela:':`${itens.length} ruas. Toque na sua:`;
   if(semAcento(q).length<2)ops.innerHTML='';}
-function mostraRua(r){limpaCasa();casaSel=-1;tiraRua();map.closePopup();
+function mostraRua(r){limpaCasa();casaSel=-1;tiraRua();map.closePopup();ruaSel=r;
   ruaL=L.polyline(r.tr,{color:'#ff3fb4',weight:14,opacity:.6,interactive:false}).addTo(map);ruaL.bringToBack();
   document.getElementById('buscaRua').value=r.nome;document.getElementById('buscaOps').innerHTML='';document.getElementById('buscaMsg').textContent='';
   if(document.activeElement)document.activeElement.blur();   // fecha o teclado do celular
   document.getElementById('rota').innerHTML=`<b>${esc(r.nome)}</b> está em rosa no mapa. Agora toque em cima da <b>sua casa</b> para ver para onde ir.`;
-  const hud=document.getElementById('hud'),cel=innerWidth<=700;if(cel)dobra(false);   // no celular a folha recolhe para sobrar mapa
+  if(innerWidth<=700)dobra(false);   // no celular a folha recolhe para sobrar mapa
+  enquadraRua(r);}
+function enquadraRua(r){const hud=document.getElementById('hud'),cel=innerWidth<=700;
   const bb=L.latLngBounds(r.casas.map(i=>[D.casas[i][CF.lat],D.casas[i][CF.lon]]));
   map.fitBounds(bb,cel?{paddingTopLeft:[24,24],paddingBottomRight:[24,hud.offsetHeight+16],maxZoom:18}:{paddingTopLeft:[hud.offsetWidth+30,24],paddingBottomRight:[60,24],maxZoom:18});
   if(cel){const c=r.tr.flat().sort((a,b)=>m2(a[0],a[1],bb.getCenter().lat,bb.getCenter().lng)-m2(b[0],b[1],bb.getCenter().lat,bb.getCenter().lng))[0];
@@ -628,5 +630,5 @@ if(M.abrigos_alagados.length){const e=document.getElementById('alertas');e.class
 let carregouContornos=false;
 const mIni=location.hash.slice(1);setModo(M.modos.includes(mIni)?mIni:M.modos.includes('rotas')?'rotas':M.modos.includes('impacto')?'impacto':M.modos[0]); aj(); setTimeout(aj,300);
 // girar a tela ou dar zoom no navegador não tira a casa escolhida do mapa
-let tRz=null;window.addEventListener('resize',()=>{clearTimeout(tRz);tRz=setTimeout(()=>{if(orig)map.invalidateSize();else aj();},200);});
+let tRz=null;window.addEventListener('resize',()=>{clearTimeout(tRz);tRz=setTimeout(()=>{if(orig)map.invalidateSize();else if(ruaSel){map.invalidateSize();enquadraRua(ruaSel);}else aj();},200);});
 if(innerWidth<=700)dobra(false);
