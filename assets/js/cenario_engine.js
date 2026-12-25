@@ -45,6 +45,9 @@
     for (const [name, value] of fields) out[name] = value;
     return out;
   }
+  // Limite da rede de ruas do cálculo. Um recorte de 2,7 km em cidade muito densa (Jacarta) passa de 36 mil nós.
+  const MAX_REDE = 60000,
+    REDE_GRANDE = "A rede de ruas desta área passa de 60 mil nós, o limite do cálculo. Marque uma área menor.";
   function distance(a, b) {
     const x =
       Math.sin(((b[1] - a[1]) * rad) / 2) ** 2 +
@@ -1017,8 +1020,8 @@
             );
             if (cross) segment.ts.push(cross.t);
           }
-    if (segments.length > 30000)
-      throw Error("A rede próxima das edificações expostas excede 30 mil segmentos. Planeje por setores ou importe uma rede viária revisada.");
+    if (segments.length > MAX_REDE)
+      throw Error("A rede próxima das edificações expostas excede 60 mil segmentos. Planeje por setores ou importe uma rede viária revisada.");
     // Grade espacial para dividir cruzamentos no mesmo nível; pontes não viram cruzamentos em nível.
     const grid = new Map(),
       cell = 0.002;
@@ -1106,8 +1109,8 @@
           )
         )
           continue;
-        if (n > 30000 || nodes.length + n > 30000)
-          throw Error("Recorte a rede para até 30 mil nós.");
+        if (n > MAX_REDE || nodes.length + n > MAX_REDE)
+          throw Error(REDE_GRANDE);
         for (let j = 0; j < n; j++) {
           const p = lerp(a, b, j / n),
             q = lerp(a, b, (j + 1) / n);
@@ -1126,7 +1129,7 @@
     }
     if (!edges.length && (!options.clipAreas?.length || !segments.length))
       throw Error("Nenhuma via utilizável com os filtros escolhidos.");
-    if (nodes.length > 30000)
+    if (nodes.length > MAX_REDE)
       throw Error("Rede muito grande. Reduza a área de interesse.");
     return { nodes, edges, nodeMeta, edgeMeta, barriers };
   }
@@ -1175,9 +1178,12 @@
       s = new Float64Array(adj.length).fill(Infinity),
       next = new Int32Array(adj.length).fill(-1),
       h = new Heap();
-    t[start] = 0;
-    s[start] = 0;
-    h.push([0, start]);
+    // start pode ser uma lista: distância até o mais próximo deles
+    for (const i of [].concat(start)) {
+      t[i] = 0;
+      s[i] = 0;
+      h.push([0, i]);
+    }
     while (h.h.length) {
       const [v, u] = h.pop();
       if (v !== (fast ? s : t)[u]) continue;
@@ -1480,11 +1486,18 @@
           }
       return level;
     }
+    // Barreiras separadas por nível, ponte e túnel, com índice: cada acesso só olha as que estão perto dele.
+    const barreirasPorNivel = new Map();
+    function barreirasEm(grade, bridge, tunnel) {
+      const k = grade + "|" + bridge + "|" + tunnel;
+      if (!barreirasPorNivel.has(k))
+        barreirasPorNivel.set(k, hitIndex(g.barriers.filter(b => b.grade === grade && b.bridge === bridge && b.tunnel === tunnel), 0.05));
+      return barreirasPorNivel.get(k);
+    }
     function accessAllowed(p, q, props) {
       const grade = String(Number(props.layer ?? 0))+"|"+String(props.level ?? 0),
-        bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no",
-        barriers = g.barriers.filter(b => b.grade === grade && b.bridge === bridge && b.tunnel === tunnel);
-      return withinArea(p, q) && !cruzaBloqueio(p, q) && !hit(p, q, barriers, 0.05) &&
+        bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no";
+      return withinArea(p, q) && !cruzaBloqueio(p, q) && !barreirasEm(grade, bridge, tunnel)(p, q) &&
         !hazardUnknown(p, q) && (!o.excludeFlood ||
           !(cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q)));
     }
@@ -1536,7 +1549,7 @@
         if (!projections.has(best.edge)) projections.set(best.edge, new Map());
         const cutKey = best.t.toFixed(12), cuts = projections.get(best.edge);
         if (!cuts.has(cutKey)) {
-          if (g.nodes.length >= 30000) throw Error("Recorte a rede para até 30 mil nós.");
+          if (g.nodes.length >= MAX_REDE) throw Error(REDE_GRANDE);
           const node = g.nodes.length;
           g.nodes.push(best.q);
           const meta = g.edgeMeta[best.edge];
@@ -1606,11 +1619,53 @@
       }
       if (projections.size) installProjections();
     }
-    const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
-    for(let node=0;node<adj.length;node++)if(component[node]<0){
-      const id=componentSizes.length,stack=[node];component[node]=id;let count=0;
-      while(stack.length){const u=stack.pop();count++;for(const v of incidence[u])if(component[v]<0){component[v]=id;stack.push(v);}}
-      componentSizes.push(count);
+    function components() {
+      const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
+      for(let node=0;node<adj.length;node++)if(component[node]<0){
+        const id=componentSizes.length,stack=[node];component[node]=id;let count=0;
+        while(stack.length){const u=stack.pop();count++;for(const v of incidence[u])if(component[v]<0){component[v]=id;stack.push(v);}}
+        componentSizes.push(count);
+      }
+      return {component,componentSizes};
+    }
+    // Local onde um ponto de encontro é aceito; guardado por nó, porque é consultado mais de uma vez.
+    const safe = (p) =>
+      inNetwork(p) &&
+      hazardClass(p) === "dry" &&
+      !nearFlood(p, Math.max(0.01, margin)) &&
+      !near(p, blocks, 15) &&
+      (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
+      (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
+    const safeNodes = new Map(), safeNode = (p) => {
+      if (!safeNodes.has(p)) safeNodes.set(p, safe(p));
+      return safeNodes.get(p);
+    };
+    let {component,componentSizes}=components();
+    // Casa ligada a um trecho solto do mapa, sem nenhum local aceito para ponto, nunca teria destino.
+    // Procura outra rua, também até o limite de acesso, numa rede que tenha.
+    if (componentSizes.length > 1) {
+      const useful = new Set();
+      if (o.mode !== "automatico") for (const f of data.destinations?.features || []) {
+        const p = representative(f.geometry), s = snapResults.get(requestKey(p, f.properties || {}));
+        if (s && s.node >= 0 && safe(p)) useful.add(component[s.node]);
+      }
+      if (o.mode !== "manual") for (let i = 0; i < g.nodes.length; i++)
+        if (!useful.has(component[i]) && g.nodeMeta[i].ground && incidence[i].length && safeNode(g.nodes[i]) &&
+          (!higherGround || heightAt(g.nodes[i]) !== null)) useful.add(component[i]);
+      const stranded = !useful.size ? [] : snapRequests.filter(request => {
+        const s = snapResults.get(request.key);
+        return s && s.node >= 0 && !useful.has(component[s.node]);
+      });
+      if (stranded.length) {
+        indexSnapEdges(usableEdgeIds.filter(edge => useful.has(component[g.edges[edge][0]])));
+        for (const request of stranded) {
+          const before = snapResults.get(request.key);
+          snapResults.delete(request.key);
+          prepareSnap(request.p, request.props);
+          if (snapResults.get(request.key).node < 0) snapResults.set(request.key, before);
+        }
+        if (projections.size) { installProjections(); ({component,componentSizes}=components()); }
+      }
     }
     const mainComponent=componentSizes.reduce((best,size,i)=>size>(componentSizes[best]||0)?i:best,0);
     function snap(p, props) {
@@ -1636,13 +1691,6 @@
         ...(demand.required ? snap(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
       };
     });
-    const safe = (p) =>
-      inNetwork(p) &&
-      hazardClass(p) === "dry" &&
-      !nearFlood(p, Math.max(0.01, margin)) &&
-      !near(p, blocks, 15) &&
-      (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
-      (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
     const hasDemand=buildings.some(b=>b.required);
     const destinations = [],
       rejected = [];
@@ -1686,7 +1734,7 @@
     if (hasDemand && o.mode !== "manual") {
       const nodes = g.nodes
         .map((p, node) => ({ p, node, elevation: heightAt(p) }))
-        .filter((x) => g.nodeMeta[x.node].ground && incidence[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null))
+        .filter((x) => g.nodeMeta[x.node].ground && incidence[x.node].length && safeNode(x.p) && (!higherGround || x.elevation !== null))
         .sort((a,b)=>a.p[0]-b.p[0] || a.p[1]-b.p[1] ||
           String(g.nodeMeta[a.node].sourceId??"").localeCompare(String(g.nodeMeta[b.node].sourceId??"")));
       automaticNodes = nodes;
@@ -1898,10 +1946,12 @@
     if (balanced && o.mode !== "manual" && !o.enforceCapacity && pending.size) {
       const groups=new Map();
       for(const c of automaticNodes){const k=component[c.node];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
-      const missing=[...pending].sort(buildingOrder);
+      const missing=[...pending].sort(buildingOrder),
+        // tempo de cada nó até o candidato mais próximo: quem não alcança nenhum não precisa de busca própria
+        nearest=shortest(reverseAdj,automaticNodes.map(c=>c.node),true,limit).s;
       for(const i of missing){
         if(!pending.has(i) || destinations.length>=300)continue;
-        const b=buildings[i];if(b.node<0)continue;
+        const b=buildings[i];if(b.node<0 || !withinTimeLimit(nearest[b.node]+b.d/speed,limit+1e-3))continue;
         const eligible=(groups.get(component[b.node])||[]).filter(c=>(!higherGround || verifiedGain(c,b)) &&
           !destinations.some(d=>sameAutomaticLocation(d,c)));
         if(!eligible.length)continue;
@@ -2397,6 +2447,7 @@
         assigned: assigned.length,
         unassigned: pending.size,
         crossing: assigned.filter((b) => b.crossesFlood).length,
+        crossingPeople: assigned.reduce((n, b) => n + (b.crossesFlood ? b.people : 0), 0),
         people: required.reduce((s, b) => s + b.people, 0),
         served: assigned.reduce((s, b) => s + b.people, 0),
         estimated: required.filter((b) => b.estimated).length,
