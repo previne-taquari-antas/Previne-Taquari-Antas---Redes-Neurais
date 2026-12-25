@@ -1742,13 +1742,13 @@
         }
         if (moving.length) indexSnapEdges(usableEdgeIds);
         for (const { request, base, before } of moving) {
-          const banned = new Set([component[before.node]]);
+          const own = component[before.node], tried = new Set();
           let found = false;
-          while (!found) {
+          while (!found && tried.size < 40) {
             snapResults.delete(request.key);
             prepareSnap(request.p, request.props, edge => {
               const [a, b] = g.edges[edge];
-              return !banned.has(component[a]) && (hopeful(a, base) || hopeful(b, base));
+              return component[a] !== own && !tried.has(edge) && (hopeful(a, base) || hopeful(b, base));
             });
             const s = snapResults.get(request.key);
             if (s.node < 0) break;
@@ -1756,7 +1756,7 @@
             if (s.t < 1e-10 || meta.backward !== false) starts.push([a, access + s.t * length / speed]);
             if (s.t > 1 - 1e-10 || meta.forward !== false) starts.push([b, access + (1 - s.t) * length / speed]);
             found = reaches(starts, base) !== false;
-            if (!found) banned.add(component[a]);
+            tried.add(s.edge);
           }
           if (!found) snapResults.set(request.key, before);
         }
