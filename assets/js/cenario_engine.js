@@ -1535,7 +1535,7 @@
         !hazardUnknown(p, q) && (!o.excludeFlood ||
           !(cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q)));
     }
-    function prepareSnap(p, props = {}) {
+    function prepareSnap(p, props = {}, accepts = null) {
       const key = requestKey(p, props);
       if (snapResults.has(key)) return;
       let best = null;
@@ -1553,6 +1553,7 @@
           accessCost: d / speed * (1 + (wetCost - 1) * wetShare(p, q, d)) };
       };
       for (const edge of [...candidates].sort((a, b) => a - b)) {
+        if (accepts && !accepts(edge)) continue;
         const [a, b] = g.edges[edge], meta = g.edgeMeta[edge],
           hasExplicitGrade = props.layer != null || props.level != null,
           explicitGrade = hasExplicitGrade &&
@@ -1594,9 +1595,9 @@
       }
       snapResults.set(key, best);
     }
-    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required),
-      ...(o.mode !== "automatico" ? data.destinations?.features || [] : [])]
-      .map(f => ({ p: representative(f.geometry), props: f.properties || {} }))
+    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required).map(f => [f, false]),
+      ...(o.mode !== "automatico" ? data.destinations?.features || [] : []).map(f => [f, true])]
+      .map(([f, destination]) => ({ p: representative(f.geometry), props: f.properties || {}, destination }))
       .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
       .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
     for (const request of snapRequests) prepareSnap(request.p, request.props);
@@ -1675,28 +1676,89 @@
       return safeNodes.get(p);
     };
     let {component,componentSizes}=components();
-    // Casa ligada a um trecho solto do mapa, sem nenhum local aceito para ponto, nunca teria destino.
-    // Procura outra rua, também até o limite de acesso, numa rede que tenha.
+    // Casa ligada a um trecho solto do mapa que não tem, para ela, nenhum ponto possível (seco, mais alto
+    // quando isso é exigido, dentro do tempo) nunca teria destino. Procura outra rua, também até o limite
+    // de acesso, de onde exista um. Sem outra, fica onde estava.
     if (componentSizes.length > 1) {
-      const useful = new Set();
+      const goals = new Map(), highest = new Map();
+      const goal = (node, elevation, extra) => {
+        if (!goals.has(node)) goals.set(node, []);
+        goals.get(node).push({ elevation, extra });
+        highest.set(component[node], Math.max(highest.get(component[node]) ?? -Infinity, elevation));
+      };
+      // Local cadastrado vale em qualquer cota: a exigência de ser mais alto é só dos sugeridos.
       if (o.mode !== "automatico") for (const f of data.destinations?.features || []) {
         const p = representative(f.geometry), s = snapResults.get(requestKey(p, f.properties || {}));
-        if (s && s.node >= 0 && safe(p)) useful.add(component[s.node]);
+        if (s && s.node >= 0 && safe(p)) goal(s.node, Infinity, s.d / speed);
       }
-      if (o.mode !== "manual") for (let i = 0; i < g.nodes.length; i++)
-        if (!useful.has(component[i]) && g.nodeMeta[i].ground && incidence[i].length && safeNode(g.nodes[i]) &&
-          (!higherGround || heightAt(g.nodes[i]) !== null)) useful.add(component[i]);
-      const stranded = !useful.size ? [] : snapRequests.filter(request => {
-        const s = snapResults.get(request.key);
-        return s && s.node >= 0 && !useful.has(component[s.node]);
-      });
-      if (stranded.length) {
-        indexSnapEdges(usableEdgeIds.filter(edge => useful.has(component[g.edges[edge][0]])));
-        for (const request of stranded) {
-          const before = snapResults.get(request.key);
-          snapResults.delete(request.key);
-          prepareSnap(request.p, request.props);
-          if (snapResults.get(request.key).node < 0) snapResults.set(request.key, before);
+      if (o.mode !== "manual" && !o.enforceCapacity) for (let i = 0; i < g.nodes.length; i++)
+        if (g.nodeMeta[i].ground && incidence[i].length && safeNode(g.nodes[i])) {
+          const elevation = higherGround ? heightAt(g.nodes[i]) : Infinity;
+          if (elevation !== null) goal(i, elevation, 0);
+        }
+      const suits = (elevation, base) => elevation === Infinity ||
+          base !== null && elevation > base && elevation - base >= minimumGain,
+        requests = snapRequests.filter(r => !r.destination && snapResults.get(r.key)?.node >= 0)
+          .map(request => ({ request, base: higherGround ? heightAt(request.p) : null })),
+        // Tempo mínimo de cada nó a um ponto, por faixa de cota das casas. A faixa começa na cota mais baixa
+        // dela, então o tempo nunca é maior que o real e serve para descartar buscas inúteis.
+        bases = requests.map(r => r.base).filter(b => b !== null).sort((a, b) => a - b),
+        floors = [...new Set(Array.from({ length: 12 }, (_, i) => bases[Math.floor(i * bases.length / 12)]).filter(b => b !== undefined))],
+        nearestBy = new Map(),
+        nearest = (base) => {
+          let floor = null;
+          if (base !== null) for (const f of floors) if (f <= base) floor = f;
+          if (!nearestBy.has(floor)) nearestBy.set(floor, shortest(reverseAdj,
+            [...goals].filter(([, list]) => list.some(c => suits(c.elevation, floor))).map(([node]) => node), true, limit).s);
+          return nearestBy.get(floor);
+        },
+        hopeful = (node, base) => suits(highest.get(component[node]) ?? -Infinity, base) && Number.isFinite(nearest(base)[node]);
+      // Busca exata a partir da casa; para no primeiro ponto que serve. O total de nós visitados é
+      // limitado; passado o limite, a resposta é null e vale a estimativa por faixa.
+      let budget = 4000000;
+      function reaches(starts, base) {
+        const least = nearest(base);
+        const seconds = new Map(), h = new Heap();
+        for (const [node, sec] of starts)
+          if (withinTimeLimit(sec + least[node], limit + 1e-3) && sec < (seconds.get(node) ?? Infinity)) { seconds.set(node, sec); h.push([sec, node]); }
+        while (h.h.length) {
+          const [sec, u] = h.pop();
+          if (sec !== seconds.get(u)) continue;
+          if (--budget < 0) return null;
+          for (const c of goals.get(u) || []) if (suits(c.elevation, base) && withinTimeLimit(sec + c.extra, limit)) return true;
+          for (const [n, , w] of adj[u]) {
+            const next = sec + w;
+            if (withinTimeLimit(next + least[n], limit + 1e-3) && next < (seconds.get(n) ?? Infinity)) { seconds.set(n, next); h.push([next, n]); }
+          }
+        }
+        return false;
+      }
+      if (goals.size) {
+        const moving = [];
+        for (const { request, base } of requests) {
+          const s = snapResults.get(request.key);
+          if (hopeful(s.node, base) && reaches([[s.node, s.d / speed]], base) !== false) continue;
+          moving.push({ request, base, before: s });
+        }
+        if (moving.length) indexSnapEdges(usableEdgeIds);
+        for (const { request, base, before } of moving) {
+          const banned = new Set([component[before.node]]);
+          let found = false;
+          while (!found) {
+            snapResults.delete(request.key);
+            prepareSnap(request.p, request.props, edge => {
+              const [a, b] = g.edges[edge];
+              return !banned.has(component[a]) && (hopeful(a, base) || hopeful(b, base));
+            });
+            const s = snapResults.get(request.key);
+            if (s.node < 0) break;
+            const [a, b, length] = g.edges[s.edge], meta = g.edgeMeta[s.edge], access = s.d / speed, starts = [];
+            if (s.t < 1e-10 || meta.backward !== false) starts.push([a, access + s.t * length / speed]);
+            if (s.t > 1 - 1e-10 || meta.forward !== false) starts.push([b, access + (1 - s.t) * length / speed]);
+            found = reaches(starts, base) !== false;
+            if (!found) banned.add(component[a]);
+          }
+          if (!found) snapResults.set(request.key, before);
         }
         if (projections.size) { installProjections(); ({component,componentSizes}=components()); }
       }
