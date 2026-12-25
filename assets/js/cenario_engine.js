@@ -892,6 +892,14 @@
     return ["wall", "fence", "hedge", "retaining_wall", "city_wall", "ditch", "guard_rail", "debris"].includes(barrier) &&
       !p.foot && !p.access;
   }
+  // Lugar ruim para reunir gente parada: rodovia e avenida principal, ponte, túnel, escada e entrada particular.
+  // Serve de caminho; como ponto sugerido, só quando não há outro lugar por perto que atenda as mesmas pessoas.
+  const BUSY_ROAD = /^(motorway|trunk|primary)(_link)?$/;
+  function poorPlace(p) {
+    const yes = (v) => !!v && v !== "no";
+    return BUSY_ROAD.test(p.highway || "") || p.highway === "steps" || p.service === "driveway" ||
+      yes(p.bridge) || yes(p.tunnel) || ["private", "no"].includes(p.foot || p.access);
+  }
   function graph(features, options = {}) {
     let segments = [];
     const roadTypes = (Array.isArray(options.roadTypes) ? options.roadTypes
@@ -968,7 +976,7 @@
             ts: [0, 1],
             layer,
             ...directions,
-            floor, grade, ground, bridge: !!bridge, tunnel: !!tunnel,
+            floor, grade, ground, bridge: !!bridge, tunnel: !!tunnel, poor: poorPlace(p),
             lineStart: i === 1, lineEnd: i === l.length - 1,
             source: segments.length,
             sourceA: completeIds ? String(nodeIds[i - 1]) : null,
@@ -1121,7 +1129,7 @@
               distance(p, q),
             ]);
             edgeMeta.push({ layer: s.layer, level: s.floor, grade: s.grade, ground: s.ground,
-              bridge: s.bridge, tunnel: s.tunnel, source: s.source,
+              bridge: s.bridge, tunnel: s.tunnel, source: s.source, ...(s.poor ? {poor:true} : {}),
               ...(!s.forward || !s.backward ? {forward:s.forward,backward:s.backward} : {}) });
           }
         }
@@ -1636,7 +1644,7 @@
       !near(p, blocks, 15) &&
       (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
       (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
-    const safeNodes = new Map(), safeNode = (p) => {
+    const goodNodes = new Set(), safeNodes = new Map(), safeNode = (p) => {
       if (!safeNodes.has(p)) safeNodes.set(p, safe(p));
       return safeNodes.get(p);
     };
@@ -1732,8 +1740,9 @@
       d.origin==="usuario" && component[d.node]===component[c.node] && distance(d.p,c.p)<30 ||
       d.node===c.node && d.d<.05 && distance(d.p,c.p)<.05;
     if (hasDemand && o.mode !== "manual") {
+      for (const edge of usableEdgeIds) if (!g.edgeMeta[edge].poor) for (const node of g.edges[edge].slice(0, 2)) goodNodes.add(node);
       const nodes = g.nodes
-        .map((p, node) => ({ p, node, elevation: heightAt(p) }))
+        .map((p, node) => ({ p, node, elevation: heightAt(p), good: goodNodes.has(node) }))
         .filter((x) => g.nodeMeta[x.node].ground && incidence[x.node].length && safeNode(x.p) && (!higherGround || x.elevation !== null))
         .sort((a,b)=>a.p[0]-b.p[0] || a.p[1]-b.p[1] ||
           String(g.nodeMeta[a.node].sourceId??"").localeCompare(String(g.nodeMeta[b.node].sourceId??"")));
@@ -2016,10 +2025,51 @@
         fast = destinations.map(()=>new Uint8Array(count)),
         fixed = destinations.map((d,i)=>d.origin === "usuario"?i:-1).filter(i=>i>=0),
         fixedSet = new Set(fixed);
-      destinations.forEach((d,c)=>ids.forEach((i,r)=>{
+      const measure=(d,c)=>ids.forEach((i,r)=>{
         const w=feasible(d,buildings[i]);
         times[c][r]=w?w.sec:Infinity; costs[c][r]=w?choiceCost(w):Infinity; fast[c][r]=w?.via==="fast"?1:0;
-      }));
+      });
+      destinations.forEach(measure);
+      // Ponto em lugar ruim (avenida, ponte, escada, entrada particular): troca pelo lugar bom a até
+      // 300 m que atenda as mesmas pessoas com o menor tempo. Sem um assim, o ponto fica e é marcado.
+      const near = new Map();
+      function goodNear(c) {
+        const d=destinations[c];
+        if(near.has(d.node))return near.get(d.node);
+        const list=[], open=automaticNodes.filter(n=>n.good && component[n.node]===component[d.node])
+          .map(n=>({n,m:distance(n.p,d.p)})).filter(x=>x.m<=300).sort((a,b)=>a.m-b.m||a.n.node-b.n.node);
+        // os mais próximos e, para não ficar só na mesma esquina, uma amostra do resto
+        const stride=Math.max(1,Math.ceil((open.length-8)/8));
+        for(const {n} of open.filter((_,i)=>i<8 || (i-8)%stride===0)) {
+          let k=destinations.findIndex(x=>x.origin==="algoritmo" && x.node===n.node);
+          if(k<0) {
+            const e={...n,d:0,name:"Ponto sugerido "+(g.nodes.length+n.node+1),kind:"ponto_de_encontro",capacity:null,
+              remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(reverseAdj,n.node)};
+            if(hasWet){const q=shortest(reverseAdj,n.node,true);e.quick={s:q.s,t:q.t};}
+            k=destinations.push(e)-1;
+            times[k]=new Float64Array(count);costs[k]=new Float64Array(count);fast[k]=new Uint8Array(count);measure(e,k);
+          }
+          list.push(k);
+        }
+        near.set(d.node,list);
+        return list;
+      }
+      function settle(set) {
+        for(const c of set.filter(c=>destinations[c].origin==="algoritmo" && destinations[c].good===false)) {
+          const now=evaluate(set), people=now.people;
+          let moved=0;
+          for(let r=0;r<count;r++)if(now.owners[r]===c)moved+=weights[r];
+          // no máximo 2 min a mais por pessoa daquele ponto; o lugar novo precisa ser usado por alguém
+          let best=null, total=now.total+120*moved+1e-6;
+          for(const k of goodNear(c)) {
+            if(set.includes(k))continue;
+            const trial=set.map(x=>x===c?k:x), v=evaluate(trial);
+            if(v.people===people && v.total<total && v.owners.includes(k)){best=trial;total=v.total;}
+          }
+          if(best)set=best;
+        }
+        return set;
+      }
       function evaluate(set) {
         const owners = new Int32Array(count).fill(-1), seconds = new Float64Array(count).fill(Infinity),
           spent = new Float64Array(count).fill(Infinity);
@@ -2092,6 +2142,7 @@
         if(evaluated.people!==current.people)break;
         choices.push({set,extraPoints:extra});
       }
+      for(const c of choices)c.set=settle(c.set);
       alternatives=choices.map(c=>{const v=evaluate(c.set),stats=walkStats(ids.map((i,r)=>({people:weights[r],seconds:v.seconds[r]})));return {extraPoints:c.extraPoints,points:c.set.length,served:v.people,meanSeconds:stats.meanSeconds,p90Seconds:stats.p90Seconds,maxSeconds:stats.maxSeconds};});
       const wanted=Number(o.pointAlternative || 0), chosen=choices.find(c=>c.extraPoints===wanted)||choices[0];
       selectedAlternative=chosen.extraPoints;
@@ -2474,6 +2525,7 @@
   }
   const api = {
     distance,
+    project,
     inside,
     hit,
     validate,

@@ -793,6 +793,11 @@
     ],
     ["Perto de (.+)", "Near $1", "Cerca de $1"],
     [
+      "Fica em via movimentada, ponte, escada ou acesso particular, e não havia outro lugar que atendesse. Procure um espaço seguro ao lado.",
+      "It is on a busy road, bridge, stairs or private access, and no other place would serve. Look for a safe space beside it.",
+      "Queda en una vía transitada, puente, escalera o acceso privado, y no había otro lugar que sirviera. Busque un espacio seguro al lado.",
+    ],
+    [
       "Nenhuma edificação da área fica na mancha nem a menos de " +
         N +
         " m dela: com o rio subindo " +
@@ -1145,6 +1150,7 @@
     ["Aceitar ponto a " + N + " m da água \\(hoje " + N + " m\\): " + N + " pessoas chegam", "Accept a point $1 m from the water (now $2 m): $3 people arrive", "Aceptar un punto a $1 m del agua (hoy $2 m): llegan $3 personas"],
     ["Caminhar até " + N + " min \\(hoje " + N + " min\\): " + N + " pessoas chegam", "Walk up to $1 min (now $2 min): $3 people arrive", "Caminar hasta $1 min (hoy $2 min): llegan $3 personas"],
     ["Nenhum ponto de encontro a pé nesta área: não há terreno mais alto, a pelo menos " + N + " m da mancha, que dê para alcançar no tempo escolhido\\.", "No meeting point on foot in this area: there is no higher ground, at least $1 m from the flood area, that can be reached in the chosen time.", "Ningún punto de encuentro a pie en esta área: no hay terreno más alto, a por lo menos $1 m de la mancha, alcanzable en el tiempo elegido."],
+    ["Fica a menos de " + N + " m do ponto ([\\d, ]+): na prática, podem ser o mesmo local\\.", "Less than $1 m from point $2: in practice they can be the same place.", "Está a menos de $1 m del punto $2: en la práctica pueden ser el mismo lugar."],
     ["Destas, " + N + " passam no caminho pela área que inunda\\.", "Of these, $1 walk through the area that floods.", "De ellas, $1 pasan en el camino por el área que se inunda."],
     ["Reduz " + N + " min por pessoa em relação à opção com menos locais\\.", "Saves $1 min per person compared with the option with fewest locations.", "Reduce $1 min por persona respecto a la opción con menos lugares."],
     ["Média: " + N + " min · Maior: " + N + " min", "Mean: $1 min · Longest: $2 min", "Media: $1 min · Mayor: $2 min"],
