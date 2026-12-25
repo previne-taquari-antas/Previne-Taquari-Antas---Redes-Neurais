@@ -332,13 +332,13 @@ function renderRotas(){
   const cen=(M.rotulo_nivel||txtNivel(M.nivel_projeto_m)).replace(/^cenário de /,'');
   const oficial='<span><i style="background:#0f8b46"></i>rota sem água até o '+ABN+'</span><span><i class="tr"></i>trecho que inunda ('+cen+')</span>';
   document.getElementById('painel').innerHTML=AL?
-    `<div class="sub">Toque na sua casa (aproxime o mapa) para ver para onde ir e quando sair.</div>${BT_LOCAL}<div class="rota" id="rota" aria-live="polite">—</div>${avisoCheia()}`+
+    `<div class="sub">Toque na sua casa (aproxime o mapa) para ver para onde ir e quando sair.</div>${BT_LOCAL}${buscaHtml()}<div class="rota" id="rota" aria-live="polite">—</div>${avisoCheia()}`+
     `<div class="leg-rota"><span><i class="tri"></i>ponto alto (não é abrigo)</span><span><i style="background:#5b2a86"></i>caminho até o ponto alto</span>`+
     `<span><i style="background:#2a81cb"></i>${ABN} (pino azul)</span><span><i class="c23"></i>limite da água em ${AL.meta.cheia.rotulo}</span>`+
     `<span><i style="background:${TER.alto[0]};height:10px;opacity:.6"></i>terreno alto</span></div>`+
     `<details class="leg-mais"><summary>Mais camadas</summary><div class="leg-rota">${oficial}`+
     Object.entries(TER).filter(([k])=>k!=='alto').map(([,[c,t]])=>`<span><i style="background:${c};height:10px;opacity:.75"></i>${t}</span>`).join('')+'</div></details>':
-    `<div class="sub">Cenário: ${cen}. Toque numa casa para ver a rota a pé (idoso, com subidas) até o abrigo mais próximo.</div>${BT_LOCAL}${avisoCheia()}<div class="leg-rota">${oficial}`+
+    `<div class="sub">Cenário: ${cen}. Toque numa casa para ver a rota a pé (idoso, com subidas) até o abrigo mais próximo.</div>${BT_LOCAL}${buscaHtml()}${avisoCheia()}<div class="leg-rota">${oficial}`+
     ((D.candidatos||[]).length?'<span><i style="background:#5b2a86"></i>até local candidato (não oficial)</span>':'')+
     '<span><i style="background:#2a81cb"></i>'+ABN+' (pino azul)</span></div><div class="rota" id="rota" aria-live="polite">—</div>';
 }
@@ -481,10 +481,13 @@ let cam=null,camC=null,camA=null,camAlt=null,orig=null,casaSel=-1;
 function limpaCasa(){[cam,camC,camA,camAlt,orig].forEach(l=>{if(l)map.removeLayer(l);});cam=camC=camA=camAlt=orig=null;}
 // toque com o mapa longe: 1 px passa de 8 m e o dedo pegaria a casa do vizinho; primeiro aproxima
 const ZOOM_CASA=matchMedia('(pointer:coarse)').matches?17:16;
-const avisoMapa=(ll,txt)=>L.popup({maxWidth:260}).setLatLng(ll).setContent(txt).openOn(map);
+const avisoMapa=(ll,txt)=>L.popup({maxWidth:260,offset:[0,-16]}).setLatLng(ll).setContent(txt).openOn(map);
+// centraliza na parte do mapa que a folha do celular não cobre
+function centraVisivel(ll,z){const cob=innerWidth<=700?document.getElementById('hud').offsetHeight:0;
+  return map.unproject(map.project(ll,z).add([0,cob/2]),z);}
 function casaPerto(ll){let bc=1e18,ci=-1;D.casas.forEach((c,i)=>{const d=m2(ll.lat,ll.lng,c[CF.lat],c[CF.lon]);if(d<bc){bc=d;ci=i;}});return [ci,Math.sqrt(bc)];}
 map.on('click',e=>{if(modo!=='rotas')return;
-  if(map.getZoom()<ZOOM_CASA){map.flyTo(e.latlng,ZOOM_CASA+1);avisoMapa(e.latlng,'Aproximei o mapa para você escolher a casa certa: toque de novo em cima da sua casa.');return;}
+  if(map.getZoom()<ZOOM_CASA){map.flyTo(centraVisivel(e.latlng,ZOOM_CASA+1),ZOOM_CASA+1);avisoMapa(e.latlng,'Aproximei o mapa para você escolher a casa certa: toque de novo em cima da sua casa.');return;}
   const [ci,d]=casaPerto(e.latlng);
   if(ci<0||d>60){limpaCasa();casaSel=-1;document.getElementById('rota').textContent='—';
     avisoMapa(e.latlng,'Nenhuma casa a menos de 60 m daqui: toque em cima da sua casa.');return;}
@@ -498,8 +501,57 @@ function enquadra(){const hud=document.getElementById('hud'),cel=innerWidth<=700
     if(cel)map.fitBounds(bb,{paddingTopLeft:[24,24],paddingBottomRight:[24,hud.offsetHeight+16],maxZoom:17});
     else if(!map.getBounds().contains(bb))map.fitBounds(bb,{paddingTopLeft:[hud.offsetWidth+30,24],paddingBottomRight:[60,24],maxZoom:17});},0);}
 function mostraCasa(ci,novo){desenhaCasa(ci);if(novo)enquadra();}
+// ---------- busca por rua (nomes do OpenStreetMap): mostra a rua; quem escolhe a casa é a pessoa ----------
+const RAIO_RUA=45,URL_RUAS='assets/data/rota_fuga/osm_nomes_'+(M.municipio==='Muçum'?'mucum':'santa_tereza')+'.json';
+let RUAS=[],ruaL=null;
+function tiraRua(){if(ruaL)map.removeLayer(ruaL);ruaL=null;}
+// <busca>
+const semAcento=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const ABREV={r:'rua',av:'avenida',dr:'doutor',pres:'presidente',mal:'marechal',gal:'general',gen:'general',pe:'padre',est:'estrada',rod:'rodovia',gov:'governador'};
+function letrasDif(a,b){let l=[...Array(b.length+1).keys()];
+  for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(l[j]+1,n[j-1]+1,l[j-1]+(a[i-1]!==b[j-1]));l=n;}return l[b.length];}
+// todas as palavras têm de estar no nome; sem resultado, aceita 1 ou 2 letras trocadas (Virgílio/Vergilio)
+function achaRuas(q,ruas){const ps=semAcento(q).split(' ').filter(p=>p&&!['de','da','do','dos','das','e'].includes(p));
+  if(!ps.length)return {itens:[],perto:false};
+  const pal=r=>semAcento(r.nome).split(' '),com=f=>ruas.filter(r=>{const ns=pal(r);return ps.every(p=>ns.some(n=>f(p,n)));});
+  const itens=com((p,n)=>n.startsWith(p)||ABREV[p]===n);if(itens.length)return {itens,perto:false};
+  return {itens:com((p,n)=>n.startsWith(p)||ABREV[p]===n||p.length>=5&&letrasDif(p,n)<=(p.length>=7?2:1)),perto:true};}
+// </busca>
+function buscaHtml(){return `<form class="busca${RUAS.length?'':' hide'}" id="busca" role="search"><label for="buscaRua">Ou procure pelo nome da rua</label>`+
+  '<input type="search" id="buscaRua" autocomplete="off" enterkeyhint="search" placeholder="Ex.: '+esc(RUAS.length?RUAS[0].nome:'')+'"><p id="buscaMsg" role="status"></p><div id="buscaOps"></div></form>';}
+function renderBusca(){const q=document.getElementById('buscaRua').value,ops=document.getElementById('buscaOps'),msg=document.getElementById('buscaMsg');
+  const {itens,perto}=achaRuas(q,RUAS),MAX=6;
+  ops.innerHTML=itens.slice(0,MAX).map(r=>`<button type="button" class="op" data-r="${RUAS.indexOf(r)}">${esc(r.nome)}</button>`).join('');
+  msg.textContent=semAcento(q).length<2?'':!itens.length?'Não achei essa rua. Algumas não têm nome no mapa: aproxime o mapa e toque na sua casa.':
+    perto?'Não achei esse nome. Parecidas:':itens.length>MAX?`${itens.length} ruas; aqui estão ${MAX}. Escreva mais do nome.`:itens.length===1?'1 rua. Toque nela:':`${itens.length} ruas. Toque na sua:`;
+  if(semAcento(q).length<2)ops.innerHTML='';}
+function mostraRua(r){limpaCasa();casaSel=-1;tiraRua();map.closePopup();
+  ruaL=L.polyline(r.tr,{color:'#ff3fb4',weight:14,opacity:.6,interactive:false}).addTo(map);ruaL.bringToBack();
+  document.getElementById('buscaRua').value=r.nome;document.getElementById('buscaOps').innerHTML='';document.getElementById('buscaMsg').textContent='';
+  if(document.activeElement)document.activeElement.blur();   // fecha o teclado do celular
+  document.getElementById('rota').innerHTML=`<b>${esc(r.nome)}</b> está em rosa no mapa. Agora toque em cima da <b>sua casa</b> para ver para onde ir.`;
+  const hud=document.getElementById('hud'),cel=innerWidth<=700;if(cel)dobra(false);   // no celular a folha recolhe para sobrar mapa
+  const bb=L.latLngBounds(r.casas.map(i=>[D.casas[i][CF.lat],D.casas[i][CF.lon]]));
+  map.fitBounds(bb,cel?{paddingTopLeft:[24,24],paddingBottomRight:[24,hud.offsetHeight+16],maxZoom:18}:{paddingTopLeft:[hud.offsetWidth+30,24],paddingBottomRight:[60,24],maxZoom:18});
+  if(cel){const c=r.tr.flat().sort((a,b)=>m2(a[0],a[1],bb.getCenter().lat,bb.getCenter().lng)-m2(b[0],b[1],bb.getCenter().lat,bb.getCenter().lng))[0];
+    avisoMapa(c,`<b>${esc(r.nome)}</b> está em rosa. Toque em cima da sua casa.`);}}
+document.addEventListener('input',ev=>{if(ev.target.id==='buscaRua')renderBusca();});
+document.addEventListener('submit',ev=>{if(ev.target.id!=='busca')return;ev.preventDefault();renderBusca();
+  const b=document.querySelectorAll('#buscaOps .op'),q=semAcento(document.getElementById('buscaRua').value),ig=RUAS.find(r=>semAcento(r.nome)===q);
+  if(ig)mostraRua(ig);else if(b.length===1)mostraRua(RUAS[+b[0].dataset.r]);else if(b.length)b[0].focus();});
+document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('#buscaOps .op');if(b)mostraRua(RUAS[+b.dataset.r]);});
+// distância da casa à linha da rua, em metros (plano local)
+function distRua(la,lo,tr){const kx=111320*Math.cos(la*Math.PI/180),ky=110540;let m=1e9;
+  for(const t of tr)for(let i=1;i<t.length;i++){const ax=(t[i-1][1]-lo)*kx,ay=(t[i-1][0]-la)*ky,dx=(t[i][1]-lo)*kx-ax,dy=(t[i][0]-la)*ky-ay,n=dx*dx+dy*dy;
+    const u=n?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/n)):0;m=Math.min(m,Math.hypot(ax+u*dx,ay+u*dy));}return m;}
+// só entram ruas com casa do painel por perto; sem o arquivo de nomes, a busca não aparece
+fetch(URL_RUAS).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.json();}).then(d=>{const g=new Map();
+  d.ruas.forEach(r=>{if(/^ponte /i.test(r.nome))return;if(!g.has(r.nome))g.set(r.nome,[]);g.get(r.nome).push(r.coords);});
+  RUAS=[...g].map(([nome,tr])=>({nome,tr,casas:D.casas.map((c,i)=>distRua(c[CF.lat],c[CF.lon],tr)<=RAIO_RUA?i:-1).filter(i=>i>=0)}))
+    .filter(r=>r.casas.length).sort((a,b)=>b.casas.length-a.casas.length);
+  const f=document.getElementById('busca');if(f)f.outerHTML=buscaHtml();}).catch(()=>{});
 aoMudarRio=()=>{if(modo==='rotas'&&casaSel>=0)mostraCasa(casaSel,false);};
-function desenhaCasa(ci){const casa=D.casas[ci];limpaCasa();casaSel=ci;
+function desenhaCasa(ci){const casa=D.casas[ci];limpaCasa();tiraRua();casaSel=ci;
   const RA=AL?cartao(casa,ci):null;if(RA&&RA.camAlt)camAlt=RA.camAlt.addTo(map);if(RA&&RA.cam)camA=RA.cam.addTo(map);
   const saida=html=>{document.getElementById('rota').innerHTML=RA?RA.html+
     `<details><summary>${ABN[0].toUpperCase()+ABN.slice(1)} e detalhes técnicos</summary>${html}${RA.tec}</details>`:html;};
@@ -531,7 +583,7 @@ map.getContainer().addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.targe
 document.addEventListener('click',ev=>{const bt=ev.target;if(!bt||bt.id!=='btLocal')return;
   const volta=()=>{bt.disabled=false;bt.textContent='Usar minha localização';};bt.disabled=true;bt.textContent='Procurando sua localização…';
   navigator.geolocation.getCurrentPosition(p=>{volta();const ll=L.latLng(p.coords.latitude,p.coords.longitude),[ci,d]=casaPerto(ll),ac=p.coords.accuracy||999;
-    if(ci<0||d>60||ac>60){map.setView(ll,18);avisoMapa(ll,`Você está por aqui (precisão de ${Math.round(ac)} m). Toque em cima da sua casa.`);return;}
+    if(ci<0||d>60||ac>60){map.setView(centraVisivel(ll,18),18);avisoMapa(ll,`Você está por aqui (precisão de ${Math.round(ac)} m). Toque em cima da sua casa.`);return;}
     map.setView([D.casas[ci][CF.lat],D.casas[ci][CF.lon]],17);mostraCasa(ci,true);},
     ()=>{volta();document.getElementById('rota').textContent='Não foi possível obter a localização (permissão negada ou sem GPS). Toque na sua casa no mapa.';},
     {enableHighAccuracy:true,timeout:15000,maximumAge:60000});});
@@ -550,7 +602,7 @@ function setModo(m){modo=m;
   if(m==='impacto'&&!carregouContornos){carregouContornos=true;carregarManchaPorNivel();}
   document.getElementById('sliders').classList.toggle('hide',m==='rotas');
   [terrenoLayer,manchaLayer,manchaNivelLayer,ruasLayer,casasLayer,casasImpLayer,candLayer,cheiaLayer].forEach(l=>map.removeLayer(l));
-  limpaCasa();casaSel=-1;map.closePopup();
+  limpaCasa();tiraRua();casaSel=-1;map.closePopup();
   abrigos.addTo(map);altosLayer.addTo(map);
   if(m==='impacto'){manchaNivelLayer.addTo(map);casasImpLayer.addTo(map);atualizarManchaNivel();renderImpacto();alertaNivel();}
   else if(m==='margem'){ruasLayer.addTo(map);renderMargem();alertaNivel();}
