@@ -1619,11 +1619,53 @@
       }
       if (projections.size) installProjections();
     }
-    const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
-    for(let node=0;node<adj.length;node++)if(component[node]<0){
-      const id=componentSizes.length,stack=[node];component[node]=id;let count=0;
-      while(stack.length){const u=stack.pop();count++;for(const v of incidence[u])if(component[v]<0){component[v]=id;stack.push(v);}}
-      componentSizes.push(count);
+    function components() {
+      const component=new Int32Array(adj.length).fill(-1),componentSizes=[];
+      for(let node=0;node<adj.length;node++)if(component[node]<0){
+        const id=componentSizes.length,stack=[node];component[node]=id;let count=0;
+        while(stack.length){const u=stack.pop();count++;for(const v of incidence[u])if(component[v]<0){component[v]=id;stack.push(v);}}
+        componentSizes.push(count);
+      }
+      return {component,componentSizes};
+    }
+    // Local onde um ponto de encontro é aceito; guardado por nó, porque é consultado mais de uma vez.
+    const safe = (p) =>
+      inNetwork(p) &&
+      hazardClass(p) === "dry" &&
+      !nearFlood(p, Math.max(0.01, margin)) &&
+      !near(p, blocks, 15) &&
+      (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
+      (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
+    const safeNodes = new Map(), safeNode = (p) => {
+      if (!safeNodes.has(p)) safeNodes.set(p, safe(p));
+      return safeNodes.get(p);
+    };
+    let {component,componentSizes}=components();
+    // Casa ligada a um trecho solto do mapa, sem nenhum local aceito para ponto, nunca teria destino.
+    // Procura outra rua, também até o limite de acesso, numa rede que tenha.
+    if (componentSizes.length > 1) {
+      const useful = new Set();
+      if (o.mode !== "automatico") for (const f of data.destinations?.features || []) {
+        const p = representative(f.geometry), s = snapResults.get(requestKey(p, f.properties || {}));
+        if (s && s.node >= 0 && safe(p)) useful.add(component[s.node]);
+      }
+      if (o.mode !== "manual") for (let i = 0; i < g.nodes.length; i++)
+        if (!useful.has(component[i]) && g.nodeMeta[i].ground && incidence[i].length && safeNode(g.nodes[i]) &&
+          (!higherGround || heightAt(g.nodes[i]) !== null)) useful.add(component[i]);
+      const stranded = !useful.size ? [] : snapRequests.filter(request => {
+        const s = snapResults.get(request.key);
+        return s && s.node >= 0 && !useful.has(component[s.node]);
+      });
+      if (stranded.length) {
+        indexSnapEdges(usableEdgeIds.filter(edge => useful.has(component[g.edges[edge][0]])));
+        for (const request of stranded) {
+          const before = snapResults.get(request.key);
+          snapResults.delete(request.key);
+          prepareSnap(request.p, request.props);
+          if (snapResults.get(request.key).node < 0) snapResults.set(request.key, before);
+        }
+        if (projections.size) { installProjections(); ({component,componentSizes}=components()); }
+      }
     }
     const mainComponent=componentSizes.reduce((best,size,i)=>size>(componentSizes[best]||0)?i:best,0);
     function snap(p, props) {
@@ -1649,13 +1691,6 @@
         ...(demand.required ? snap(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
       };
     });
-    const safe = (p) =>
-      inNetwork(p) &&
-      hazardClass(p) === "dry" &&
-      !nearFlood(p, Math.max(0.01, margin)) &&
-      !near(p, blocks, 15) &&
-      (!elig.length || elig.some((f) => inside(p, f.geometry))) &&
-      (minimum === null || (heightAt(p) !== null && heightAt(p) >= minimum));
     const hasDemand=buildings.some(b=>b.required);
     const destinations = [],
       rejected = [];
@@ -1699,7 +1734,7 @@
     if (hasDemand && o.mode !== "manual") {
       const nodes = g.nodes
         .map((p, node) => ({ p, node, elevation: heightAt(p) }))
-        .filter((x) => g.nodeMeta[x.node].ground && incidence[x.node].length && safe(x.p) && (!higherGround || x.elevation !== null))
+        .filter((x) => g.nodeMeta[x.node].ground && incidence[x.node].length && safeNode(x.p) && (!higherGround || x.elevation !== null))
         .sort((a,b)=>a.p[0]-b.p[0] || a.p[1]-b.p[1] ||
           String(g.nodeMeta[a.node].sourceId??"").localeCompare(String(g.nodeMeta[b.node].sourceId??"")));
       automaticNodes = nodes;
