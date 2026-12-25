@@ -459,12 +459,38 @@
     function polygon(c) {
       if (!Array.isArray(c) || !c.length) throw Error("Polígono vazio.");
       const rings = c.map((r) => simpleRing(line(r, 4)));
+      if (rings.length === 1) return rings;
+      // Só trechos vizinhos podem se tocar: prédio com muitos pátios ou mancha com muitas ilhas
+      // não gasta o limite de trabalho da camada comparando anéis distantes entre si.
+      const PAD = 1e-7, boxes = new Map(rings.map((r) => {
+        const b = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [x, y] of r) {
+          if (x < b[0]) b[0] = x;
+          if (y < b[1]) b[1] = y;
+          if (x > b[2]) b[2] = x;
+          if (y > b[3]) b[3] = y;
+        }
+        return [r, [b[0] - PAD, b[1] - PAD, b[2] + PAD, b[3] + PAD]];
+      }));
+      const apart = (a, b) => {
+        const p = boxes.get(a), q = boxes.get(b);
+        return p[0] > q[2] || q[0] > p[2] || p[1] > q[3] || q[1] > p[3];
+      };
+      function segmentsNear(r, other) {
+        const [w, s, e, n] = boxes.get(other), out = [];
+        work += r.length / 8;
+        for (let i = 1; i < r.length; i++) {
+          const p = r[i - 1], q = r[i];
+          if (Math.max(p[0], q[0]) >= w && Math.min(p[0], q[0]) <= e && Math.max(p[1], q[1]) >= s && Math.min(p[1], q[1]) <= n) out.push(i);
+        }
+        return out;
+      }
       // A hole may touch its shell at one isolated point (valid OGC geometry).
       function relation(a, b) {
         let invalid = false;
-        const contacts = new Set();
-        for (let i = 1; i < a.length; i++)
-          for (let j = 1; j < b.length; j++) {
+        const contacts = new Set(), near = segmentsNear(b, a);
+        for (const i of segmentsNear(a, b))
+          for (const j of near) {
             if (++work > 3000000)
               throw Error("Polígono muito complexo. Simplifique a camada.");
             const p = a[i - 1],
@@ -516,10 +542,10 @@
         return invalid || contacts.size > 1;
       }
       function samples(a, b) {
-        const out = a.slice(0, -1);
+        const out = a.slice(0, -1), near = segmentsNear(b, a);
         for (let i = 1; i < a.length; i++) {
           const ts = [0, 1];
-          for (let j = 1; j < b.length; j++) {
+          for (const j of near) {
             if (++work > 3000000)
               throw Error("Polígono muito complexo. Simplifique a camada.");
             const cross = intersects(a[i - 1], a[i], b[j - 1], b[j]);
@@ -542,11 +568,11 @@
           throw Error("Furo fora do anel exterior ou cruzando seu limite.");
         for (let j = 1; j < i; j++)
           if (
-            relation(rings[i], rings[j]) ||
+            !apart(rings[i], rings[j]) && (relation(rings[i], rings[j]) ||
             samples(rings[i], rings[j]).some((p) =>
               strictlyInside(p, rings[j]),
             ) ||
-            samples(rings[j], rings[i]).some((p) => strictlyInside(p, rings[i]))
+            samples(rings[j], rings[i]).some((p) => strictlyInside(p, rings[i])))
           )
             throw Error("Furos sobrepostos ou aninhados no polígono.");
       }
