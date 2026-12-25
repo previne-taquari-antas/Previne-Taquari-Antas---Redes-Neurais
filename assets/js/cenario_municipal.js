@@ -1010,16 +1010,32 @@
     render();
     status("Todos os bloqueios foram removidos. Recalcule para atualizar as rotas.");
   };
-  async function fileJSON(file, scenario = false) {
-    if (/\.tiff?$/i.test(file.name))
-      throw Error(
-        "Para GeoTIFF, use Importar meu MDT na etapa 1. O limite vetorial de 25 MB não se aplica ao MDT.",
-      );
-    if (file.size > (scenario ? 128 : 25) * 1024 * 1024)
-      throw Error(
-        scenario ? "Arquivo de cenário excede 128 MiB." : "Arquivo vetorial excede 25 MB. GeoTIFF deve ser importado na etapa 1, sem esse limite.",
-      );
-    return JSON.parse(await file.text());
+  async function fileJSON(file) {
+    if (file.size > 128 * 1024 * 1024) throw Error("Arquivo de cenário excede 128 MiB.");
+    let data;
+    try { data = JSON.parse((await file.text()).replace(/^\uFEFF/, "")); } catch (_) { /* recusado abaixo */ }
+    if (!data || typeof data !== "object" || Array.isArray(data) || !Object.hasOwn(data, "schema"))
+      throw Error("Este arquivo não é um cenário salvo por esta página. Para usar um mapa seu, abra a etapa 2 e use Ou importar os seus arquivos.");
+    return data;
+  }
+  const numero = n => Number(n).toLocaleString(LOC()), itens = (n, um, varios) => numero(n) + " " + (n === 1 ? um : varios);
+  // O que a leitura deixou de fora ou mudou, e camada longe das outras (latitude e longitude trocadas).
+  function avisosDaLeitura(lido, kind) {
+    const saida = [], caixa = layer => { const b = L.geoJSON(layer).getBounds(); return b.isValid() ? b : null; };
+    if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
+    if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
+    if (lido.semCoordenada) saida.push(itens(lido.semCoordenada, "linha sem coordenada ficou de fora.", "linhas sem coordenada ficaram de fora."));
+    if (lido.pontos) saida.push(itens(lido.pontos, "edificação com contorno defeituoso entrou como ponto.", "edificações com contorno defeituoso entraram como pontos."));
+    const outra = ["aoi", "roads", "buildings", "flood"].find(k => k !== kind && state.layers[k]?.features.length),
+      a = caixa(lido.data), b = outra && caixa(state.layers[outra]);
+    if (a && b && !a.pad(.5).intersects(b)) {
+      const km = Math.round(a.getCenter().distanceTo(b.getCenter()) / 1000),
+        trocada = L.latLngBounds([a.getWest(), a.getSouth()], [a.getEast(), a.getNorth()]);
+      if (km >= 5) saida.push(trocada.pad(.5).intersects(b)
+        ? "Latitude e longitude parecem trocadas neste arquivo. Inverta as duas e importe de novo."
+        : `Ela fica a cerca de ${numero(km)} km do restante do cenário. Confira se o arquivo é deste município.`);
+    }
+    return saida;
   }
   async function importLayer(e, fixedKind) {
     const file = e.target.files[0];
@@ -1030,23 +1046,15 @@
       source = $("source").value.trim() || file.name;
     importOperations.set(kind, operation);
     try {
-      let data;
-      if (file.name.toLowerCase().endsWith(".zip")) {
+      const lido = await O.leArquivo(file, kind, { E, lerShape: async buffer => {
         if (!window.shp) throw Error("Leitor Shapefile não carregou.");
-        if(typeof O.shapeZipMetadata!=="function")throw Error("O leitor de referência de coordenadas não carregou. Atualize a página e tente importar novamente.");
-        if (file.size > 25 * 1024 * 1024) throw Error("ZIP excede 25 MB.");
-        const buffer=await file.arrayBuffer();
         await O.shapeZipMetadata(buffer);
-        if(importOperations.get(kind)!==operation)return;
-        assertRevision(revision);
         const parsed = await shp(buffer);
-        data = Array.isArray(parsed)
-          ? fc(parsed.flatMap((x) => x.features))
-          : parsed;
-      } else data = await fileJSON(file);
+        return Array.isArray(parsed) ? fc(parsed.flatMap((x) => x.features)) : parsed;
+      } });
       if (importOperations.get(kind) !== operation) return;
       assertRevision(revision);
-      data = E.validate(data, kind);
+      const data = lido.data;
       if (kind === "aoi") validaArea(data);
       if (kind === "roads" && !state.layers.aoi?.features.length) validaArea(data,true);
       if (kind === "destinations")
@@ -1057,6 +1065,7 @@
           if (!Object.hasOwn(p, "ocupacao")) p.ocupacao = p.occupancy ?? null;
           p.tipo ??= "ponto_de_encontro";
         }
+      const avisosLeitura = avisosDaLeitura(lido, kind);
       state.layers[kind] = data;
       delete state.downloadAreas[kind];
       if (kind === "flood") {
@@ -1083,7 +1092,8 @@
       fit();
       status(kind === "flood" && state.handDirty
         ? "Mancha HAND importada sem configuração comprovada. Gere novamente a mancha antes de calcular."
-        : "Camada importada: " + labels[kind] + ".", kind === "flood" && state.handDirty ? "aviso" : false);
+        : "Camada importada: " + labels[kind] + "." + avisosLeitura.map(x => " " + x).join(""),
+        kind === "flood" && state.handDirty || avisosLeitura.length ? "aviso" : false);
     } catch (err) {
       if(importOperations.get(kind)===operation)status(err.message, true);
     } finally {
@@ -1443,7 +1453,7 @@
       query: $("placeQuery").value.trim() }, q = context.query;
     $("placeSearch").disabled = true;
     try {
-      if (q.length < 3) throw Error("Escreva o nome do lugar.");
+      if (!/[\p{L}\d]/u.test(q)) throw Error("Escreva o nome do lugar.");
       status("Procurando “" + q + "”…");
       let lista;
       try {
@@ -1907,7 +1917,7 @@
       updateExposureDisplay();
       if (showResults(r) === false) {
         state.result = null;
-        status("Demanda não determinada: revise a cobertura da drenagem ou importe uma mancha validada.", true);
+        status("Demanda não determinada: em parte da área, a página não encontrou um rio para calcular a água. Marque uma área que inclua o rio ou importe uma mancha validada.", true);
         return;
       }
       updateBlockedRoads();
@@ -1915,6 +1925,9 @@
       // sem ponto de encontro o plano não está pronto: aviso em vez de "calculado"
       if (!r.destinations.length && r.summary.required)
         status(`Cenário calculado, sem ponto de encontro. ${semPonto(r)}`, "aviso");
+      else if (!r.summary.required)
+        // "0 de 0 pessoas" parece um plano pronto: diz que a mancha não pegou nenhuma casa
+        status("Cenário calculado: nenhuma edificação da área precisa sair com esta mancha. Confira no mapa se a área marcada inclui a parte que inunda, ou teste a água mais alta.", "aviso");
       else {
         // resumo curto no aviso (o leitor de tela lê o aviso, não o resultado inteiro)
         const n = (v) => Number(v || 0).toLocaleString(LOC()), d = r.destinations.length;
@@ -2544,7 +2557,7 @@
         // change the active inputs. Keep all exports of that result usable;
         // successful replacement or an actual edit still invalidates them.
         if (state.snapshot) state.snapshot.revision = revision;
-        const data = await fileJSON(e.target.files[0], true);
+        const data = await fileJSON(e.target.files[0]);
         assertRevision(revision);
         const candidate = validatedScenario(data), { layers, terrain } = candidate;
         clearEditingDrafts();
@@ -3148,7 +3161,10 @@
         $("terrainFile").disabled = true;
         const revision = state.revision, operation = ++terrainReadOperation;
         status("Lendo o GeoTIFF por partes e preparando o recorte…");
-        const tiff = await GeoTIFF.fromBlob(file);
+        const naoTiff = () => Error("Este arquivo não é um GeoTIFF que a página consiga ler. Envie o relevo em .tif, em EPSG:4326 e com alturas em metros.");
+        const marca = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+        if (!(marca[0] === 0x49 && marca[1] === 0x49 || marca[0] === 0x4d && marca[1] === 0x4d)) throw naoTiff();
+        const tiff = await GeoTIFF.fromBlob(file).catch(() => { throw naoTiff(); });
         let t;
         try {
           t = await readTerrain(
