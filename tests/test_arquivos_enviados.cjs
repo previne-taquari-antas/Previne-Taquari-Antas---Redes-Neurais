@@ -121,3 +121,30 @@ test("mancha própria com muitos polígonos: cada casa recebe a mesma classe que
   let molhadas = 0; r.buildings.forEach((b, i) => { const certo = mancha.features.some(f => E.inside(b.p, f.geometry)) ? "wet" : "dry"; A.equal(b.floodClass, certo, String(i)); molhadas += certo === "wet"; }); A.ok(molhadas > 100 && molhadas < 1400);
   function area2() { return fc([feat("Polygon", [anel(X - 0.001, Y - 0.001, 0.024)])]); }
 });
+
+test("GeoPackage: lê a camada certa pelo nome, converte de UTM e avisa o que deixou de fora", async () => {
+  const b = new Uint8Array(require("node:zlib").gunzipSync(require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures/municipio.gpkg.gz"))));
+  const ruas = await le(b, "municipio.gpkg", "roads");
+  A.equal(ruas.data.features.length, 40); perto(ruas.data.features[3].geometry.coordinates[1], [X + 0.01, Y + 0.003]);
+  A.match(ruas.data.features[3].properties.name, /^Rua 3 é longa x{300}$/); // nome maior que a página do arquivo
+  A.deepEqual(ruas.camadas.lidas, ["Eixo de logradouros"]); A.ok(ruas.camadas.deixadas.includes("rios_principais"));
+  const area = await le(b, "municipio.gpkg"); A.equal(area.data.features.length, 1); perto(area.data.features[0].geometry.coordinates[0][0], [X, Y]);
+  const casas = await le(b, "municipio.gpkg", "buildings"); A.equal(casas.data.features.length, 1); A.equal(casas.data.features[0].geometry.type, "MultiPolygon");
+  await A.rejects(le(b.slice(0, 40000), "cortado.gpkg", "roads"), /GeoPackage está incompleto/);
+});
+
+test("tabela com coluna de geometria, TopoJSON e JSON do ArcGIS", async () => {
+  const csv = await le(`name;geom\nRua "A";LINESTRING (${X} ${Y}, ${X + 0.01} ${Y})\nB;SRID=4326;`.replace(/\nB.*/, `\nB;"LINESTRING Z (${X} ${Y} 5, ${X} ${Y + 0.01} 5)"`), "ruas.csv", "roads");
+  A.equal(csv.data.features.length, 2); A.deepEqual(csv.data.features[1].geometry.coordinates.map((c) => c.slice(0, 2)), [[X, Y], [X, Y + 0.01]]); A.equal(csv.data.features[1].properties.name, "B");
+  const topo = await le({ type: "Topology", transform: { scale: [1e-6, 1e-6], translate: [X, Y] }, arcs: [[[0, 0], [10000, 0], [0, 10000]], [[0, 0], [0, 10000], [10000, 0]]], objects: { a: { type: "Polygon", arcs: [[0, -2]] } } }, "a.topojson");
+  A.equal(topo.data.features[0].geometry.coordinates[0].length, 5); perto(topo.data.features[0].geometry.coordinates[0][2], [X + 0.01, Y + 0.01]);
+  const fora = anel().reverse(), furo = anel(X + 0.002, Y + 0.002, 0.001);
+  const esri = await le({ geometryType: "esriGeometryPolygon", spatialReference: { wkid: 4326 }, features: [{ attributes: { a: 1 }, geometry: { rings: [fora, furo] } }] }, "a.json");
+  A.equal(esri.data.features[0].geometry.type, "Polygon"); A.equal(esri.data.features[0].geometry.coordinates.length, 2);
+});
+
+test("partes soltas do Shapefile viram um arquivo só", async () => {
+  const f = (n, t = "x") => new File([t], n), z = await O.umArquivo([f("a.shp"), f("a.dbf"), f("a.prj")]);
+  A.deepEqual([...new Uint8Array(await z.arrayBuffer()).slice(0, 4)], [0x50, 0x4b, 3, 4]);
+  const so = f("a.geojson"); A.equal(await O.umArquivo([so]), so);
+});
