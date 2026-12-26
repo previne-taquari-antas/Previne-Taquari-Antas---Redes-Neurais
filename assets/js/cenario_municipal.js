@@ -3430,7 +3430,8 @@
     const terrain = terrenoGeografico(g, values);
     if (!terrain.values.some(Number.isFinite))
       throw Error("O relevo dessa área não contém cotas válidas. Importe um MDT do município ou escolha outra fonte de relevo.");
-    state.terrain = { ...terrain, source: O.RELEVO_FONTE };
+    // mesma precisão do arquivo salvo (32 bits): enviar o relevo de volta dá o mesmo resultado
+    state.terrain = { ...terrain, values: Array.from(terrain.values, Math.fround), source: O.RELEVO_FONTE };
     updateTerrain();
     invalidate();
   }
