@@ -1066,7 +1066,11 @@
   const numero = n => Number(n).toLocaleString(LOC()), itens = (n, um, varios) => numero(n) + " " + (n === 1 ? um : varios);
   // O que a leitura deixou de fora ou mudou, e camada longe das outras (latitude e longitude trocadas).
   function avisosDaLeitura(lido, kind) {
-    const saida = [], caixa = layer => { const b = L.geoJSON(layer).getBounds(); return b.isValid() ? b : null; };
+    const saida = [], nomes = l => l.length > 6 ? l.slice(0, 6).join(", ") + "…" : l.join(", "), caixa = layer => { const b = L.geoJSON(layer).getBounds(); return b.isValid() ? b : null; };
+    if (lido.camadas) {
+      saida.push("O arquivo tem mais de uma camada. Entrou “" + nomes(lido.camadas.lidas) + "”.");
+      if (lido.camadas.deixadas.length) saida.push("Pelo nome, ficou de fora “" + nomes(lido.camadas.deixadas) + "”.");
+    }
     if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
     if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
     if (lido.semCoordenada) saida.push(itens(lido.semCoordenada, "linha sem coordenada ficou de fora.", "linhas sem coordenada ficaram de fora."));
@@ -1084,19 +1088,22 @@
     return saida;
   }
   async function importLayer(e, fixedKind) {
-    const file = e.target.files[0];
-    if (!file) return;
+    const escolhidos = [...e.target.files];
+    if (!escolhidos.length) return;
     const kind = fixedKind || $("layerKind").value,
       revision = state.revision,
       operation = Symbol(kind),
-      source = $("source").value.trim() || file.name;
+      fonte = $("source").value.trim();
     importOperations.set(kind, operation);
     try {
-      const lido = await O.leArquivo(file, kind, { E, caixa: state.layers.aoi?.features.length ? O.folga(areaBox()) : null, lerShape: async buffer => {
+      const file = await O.umArquivo(escolhidos), source = fonte || file.rotulo || file.name;
+      const lido = await O.leArquivo(file, kind, { E, caixa: state.layers.aoi?.features.length ? O.folga(areaBox()) : null, lerShape: async (buffer, escolhe) => {
         if (!window.shp) throw Error("Leitor Shapefile não carregou.");
         await O.shapeZipMetadata(buffer);
         const parsed = await shp(buffer);
-        return Array.isArray(parsed) ? fc(parsed.flatMap((x) => x.features)) : parsed;
+        if (!Array.isArray(parsed)) return parsed;
+        const partes = parsed.map(x => ({ nome: x.fileName || "", features: x.features }));
+        return fc((escolhe ? escolhe(partes) : partes).flatMap(x => x.features));
       } });
       if (importOperations.get(kind) !== operation) return;
       assertRevision(revision);
@@ -1157,7 +1164,7 @@
   fieldCaseHelp.textContent = "Campos conhecidos, como POPULATION, CAPACITY e ACCESS, aceitam maiúsculas e minúsculas. Os demais atributos são mantidos.";
   $("upload").parentElement.after(fieldCaseHelp);
   const shapeProjectionHelp=document.createElement("p");shapeProjectionHelp.id="shapeProjectionHelp";shapeProjectionHelp.className="muted";
-  shapeProjectionHelp.textContent="Shapefile ZIP: inclua a referência .prj. Datums locais históricos precisam da transformação TOWGS84; outra opção é importar GeoJSON convertido para WGS84 no SIG.";
+  shapeProjectionHelp.textContent="Shapefile: inclua a referência .prj. Datums locais históricos precisam da transformação TOWGS84; outra opção é importar GeoJSON convertido para WGS84 no SIG.";
   fieldCaseHelp.after(shapeProjectionHelp);
   // bases abertas para qualquer lugar do mundo (assets/js/cenario_osm.js)
   const O = window.CenarioOSM;
@@ -2502,6 +2509,7 @@
               " min" +
                   (b.elevation!==null && r.destinations[b.destination].elevation!==null?` · Cota da moradia: ${elevationText(b.elevation)} m · Cota do destino: ${elevationText(r.destinations[b.destination].elevation)} m · Desnível: ${elevationText(r.destinations[b.destination].elevation-b.elevation)} m`:"") +
                   (b.crossesFlood ? " · a rota passa pela mancha" : "") +
+                  " · O caminho sai pela rua mais próxima da edificação" +
                   (b.options ? " · Comparação com os outros pontos (na escolha, cada minuto na água conta como três)" +
                     b.options.map((x) => " · Ponto " + (x.destination + 1) + (x.destination === b.destination ? " (este)" : "") +
                       ": " + (x.seconds / 60).toFixed(1) + " min, " + Math.round(x.wetMeters) + " m na mancha").join("") : "")) +
