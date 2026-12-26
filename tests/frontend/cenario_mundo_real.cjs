@@ -20,7 +20,8 @@ const LUGARES = [
   { slug: "santa_tereza", validacao: true },
   { q: "Alfafar, Valencia, España", slug: "alfafar" },
   { q: "Ahrweiler, Bad Neuenahr-Ahrweiler, Deutschland", slug: "ahrweiler" },
-  { q: "Muçum, Rio Grande do Sul, Brasil", slug: "mucum", grande: true },
+  { q: "Muçum, Rio Grande do Sul, Brasil", slug: "mucum" }, // município inteiro cabe no limite de 300 km²
+  { q: "Fontoura Xavier, Rio Grande do Sul, Brasil", slug: "fontoura_xavier", grande: true }, // limite acima de 300 km²
   // segunda leva: outros municípios do vale, outros países, relevos e tipos de resposta da busca
   { q: "Centro, Roca Sales, Rio Grande do Sul, Brasil", slug: "roca_sales" },
   {
