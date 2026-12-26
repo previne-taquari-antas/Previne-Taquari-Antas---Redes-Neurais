@@ -1,0 +1,117 @@
+{
+  "description": "Synthetic API map tiles from same complete water multipolygon; relation present in both, member geometry available in separate parts. Not observed flood.",
+  "bbox": [
+    0,
+    0,
+    1,
+    1
+  ],
+  "width": 11,
+  "height": 11,
+  "parts": [
+    {
+      "elements": [
+        {
+          "type": "node",
+          "id": 1,
+          "lon": 0,
+          "lat": 0
+        },
+        {
+          "type": "node",
+          "id": 2,
+          "lon": 1,
+          "lat": 0
+        },
+        {
+          "type": "node",
+          "id": 3,
+          "lon": 1,
+          "lat": 1
+        },
+        {
+          "type": "way",
+          "id": 101,
+          "nodes": [
+            1,
+            2,
+            3
+          ]
+        },
+        {
+          "type": "relation",
+          "id": 10,
+          "tags": {
+            "type": "multipolygon",
+            "natural": "water",
+            "water": "river"
+          },
+          "members": [
+            {
+              "type": "way",
+              "ref": 101,
+              "role": "outer"
+            },
+            {
+              "type": "way",
+              "ref": 102,
+              "role": "outer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "elements": [
+        {
+          "type": "node",
+          "id": 3,
+          "lon": 1,
+          "lat": 1
+        },
+        {
+          "type": "node",
+          "id": 4,
+          "lon": 0,
+          "lat": 1
+        },
+        {
+          "type": "node",
+          "id": 1,
+          "lon": 0,
+          "lat": 0
+        },
+        {
+          "type": "way",
+          "id": 102,
+          "nodes": [
+            3,
+            4,
+            1
+          ]
+        },
+        {
+          "type": "relation",
+          "id": 10,
+          "tags": {
+            "type": "multipolygon",
+            "natural": "water",
+            "water": "river"
+          },
+          "members": [
+            {
+              "type": "way",
+              "ref": 101,
+              "role": "outer"
+            },
+            {
+              "type": "way",
+              "ref": 102,
+              "role": "outer"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
