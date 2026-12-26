@@ -637,8 +637,8 @@
   const colunasLatLon = cab => [["latitude","lat","latitud","y"],["longitude","lon","long","lng","longitud","x"]].map(nomes => cab.findIndex(c => nomes.includes(c)));
   const colunaWKT = cab => cab.findIndex(c => /^(wkt|wkt_geom|geom_wkt|geometry|geometria|geom|the_geom|wkb_geometry)$/.test(c));
   function deLinhas(cabeca, linhas) {
-    const cab = cabeca.map(semAcento), [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab);
-    if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
+    const cab = cabeca.map(semAcento), [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), exemplo = wk >= 0 && linhas.find(l => (l[wk] ?? "").trim());
+    if (exemplo && deWKT(exemplo[wk])) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
         const geometry = deWKT(l[wk]), props = {};
@@ -906,7 +906,6 @@
     return geo();
   }
   // Várias camadas no mesmo arquivo: sai a que pelo nome é outra coisa (rio não vira rua). Se todas saírem, ficam todas.
-  const SEM_CONVERSAO = "A página não converte com segurança a referência de coordenadas desta camada. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.";
   const NOMES_CAMADA = {roads:"rua|via|viari|rodov|estrad|lograd|eixo|trecho|arruament|road|street|highway|calle|camino|carret|vial",
     buildings:"edif|constru|build|casa|house|lote|imove|predio|domicil|footprint",flood:"inund|mancha|flood|alag|cheia",
     aoi:"limite|perimetr|municip|bound|aoi",destinations:"abrig|encontro|shelter|refug|alberg|destin|meeting",blocks:"bloq|obstru|interdi|block|barreira",
@@ -956,7 +955,7 @@
     let saida;
     try { saida = (await lerShape(fazZip([["v.shp",shp],["v.prj",new TextEncoder().encode(definicao)]]).buffer)).features[0].geometry.coordinates; } catch (_) { /* recusado abaixo */ }
     if (saida?.length !== pontos.length || !saida.every(p => Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90))
-      throw Error(SEM_CONVERSAO);
+      throw Error("A página não converte com segurança a referência de coordenadas desta camada. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.");
     let i = 0;
     for (const f of fs) if (f.geometry) f.geometry = mapeiaGeo(f.geometry,() => saida[i++].slice(0,2));
   }
@@ -986,15 +985,9 @@
     return {name:shps[0].name.slice(0,-4)+".zip",rotulo:shps[0].name,size:z.length,arrayBuffer:async () => z.buffer};
   }
   // Geometria em texto dentro de planilha: WKT do QGIS e do BigQuery, EWKT e WKB em hexadecimal do PostGIS.
-  function porSRID(srid) {
-    if (!+srid || +srid === 4326) return null;
-    const f = conversorCRS("EPSG:"+(+srid));
-    if (!f) throw Error(SEM_CONVERSAO);
-    return f;
-  }
   function deWKT(texto) {
     const t = String(texto ?? "").trim();
-    if (/^(00|01)[0-9a-f]{16,}$/i.test(t) && t.length % 2 === 0) { const g = deWKB(Uint8Array.from(t.match(/../g),x => parseInt(x,16))), f = porSRID(g?.srid); if (g) delete g.srid; return f ? mapeiaGeo(g,f) : g; }
+    if (/^(00|01)[0-9a-f]{16,}$/i.test(t) && t.length % 2 === 0) { const g = deWKB(Uint8Array.from(t.match(/../g),x => parseInt(x,16))), f = g?.srid && g.srid !== 4326 && conversorCRS("EPSG:"+g.srid); if (g) delete g.srid; return f ? mapeiaGeo(g,f) : g; }
     const m = /^(?:SRID=(\d+);)?\s*(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON)\s*(?:ZM|Z|M)?\s*\(([\s\S]*)\)$/i.exec(t);
     if (!m) return null;
     const tipo = {POINT:"Point",LINESTRING:"LineString",POLYGON:"Polygon",MULTIPOINT:"MultiPoint",MULTILINESTRING:"MultiLineString",MULTIPOLYGON:"MultiPolygon"}[m[2].toUpperCase()],
@@ -1002,7 +995,7 @@
     let c;
     try { c = JSON.parse("["+corpo.replace(/([^(),]+)/g,(_,x) => x.trim() ? "["+x.trim().split(/\s+/).slice(0,2).map(Number).join(",")+"]" : "").replace(/\(/g,"[").replace(/\)/g,"]")+"]"); }
     catch (_) { return null; }
-    const g = {type:tipo,coordinates:tipo === "Point" ? c[0] : c}, f = porSRID(m[1]);
+    const g = {type:tipo,coordinates:tipo === "Point" ? c[0] : c}, f = m[1] && m[1] !== "4326" && conversorCRS("EPSG:"+m[1]);
     return f ? mapeiaGeo(g,f) : g;
   }
   // TopoJSON (malhas do IBGE) e o JSON dos servidores ArcGIS viram GeoJSON.
@@ -1026,7 +1019,7 @@
         if (g.rings) {
           // contorno em sentido horário; buraco no outro sentido, dentro do contorno que o contém
           const fora = g.rings.filter(r => area(r) > 0).map(r => [r]);
-          for (const r of g.rings) if (area(r) <= 0) { const p = fora.filter(q => dentro(r[0],q[0])).sort((a,b) => area(a[0])-area(b[0]))[0]; if (p) p.push(r); else fora.push([r]); }
+          for (const r of g.rings) if (area(r) <= 0) { const p = fora.find(q => dentro(r[0],q[0])); if (p) p.push(r); else fora.push([r]); }
           return fora.length > 1 ? {type:"MultiPolygon",coordinates:fora} : fora.length ? {type:"Polygon",coordinates:fora[0]} : null;
         }
         return Number.isFinite(g.x) ? {type:"Point",coordinates:[g.x,g.y]} : null;
@@ -1048,15 +1041,10 @@
     if (!bytes.length) throw Error("O arquivo está vazio.");
     let data, semCoordenada = 0, camadas = null;
     const soPontos = () => { if (kind !== "destinations" && kind !== "buildings" && kind !== "blocks") throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
-    const porNome = (todas) => { const ficam = escolheCamadas(todas,kind); if (ficam.length < todas.length) camadas = soNomes(ficam,todas); return ficam; };
     const doTexto = (b) => {
       const t = textoDe(b), c = t.replace(/^\uFEFF/,"").trimStart()[0];
       if (c === undefined) throw Error("O arquivo está vazio.");
-      if (c === "{" || c === "[") {
-        const j = deJSON(t);
-        if (j?.type === "Topology" && j.objects && typeof j.objects === "object") j.objects = Object.fromEntries(porNome(Object.entries(j.objects).map(([nome,o]) => ({nome,o}))).map(c => [c.nome,c.o]));
-        return outrosJSON(j);
-      }
+      if (c === "{" || c === "[") return outrosJSON(deJSON(t));
       if (c === "<") return deXML(t);
       return null;
     };
@@ -1071,10 +1059,9 @@
       else {
         if (!zip.arquivos.length) throw Error("O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, KML ou GeoJSON).");
         // KMZ do QGIS: o doc.kml só aponta para as camadas, que estão em outros KML do mesmo arquivo
-        const lidos = []; let soLink = null;
-        for (const a of zip.arquivos) try { lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:paraGraus(doTexto(a.bytes))}); }
+        const partes = []; let soLink = null;
+        for (const a of zip.arquivos) try { partes.push(paraGraus(doTexto(a.bytes))); }
         catch (e) { if (!e.soLink) throw e; soLink = e; }
-        const partes = (lidos.length > 1 ? porNome(lidos) : lidos).map(x => x.d);
         if (soLink && !partes.some(p => p?.type !== "FeatureCollection" || p.features?.length)) throw soLink;
         data = partes.length === 1 ? partes[0] : {type:"FeatureCollection",features:partes.flatMap(p => p?.type === "FeatureCollection" ? p.features : [p])};
       }
