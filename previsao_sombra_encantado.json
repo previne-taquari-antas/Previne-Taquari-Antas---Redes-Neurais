@@ -1,15 +1,13 @@
 {
- "gerado_em": "2026-12-26T07:37:19",
+ "gerado_em": "2026-12-26T08:13:13",
  "aviso": "SOMBRA EXPERIMENTAL — não publicado no site; não é alerta oficial.",
  "contrato": "assets\\data\\encantado_modelos_sombra.json",
  "alvo": "86720000",
- "ultima_hora_alvo": null,
+ "ultima_hora_alvo": "2026-12-26T07:00:00",
  "observacoes_recuperadas": [],
  "coleta": {
   "duracao_s": 180.0,
   "ANA_sem_resposta_no_prazo": [
-   "2850045",
-   "2851061",
    "2851093",
    "2951154",
    "2951155",
@@ -65,7 +63,6 @@
    "86470800",
    "86470900",
    "86471000",
-   "86472000",
    "86472600",
    "86479000",
    "86488000",
@@ -78,9 +75,7 @@
    "86505500",
    "86507000",
    "86507220",
-   "86510000",
    "86581000",
-   "86720000",
    "86739850",
    "86744650",
    "86744900",
@@ -223,11 +218,6 @@
   "ausencia_vira_zero": false
  },
  "estacoes_sem_dado": [
-  "86720000",
-  "86472000",
-  "86510000",
-  "2850045",
-  "2851061",
   "2851093",
   "2951154",
   "2951155",
@@ -314,7 +304,7 @@
  ],
  "chuva_v4t": {
   "postos_com_dado": {
-   "ANA": 0,
+   "ANA": 5,
    "CEMADEN": 0
   },
   "postos_no_contrato": {
@@ -326,35 +316,485 @@
   "horas_com_chuva_na_grade": 840,
   "cemaden_horas_pedidas": 99,
   "grade": [
-   "2026-11-21T08:00",
-   "2026-12-26T07:00"
+   "2026-11-21T09:00",
+   "2026-12-26T08:00"
   ]
  },
  "horizontes": {
   "4h": {
    "horizonte_h": 4,
-   "nivel_usado": null,
-   "modelo_usado": null,
-   "previsao": null,
-   "motivo": "nenhum nível da hierarquia com entradas completas e base atual",
-   "niveis": []
+   "nivel_usado": 1,
+   "modelo_usado": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_PRINCIPAL__20261223",
+   "previsao": {
+    "modelo": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_PRINCIPAL__20261223",
+    "nivel_hierarquia": 1,
+    "papel": "principal",
+    "nome_exibicao": "xgboost + ridge · Encantado, Muçum, LJJ e chuva (principal)",
+    "horizonte_h": 4,
+    "disponivel": true,
+    "linear_usado": "RIDGE",
+    "variacao_xgb_cm": -2.8,
+    "variacao_linear_cm": -5.7,
+    "xgb_entradas_faltando": [],
+    "componentes_ml": {
+     "XGB": {
+      "variacao_cm": -2.8,
+      "entradas_faltando": []
+     }
+    },
+    "hora_modelo": "2026-12-26T07:00",
+    "hora_alvo": "2026-12-26T11:00",
+    "nivel_base_cm": 147.0,
+    "nivel_previsto_cm": 142.8,
+    "antecedencia_efetiva_h": 2.78,
+    "faixa_incerteza": {
+     "min_cm": 95,
+     "max_cm": 191,
+     "e95_cm": 47.8,
+     "situacao": "rio subindo"
+    },
+    "fora_do_treino": false,
+    "status": "ok"
+   },
+   "motivo": null,
+   "niveis": [
+    {
+     "modelo": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_PRINCIPAL__20261223",
+     "nivel_hierarquia": 1,
+     "papel": "principal",
+     "nome_exibicao": "xgboost + ridge · Encantado, Muçum, LJJ e chuva (principal)",
+     "horizonte_h": 4,
+     "disponivel": true,
+     "linear_usado": "RIDGE",
+     "variacao_xgb_cm": -2.8,
+     "variacao_linear_cm": -5.7,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XGB": {
+       "variacao_cm": -2.8,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T11:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 142.8,
+     "antecedencia_efetiva_h": 2.78,
+     "faixa_incerteza": {
+      "min_cm": 95,
+      "max_cm": 191,
+      "e95_cm": 47.8,
+      "situacao": "rio subindo"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_PRINCIPAL__20261223::XGB",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (principal)",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T11:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 144.2,
+     "antecedencia_efetiva_h": 2.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_PRINCIPAL__20261223::RIDGE",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só ridge (principal)",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T11:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 141.3,
+     "antecedencia_efetiva_h": 2.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_RESERVA__20261223",
+     "nivel_hierarquia": 2,
+     "papel": "reserva",
+     "nome_exibicao": "xgboost + ridge · sem a régua de Encantado (reserva)",
+     "horizonte_h": 4,
+     "disponivel": true,
+     "estacao_base": "86510000",
+     "linear_usado": "RIDGE",
+     "variacao_xgb_cm": -96.1,
+     "variacao_linear_cm": -36.7,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XGB": {
+       "variacao_cm": -96.1,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T11:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 194.6,
+     "antecedencia_efetiva_h": 2.78,
+     "faixa_incerteza": {
+      "min_cm": 97,
+      "max_cm": 292,
+      "e95_cm": 97.4,
+      "situacao": "geral"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_RESERVA__20261223::XGB",
+     "nivel_hierarquia": 2,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (reserva)",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T11:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 164.9,
+     "antecedencia_efetiva_h": 2.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__04h__ALT__ENC_V1_RESERVA__20261223::RIDGE",
+     "nivel_hierarquia": 2,
+     "papel": "componente",
+     "nome_exibicao": "só ridge (reserva)",
+     "horizonte_h": 4,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T11:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 224.3,
+     "antecedencia_efetiva_h": 2.78,
+     "status": "ok",
+     "disponivel": true
+    }
+   ]
   },
   "8h": {
    "horizonte_h": 8,
-   "nivel_usado": null,
-   "modelo_usado": null,
-   "previsao": null,
-   "motivo": "nenhum nível da hierarquia com entradas completas e base atual",
-   "niveis": []
+   "nivel_usado": 1,
+   "modelo_usado": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_PRINCIPAL__20261223",
+   "previsao": {
+    "modelo": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_PRINCIPAL__20261223",
+    "nivel_hierarquia": 1,
+    "papel": "principal",
+    "nome_exibicao": "xgboost + ridge · Encantado, Muçum, LJJ e chuva (principal)",
+    "horizonte_h": 8,
+    "disponivel": true,
+    "linear_usado": "RIDGE",
+    "variacao_xgb_cm": -6.3,
+    "variacao_linear_cm": 14.0,
+    "xgb_entradas_faltando": [],
+    "componentes_ml": {
+     "XGB": {
+      "variacao_cm": -6.3,
+      "entradas_faltando": []
+     }
+    },
+    "hora_modelo": "2026-12-26T07:00",
+    "hora_alvo": "2026-12-26T15:00",
+    "nivel_base_cm": 147.0,
+    "nivel_previsto_cm": 150.8,
+    "antecedencia_efetiva_h": 6.78,
+    "faixa_incerteza": {
+     "min_cm": 24,
+     "max_cm": 277,
+     "e95_cm": 126.5,
+     "situacao": "rio subindo"
+    },
+    "fora_do_treino": false,
+    "status": "ok"
+   },
+   "motivo": null,
+   "niveis": [
+    {
+     "modelo": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_PRINCIPAL__20261223",
+     "nivel_hierarquia": 1,
+     "papel": "principal",
+     "nome_exibicao": "xgboost + ridge · Encantado, Muçum, LJJ e chuva (principal)",
+     "horizonte_h": 8,
+     "disponivel": true,
+     "linear_usado": "RIDGE",
+     "variacao_xgb_cm": -6.3,
+     "variacao_linear_cm": 14.0,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XGB": {
+       "variacao_cm": -6.3,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T15:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 150.8,
+     "antecedencia_efetiva_h": 6.78,
+     "faixa_incerteza": {
+      "min_cm": 24,
+      "max_cm": 277,
+      "e95_cm": 126.5,
+      "situacao": "rio subindo"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_PRINCIPAL__20261223::XGB",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (principal)",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T15:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 140.7,
+     "antecedencia_efetiva_h": 6.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_PRINCIPAL__20261223::RIDGE",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só ridge (principal)",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T15:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 161.0,
+     "antecedencia_efetiva_h": 6.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_RESERVA__20261223",
+     "nivel_hierarquia": 2,
+     "papel": "reserva",
+     "nome_exibicao": "xgboost + ridge · sem a régua de Encantado (reserva)",
+     "horizonte_h": 8,
+     "disponivel": true,
+     "estacao_base": "86510000",
+     "linear_usado": "RIDGE",
+     "variacao_xgb_cm": -111.8,
+     "variacao_linear_cm": -34.0,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XGB": {
+       "variacao_cm": -111.8,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T15:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 188.1,
+     "antecedencia_efetiva_h": 6.78,
+     "faixa_incerteza": {
+      "min_cm": 69,
+      "max_cm": 307,
+      "e95_cm": 118.9,
+      "situacao": "geral"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_RESERVA__20261223::XGB",
+     "nivel_hierarquia": 2,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (reserva)",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T15:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 149.2,
+     "antecedencia_efetiva_h": 6.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__08h__ALT__ENC_V1_RESERVA__20261223::RIDGE",
+     "nivel_hierarquia": 2,
+     "papel": "componente",
+     "nome_exibicao": "só ridge (reserva)",
+     "horizonte_h": 8,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T15:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 227.0,
+     "antecedencia_efetiva_h": 6.78,
+     "status": "ok",
+     "disponivel": true
+    }
+   ]
   },
   "12h": {
    "horizonte_h": 12,
-   "nivel_usado": null,
-   "modelo_usado": null,
-   "previsao": null,
-   "motivo": "nenhum nível da hierarquia com entradas completas e base atual",
-   "niveis": []
+   "nivel_usado": 1,
+   "modelo_usado": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_PRINCIPAL__20261223",
+   "previsao": {
+    "modelo": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_PRINCIPAL__20261223",
+    "nivel_hierarquia": 1,
+    "papel": "principal",
+    "nome_exibicao": "xgboost + ridge · Encantado, Muçum, LJJ e chuva (principal)",
+    "horizonte_h": 12,
+    "disponivel": true,
+    "linear_usado": "RIDGE",
+    "variacao_xgb_cm": -2.8,
+    "variacao_linear_cm": 27.6,
+    "xgb_entradas_faltando": [],
+    "componentes_ml": {
+     "XGB": {
+      "variacao_cm": -2.8,
+      "entradas_faltando": []
+     }
+    },
+    "hora_modelo": "2026-12-26T07:00",
+    "hora_alvo": "2026-12-26T19:00",
+    "nivel_base_cm": 147.0,
+    "nivel_previsto_cm": 159.4,
+    "antecedencia_efetiva_h": 10.78,
+    "faixa_incerteza": {
+     "min_cm": -62,
+     "max_cm": 381,
+     "e95_cm": 221.6,
+     "situacao": "rio subindo"
+    },
+    "fora_do_treino": false,
+    "status": "ok"
+   },
+   "motivo": null,
+   "niveis": [
+    {
+     "modelo": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_PRINCIPAL__20261223",
+     "nivel_hierarquia": 1,
+     "papel": "principal",
+     "nome_exibicao": "xgboost + ridge · Encantado, Muçum, LJJ e chuva (principal)",
+     "horizonte_h": 12,
+     "disponivel": true,
+     "linear_usado": "RIDGE",
+     "variacao_xgb_cm": -2.8,
+     "variacao_linear_cm": 27.6,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XGB": {
+       "variacao_cm": -2.8,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T19:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 159.4,
+     "antecedencia_efetiva_h": 10.78,
+     "faixa_incerteza": {
+      "min_cm": -62,
+      "max_cm": 381,
+      "e95_cm": 221.6,
+      "situacao": "rio subindo"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_PRINCIPAL__20261223::XGB",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (principal)",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T19:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 144.2,
+     "antecedencia_efetiva_h": 10.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_PRINCIPAL__20261223::RIDGE",
+     "nivel_hierarquia": 1,
+     "papel": "componente",
+     "nome_exibicao": "só ridge (principal)",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T19:00",
+     "nivel_base_cm": 147.0,
+     "nivel_previsto_cm": 174.6,
+     "antecedencia_efetiva_h": 10.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_RESERVA__20261223",
+     "nivel_hierarquia": 2,
+     "papel": "reserva",
+     "nome_exibicao": "xgboost + ridge · sem a régua de Encantado (reserva)",
+     "horizonte_h": 12,
+     "disponivel": true,
+     "estacao_base": "86510000",
+     "linear_usado": "RIDGE",
+     "variacao_xgb_cm": -109.3,
+     "variacao_linear_cm": -24.0,
+     "xgb_entradas_faltando": [],
+     "componentes_ml": {
+      "XGB": {
+       "variacao_cm": -109.3,
+       "entradas_faltando": []
+      }
+     },
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T19:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 194.4,
+     "antecedencia_efetiva_h": 10.78,
+     "faixa_incerteza": {
+      "min_cm": 34,
+      "max_cm": 355,
+      "e95_cm": 160.7,
+      "situacao": "geral"
+     },
+     "fora_do_treino": false,
+     "status": "ok"
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_RESERVA__20261223::XGB",
+     "nivel_hierarquia": 2,
+     "papel": "componente",
+     "nome_exibicao": "só xgboost (reserva)",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T19:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 151.7,
+     "antecedencia_efetiva_h": 10.78,
+     "status": "ok",
+     "disponivel": true
+    },
+    {
+     "modelo": "MISTURA__ENCANTADO__12h__ALT__ENC_V1_RESERVA__20261223::RIDGE",
+     "nivel_hierarquia": 2,
+     "papel": "componente",
+     "nome_exibicao": "só ridge (reserva)",
+     "horizonte_h": 12,
+     "hora_modelo": "2026-12-26T07:00",
+     "hora_alvo": "2026-12-26T19:00",
+     "nivel_base_cm": 261.0,
+     "nivel_previsto_cm": 237.0,
+     "antecedencia_efetiva_h": 10.78,
+     "status": "ok",
+     "disponivel": true
+    }
+   ]
   }
  },
- "historico_registros": 702
+ "historico_registros": 720
 }
