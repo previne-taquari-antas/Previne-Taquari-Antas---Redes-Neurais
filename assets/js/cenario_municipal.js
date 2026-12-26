@@ -862,6 +862,7 @@
       if (b.isValid()) map.fitBounds(b, { padding: [20, 20], maxZoom: 16 });
     }
   }
+  let legendaAberta = false;
   function startDraw(kind, type) {
     if (drawer) drawer.disable();
     drawTarget = kind;
@@ -877,6 +878,14 @@
       allowIntersection: false,
       shapeOptions: { color: colors[kind] },
     });
+    // No celular, cada toque chega duas vezes: como toque, que cria o ponto, e logo depois como clique, que
+    // cai em cima do ponto recém-criado e encerrava a linha já no segundo ponto.
+    if (type === "Polyline") {
+      const { _onTouch: toque, _finishShape: encerra } = drawer;
+      let ultimo = 0;
+      drawer._onTouch = function (e) { ultimo = Date.now(); return toque.call(this, e); };
+      drawer._finishShape = function (e) { if (e?.type !== "click" || Date.now() - ultimo > 1000) encerra.call(this); };
+    }
     drawType = type;
     drawVertices = 0;
     drawCompleted = false;
@@ -887,7 +896,12 @@
     updateDrawingHelp();
     status(drawingInstruction());
     updateBlockStatus();
-    if (celular()) $("map").scrollIntoView({ behavior: "auto", block: "start" });
+    if (celular()) {
+      // aberta, a legenda cobre o mapa e engole os toques; volta a abrir quando o desenho termina
+      legendaAberta = $("mapLegend").open;
+      $("mapLegend").open = false;
+      $("map").scrollIntoView({ behavior: "auto", block: "start" });
+    }
   }
   function drawingInstruction() {
     const enough = drawVertices >= (drawType === "Polygon" ? 3 : 2);
@@ -919,6 +933,8 @@
   });
   map.on("draw:drawstop", () => {
     $("drawingHelp").hidden = true;
+    if (legendaAberta) $("mapLegend").open = true;
+    legendaAberta = false;
     document.querySelectorAll("[data-block-draw]").forEach(button => button.setAttribute("aria-pressed", "false"));
     if (!drawCompleted) status("Desenho cancelado. Nenhuma nova marca foi registrada.");
     updateBlockStatus();
@@ -1951,7 +1967,7 @@
       updateExposureDisplay();
       if (showResults(r) === false) {
         state.result = null;
-        status("Demanda não determinada: em parte da área, a página não encontrou um rio para calcular a água. Marque uma área que inclua o rio ou importe uma mancha validada.", true);
+        status(motivoSemDemanda(r.summary), true);
         return;
       }
       updateBlockedRoads();
@@ -1970,6 +1986,16 @@
         );
       }
     });
+  // Nenhuma casa na mancha e parte da área sem avaliação: não dá para dizer que ninguém precisa sair, mas diz o que se sabe.
+  function motivoSemDemanda(s) {
+    const n = (v) => Number(v || 0).toLocaleString(LOC()), sem = s.indeterminateBuildings, avaliadas = s.inAreaBuildings - sem;
+    if (s.floodCoverageLegacy || !avaliadas)
+      return "Demanda não determinada: em parte da área, a página não encontrou um rio para calcular a água. Marque uma área que inclua o rio ou importe uma mancha validada.";
+    return `Demanda não determinada: ${n(avaliadas)} edificações foram avaliadas e nenhuma fica nesta mancha. ` +
+      (sem === 1 ? "Outra, em roxo no mapa, fica num trecho sem rio conhecido e não pôde ser avaliada. Marque uma área maior, que inclua o rio desse trecho, ou teste a água mais alta."
+        : sem ? `Outras ${n(sem)}, em roxo no mapa, ficam num trecho sem rio conhecido e não puderam ser avaliadas. Marque uma área maior, que inclua o rio desse trecho, ou teste a água mais alta.`
+        : "Mas parte da área, em cinza no mapa, ficou sem avaliação. Marque uma área maior, que inclua o rio desse trecho, ou teste a água mais alta.");
+  }
   const semPonto = (r) => `Nenhum ponto de encontro a pé nesta área: não há terreno mais alto, a pelo menos ${Number(r.scenarioSnapshot.options.margin)} m da mancha, que dê para alcançar no tempo escolhido. Preveja transporte para fora, abrigo em prédio alto, ou marque uma área maior que inclua terreno alto.`;
   // Com pontos ou vagas definidos pela pessoa, o motivo pode ser outro: a comparação não se aplica.
   const poucosChegam = (r) => r.summary.required > 0 && r.summary.served < r.summary.people / 2 &&
@@ -3019,10 +3045,10 @@
   async function readTerrain(tiff, bbox, wide = null) {
     const im = await tiff.getImage(),
       keys = im.getGeoKeys();
-    if (keys.GeographicTypeGeoKey !== 4326 || keys.ProjectedCSTypeGeoKey)
-      throw Error(
-        "Use um GeoTIFF geográfico EPSG:4326. Reprojete o raster antes de importar.",
-      );
+    const ref = O.referenciaRaster(keys);
+    if (!ref) throw Error("A página não converte a referência de coordenadas deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.");
+    // relevo em UTM: o recorte é feito em metros e o resultado, passado para graus no fim
+    const noArquivo = caixa => ref.ida ? O.envolve(caixa, ref.ida) : caixa;
     if (keys.VerticalUnitsGeoKey != null && keys.VerticalUnitsGeoKey !== 9001)
       throw Error("O GeoTIFF declara uma unidade vertical diferente de metros. Converta as cotas para metros antes de importar.");
     const directory = im.getFileDirectory();
@@ -3086,7 +3112,7 @@
       ib = point
         ? [rawBox[0] - stepX/2, rawBox[1] - stepY/2, rawBox[2] - stepX/2, rawBox[3] - stepY/2]
         : rawBox,
-      b = bbox || ib,
+      b = bbox ? noArquivo(bbox) : ib,
       inter = [
         Math.max(b[0], ib[0]),
         Math.max(b[1], ib[1]),
@@ -3105,20 +3131,19 @@
         Math.min(iw, Math.ceil((e - ib[0]) / dx) + halo),
         Math.min(ih, Math.ceil((ib[3] - s) / dy) + halo),
       ];
-    let window = windowOf(inter);
+    let window = windowOf(inter), alvo = bbox;
     // a volta que couber em 2 milhões de células; com resolução muito fina, uma volta menor ou nenhuma
     if (bbox && wide) for (const part of [1, 0.6, 0.3, 0.1]) {
-      const larger = windowOf(inter.map((v, i) => i < 2
-        ? Math.max(ib[i], Math.min(v, bbox[i] + (wide[i] - bbox[i]) * part))
-        : Math.min(ib[i], Math.max(v, bbox[i] + (wide[i] - bbox[i]) * part))));
-      if ((larger[2] - larger[0]) * (larger[3] - larger[1]) <= 2000000) { window = larger; break; }
+      const volta = bbox.map((v, i) => v + (wide[i] - v) * part), maior = noArquivo(volta),
+        larger = windowOf(inter.map((v, i) => i < 2 ? Math.max(ib[i], Math.min(v, maior[i])) : Math.min(ib[i], Math.max(v, maior[i]))));
+      if ((larger[2] - larger[0]) * (larger[3] - larger[1]) <= 2000000) { window = larger; alvo = volta; break; }
     }
     const width = window[2] - window[0],
       height = window[3] - window[1],
       nodata = im.getGDALNoData();
     if (width * height > 4000000) {
       if (!bbox) return { deferred: true, originalWidth: iw, originalHeight: ih,
-        bbox: ib, rasterCRS: "EPSG:4326", rasterType: "PixelIsArea",
+        bbox: ref.volta ? O.envolve(ib, ref.volta) : ib, rasterCRS: "EPSG:4326", rasterType: "PixelIsArea",
         sourceRasterType: point ? "PixelIsPoint" : "PixelIsArea", resampling: "none" };
       throw Error("O recorte excede 4 milhões de células na resolução original. Selecione uma área de interesse menor, ou prepare um GeoTIFF com resolução explicitamente adequada ao estudo. As cotas não foram reduzidas automaticamente.");
     }
@@ -3159,18 +3184,16 @@
     });
     if (!values.some(Number.isFinite))
       throw Error("O recorte do GeoTIFF está sem cotas válidas (NoData). Selecione outra área ou importe um MDT com cobertura válida.");
+    const grade = { values, width, height, bbox: actual };
     return {
       originalWidth: iw,
       originalHeight: ih,
-      values,
-      width,
-      height,
-      bbox: actual,
+      ...(ref.ida ? { ...O.reprojetaGrade(grade, ref, alvo), sourceFileCRS: "EPSG:" + ref.codigo } : grade),
       rasterCRS: "EPSG:4326",
       rasterType: "PixelIsArea",
       sourceRasterType: point ? "PixelIsPoint" : "PixelIsArea",
       sourceAxisDirections: { x: flipX ? "west" : "east", y: flipY ? "north" : "south" },
-      resampling: "none",
+      resampling: ref.ida ? "bilinear" : "none",
       sourceElevationTransform: {scale:sampleScale,offset:sampleOffset,unit:bandUnit || null,appliedToValues:true},
     };
   }
@@ -3206,7 +3229,7 @@
         $("terrainFile").disabled = true;
         const revision = state.revision, operation = ++terrainReadOperation;
         status("Lendo o GeoTIFF por partes e preparando o recorte…");
-        const naoTiff = () => Error("Este arquivo não é um GeoTIFF que a página consiga ler. Envie o relevo em .tif, em EPSG:4326 e com alturas em metros.");
+        const naoTiff = () => Error("Este arquivo não é um GeoTIFF que a página consiga ler. Envie o relevo em .tif, em graus (EPSG:4326) ou UTM, com alturas em metros.");
         const marca = new Uint8Array(await file.slice(0, 2).arrayBuffer());
         if (!(marca[0] === 0x49 && marca[1] === 0x49 || marca[0] === 0x4d && marca[1] === 0x4d)) throw naoTiff();
         const tiff = await GeoTIFF.fromBlob(file).catch(() => { throw naoTiff(); });
@@ -3232,6 +3255,7 @@
         invalidate();
         status(t.deferred
           ? "MDT selecionado sem reduzir a resolução. Defina uma área de interesse e calcule para ler o recorte."
+          : t.sourceFileCRS ? "Terreno carregado e convertido para latitude e longitude. Revise a área e os parâmetros HAND."
           : "Terreno carregado. Revise a área e os parâmetros HAND.");
       } finally {
         $("terrainFile").disabled = false;
