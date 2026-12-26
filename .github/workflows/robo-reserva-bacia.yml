@@ -1,0 +1,85 @@
+name: Robo reserva - chuva, mapa de estacoes e meteorologia
+
+# Roda no repositorio PUBLICO (minutos de Actions gratuitos). O computador do projeto
+# publica estes dados; este robo so assume quando eles passam de 45 minutos.
+on:
+  schedule:
+    - cron: '6,21,36,51 * * * *'
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: 'Coletar e publicar mesmo com dados novos'
+        type: boolean
+        default: false
+  pull_request:
+    paths: &codigo
+      - '.github/workflows/robo-reserva-bacia.yml'
+      - 'codigo_python/10_chuvas/**'
+      - 'previne/robo/fontes_chuva_8h.py'
+      - 'scripts/*basin_station*.py'
+      - 'scripts/*weather_feed.py'
+      - 'scripts/*robo_reserva_bacia.py'
+      - 'scripts/consultas/**'
+      - 'scripts/ecmwf_direct.py'
+      - 'scripts/test_rain_observation_provenance.py'
+  push:
+    branches: [main]
+    paths: *codigo
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  testes:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Testes sem rede
+        run: >-
+          python -B -m unittest scripts.test_robo_reserva_bacia scripts.test_basin_station_forecast
+          scripts.test_basin_station_catalog scripts.test_santa_weather_feed scripts.test_rain_observation_provenance
+      - run: python -m pip install --disable-pip-version-check eccodes==2.42.0
+      - name: Coleta de verdade, sem publicar
+        run: python -B scripts/robo_reserva_bacia.py --forcar --sem-publicar
+
+  reserva:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: robo-reserva-bacia
+      cancel-in-progress: false
+    steps:
+      # A regra do repositorio so aceita push de deploy key: o robo grava via SSH com ela.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          ssh-key: ${{ secrets.ROBO_DEPLOY_KEY }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check eccodes==2.42.0
+      - name: Coletar e publicar se o dado estiver velho
+        id: reserva
+        env:
+          FORCAR: ${{ inputs.forcar && '--forcar' || '' }}
+        run: |
+          git config user.name  "previne-robo"
+          git config user.email "previne-robo@users.noreply.github.com"
+          python -B scripts/robo_reserva_bacia.py $FORCAR
+      - name: Avisar no maximo uma vez por dia se o dado parou ha mais de 6 horas
+        if: steps.reserva.outputs.parado == 'sim'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ultima=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/robo-reserva-bacia.yml/runs?status=failure&branch=main&per_page=1" --jq '.workflow_runs[0].updated_at // "2000-01-01T00:00:00Z"')
+          if [ $(( $(date +%s) - $(date -d "$ultima" +%s) )) -gt 86400 ]; then
+            echo "::error::Dado parado ha mais de 6 horas e as fontes nao responderam."; exit 1
+          fi
+          echo "::warning::Dado parado ha mais de 6 horas; aviso ja enviado hoje."
