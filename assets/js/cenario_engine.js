@@ -693,6 +693,14 @@
     }
     return wet ? "wet" : "dry";
   }
+  // floodClassAt() com índice, para mancha sem grade de cobertura: o mesmo resultado sem percorrer a camada inteira
+  // a cada ponto (uma mancha própria com milhares de polígonos levava o cálculo de 30 para 80 s).
+  function floodClassIndex(layer) {
+    if (layer?.coverage) return p => floodClassAt(layer, p);
+    if (legacyFloodCoverage(layer) || layer?.metadata?.unresolvedCells > 0) return () => "unknown";
+    const g = gradeCaixas(layer?.features || [], () => 0.05);
+    return p => g.n && g.perto(p[0], p[1], p[0], p[1]).some(f => inside(p, f.geometry)) ? "wet" : "dry";
+  }
   function floodSegmentUnknown(layer, p, q) {
     const c = layer?.coverage;
     // Sem grade, apenas HAND legado pode ser desconhecido; não é necessário consultar polígonos.
@@ -1204,6 +1212,7 @@
   function withinTimeLimit(seconds, limit) {
     return Number.isFinite(seconds) && (seconds <= limit || seconds - limit <= 1e-7);
   }
+  let filaV = new Float64Array(4096), filaNo = new Int32Array(4096);
   // t = custo (o tempo, mais caro dentro da mancha); s = tempo real a pé, em segundos.
   // Com fast, a árvore é a do menor tempo real (t continua sendo o custo desse caminho).
   function shortest(adj, start, fast = false, maxSeconds = Infinity) {
@@ -1211,23 +1220,53 @@
     const t = new Float64Array(adj.length).fill(Infinity),
       s = new Float64Array(adj.length).fill(Infinity),
       next = new Int32Array(adj.length).fill(-1),
-      h = new Heap();
+      key = fast ? s : t;
+    // Mesma fila de Heap, com valores e nós em vetores numéricos: a busca roda centenas de vezes por cálculo.
+    let size = 0;
+    function push(v, node) {
+      if (size === filaNo.length) {
+        const maisV = new Float64Array(size * 2), maisNo = new Int32Array(size * 2);
+        maisV.set(filaV); maisNo.set(filaNo); filaV = maisV; filaNo = maisNo;
+      }
+      let i = size++;
+      while (i) {
+        const p = (i - 1) >> 1;
+        if (filaV[p] <= v) break;
+        filaV[i] = filaV[p]; filaNo[i] = filaNo[p];
+        i = p;
+      }
+      filaV[i] = v; filaNo[i] = node;
+    }
     // start pode ser uma lista: distância até o mais próximo deles
     for (const i of [].concat(start)) {
       t[i] = 0;
       s[i] = 0;
-      h.push([0, i]);
+      push(0, i);
     }
-    while (h.h.length) {
-      const [v, u] = h.pop();
-      if (v !== (fast ? s : t)[u]) continue;
-      for (const [n, w, sec] of adj[u])
-        if (fast ? withinTimeLimit(s[u] + sec, maxSeconds) && s[u] + sec < s[n] : t[u] + w < t[n]) {
-          t[n] = t[u] + w;
-          s[n] = s[u] + sec;
-          next[n] = u;
-          h.push([fast ? s[n] : t[n], n]);
+    while (size) {
+      const v = filaV[0], u = filaNo[0], lastV = filaV[--size], lastNo = filaNo[size];
+      if (size) {
+        let i = 0;
+        while (i * 2 + 1 < size) {
+          let j = i * 2 + 1;
+          if (j + 1 < size && filaV[j + 1] < filaV[j]) j++;
+          if (filaV[j] >= lastV) break;
+          filaV[i] = filaV[j]; filaNo[i] = filaNo[j];
+          i = j;
         }
+        filaV[i] = lastV; filaNo[i] = lastNo;
+      }
+      if (v !== key[u]) continue;
+      const tu = t[u], su = s[u], out = adj[u];
+      for (let k = 0; k < out.length; k++) {
+        const e = out[k], n = e[0], tn = tu + e[1], sn = su + e[2];
+        if (fast ? sn < s[n] && withinTimeLimit(sn, maxSeconds) : tn < t[n]) {
+          t[n] = tn;
+          s[n] = sn;
+          next[n] = u;
+          push(fast ? sn : tn, n);
+        }
+      }
     }
     return { t, s, next };
   }
@@ -1365,8 +1404,9 @@
       minimum = o.minElevation == null || o.minElevation === "" ? null : Number(o.minElevation),
       heightAt = p => elevationAt(terrain, p),
       floodLayer = data.flood || null,
-      hazardClass = p => floodClassAt(floodLayer, p),
-      hazardUnknown = (p,q) => floodSegmentUnknown(floodLayer, p, q),
+      hazardClass = floodClassIndex(floodLayer),
+      semGrade = floodLayer?.coverage ? null : !!floodSegmentUnknown(floodLayer),
+      hazardUnknown = (p,q) => semGrade ?? floodSegmentUnknown(floodLayer, p, q),
       flood = data.flood?.features || [],
       blocks = data.blocks?.features || [],
       aoi = data.aoi?.features || [],
@@ -2040,7 +2080,7 @@
     // caminho mais rápido, mesmo passando pela mancha.
     if (hasWet && pending.size) {
       for (const d of destinations) {
-        const q = shortest(reverseAdj, d.node, true);
+        const q = shortest(reverseAdj, d.node, true, limit);
         d.quick = { s: q.s, t: q.t };
       }
       for (const d of balanced?selected.slice().sort(destinationOrder):selected) take(d);
@@ -2066,7 +2106,7 @@
         for(const c of eligible){const sec=fromOrigin.s[c.node]+b.d/speed;if(withinTimeLimit(sec,limit) && sec<seconds){best=c;seconds=sec;}}
         if(!best)continue;
         const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(reverseAdj,best.node)};
-        if(hasWet){const q=shortest(reverseAdj,best.node,true);d.quick={s:q.s,t:q.t};}
+        if(hasWet){const q=shortest(reverseAdj,best.node,true,limit);d.quick={s:q.s,t:q.t};}
         destinations.push(d);assign(d);
       }
     }
@@ -2142,7 +2182,7 @@
           if(k<0) {
             const e={...n,d:0,name:"Ponto sugerido "+(g.nodes.length+n.node+1),kind:"ponto_de_encontro",capacity:null,
               remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(reverseAdj,n.node)};
-            if(hasWet){const q=shortest(reverseAdj,n.node,true);e.quick={s:q.s,t:q.t};}
+            if(hasWet){const q=shortest(reverseAdj,n.node,true,limit);e.quick={s:q.s,t:q.t};}
             k=destinations.push(e)-1;
             times[k]=new Float64Array(count);costs[k]=new Float64Array(count);fast[k]=new Uint8Array(count);measure(e,k);
           }
@@ -2181,17 +2221,29 @@
         }
         return {owners,seconds,spent,people,total,maximum};
       }
+      // menor custo de cada casa entre os pontos que não são o dela
+      function runnerUp(set,current) {
+        const second=new Float64Array(count).fill(Infinity);
+        for(const c of set){const cost=costs[c],own=current.owners;for(let r=0;r<count;r++)if(cost[r]<second[r] && own[r]!==c)second[r]=cost[r];}
+        return second;
+      }
       function prune(set) {
         let current=evaluate(set), changed=true;
         while(changed) {
           changed=false;
-          let remove=-1, next=null;
+          let remove=-1, least=Infinity;
+          // sem o ponto c, cada casa dele vai para o segundo melhor; as outras ficam onde estão
+          const second=runnerUp(set,current);
           for(const c of set) {
             if(fixedSet.has(c))continue;
-            const trial=evaluate(set.filter(x=>x!==c));
-            if(trial.people===current.people && (!next || trial.total<next.total)) {remove=c;next=trial;}
+            let people=0,total=0;
+            for(let r=0;r<count;r++) {
+              const cost=current.owners[r]===c?second[r]:current.spent[r];
+              if(cost<Infinity){people+=weights[r];total+=weights[r]*cost;}
+            }
+            if(people===current.people && (remove<0 || total<least)) {remove=c;least=total;}
           }
-          if(remove>=0){set=set.filter(x=>x!==remove);current=next;changed=true;}
+          if(remove>=0){set=set.filter(x=>x!==remove);current=evaluate(set);changed=true;}
         }
         return set;
       }
@@ -2199,9 +2251,7 @@
         // Limite de trabalho: mantém o cálculo interativo em áreas densas.
         let budget=20000000;
         for(let pass=0;pass<4 && count;pass++) {
-          const current=evaluate(set), used=new Set(set), second=new Float64Array(count).fill(Infinity);
-          for(let r=0;r<count;r++)for(const c of set)
-            if(c!==current.owners[r] && costs[c][r]<second[r])second[r]=costs[c][r];
+          const current=evaluate(set), used=new Set(set), second=runnerUp(set,current);
           let best=null, bestTotal=current.total;
           outer:for(const out of set) {
             if(fixedSet.has(out))continue;
@@ -2446,7 +2496,7 @@
       [i,destinations.filter(d => way(d,buildings[i]))]));
     for (const d of selected) {
       if (d.assigned.some((i) => buildings[i].via === "fast"))
-        d.fast = shortest(reverseAdj, d.node, true);
+        d.fast = shortest(reverseAdj, d.node, true, limit);
       delete d.quick;
     }
     // Inspect the complete exported route, including both access connectors. Exact
