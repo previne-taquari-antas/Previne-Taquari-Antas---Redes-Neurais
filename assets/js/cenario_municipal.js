@@ -447,7 +447,7 @@
   // Camadas editáveis e bloqueios conservam seus renderizadores próprios.
   const denseRenderer = L.canvas({ padding: 0.25 });
   map.createPane("terrainPane").style.zIndex=300;
-  const fundo = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution:
       '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -465,35 +465,6 @@
         edit: { featureGroup: editable },
       }),
     );
-  // Folha impressa: o mapa toma o tamanho do papel e mostra a área inteira. Quem aproximou um trecho
-  // de dentro da área imprime esse trecho. Depois tudo volta ao que estava na tela.
-  let antesDeImprimir = null;
-  function preparaImpressao() {
-    if (antesDeImprimir) return;
-    const caixa = $("map"), vista = map.getBounds();
-    antesDeImprimir = { estilo: caixa.style.cssText, centro: map.getCenter(), zoom: map.getZoom(), legenda: $("mapLegend").open };
-    let alvo = vista;
-    try {
-      const [w, s, e, n] = caixaTrabalho(), area = L.latLngBounds([s, w], [n, e]);
-      if (!area.contains(vista)) alvo = area;
-    } catch (_) { /* sem área marcada: imprime o que está na tela */ }
-    $("mapLegend").open = true;
-    caixa.style.width = "700px";
-    caixa.style.height = "472px";
-    map.invalidateSize({ animate: false, pan: false });
-    map.fitBounds(alvo, { animate: false, padding: [6, 6] });
-  }
-  function desfazImpressao() {
-    if (!antesDeImprimir) return;
-    const { estilo, centro, zoom, legenda } = antesDeImprimir;
-    antesDeImprimir = null;
-    $("map").style.cssText = estilo;
-    $("mapLegend").open = legenda;
-    map.invalidateSize({ animate: false, pan: false });
-    map.setView(centro, zoom, { animate: false });
-  }
-  window.addEventListener("beforeprint", preparaImpressao);
-  window.addEventListener("afterprint", desfazImpressao);
   function popupText(text) {
     const span = document.createElement("span");
     span.dataset.popupPt = text;
@@ -1694,7 +1665,7 @@
           // The OSM download remains useful, but its missing coverage must stay
           // visible in the results and saved provenance after status changes.
           complementFailed=true;fonteCasas+=" · Complemento global indisponível";
-          complemento=" O complemento global não foi concluído. "+err.message;
+          complemento=" O complemento global não foi concluído: "+err.message;
         }
       }
       assertRevision(revision);
@@ -1896,11 +1867,6 @@
   $("calculate").onclick = () =>
     busy($("calculate"), async () => {
       if (drawer?.enabled()) throw Error("Conclua ou cancele o desenho antes de calcular.");
-      // calcular agora descartaria o que ainda está sendo baixado ou gerado
-      if (["osmDownload", "copernicus", "generateHand", "globalBuildingsDownload"].some(id => $(id)?.disabled)) {
-        status("A página ainda está preparando os dados desta área. Espere terminar e toque em Calcular de novo.", "aviso");
-        return;
-      }
       invalidate();
       if (!validFields()) return;
       await materializePendingTerrain();
@@ -2501,13 +2467,10 @@
         return b;
       };
     botao("Imprimir ou salvar em PDF", () => {
-      // o fundo do mapa no novo tamanho leva um instante; sem internet, imprime assim mesmo
-      preparaImpressao();
-      const inicio = Date.now(), espera = () => {
-        if (fundo.isLoading() && Date.now() - inicio < 5000) return setTimeout(espera, 150);
-        print();
-      };
-      setTimeout(espera, 300);
+      // a legenda inteira e o mapa no tamanho da folha
+      $("mapLegend").open = true;
+      map.invalidateSize();
+      setTimeout(() => print(), 300);
     });
     botao("Baixar pontos de encontro (CSV)", () => {
       try { baixaPontos(requireResult()); } catch (e) { status(e.message, true); }
@@ -2629,7 +2592,9 @@
   $("reset").onclick = () => {
     if (
       Object.keys(state.layers).length &&
-      !confirm(I.tr("Limpar o cenário atual? Baixe as predefinições antes se quiser preservá-las.", LANG))
+      !confirm(
+        "Limpar o cenário atual? Baixe as predefinições antes se quiser preservá-las.",
+      )
     )
       return;
     state.layers = {};
@@ -2856,7 +2821,7 @@
     busy($("example"), async () => {
       if (
         Object.keys(state.layers).length &&
-        !confirm(I.tr("Substituir o cenário atual pelo exemplo?", LANG))
+        !confirm("Substituir o cenário atual pelo exemplo?")
       )
         return;
       invalidate();
@@ -3014,9 +2979,7 @@
     const a = areaBox();
     return a[0] >= t.bbox[0] && a[1] >= t.bbox[1] && a[2] <= t.bbox[2] && a[3] <= t.bbox[3];
   }
-  // wide: caixa maior que se quer junto, se o arquivo tiver. A mancha precisa da volta: um rio que passa
-  // logo fora da área inunda dentro dela, e sem ele parte da área ficava sem avaliação.
-  async function readTerrain(tiff, bbox, wide = null) {
+  async function readTerrain(tiff, bbox) {
     const im = await tiff.getImage(),
       keys = im.getGeoKeys();
     if (keys.GeographicTypeGeoKey !== 4326 || keys.ProjectedCSTypeGeoKey)
@@ -3099,20 +3062,12 @@
     // native image window directly: automatic overview selection or resizing
     // would change the elevations used by the destination filter.
     const halo = bbox ? 1 : 0,
-      windowOf = ([w, s, e, n]) => [
-        Math.max(0, Math.floor((w - ib[0]) / dx) - halo),
-        Math.max(0, Math.floor((ib[3] - n) / dy) - halo),
-        Math.min(iw, Math.ceil((e - ib[0]) / dx) + halo),
-        Math.min(ih, Math.ceil((ib[3] - s) / dy) + halo),
+      window = [
+        Math.max(0, Math.floor((inter[0] - ib[0]) / dx) - halo),
+        Math.max(0, Math.floor((ib[3] - inter[3]) / dy) - halo),
+        Math.min(iw, Math.ceil((inter[2] - ib[0]) / dx) + halo),
+        Math.min(ih, Math.ceil((ib[3] - inter[1]) / dy) + halo),
       ];
-    let window = windowOf(inter);
-    // a volta que couber em 2 milhões de células; com resolução muito fina, uma volta menor ou nenhuma
-    if (bbox && wide) for (const part of [1, 0.6, 0.3, 0.1]) {
-      const larger = windowOf(inter.map((v, i) => i < 2
-        ? Math.max(ib[i], Math.min(v, bbox[i] + (wide[i] - bbox[i]) * part))
-        : Math.min(ib[i], Math.max(v, bbox[i] + (wide[i] - bbox[i]) * part))));
-      if ((larger[2] - larger[0]) * (larger[3] - larger[1]) <= 2000000) { window = larger; break; }
-    }
     const width = window[2] - window[0],
       height = window[3] - window[1],
       nodata = im.getGDALNoData();
@@ -3183,7 +3138,7 @@
     status("Lendo o recorte do MDT selecionado na resolução original…");
     const tiff = await GeoTIFF.fromBlob(file);
     let t;
-    try { t = await readTerrain(tiff, areaBox(), O.folga(areaBox())); }
+    try { t = await readTerrain(tiff, areaBox()); }
     finally { await tiff.close(); }
     assertRevision(revision);
     if (operation !== terrainReadOperation) {
@@ -3215,7 +3170,6 @@
           t = await readTerrain(
             tiff,
             state.layers.aoi?.features.length ? areaBox() : null,
-            state.layers.aoi?.features.length ? O.folga(areaBox()) : null,
           );
         } finally {
           await tiff.close();
@@ -3275,12 +3229,14 @@
           assertRevision(revision);
           const box = $("terrainInfo");
           box.replaceChildren(
-            document.createTextNode(I.tr("Leitura online indisponível nesta hospedagem. Baixe os tiles abaixo e importe o GeoTIFF; o recorte pela área será aplicado automaticamente.", LANG) + " "),
+            document.createTextNode(
+              "Leitura online indisponível nesta hospedagem. Baixe os tiles abaixo e importe o GeoTIFF; o recorte pela área será aplicado automaticamente. ",
+            ),
           );
           for (const tile of tiles) {
             const a = document.createElement("a");
             a.href = tile;
-            a.textContent = I.tr("Baixar", LANG) + " " + tile.split("/").at(-1);
+            a.textContent = "Baixar " + tile.split("/").at(-1);
             a.target = "_blank";
             a.rel = "noopener";
             box.append(document.createElement("br"), a);
@@ -3426,8 +3382,7 @@
     const terrain = terrenoGeografico(g, values);
     if (!terrain.values.some(Number.isFinite))
       throw Error("O relevo dessa área não contém cotas válidas. Importe um MDT do município ou escolha outra fonte de relevo.");
-    // mesma precisão do arquivo salvo (32 bits): enviar o relevo de volta dá o mesmo resultado
-    state.terrain = { ...terrain, values: Array.from(terrain.values, Math.fround), source: O.RELEVO_FONTE };
+    state.terrain = { ...terrain, source: O.RELEVO_FONTE };
     updateTerrain();
     invalidate();
   }
@@ -3646,32 +3601,6 @@
     $("drawingHelp"),
     $("results"),
   ];
-  // lápis, lixeira e zoom do mapa: as bibliotecas trazem os textos só em inglês
-  function ferramentasDoMapa() {
-    const t = (x) => I.tr(x, LANG), rotulo = (seletor, texto) => {
-      for (const a of $("map").querySelectorAll(seletor)) {
-        a.title = t(texto);
-        if (a.hasAttribute("aria-label")) a.setAttribute("aria-label", t(texto));
-        const leitor = a.querySelector(".sr-only");
-        if (leitor) leitor.textContent = t(texto);
-      }
-    };
-    rotulo(".leaflet-control-zoom-in", "Aproximar o mapa");
-    rotulo(".leaflet-control-zoom-out", "Afastar o mapa");
-    const e = L.drawLocal?.edit;
-    if (!e) return;
-    Object.assign(e.toolbar.buttons, { edit: t("Corrigir os desenhos"), editDisabled: t("Nenhum desenho para corrigir"),
-      remove: t("Apagar desenhos"), removeDisabled: t("Nenhum desenho para apagar") });
-    Object.assign(e.toolbar.actions, { save: { text: t("Salvar"), title: t("Salvar as alterações") },
-      cancel: { text: t("Cancelar"), title: t("Cancelar e desfazer as alterações") },
-      clearAll: { text: t("Apagar todos"), title: t("Apagar todos os desenhos") } });
-    e.handlers.edit.tooltip = { text: t("Arraste os pontos para corrigir o desenho."), subtext: t("Toque em Cancelar para desfazer.") };
-    e.handlers.remove.tooltip = { text: t("Toque no desenho que quer apagar.") };
-    L.drawLocal.draw.handlers.polyline.error = t("As linhas do desenho não podem se cruzar.");
-    const vazio = (s) => $("map").querySelector(s)?.classList.contains("leaflet-disabled");
-    rotulo(".leaflet-draw-edit-edit", vazio(".leaflet-draw-edit-edit") ? "Nenhum desenho para corrigir" : "Corrigir os desenhos");
-    rotulo(".leaflet-draw-edit-remove", vazio(".leaflet-draw-edit-remove") ? "Nenhum desenho para apagar" : "Apagar desenhos");
-  }
   function trocaIdioma(lang) {
     LANG = lang;
     try {
@@ -3705,7 +3634,6 @@
       inspection.textContent = inspection.dataset.inspectionPt.split(" · ").map(part => I.tr(part,lang)).join(" · ");
     if (count?.dataset.inspectionCount != null)
       count.textContent = I.tr("Edificações neste filtro: "+Number(count.dataset.inspectionCount).toLocaleString(LOC())+".",lang);
-    ferramentasDoMapa();
     if (L.drawLocal) {
       const h = L.drawLocal.draw.handlers;
       h.marker.tooltip.start = I.tr("Clique no mapa para registrar o ponto.", lang);

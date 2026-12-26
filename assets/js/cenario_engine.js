@@ -1602,8 +1602,6 @@
       .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
     for (const request of snapRequests) prepareSnap(request.p, request.props);
     let usableEdgeIds = [];
-    // vias que ligam as ruas no mapa e saíram só pelo bloqueio manual
-    const cutEdges = [];
     function installProjections() {
       const splitEdges = [], splitMeta = [];
       for (const [index, [a, b]] of g.edges.entries()) {
@@ -1618,7 +1616,7 @@
       adj.splice(0, adj.length, ...g.nodes.map(() => [])); available.length = 0;
       reverseAdj.splice(0, reverseAdj.length, ...g.nodes.map(() => []));
       incidence.splice(0, incidence.length, ...g.nodes.map(() => []));
-      removed = 0; unknownRemovedEdges = 0; usableEdgeIds = []; blockedEdges.length = 0; cutEdges.length = 0;
+      removed = 0; unknownRemovedEdges = 0; usableEdgeIds = []; blockedEdges.length = 0;
       for (const [index, [a, b, d]] of g.edges.entries()) {
         const p = g.nodes[a], q = g.nodes[b], unknown = hazardUnknown(p,q),
           inStudyArea = withinArea(p,q), manuallyBlocked = cruzaBloqueio(p,q);
@@ -1627,10 +1625,7 @@
         if (inStudyArea && manuallyBlocked) blockedEdges.push(index);
         if (unknown) unknownRemovedEdges++;
         if (!inStudyArea || manuallyBlocked || g.nodeMeta[a].blocked || g.nodeMeta[b].blocked || unknown ||
-          o.excludeFlood && (cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q))) {
-          if (manuallyBlocked && inStudyArea && !unknown && !g.nodeMeta[a].blocked && !g.nodeMeta[b].blocked) cutEdges.push([a,b]);
-          removed++; continue;
-        }
+          o.excludeFlood && (cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q))) { removed++; continue; }
         const sec = d / speed, cost = sec * (1 + (wetCost - 1) * wetShare(p, q, d));
         if (g.edgeMeta[index].forward !== false) {
           adj[a].push([b, cost, sec]); reverseAdj[b].push([a, cost, sec]);
@@ -1683,12 +1678,8 @@
     let {component,componentSizes}=components();
     // Casa ligada a um trecho solto do mapa que não tem, para ela, nenhum ponto possível (seco, mais alto
     // quando isso é exigido, dentro do tempo) nunca teria destino. Procura outra rua, também até o limite
-    // de acesso, de onde exista um. Sem outra, fica onde estava. Trecho separado só por um bloqueio não é
-    // falha do mapa: a casa não troca de rua por isso, senão bloquear uma via atenderia mais gente.
+    // de acesso, de onde exista um. Sem outra, fica onde estava.
     if (componentSizes.length > 1) {
-      const joined = componentSizes.map((_, i) => i),
-        piece = (id) => { while (joined[id] !== id) id = joined[id] = joined[joined[id]]; return id; };
-      for (const [a, b] of cutEdges) joined[piece(component[a])] = piece(component[b]);
       const goals = new Map(), highest = new Map();
       const goal = (node, elevation, extra) => {
         if (!goals.has(node)) goals.set(node, []);
@@ -1751,13 +1742,13 @@
         }
         if (moving.length) indexSnapEdges(usableEdgeIds);
         for (const { request, base, before } of moving) {
-          const own = piece(component[before.node]), tried = new Set();
+          const own = component[before.node], tried = new Set();
           let found = false;
           while (!found && tried.size < 40) {
             snapResults.delete(request.key);
             prepareSnap(request.p, request.props, edge => {
               const [a, b] = g.edges[edge];
-              return piece(component[a]) !== own && !tried.has(edge) && (hopeful(a, base) || hopeful(b, base));
+              return component[a] !== own && !tried.has(edge) && (hopeful(a, base) || hopeful(b, base));
             });
             const s = snapResults.get(request.key);
             if (s.node < 0) break;
