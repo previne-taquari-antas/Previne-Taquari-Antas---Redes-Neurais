@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "feed_type": "basin_overflow_research_context",
-  "generated_at_utc": "2026-12-26T08:52:24Z",
+  "generated_at_utc": "2026-12-26T09:05:05Z",
   "research_only": true,
   "official_alert": false,
   "status": "research_screening_with_explicit_data_gates",
@@ -182,7 +182,7 @@
       "current": {
         "level_cm": 286.0,
         "observed_at_utc": "2026-12-26T07:45:00Z",
-        "age_hours": 1.12,
+        "age_hours": 1.33,
         "state": "fresh",
         "source": "ANA/SGB · estação 86472600",
         "change_24h_cm": null,
@@ -197,7 +197,7 @@
           "issued_at_utc": "2026-12-26T07:00:00Z",
           "target_at_utc": "2026-12-26T09:00:00Z",
           "level_now_cm": 286.0,
-          "level_forecast_cm": 281.0,
+          "level_forecast_cm": null,
           "inputs_total": 15,
           "inputs_missing": 0,
           "input_contract": "hourly_exact_v1",
@@ -222,7 +222,7 @@
           "audit": {
             "n_total": 392,
             "n_conferidas": 387,
-            "mae_24h_cm": 10.5,
+            "mae_24h_cm": 10.6,
             "mae_ultimas_6_cm": 13.5
           }
         }
@@ -233,17 +233,17 @@
           "hours": 2,
           "model": "009_alt_STZ_2H_R09_T10-15-16_V1-5-12-17-21",
           "role": "principal",
-          "status": "ok",
-          "available": true,
-          "level_forecast_cm": 281.0,
+          "status": "indisponivel: horario-alvo da previsao ja passou; aguardando base horaria nova",
+          "available": false,
+          "level_forecast_cm": null,
           "issued_at_utc": "2026-12-26T07:00:00Z",
           "target_at_utc": "2026-12-26T09:00:00Z",
           "inputs_total": 15,
           "inputs_exact": 15,
           "inputs_missing": 0,
           "inputs_non_exact": 0,
-          "input_audit_status": "NORMAL",
-          "quality_status": "NORMAL",
+          "input_audit_status": "ATENCAO",
+          "quality_status": "BASE_DESATUALIZADA",
           "mae_24h_cm": 5.5,
           "max_error_24h_cm": 26.0
         },
@@ -252,18 +252,18 @@
           "hours": 2,
           "model": "STZ_2H_ALT_VFINAL_B_20260731",
           "role": "sombra_experimental",
-          "status": "ok",
-          "available": true,
-          "level_forecast_cm": 279.0,
+          "status": "indisponivel: horario-alvo da previsao ja passou; aguardando base horaria nova",
+          "available": false,
+          "level_forecast_cm": null,
           "issued_at_utc": "2026-12-26T07:00:00Z",
           "target_at_utc": "2026-12-26T09:00:00Z",
           "inputs_total": 15,
           "inputs_exact": 15,
           "inputs_missing": 0,
           "inputs_non_exact": 0,
-          "input_audit_status": "NORMAL",
-          "quality_status": "NORMAL",
-          "mae_24h_cm": 6.4,
+          "input_audit_status": "ATENCAO",
+          "quality_status": "BASE_DESATUALIZADA",
+          "mae_24h_cm": 6.6,
           "max_error_24h_cm": 25.0
         },
         {
@@ -271,7 +271,7 @@
           "hours": 4,
           "model": "STZ_4H_V11_CASCATA",
           "role": "principal",
-          "status": "ok",
+          "status": "ok - ultima previsao 4h emitida em 2026-12-26T05:58; aguardando entradas horarias para nova rodada",
           "available": true,
           "level_forecast_cm": 277.0,
           "issued_at_utc": "2026-12-26T07:00:00Z",
@@ -281,8 +281,8 @@
           "inputs_missing": 0,
           "inputs_non_exact": 0,
           "input_audit_status": "NORMAL",
-          "quality_status": "NORMAL",
-          "mae_24h_cm": 10.5,
+          "quality_status": "ATENCAO",
+          "mae_24h_cm": 10.6,
           "max_error_24h_cm": 43.0
         },
         {
@@ -325,14 +325,14 @@
         }
       ],
       "live_feed": {
-        "status": "ok",
+        "status": "indisponivel: horario-alvo da previsao ja passou; aguardando base horaria nova",
         "generated_at_utc": "2026-12-26T07:00:00Z",
-        "consulted_at_utc": "2026-12-26T08:49:20Z",
+        "consulted_at_utc": "2026-12-26T09:02:00Z",
         "age_hours": 0.05,
         "state": "fresh"
       },
       "forecast": {
-        "generated_at_utc": "2026-12-26T08:52:11Z",
+        "generated_at_utc": "2026-12-26T09:04:52Z",
         "age_hours": 0.0,
         "state": "current_window",
         "provider": "ECMWF IFS via Open-Meteo; ECMWF Open Data direto para auditoria",
@@ -344,12 +344,12 @@
         {
           "hours": 24,
           "rain": {
-            "point_mm": 15.62,
-            "basin_mean_mm": 8.87,
-            "basin_max_mm": 11.5,
+            "point_mm": 16.02,
+            "basin_mean_mm": 9.22,
+            "basin_max_mm": 11.7,
             "headwater": {
-              "mean_mm": 8.87,
-              "max_mm": 11.5,
+              "mean_mm": 9.22,
+              "max_mm": 11.7,
               "status": "upstream_monitoring_grid_proxy",
               "source": "ECMWF IFS unique cells associated with upstream monitoring points",
               "independent_for_station": true,
@@ -359,7 +359,7 @@
             "method": "média simples e máximo de células IFS únicas associadas a pontos monitorados a montante"
           },
           "soil": {
-            "model_m3m3": 0.484,
+            "model_m3m3": 0.486,
             "status": "modeled_proxy",
             "local_observation": false
           },
@@ -368,7 +368,7 @@
             "decision": null,
             "source": "NOAA NODD / GEFS",
             "generated_at_utc": "2026-08-27T12:30:06.236870+00:00",
-            "age_hours": 2900.37,
+            "age_hours": 2900.58,
             "state": "stale",
             "calibration_status": "calibrated_for_declared_source",
             "usable_as_current_probability": false,
@@ -408,7 +408,7 @@
             "decision": null,
             "source": "NOAA NODD / GEFS",
             "generated_at_utc": "2026-08-27T12:30:06.236870+00:00",
-            "age_hours": 2900.37,
+            "age_hours": 2900.58,
             "state": "stale",
             "calibration_status": "calibrated_for_declared_source",
             "usable_as_current_probability": false,
@@ -424,12 +424,12 @@
         {
           "hours": 72,
           "rain": {
-            "point_mm": 28.35,
-            "basin_mean_mm": 24.2,
-            "basin_max_mm": 26.51,
+            "point_mm": 28.38,
+            "basin_mean_mm": 24.23,
+            "basin_max_mm": 26.58,
             "headwater": {
-              "mean_mm": 24.2,
-              "max_mm": 26.51,
+              "mean_mm": 24.23,
+              "max_mm": 26.58,
               "status": "upstream_monitoring_grid_proxy",
               "source": "ECMWF IFS unique cells associated with upstream monitoring points",
               "independent_for_station": true,
@@ -448,7 +448,7 @@
             "decision": null,
             "source": "NOAA NODD / GEFS",
             "generated_at_utc": "2026-08-27T12:30:06.236870+00:00",
-            "age_hours": 2900.37,
+            "age_hours": 2900.58,
             "state": "stale",
             "calibration_status": "calibrated_for_declared_source",
             "usable_as_current_probability": false,
@@ -464,12 +464,12 @@
         {
           "hours": 120,
           "rain": {
-            "point_mm": 56.6,
-            "basin_mean_mm": 52.76,
-            "basin_max_mm": 62.85,
+            "point_mm": 57.9,
+            "basin_mean_mm": 54.12,
+            "basin_max_mm": 64.95,
             "headwater": {
-              "mean_mm": 52.76,
-              "max_mm": 62.85,
+              "mean_mm": 54.12,
+              "max_mm": 64.95,
               "status": "upstream_monitoring_grid_proxy",
               "source": "ECMWF IFS unique cells associated with upstream monitoring points",
               "independent_for_station": true,
@@ -479,7 +479,7 @@
             "method": "média simples e máximo de células IFS únicas associadas a pontos monitorados a montante"
           },
           "soil": {
-            "model_m3m3": 0.49,
+            "model_m3m3": 0.491,
             "status": "modeled_proxy",
             "local_observation": false
           },
@@ -488,7 +488,7 @@
             "decision": null,
             "source": "NOAA NODD / GEFS",
             "generated_at_utc": "2026-08-27T12:30:06.236870+00:00",
-            "age_hours": 2900.37,
+            "age_hours": 2900.58,
             "state": "stale",
             "calibration_status": "calibrated_for_declared_source",
             "usable_as_current_probability": false,
@@ -505,11 +505,11 @@
           "hours": 168,
           "rain": {
             "point_mm": 67.41,
-            "basin_mean_mm": 88.45,
-            "basin_max_mm": 97.43,
+            "basin_mean_mm": 88.48,
+            "basin_max_mm": 97.53,
             "headwater": {
-              "mean_mm": 88.45,
-              "max_mm": 97.43,
+              "mean_mm": 88.48,
+              "max_mm": 97.53,
               "status": "upstream_monitoring_grid_proxy",
               "source": "ECMWF IFS unique cells associated with upstream monitoring points",
               "independent_for_station": true,
@@ -528,7 +528,7 @@
             "decision": null,
             "source": "NOAA NODD / GEFS",
             "generated_at_utc": "2026-08-27T12:30:06.236870+00:00",
-            "age_hours": 2900.37,
+            "age_hours": 2900.58,
             "state": "stale",
             "calibration_status": "calibrated_for_declared_source",
             "usable_as_current_probability": false,
@@ -612,15 +612,17 @@
       "quality": {
         "status": "DEGRADED",
         "flags": [
+          "live_short_forecast_incomplete",
+          "live_model_quality_attention",
           "upstream_monitoring_grid_proxy_not_hydrologic_mask",
           "no_local_soil_sensor"
         ],
         "source_hashes": {
-          "weather": "38711bb9d7b7751aeaf72f7a23b532d4047bbe6ab0d07491a31c33ad91920dd0",
-          "pattern": "9d7514f9c6a485b5443e902318744531ddb268c5e68da3715bceea5cda112579",
+          "weather": "4277aed10027359e8c5215a9c7463813d3ca8fc5d022b841da58289e4c838223",
+          "pattern": "a485491cf352dd2ac1f6fb9417845aebdabe8dae20ba70eb51314fa99ef72106",
           "probability": "d8a03619d0f3ce947124287eb9cbb42308e90d46e96fec5da0a68a544d7a8607",
-          "binary": "32bab5677efceb47c17a86c8086f684cf6f56afe8590c6fe0a4f3636526f765a",
-          "live": "68df4936a4face474f2ffcc4160d987280b20733acfa7fae8323e5b889643bc0"
+          "binary": "68194a97713a094e2142dd04e40bc075c60d5176cc49777a73800d17166664a0",
+          "live": "0427baf1047ecd1a2b4a9c1282cc802b2ee9967db8f365ee71582a773cd09ee3"
         }
       },
       "sources": {
@@ -640,9 +642,9 @@
       },
       "threshold_cm": 1800,
       "current": {
-        "level_cm": 268.0,
-        "observed_at_utc": "2026-12-26T08:15:00Z",
-        "age_hours": 0.62,
+        "level_cm": 267.0,
+        "observed_at_utc": "2026-12-26T08:30:00Z",
+        "age_hours": 0.58,
         "state": "fresh",
         "source": "ANA/SGB · estação 86510000",
         "change_24h_cm": null,
@@ -656,15 +658,15 @@
           "version": "V001",
           "issued_at_utc": "2026-12-26T07:00:00Z",
           "target_at_utc": "2026-12-26T09:00:00Z",
-          "level_now_cm": 268.0,
-          "level_forecast_cm": 252.0,
+          "level_now_cm": 267.0,
+          "level_forecast_cm": null,
           "inputs_total": 14,
           "inputs_missing": 0,
           "input_contract": "hourly_exact_v1",
           "audit": {
             "n_total": 286,
             "n_conferidas": 285,
-            "mae_24h_cm": 10.3,
+            "mae_24h_cm": 10.4,
             "mae_ultimas_6_cm": 25.0
           }
         },
@@ -674,7 +676,7 @@
           "version": "q59_rank2",
           "issued_at_utc": "2026-12-26T08:00:00Z",
           "target_at_utc": "2026-12-26T12:00:00Z",
-          "level_now_cm": 268.0,
+          "level_now_cm": 267.0,
           "level_forecast_cm": null,
           "inputs_total": 15,
           "inputs_missing": 0,
@@ -682,7 +684,7 @@
           "audit": {
             "n_total": 304,
             "n_conferidas": 300,
-            "mae_24h_cm": 38.1,
+            "mae_24h_cm": 34.6,
             "mae_ultimas_6_cm": 81.3
           }
         }
@@ -693,18 +695,18 @@
           "hours": 2,
           "model": "MUC_H2_ALT_V001_14IN_29NH_20260827",
           "role": "principal",
-          "status": "ok - atencao: base da RNA 1.8h anterior a telemetria recente; aguardando conjunto completo de entradas na mesma hora cheia",
-          "available": true,
-          "level_forecast_cm": 252.0,
+          "status": "base desatualizada (2026-12-26T04:00): antecedência efetiva -0.0 h abaixo do mínimo de 0.0 h; previsão não publicada",
+          "available": false,
+          "level_forecast_cm": null,
           "issued_at_utc": "2026-12-26T07:00:00Z",
           "target_at_utc": "2026-12-26T09:00:00Z",
           "inputs_total": 14,
           "inputs_exact": 14,
           "inputs_missing": 0,
           "inputs_non_exact": 0,
-          "input_audit_status": "NORMAL",
+          "input_audit_status": "ATENCAO",
           "quality_status": "NORMAL",
-          "mae_24h_cm": 10.3,
+          "mae_24h_cm": 10.4,
           "max_error_24h_cm": 58.0
         },
         {
@@ -723,7 +725,7 @@
           "inputs_non_exact": 0,
           "input_audit_status": "NORMAL",
           "quality_status": "ATENCAO",
-          "mae_24h_cm": 38.1,
+          "mae_24h_cm": 34.6,
           "max_error_24h_cm": 161.0
         },
         {
@@ -742,7 +744,7 @@
           "inputs_non_exact": 0,
           "input_audit_status": "NORMAL",
           "quality_status": "ATENCAO",
-          "mae_24h_cm": 68.1,
+          "mae_24h_cm": 66.3,
           "max_error_24h_cm": 156.0
         },
         {
@@ -761,19 +763,19 @@
           "inputs_non_exact": 0,
           "input_audit_status": "NORMAL",
           "quality_status": "ATENCAO",
-          "mae_24h_cm": 58.0,
+          "mae_24h_cm": 58.4,
           "max_error_24h_cm": 154.0
         }
       ],
       "live_feed": {
-        "status": "ok - atencao: base da RNA 1.8h anterior a telemetria recente; aguardando conjunto completo de entradas na mesma hora cheia",
+        "status": "base desatualizada (2026-12-26T04:00): antecedência efetiva -0.0 h abaixo do mínimo de 0.0 h; previsão não publicada",
         "generated_at_utc": "2026-12-26T07:00:00Z",
-        "consulted_at_utc": "2026-12-26T08:46:21Z",
-        "age_hours": 0.1,
+        "consulted_at_utc": "2026-12-26T09:00:12Z",
+        "age_hours": 0.08,
         "state": "fresh"
       },
       "forecast": {
-        "generated_at_utc": "2026-12-26T08:50:55Z",
+        "generated_at_utc": "2026-12-26T09:03:46Z",
         "age_hours": 0.02,
         "state": "current_window",
         "provider": "ECMWF IFS via Open-Meteo",
@@ -787,12 +789,12 @@
           "rain": {
             "point_mm": 6.84,
             "ifs_direct_mm": 6.84,
-            "ifs_openmeteo_mm": 15.6,
+            "ifs_openmeteo_mm": 16.0,
             "ifs_proxy_mm": 41.24,
             "gefs_proxy_mm": 19.3,
             "headwater": {
-              "mean_mm": 8.87,
-              "max_mm": 11.5,
+              "mean_mm": 9.22,
+              "max_mm": 11.7,
               "status": "shared_santa_reference",
               "source": "shared upstream monitoring-grid proxy; not an independent Muçum catchment",
               "independent_for_station": false,
@@ -802,7 +804,7 @@
             "method": "ponto Muçum + proxy compartilhada de células ligadas a pontos monitorados a montante; sem máscara independente"
           },
           "soil": {
-            "model_m3m3": 0.484,
+            "model_m3m3": 0.486,
             "status": "modeled_proxy",
             "local_observation": false
           },
@@ -811,7 +813,7 @@
             "decision": null,
             "source": "NOAA GEFS/NODD same-cell spatial proxy",
             "generated_at_utc": "2026-08-25T14:31:46.621445+00:00",
-            "age_hours": 2946.34,
+            "age_hours": 2946.56,
             "state": "stale",
             "calibration_status": "experimental_uncalibrated",
             "usable_as_current_probability": false,
@@ -853,7 +855,7 @@
             "decision": null,
             "source": "NOAA GEFS/NODD same-cell spatial proxy",
             "generated_at_utc": "2026-08-25T14:31:46.621445+00:00",
-            "age_hours": 2946.34,
+            "age_hours": 2946.56,
             "state": "stale",
             "calibration_status": "experimental_uncalibrated",
             "usable_as_current_probability": false,
@@ -875,8 +877,8 @@
             "ifs_proxy_mm": 60.46,
             "gefs_proxy_mm": 34.5,
             "headwater": {
-              "mean_mm": 24.2,
-              "max_mm": 26.51,
+              "mean_mm": 24.23,
+              "max_mm": 26.58,
               "status": "shared_santa_reference",
               "source": "shared upstream monitoring-grid proxy; not an independent Muçum catchment",
               "independent_for_station": false,
@@ -895,7 +897,7 @@
             "decision": null,
             "source": "NOAA GEFS/NODD same-cell spatial proxy",
             "generated_at_utc": "2026-08-25T14:31:46.621445+00:00",
-            "age_hours": 2946.34,
+            "age_hours": 2946.56,
             "state": "stale",
             "calibration_status": "experimental_uncalibrated",
             "usable_as_current_probability": false,
@@ -913,12 +915,12 @@
           "rain": {
             "point_mm": 42.24,
             "ifs_direct_mm": 42.24,
-            "ifs_openmeteo_mm": 56.6,
+            "ifs_openmeteo_mm": 57.9,
             "ifs_proxy_mm": 66.93,
             "gefs_proxy_mm": 45.6,
             "headwater": {
-              "mean_mm": 52.76,
-              "max_mm": 62.85,
+              "mean_mm": 54.12,
+              "max_mm": 64.95,
               "status": "shared_santa_reference",
               "source": "shared upstream monitoring-grid proxy; not an independent Muçum catchment",
               "independent_for_station": false,
@@ -928,7 +930,7 @@
             "method": "ponto Muçum + proxy compartilhada de células ligadas a pontos monitorados a montante; sem máscara independente"
           },
           "soil": {
-            "model_m3m3": 0.49,
+            "model_m3m3": 0.491,
             "status": "modeled_proxy",
             "local_observation": false
           },
@@ -937,7 +939,7 @@
             "decision": null,
             "source": "NOAA GEFS/NODD same-cell spatial proxy",
             "generated_at_utc": "2026-08-25T14:31:46.621445+00:00",
-            "age_hours": 2946.34,
+            "age_hours": 2946.56,
             "state": "stale",
             "calibration_status": "experimental_uncalibrated",
             "usable_as_current_probability": false,
@@ -959,8 +961,8 @@
             "ifs_proxy_mm": 80.37,
             "gefs_proxy_mm": 55.5,
             "headwater": {
-              "mean_mm": 88.45,
-              "max_mm": 97.43,
+              "mean_mm": 88.48,
+              "max_mm": 97.53,
               "status": "shared_santa_reference",
               "source": "shared upstream monitoring-grid proxy; not an independent Muçum catchment",
               "independent_for_station": false,
@@ -979,7 +981,7 @@
             "decision": null,
             "source": "NOAA GEFS/NODD same-cell spatial proxy",
             "generated_at_utc": "2026-08-25T14:31:46.621445+00:00",
-            "age_hours": 2946.34,
+            "age_hours": 2946.56,
             "state": "stale",
             "calibration_status": "experimental_uncalibrated",
             "usable_as_current_probability": false,
@@ -1060,11 +1062,11 @@
           "no_local_soil_sensor"
         ],
         "source_hashes": {
-          "weather": "5103efa3fb21e8c04dd441b13dcda55808dbefa76d098765693523d2fd2997c5",
-          "pattern": "7f9a9f3955f51f45179fc3807fa641b55c1edaaad93ec6581946e090aefc6b00",
+          "weather": "75359061add2ebef6238d2e398854738d2bfd906322d83f4cffea07323d068da",
+          "pattern": "ef31b573d3276d8058271bbbe8296bfb262e79bbb7c84931c5e7b08fba6eab93",
           "probability": "ce9780b6c6bc23ff903f42da102233155d1627af220d7c1d376df631094c0ce0",
-          "binary": "ced127d6292804ed89d08630accdc02d47a177995c46d0df02cc30f5aa751277",
-          "live": "dd190631d56199eb7498b1bd9426d80481dafab93e0bcafba7edabf6206c0f4b"
+          "binary": "6ced00cf378c83a5fe978dabd7d11e1003980a4a925e01cfbf1bd71d6197f31b",
+          "live": "a71bf3489076e152535f55e1992a433d5f64071904009352f374c39657d58872"
         }
       },
       "sources": {
