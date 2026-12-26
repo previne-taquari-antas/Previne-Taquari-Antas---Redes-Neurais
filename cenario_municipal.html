@@ -528,7 +528,8 @@
         outline: 3px solid #d39113;
         outline-offset: 2px;
       }
-      @media (max-width: 800px) {
+      /* só na tela: na folha impressa a tabela fica em linhas */
+      @media screen and (max-width: 800px) {
         main {
           display: flex;
           flex-direction: column;
@@ -641,19 +642,32 @@
           background: #fff !important;
         }
         .map-shell {
-          height: 125mm;
+          height: auto;
           break-inside: avoid;
         }
         #map {
-          height: 125mm !important;
+          width: 700px !important;
+          max-width: 100%;
+          height: 472px !important;
           min-height: 0 !important;
         }
+        /* a legenda vai embaixo do mapa, sem cobrir os pontos */
         .map-note {
           display: block !important;
+          position: static;
+          background: #fff;
           font-size: 9px;
         }
         .map-note span {
           display: inline-block !important;
+        }
+        /* as opções de quantidade de locais saem como texto */
+        #results .point-option button {
+          display: inline !important;
+          padding: 0;
+          border: 0;
+          background: none;
+          color: inherit;
         }
         #results {
           border: 0;
@@ -879,7 +893,8 @@
             </button>
             <p class="muted">
               Funciona em qualquer lugar do mundo, para a área de interesse da
-              etapa 1 (até 20 km²). O OpenStreetMap é feito por voluntários:
+              etapa 1 (até 300 km²). Em áreas maiores, o download pode demorar mais.
+              O OpenStreetMap é feito por voluntários:
               pode faltar rua ou casa; confira no mapa. Se o município tem bases
               próprias, importe abaixo; elas substituem as baixadas.
             </p>
