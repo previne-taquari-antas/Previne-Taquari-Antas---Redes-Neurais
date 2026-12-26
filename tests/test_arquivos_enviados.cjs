@@ -148,3 +148,13 @@ test("partes soltas do Shapefile viram um arquivo só", async () => {
   A.deepEqual([...new Uint8Array(await z.arrayBuffer()).slice(0, 4)], [0x50, 0x4b, 3, 4]);
   const so = f("a.geojson"); A.equal(await O.umArquivo([so]), so);
 });
+
+test("referência que a página não converte é recusada; camadas com outro nome ficam de fora", async () => {
+  for (const g of ["SRID=4267;POINT (-74 40)", "0101000020AB100000" + "00".repeat(16)]) await A.rejects(le(`nome;geom\na;"${g}"`, "a.csv", "destinations"), /não converte com segurança/);
+  const v = await le(`geom;name\nPOINT EMPTY;vazio\nPOINT (${X} ${Y});certo`, "a.csv", "destinations"); A.equal(v.data.features.length, 1); A.equal(v.semCoordenada, 1);
+  const q = (a, horario) => { const r = [[a, a], [a, 1 - a], [1 - a, 1 - a], [1 - a, a], [a, a]].map(([x, y]) => [X + x / 100, Y + y / 100]); return horario ? r : r.reverse(); };
+  const ilha = await le({ geometryType: "esriGeometryPolygon", spatialReference: { wkid: 4326 }, features: [{ attributes: {}, geometry: { rings: [q(0, true), q(0.1, false), q(0.2, true), q(0.3, false)] } }] }, "a.json", "flood");
+  A.deepEqual(ilha.data.features[0].geometry.coordinates.map((p) => p.length), [2, 2]);
+  const linha = (y) => [[X, y], [X + 0.01, y]], topo = { type: "Topology", arcs: [linha(Y), linha(Y + 0.001)], objects: { ruas: { type: "LineString", arcs: [0] }, rios: { type: "LineString", arcs: [1] } } };
+  const t = await le(topo, "a.topojson", "roads"); A.equal(t.data.features.length, 1); A.deepEqual(t.camadas, { lidas: ["ruas"], deixadas: ["rios"] });
+});
