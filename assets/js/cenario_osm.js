@@ -434,7 +434,7 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
-  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, Shapefile em ZIP, KML ou KMZ (Google Earth), GPX ou planilha (Excel ou CSV) com latitude e longitude.";
+  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, KML ou KMZ (Google Earth), GPX ou planilha (Excel ou CSV) com latitude e longitude.";
   const XML_LOCAL = (no, nome) => [...no.children].filter(x => x.localName === nome);
   // UTF-8 (com ou sem marca), UTF-16 com marca e, se não for UTF-8 válido, a codificação antiga do Windows.
   function textoDe(bytes) {
@@ -635,8 +635,20 @@
     return deLinhas(linhas.shift() || [],linhas);
   }
   const colunasLatLon = cab => [["latitude","lat","latitud","y"],["longitude","lon","long","lng","longitud","x"]].map(nomes => cab.findIndex(c => nomes.includes(c)));
+  const colunaWKT = cab => cab.findIndex(c => /^(wkt|wkt_geom|geom_wkt|geometry|geometria|geom|the_geom|wkb_geometry)$/.test(c));
   function deLinhas(cabeca, linhas) {
-    const cab = cabeca.map(semAcento), [la,lo] = colunasLatLon(cab);
+    const cab = cabeca.map(semAcento), [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), exemplo = wk >= 0 && linhas.find(l => (l[wk] ?? "").trim());
+    if (exemplo && deWKT(exemplo[wk])) {
+      const saida = []; let semCoordenada = 0;
+      for (const l of linhas) {
+        const geometry = deWKT(l[wk]), props = {};
+        if (!geometry) { semCoordenada++; continue; }
+        cab.forEach((c,i) => { const v = i === wk || !c ? "" : (l[i] ?? "").trim(); if (v !== "") props[c] = v; });
+        for (const c in CSV_CAMPOS) if (c in props) props[CSV_CAMPOS[c]] ??= props[c];
+        saida.push({type:"Feature",properties:props,geometry});
+      }
+      return {data:{type:"FeatureCollection",features:saida,desenhos:true},semCoordenada};
+    }
     if (la < 0 || lo < 0) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
     const saida = []; let semCoordenada = 0;
     for (const l of linhas) {
@@ -714,7 +726,7 @@
       }));
     }
     for (const linhas of abas) {
-      const i = linhas.slice(0,30).findIndex(l => colunasLatLon(l.map(semAcento)).every(c => c >= 0));
+      const i = linhas.slice(0,30).findIndex(l => { const c = l.map(semAcento); return colunasLatLon(c).every(x => x >= 0) || colunaWKT(c) >= 0; });
       if (i >= 0) return deLinhas(linhas[i],linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")));
     }
     throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes no cabeçalho.");
@@ -805,8 +817,220 @@
     const grande = forca || vertices > (kind === "buildings" ? 2000000 : 500000) || data.features.length > 60000;
     return grande && dentro.length < data.features.length ? {data:{...data,features:dentro},longe:data.features.length-dentro.length} : {data,longe:0};
   }
+  // ---- GeoPackage (QGIS): banco SQLite lido direto dos bytes, só as tabelas de camadas vetoriais ----
+  const RUIM_GPKG = "O GeoPackage está incompleto ou com erro. Feche o projeto no QGIS, exporte a camada de novo e envie outra vez.";
+  function abreSQLite(b) {
+    const v = new DataView(b.buffer,b.byteOffset,b.byteLength), pagina = v.getUint16(16) === 1 ? 65536 : v.getUint16(16), util = pagina-b[20],
+      texto = new TextDecoder(["utf-8","utf-8","utf-16le","utf-16be"][v.getUint32(56)] || "utf-8");
+    if (pagina < 512) throw Error(RUIM_GPKG);
+    const varint = p => { let x = 0; for (let i=0;i<8;i++) { x = x*128+(b[p+i]&127); if (b[p+i] < 128) return [x,p+i+1]; } return [x*256+b[p+8],p+9]; };
+    const valor = (d,w,t,p) => t === 0 ? [null,p] : t === 8 || t === 9 ? [t-8,p] : t === 7 ? [w.getFloat64(p),p+8] : t === 6 ? [Number(w.getBigInt64(p)),p+8]
+      : t === 5 ? [w.getInt16(p)*2**32+w.getUint32(p+2),p+6] : t === 4 ? [w.getInt32(p),p+4] : t === 3 ? [w.getInt8(p)*65536+w.getUint16(p+1),p+3]
+      : t === 2 ? [w.getInt16(p),p+2] : t === 1 ? [w.getInt8(p),p+1]
+      : t % 2 ? [texto.decode(d.subarray(p,p+(t-13)/2)),p+(t-13)/2] : [d.subarray(p,p+(t-12)/2),p+(t-12)/2];
+    // Percorre a árvore da tabela e devolve cada linha: (número da linha, valores).
+    function* linhas(raiz) {
+      const pilha = [raiz], vistas = new Set();
+      while (pilha.length) {
+        const n = pilha.pop(), ini = (n-1)*pagina, h = n === 1 ? ini+100 : ini, tipo = b[h];
+        if (vistas.has(n) || n < 1 || ini+pagina > b.length || tipo !== 5 && tipo !== 13) throw Error(RUIM_GPKG);
+        vistas.add(n);
+        const total = v.getUint16(h+3), cel = i => ini+v.getUint16(h+(tipo === 5 ? 12 : 8)+2*i);
+        if (tipo === 5) { pilha.push(v.getUint32(h+8)); for (let i=total-1;i>=0;i--) pilha.push(v.getUint32(cel(i))); continue; }
+        for (let i=0;i<total;i++) {
+          let [tam,p] = varint(cel(i)), id; [id,p] = varint(p);
+          const max = util-35, min = Math.floor((util-12)*32/255)-23, k = min+(tam-min)%(util-4), aqui = tam <= max ? tam : k <= max ? k : min;
+          let d = b.subarray(p,p+aqui);
+          if (aqui < tam) {
+            if (tam > b.length) throw Error(RUIM_GPKG);
+            const tudo = new Uint8Array(tam); tudo.set(d); let feito = aqui, prox = v.getUint32(p+aqui);
+            while (feito < tam) {
+              if (!prox) throw Error(RUIM_GPKG);
+              const q = (prox-1)*pagina, parte = b.subarray(q+4,q+4+Math.min(util-4,tam-feito));
+              if (!parte.length) throw Error(RUIM_GPKG);
+              tudo.set(parte,feito); feito += parte.length; prox = v.getUint32(q);
+            }
+            d = tudo;
+          }
+          const w = new DataView(d.buffer,d.byteOffset,d.byteLength), le = q => { let x = 0; for (let j=0;j<9;j++) { x = x*128+(d[q+j]&127); if (d[q+j] < 128) return [x,q+j+1]; } throw Error(RUIM_GPKG); };
+          let [cab,c] = le(0), corpo = cab; const linha = [];
+          while (c < cab) { let t; [t,c] = le(c); let x; [x,corpo] = valor(d,w,t,corpo); linha.push(x); }
+          yield [id,linha];
+        }
+      }
+    }
+    // Nomes das colunas a partir do CREATE TABLE; a chave inteira não fica na linha, é o número dela.
+    function colunas(sql) {
+      const partes = []; let nivel = 0, aspas = "", atual = "";
+      for (const c of sql.slice(sql.indexOf("(")+1,sql.lastIndexOf(")"))) {
+        if (aspas) { if (c === aspas) aspas = ""; }
+        else if (c === '"' || c === "'" || c === "`") aspas = c; else if (c === "[") aspas = "]";
+        else if (c === "(") nivel++; else if (c === ")") nivel--;
+        if (c === "," && !nivel && !aspas) { partes.push(atual); atual = ""; } else atual += c;
+      }
+      return [...partes,atual].map(x => x.trim()).filter(x => x && !/^(constraint|primary\s+key|unique|foreign\s+key|check)\b/i.test(x))
+        .map(x => { const m = /^(?:"((?:[^"]|"")*)"|`([^`]*)`|\[([^\]]*)\]|'([^']*)'|([^\s(]+))/.exec(x); return {nome:(m[1]?.replace(/""/g,'"') ?? m[2] ?? m[3] ?? m[4] ?? m[5]),chave:/\binteger\b[^,]*\bprimary\s+key\b/i.test(x)}; });
+    }
+    const tabelas = new Map();
+    for (const [,l] of linhas(1)) if (l[0] === "table" && l[3]) tabelas.set(String(l[1]).toLowerCase(),{raiz:l[3],sql:l[4]});
+    return function* (nome) {
+      const t = tabelas.get(nome.toLowerCase()); if (!t) return;
+      const cols = colunas(t.sql);
+      for (const [id,l] of linhas(t.raiz)) yield Object.fromEntries(cols.map((c,i) => [c.nome,c.chave ? l[i] ?? id : l[i] ?? null]));
+    };
+  }
+  // Geometria binária (WKB e EWKB), com ou sem altitude; a altitude é ignorada.
+  function deWKB(b) {
+    const v = new DataView(b.buffer,b.byteOffset,b.byteLength); let p = 0;
+    const NOMES = [,"Point","LineString","Polygon","MultiPoint","MultiLineString","MultiPolygon","GeometryCollection"];
+    function geo() {
+      const le = v.getUint8(p) === 1; let t = v.getUint32(p+1,le), dim = 2, srid = null; p += 5;
+      if (t & 0x80000000) dim++; if (t & 0x40000000) dim++;
+      if (t & 0x20000000) { srid = v.getUint32(p,le); p += 4; }
+      t &= 0x1fffffff;
+      if (t >= 1000) { dim += t >= 3000 ? 2 : 1; t %= 1000; }
+      const n = () => { const x = v.getUint32(p,le); p += 4; if (x > b.length) throw RangeError(); return x; },
+        ponto = () => { const c = [v.getFloat64(p,le),v.getFloat64(p+8,le)]; p += 8*dim; return c; },
+        lista = f => { const r = []; for (let i=n();i>0;i--) r.push(f()); return r; };
+      let g;
+      if (t === 1) { const c = ponto(); g = c.every(Number.isFinite) ? {type:"Point",coordinates:c} : null; }
+      else if (t === 2) g = {type:"LineString",coordinates:lista(ponto)};
+      else if (t === 3) g = {type:"Polygon",coordinates:lista(() => lista(ponto))};
+      else if (t >= 4 && t <= 6) g = {type:NOMES[t],coordinates:lista(geo).filter(Boolean).map(x => x.coordinates)};
+      else if (t === 7) g = {type:NOMES[t],geometries:lista(geo).filter(Boolean)};
+      else throw Error("A camada tem curvas (arcos), que a página não lê. No QGIS, exporte de novo em GeoJSON e envie outra vez.");
+      if (g?.type !== "Point" && !(g?.coordinates || g?.geometries)?.length) g = null;
+      if (srid && g) g.srid = srid;
+      return g;
+    }
+    return geo();
+  }
+  // Várias camadas no mesmo arquivo: sai a que pelo nome é outra coisa (rio não vira rua). Se todas saírem, ficam todas.
+  const NOMES_CAMADA = {roads:"rua|via|viari|rodov|estrad|lograd|eixo|trecho|arruament|road|street|highway|calle|camino|carret|vial",
+    buildings:"edif|constru|build|casa|house|lote|imove|predio|domicil|footprint",flood:"inund|mancha|flood|alag|cheia",
+    aoi:"limite|perimetr|municip|bound|aoi",destinations:"abrig|encontro|shelter|refug|alberg|destin|meeting",blocks:"bloq|obstru|interdi|block|barreira",
+    eligible:"eleg|permitid|candidat|eligib",outras:"rio|river|hidro|hydro|dren|arroio|stream|sanga|curso|waterway|curva|contour|ferrov|rail"};
+  function escolheCamadas(camadas, kind) {
+    const tem = (nome,lista) => semAcento(nome).split("_").some(t => new RegExp("^(?:"+lista+")").test(t)),
+      ficam = camadas.filter(c => tem(c.nome,NOMES_CAMADA[kind] || "$^") || !Object.keys(NOMES_CAMADA).some(k => k !== kind && tem(c.nome,NOMES_CAMADA[k])));
+    return ficam.length ? ficam : camadas;
+  }
+  const soNomes = (escolhidas, todas) => todas.length > 1 ? {lidas:escolhidas.map(c => c.nome),deixadas:todas.filter(c => !escolhidas.includes(c)).map(c => c.nome)} : null;
+  async function deGeoPackage(bytes, kind, lerShape) {
+    try {
+      const le = abreSQLite(bytes), geo = new Map([...le("gpkg_geometry_columns")].map(g => [String(g.table_name).toLowerCase(),g])),
+        todas = [...le("gpkg_contents")].filter(c => geo.has(String(c.table_name).toLowerCase())).map(c => ({nome:c.table_name,...geo.get(String(c.table_name).toLowerCase())}));
+      if (!todas.length) throw Error("Este arquivo não tem camada de mapa com desenhos. No QGIS, exporte a camada em GeoPackage ou GeoJSON e envie outra vez.");
+      const aceitos = SO_AREA.has(kind) ? ["Polygon","MultiPolygon"] : TIPOS[kind] || [], serve = c => /^(GEOMETRY|GEOMETRYCOLLECTION)$/i.test(c.geometry_type_name) ||
+          aceitos.some(t => t.toUpperCase() === String(c.geometry_type_name).toUpperCase().replace("MULTIPOINT","POINT").replace("MULTICURVE","LINESTRING").replace("MULTISURFACE","POLYGON")),
+        boas = todas.some(serve) ? todas.filter(serve) : todas, escolhidas = escolheCamadas(boas,kind), refs = new Map([...le("gpkg_spatial_ref_sys")].map(r => [r.srs_id,r])), features = [];
+      for (const c of escolhidas) {
+        const fs = [];
+        for (const linha of le(c.nome)) {
+          const {[c.column_name]:g,...props} = linha; let geometry = null;
+          if (g?.length > 8 && g[0] === 0x47 && g[1] === 0x50 && !(g[3] & 16)) geometry = deWKB(g.subarray(8+[0,32,48,48,64][g[3]>>1&7]));
+          for (const k in props) if (props[k] === null || props[k] instanceof Uint8Array) delete props[k];
+          fs.push({type:"Feature",properties:props,geometry});
+        }
+        const r = refs.get(c.srs_id), epsg = /^epsg$/i.test(r?.organization || "") ? r.organization_coordsys_id : null, f = epsg ? conversorCRS("EPSG:"+epsg) || (epsg === 4326 ? p => p : null) : null;
+        if (f) for (const x of fs) if (x.geometry) x.geometry = mapeiaGeo(x.geometry,f);
+        if (!f && fs.some(x => x.geometry)) await reprojeta(fs,r?.definition,lerShape);
+        for (const x of fs) features.push(x);
+      }
+      if (!features.length && bytes[18] === 2) throw Error(RUIM_GPKG); // aberto no QGIS: o que falta está em outro arquivo
+      return {data:{type:"FeatureCollection",features},camadas:soNomes(escolhidas,boas)};
+    } catch (e) { throw e instanceof RangeError || e instanceof TypeError ? Error(RUIM_GPKG) : e; }
+  }
+  const mapeiaGeo = (g,f) => g.geometries ? {...g,geometries:g.geometries.map(x => mapeiaGeo(x,f))} : {...g,coordinates:mapeia(g.coordinates,f)};
+  // Referência que a página não conhece de cor: os vértices vão para o leitor de Shapefile, com as mesmas conferências do .prj.
+  async function reprojeta(fs, definicao, lerShape) {
+    if (!definicao || /^undefined$/i.test(definicao)) throw Error("A camada não diz a referência das coordenadas. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.");
+    const pontos = []; const junta = p => { pontos.push(p); return p; };
+    for (const f of fs) if (f.geometry) mapeiaGeo(f.geometry,junta);
+    const shp = new Uint8Array(100+8+40+16*pontos.length), v = new DataView(shp.buffer);
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    pontos.forEach(([x,y],i) => { v.setFloat64(148+16*i,x,true); v.setFloat64(156+16*i,y,true); a = Math.min(a,x); b = Math.min(b,y); c = Math.max(c,x); d = Math.max(d,y); });
+    v.setInt32(0,9994); v.setInt32(24,shp.length/2); v.setInt32(28,1000,true); v.setInt32(32,8,true); v.setInt32(100,1); v.setInt32(104,20+8*pontos.length); v.setInt32(108,8,true); v.setInt32(144,pontos.length,true);
+    [a,b,c,d].forEach((x,i) => { v.setFloat64(36+8*i,x,true); v.setFloat64(112+8*i,x,true); });
+    let saida;
+    try { saida = (await lerShape(fazZip([["v.shp",shp],["v.prj",new TextEncoder().encode(definicao)]]).buffer)).features[0].geometry.coordinates; } catch (_) { /* recusado abaixo */ }
+    if (saida?.length !== pontos.length || !saida.every(p => Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90))
+      throw Error("A página não converte com segurança a referência de coordenadas desta camada. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.");
+    let i = 0;
+    for (const f of fs) if (f.geometry) f.geometry = mapeiaGeo(f.geometry,() => saida[i++].slice(0,2));
+  }
+  // ZIP sem compressão, para juntar as partes de um Shapefile escolhidas soltas.
+  function fazZip(arquivos) {
+    const crc = d => { let c = -1; for (const x of d) { c ^= x; for (let k=0;k<8;k++) c = c>>>1^(c&1 ? 0xedb88320 : 0); } return (c^-1)>>>0; };
+    const partes = arquivos.map(([nome,d]) => ({n:new TextEncoder().encode(nome),d,crc:crc(d)})), total = partes.reduce((s,p) => s+76+2*p.n.length+p.d.length,22),
+      z = new Uint8Array(total), v = new DataView(z.buffer), campos = (p,q) => { v.setUint16(p,20,true); v.setUint16(p+2,2048,true); v.setUint32(p+10,q.crc,true); v.setUint32(p+14,q.d.length,true); v.setUint32(p+18,q.d.length,true); v.setUint16(p+22,q.n.length,true); };
+    let at = 0;
+    for (const q of partes) { q.em = at; v.setUint32(at,0x04034b50,true); campos(at+4,q); z.set(q.n,at+30); z.set(q.d,at+30+q.n.length); at += 30+q.n.length+q.d.length; }
+    const ini = at;
+    for (const q of partes) { v.setUint32(at,0x02014b50,true); campos(at+6,q); v.setUint32(at+42,q.em,true); z.set(q.n,at+46); at += 46+q.n.length; }
+    v.setUint32(at,0x06054b50,true); v.setUint16(at+8,partes.length,true); v.setUint16(at+10,partes.length,true); v.setUint32(at+12,at-ini,true); v.setUint32(at+16,ini,true);
+    return z;
+  }
+  // Escolha de vários arquivos de uma vez: só as partes de um Shapefile. Devolve um arquivo único.
+  async function umArquivo(lista) {
+    const fs = [...lista];
+    if (fs.length < 2) return fs[0];
+    const shps = fs.filter(f => /\.shp$/i.test(f.name));
+    if (!shps.length || !fs.every(f => /\.(shp|shx|dbf|prj|cpg|qpj|qmd|qix|sbn|sbx|shp\.xml)$/i.test(f.name)))
+      throw Error("Escolha um arquivo por vez. Só as partes de um Shapefile (.shp, .dbf e .prj) podem ir juntas.");
+    if (fs.reduce((s,f) => s+f.size,0) > ZIP_MAX) throw Error("O conteúdo descompactado do ZIP excede 128 MiB. Divida os dados em setores ou importe GeoJSON menor.");
+    const partes = [];
+    for (const f of fs) if (/\.(shp|dbf|prj|cpg)$/i.test(f.name)) partes.push([f.name.slice(0,-4)+f.name.slice(-4).toLowerCase(),new Uint8Array(await f.arrayBuffer())]);
+    const z = fazZip(partes);
+    return {name:shps[0].name.slice(0,-4)+".zip",rotulo:shps[0].name,size:z.length,arrayBuffer:async () => z.buffer};
+  }
+  // Geometria em texto dentro de planilha: WKT do QGIS e do BigQuery, EWKT e WKB em hexadecimal do PostGIS.
+  function deWKT(texto) {
+    const t = String(texto ?? "").trim();
+    if (/^(00|01)[0-9a-f]{16,}$/i.test(t) && t.length % 2 === 0) { const g = deWKB(Uint8Array.from(t.match(/../g),x => parseInt(x,16))), f = g?.srid && g.srid !== 4326 && conversorCRS("EPSG:"+g.srid); if (g) delete g.srid; return f ? mapeiaGeo(g,f) : g; }
+    const m = /^(?:SRID=(\d+);)?\s*(POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON)\s*(?:ZM|Z|M)?\s*\(([\s\S]*)\)$/i.exec(t);
+    if (!m) return null;
+    const tipo = {POINT:"Point",LINESTRING:"LineString",POLYGON:"Polygon",MULTIPOINT:"MultiPoint",MULTILINESTRING:"MultiLineString",MULTIPOLYGON:"MultiPolygon"}[m[2].toUpperCase()],
+      corpo = tipo === "MultiPoint" ? m[3].replace(/[()]/g,"") : m[3];
+    let c;
+    try { c = JSON.parse("["+corpo.replace(/([^(),]+)/g,(_,x) => x.trim() ? "["+x.trim().split(/\s+/).slice(0,2).map(Number).join(",")+"]" : "").replace(/\(/g,"[").replace(/\)/g,"]")+"]"); }
+    catch (_) { return null; }
+    const g = {type:tipo,coordinates:tipo === "Point" ? c[0] : c}, f = m[1] && m[1] !== "4326" && conversorCRS("EPSG:"+m[1]);
+    return f ? mapeiaGeo(g,f) : g;
+  }
+  // TopoJSON (malhas do IBGE) e o JSON dos servidores ArcGIS viram GeoJSON.
+  function deTopoJSON(t) {
+    const {scale:[kx,ky],translate:[tx0,ty0]} = t.transform || {scale:[1,1],translate:[0,0]},
+      arcos = t.arcs.map(a => { let x = 0, y = 0; return a.map(p => { if (!t.transform) return p.slice(0,2); x += p[0]; y += p[1]; return [x*kx+tx0,y*ky+ty0]; }); }),
+      ponto = p => [p[0]*kx+tx0,p[1]*ky+ty0], linha = ids => ids.reduce((r,i) => { const a = i < 0 ? arcos[~i].slice().reverse() : arcos[i]; return r.concat(r.length ? a.slice(1) : a); },[]),
+      geo = g => g.type === "GeometryCollection" ? {type:g.type,geometries:g.geometries.map(geo)} : !g.type ? null
+        : {type:g.type,coordinates:g.type === "Point" ? ponto(g.coordinates) : g.type === "MultiPoint" ? g.coordinates.map(ponto) : g.type === "LineString" ? linha(g.arcs)
+          : g.type === "MultiPolygon" ? g.arcs.map(p => p.map(linha)) : g.arcs.map(linha)},
+      feicao = g => ({type:"Feature",properties:g.properties || {},geometry:geo(g)});
+    return {type:"FeatureCollection",features:Object.values(t.objects).flatMap(o => o.type === "GeometryCollection" ? o.geometries.map(feicao) : [feicao(o)])};
+  }
+  function deArcGIS(j) {
+    const area = r => r.reduce((s,p,i) => { const q = r[(i+1)%r.length]; return s+(q[0]-p[0])*(q[1]+p[1]); },0),
+      dentro = ([x,y],r) => { let d = false; for (let i=0,k=r.length-1;i<r.length;k=i++) if (r[i][1] > y !== r[k][1] > y && x < (r[k][0]-r[i][0])*(y-r[i][1])/(r[k][1]-r[i][1])+r[i][0]) d = !d; return d; },
+      geo = g => {
+        if (!g) return null;
+        if (g.points) return {type:"MultiPoint",coordinates:g.points};
+        if (g.paths) return g.paths.length > 1 ? {type:"MultiLineString",coordinates:g.paths} : g.paths.length ? {type:"LineString",coordinates:g.paths[0]} : null;
+        if (g.rings) {
+          // contorno em sentido horário; buraco no outro sentido, dentro do contorno que o contém
+          const fora = g.rings.filter(r => area(r) > 0).map(r => [r]);
+          for (const r of g.rings) if (area(r) <= 0) { const p = fora.find(q => dentro(r[0],q[0])); if (p) p.push(r); else fora.push([r]); }
+          return fora.length > 1 ? {type:"MultiPolygon",coordinates:fora} : fora.length ? {type:"Polygon",coordinates:fora[0]} : null;
+        }
+        return Number.isFinite(g.x) ? {type:"Point",coordinates:[g.x,g.y]} : null;
+      }, ref = j.spatialReference || {}, c = ref.latestWkid || ref.wkid;
+    return {type:"FeatureCollection",features:j.features.map(f => ({type:"Feature",properties:f.attributes || {},geometry:geo(f.geometry)})),
+      ...(c && c !== 4326 ? {crs:{type:"name",properties:{name:"EPSG:"+(c === 102100 ? 3857 : c)}}} : {})};
+  }
+  const outrosJSON = j => { try { return j?.type === "Topology" && j.objects && Array.isArray(j.arcs) ? deTopoJSON(j) : Array.isArray(j?.features) && j.type !== "FeatureCollection" && j.features.some(f => f?.attributes || f?.geometry?.rings || f?.geometry?.paths) ? deArcGIS(j) : j; }
+    catch (_) { throw Error("O arquivo começa como GeoJSON, mas está incompleto ou com erro. Exporte de novo e envie outra vez."); } };
   // lerShape(buffer) devolve o GeoJSON do Shapefile. caixa é a área marcada com folga, ou null.
-  // Resultado: {data, fora, vazias, semCoordenada, pontos, longe}.
+  // Resultado: {data, fora, vazias, semCoordenada, pontos, longe, camadas}; camadas só quando o arquivo traz mais de uma.
   async function leArquivo(file, kind, { E, lerShape, caixa = null }) {
     if (/\.tiff?$/i.test(file.name)) throw Error("Para GeoTIFF, use Importar meu MDT na etapa 1. O limite vetorial de 25 MB não se aplica ao MDT.");
     if (kind === "aoi") caixa = null;
@@ -815,21 +1039,23 @@
     if (file.size > COM_RECORTE) throw Error("O arquivo tem mais de 150 MB. No QGIS, recorte a camada pela região que interessa e envie o arquivo menor.");
     const bytes = new Uint8Array(await file.arrayBuffer()), nome = file.name.toLowerCase();
     if (!bytes.length) throw Error("O arquivo está vazio.");
-    let data, semCoordenada = 0;
+    let data, semCoordenada = 0, camadas = null;
     const soPontos = () => { if (kind !== "destinations" && kind !== "buildings" && kind !== "blocks") throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
     const doTexto = (b) => {
       const t = textoDe(b), c = t.replace(/^\uFEFF/,"").trimStart()[0];
       if (c === undefined) throw Error("O arquivo está vazio.");
-      if (c === "{" || c === "[") return deJSON(t);
+      if (c === "{" || c === "[") return outrosJSON(deJSON(t));
       if (c === "<") return deXML(t);
       return null;
     };
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       const zip = await abreZip(bytes,/\.(kml|geojson|json)$/i);
       if (zip.nomes.some(n => /^(xl\/workbook|content)\.xml$/i.test(n))) {
-        soPontos();
         ({data,semCoordenada} = await dePlanilha(bytes));
-      } else if (zip.nomes.some(n => /\.shp$/i.test(n))) data = await lerShape(bytes.slice().buffer);
+        if (!data.desenhos) soPontos();
+      } else if (zip.nomes.some(n => /\.shp$/i.test(n))) data = await lerShape(bytes.slice().buffer,partes => {
+        const ficam = escolheCamadas(partes,kind); camadas = soNomes(ficam,partes); return ficam;
+      });
       else {
         if (!zip.arquivos.length) throw Error("O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, KML ou GeoJSON).");
         // KMZ do QGIS: o doc.kml só aponta para as camadas, que estão em outros KML do mesmo arquivo
@@ -839,8 +1065,8 @@
         if (soLink && !partes.some(p => p?.type !== "FeatureCollection" || p.features?.length)) throw soLink;
         data = partes.length === 1 ? partes[0] : {type:"FeatureCollection",features:partes.flatMap(p => p?.type === "FeatureCollection" ? p.features : [p])};
       }
-    } else if (/\.(shp|dbf|shx|prj)$/.test(nome)) throw Error("O Shapefile é formado por vários arquivos. Junte .shp, .shx, .dbf e .prj em um ZIP e envie o ZIP.");
-    else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("Arquivo GeoPackage: a página não lê este formato. No QGIS, use Exportar, Salvar feições como, escolha GeoJSON e envie o arquivo novo.");
+    } else if (/\.(shp|dbf|shx|prj)$/.test(nome)) throw Error("O Shapefile é formado por vários arquivos. Na janela de escolher arquivo, selecione juntos o .shp, o .dbf e o .prj, ou envie um ZIP com eles.");
+    else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) ({data,camadas} = await deGeoPackage(bytes,kind,lerShape));
     else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dxf|dgn)$/.test(nome)) throw Error("Desenho de CAD (DWG, DXF ou DGN): a página não lê este formato. Abra no QGIS, exporte a camada em GeoJSON e envie o arquivo novo.");
     else if (/\.xls[xm]?$/.test(nome)) throw Error("Planilha do Excel antiga ou com senha: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.");
     else if (/^(\x89PNG|\xff\xd8|%PDF|Rar!|7z\xbc|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
@@ -848,17 +1074,18 @@
       data = doTexto(bytes);
       if (data) data = paraGraus(data);
       else if (/\.(csv|txt|tsv)$/.test(nome)) {
-        soPontos();
         ({data,semCoordenada} = deCSV(textoDe(bytes)));
+        if (!data.desenhos) soPontos();
       } else throw Error(ERRO_FORMATO);
     }
+    delete data.desenhos;
     const n = normaliza(data,kind), corte = caixa && n.data.features.length ? soDaArea(n.data,kind,caixa,file.size > SEM_RECORTE) : {data:n.data,longe:0};
     if (corte.longe && !corte.data.features.length) {
       confere({...n.data,features:n.data.features.slice(0,1)},kind,E); // coordenadas trocadas ou em metros têm explicação própria
       throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
     }
     const c = confere(corte.data,kind,E);
-    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,pontos:c.pontos,longe:corte.longe};
+    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,pontos:c.pontos,longe:corte.longe,camadas};
   }
 
   // área aproximada da caixa [oeste, sul, leste, norte] em km²
@@ -1662,6 +1889,7 @@
     alturaTerrarium,
     amostraTerrarium,
     folga,
+    umArquivo,
     trechos,
     SERVIDORES,
     AREA_MAX_KM2,
