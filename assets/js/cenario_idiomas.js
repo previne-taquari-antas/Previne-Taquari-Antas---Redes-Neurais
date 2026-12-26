@@ -559,6 +559,9 @@
   ];
   const literal = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const FRASES = [
+    [N + " itens? com defeito no mapa (?:ficaram|ficou) de fora\\.", "$1 item(s) with map errors were left out.", "$1 elemento(s) con errores en el mapa quedaron fuera."],
+    [N + " edificações com contorno defeituoso entraram como ponto\\.", "$1 building(s) with faulty outlines were added as points.", "$1 edificación(es) con contorno defectuoso entraron como punto."],
+    [N + " edificações têm destino com cota inferior à origem\\.", "$1 building(s) have a destination lower than the home.", "$1 edificación(es) tienen un destino con cota inferior a la del origen."],
     ["Área de interesse: " + N, "Area of interest: $1", "Área de interés: $1"],
     ["Vias: " + N, "Roads: $1", "Calles: $1"],
     ["Edificações: " + N, "Buildings: $1", "Edificaciones: $1"],
@@ -1100,6 +1103,24 @@
 
   // Controles de terreno, avisos operacionais e textos gerados pelo mapa.
   const EXATAS = [
+    ["Baixar", "Download", "Descargar"],
+    ["O complemento global não foi concluído.", "The global supplement was not completed.", "El complemento global no se completó."],
+    ["Nenhuma edificação mapeada nessa área: importe as edificações do município.", "No buildings mapped in this area: import the municipality's buildings.", "Ningún edificio mapeado en esta área: importe los edificios del municipio."],
+    ["Limpar o cenário atual? Baixe as predefinições antes se quiser preservá-las.", "Clear the current scenario? Download the presets first if you want to keep them.", "¿Limpiar el escenario actual? Descargue antes los ajustes si quiere conservarlos."],
+    ["Substituir o cenário atual pelo exemplo?", "Replace the current scenario with the example?", "¿Reemplazar el escenario actual por el ejemplo?"],
+    ["Leitura online indisponível nesta hospedagem. Baixe os tiles abaixo e importe o GeoTIFF; o recorte pela área será aplicado automaticamente.", "Online reading is not available on this site. Download the tiles below and import the GeoTIFF; it will be cropped to the area automatically.", "La lectura en línea no está disponible en este sitio. Descargue los archivos de abajo e importe el GeoTIFF; se recortará al área automáticamente."],
+    ["arquivo de cenário incompatível.", "incompatible scenario file.", "archivo de escenario incompatible."],
+    ["Desenho registrado.", "Drawing saved.", "Dibujo registrado."],
+    ["Revise os parâmetros antes de calcular.", "Review the settings before calculating.", "Revise los parámetros antes de calcular."],
+    ["MDT selecionado.", "DTM selected.", "MDT seleccionado."],
+    ["Defina uma área de interesse e calcule para ler o recorte na resolução original.", "Set an area of interest and calculate to read the crop at original resolution.", "Defina un área de interés y calcule para leer el recorte en la resolución original."],
+    ["exemplo provisório", "provisional example", "ejemplo provisional"],
+    ["exemplo do projeto", "project example", "ejemplo del proyecto"],
+    ["Base do estudo de Santa Tereza; revisar cadastro e população", "Santa Tereza study data; review records and population", "Base del estudio de Santa Tereza; revisar registro y población"],
+    ["verificar cadastro vigente", "check the current records", "verificar el registro vigente"],
+    ["Plano de Contingência", "Contingency Plan", "Plan de Contingencia"],
+    ["HAND do projeto; contornos em revisão no Arroio Marrecão", "project HAND; outlines under review at Arroio Marrecão", "HAND del proyecto; contornos en revisión en el Arroio Marrecão"],
+    ["Área visível no mapa", "Area visible on the map", "Área visible en el mapa"],
     ["Opcional: terreno do município (MDT)", "Optional: municipal terrain (DTM)", "Opcional: terreno del municipio (MDT)"],
     ["A fonte automática combina SRTM e outros modelos de elevação; pode incluir vegetação e construções. Use um MDT local validado quando precisar da cota do solo. Resolução da grade e casas decimais não garantem precisão vertical de 1 m.", "The automatic source combines SRTM and other elevation models; it may include vegetation and buildings. Use a validated local DTM when you need ground elevation. Grid resolution and decimal places do not guarantee 1 m vertical accuracy.", "La fuente automática combina SRTM y otros modelos de elevación; puede incluir vegetación y construcciones. Use un MDT local validado cuando necesite la cota del suelo. La resolución de la cuadrícula y los decimales no garantizan una precisión vertical de 1 m."],
     ["Usa acesso a pé; exclui foot=no e access=no. Ciclovias só entram com foot=yes, designated ou permissive. Retirar cycleway desta lista exclui também essas ligações. Pontes e túneis em níveis distintos não são conectados nos cruzamentos. A rede é refeita ao calcular. Para ligar níveis diferentes em acessos de pontes, forneça identificadores de nó compartilhados na base (node_ids ou osm_node_ids no GeoJSON). Só a coincidência de coordenadas não confirma uma ligação entre níveis.", "Uses pedestrian access; excludes foot=no and access=no. Cycleways are included only with foot=yes, designated or permissive. Removing cycleway from this list also excludes those links. Bridges and tunnels on different levels are not connected where they cross. The network is rebuilt at each calculation. To link different levels at bridge accesses, provide shared node identifiers in the data (node_ids or osm_node_ids in the GeoJSON). Matching coordinates alone do not confirm a link between levels.", "Usa el acceso a pie; excluye foot=no y access=no. Las ciclovías solo entran con foot=yes, designated o permissive. Quitar cycleway de esta lista excluye también esas conexiones. Los puentes y túneles en niveles distintos no se conectan en los cruces. La red se rehace al calcular. Para unir niveles diferentes en los accesos a puentes, aporte identificadores de nodo compartidos en la base (node_ids u osm_node_ids en el GeoJSON). La sola coincidencia de coordenadas no confirma una conexión entre niveles."],

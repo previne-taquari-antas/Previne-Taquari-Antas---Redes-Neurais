@@ -1694,7 +1694,7 @@
           // The OSM download remains useful, but its missing coverage must stay
           // visible in the results and saved provenance after status changes.
           complementFailed=true;fonteCasas+=" · Complemento global indisponível";
-          complemento=" O complemento global não foi concluído: "+err.message;
+          complemento=" O complemento global não foi concluído. "+err.message;
         }
       }
       assertRevision(revision);
@@ -2629,9 +2629,7 @@
   $("reset").onclick = () => {
     if (
       Object.keys(state.layers).length &&
-      !confirm(
-        "Limpar o cenário atual? Baixe as predefinições antes se quiser preservá-las.",
-      )
+      !confirm(I.tr("Limpar o cenário atual? Baixe as predefinições antes se quiser preservá-las.", LANG))
     )
       return;
     state.layers = {};
@@ -2858,7 +2856,7 @@
     busy($("example"), async () => {
       if (
         Object.keys(state.layers).length &&
-        !confirm("Substituir o cenário atual pelo exemplo?")
+        !confirm(I.tr("Substituir o cenário atual pelo exemplo?", LANG))
       )
         return;
       invalidate();
@@ -3277,14 +3275,12 @@
           assertRevision(revision);
           const box = $("terrainInfo");
           box.replaceChildren(
-            document.createTextNode(
-              "Leitura online indisponível nesta hospedagem. Baixe os tiles abaixo e importe o GeoTIFF; o recorte pela área será aplicado automaticamente. ",
-            ),
+            document.createTextNode(I.tr("Leitura online indisponível nesta hospedagem. Baixe os tiles abaixo e importe o GeoTIFF; o recorte pela área será aplicado automaticamente.", LANG) + " "),
           );
           for (const tile of tiles) {
             const a = document.createElement("a");
             a.href = tile;
-            a.textContent = "Baixar " + tile.split("/").at(-1);
+            a.textContent = I.tr("Baixar", LANG) + " " + tile.split("/").at(-1);
             a.target = "_blank";
             a.rel = "noopener";
             box.append(document.createElement("br"), a);
