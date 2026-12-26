@@ -328,42 +328,16 @@
   // Compatibilidade com páginas antigas ainda em cache. A interface atual preserva o recorte.
   const AREA_AUTO_CROP_KM2 = 20;
 
-  // Referências nacionais ligadas ao centro da Terra (levantadas na base EPSG): ficam a no máximo
-  // uns 2 m do WGS84, menos que o erro do próprio traçado. As antigas (SAD69, ED50, Holanda, Bélgica)
-  // erram de 70 a 200 m sem a transformação e continuam recusadas.
-  const DATUM_ATUAL = new RegExp("^(?:"+[
-    "wgs(?:19)?84|worldgeodeticsystem1984|sirgas|sistemadereferenciageocentrico(?:paralasamericas2000|paraamericadelsur1995)",
-    "etrs(?:19)?89|europeanterrestrialreference(?:system|frame)|etrf|itrf|internationalterrestrialreferenceframe|nad(?:19)?83",
-    "northamerican(?:datum(?:of)?)?1983|northamericanterrestrial|reseaugeodesique|rgf|rgr1992|rgfg|rraf|gda",
-    "geocentricdatumofaustralia|nzgd2000|newzealandgeodeticdatum2000|jgd|japanesegeodeticdatum|koreageodeticdatum",
-    "koreangeodeticdatum|china(?:geodeticcoordinatesystem)?2000|cgcs2000|twd1997|taiwandatum1997|svy21|hongkonggeodetic|magna",
-    "marcogeocentriconacional|posgar|posicionesgeodesicasargentinas|costarica2005|crsirgas|mexic(?:o|andatumof)(?:itrf|1993)",
-    "peru96|regven|redgeodesicavenezolana|sweref99|eureffin|irenet95|slovenia(?:geodeticdatum)?1996|croatianterrestrial",
-    "lithuania1994|latvia1992|estonia1997|turkishnationalreference|retedinamicanazionale|igm1995",
-    "istitutogeograficomilitaire1995|islandsnet(?:work)?(?:1993|2004|2016)|gdm2000|geodeticdatumofmalaysia2000",
-    "datumgeodesinasional1995|sistemreferensigeospasial|hartebeesthoek|serbian(?:referencenetwork1998|spatial)|moldref99",
-    "omannationalgeodetic|bulgariageodeticsystem2005|latvian|iraqigeospatial|redgeodesicadecanarias1995|moznet|jamaica2001",
-    "bermuda2000|greenland(?:reference)?1996|papuanewguineageodeticdatum1994|marcogeodesiconacional",
-    "sistemageodesiconacionaldepanama|sgnpmar|momraterrestrial|kingdomofsaudiarabia|kosovoreferencesystem2001",
-    "israeligeodeticdatum2005|macao2008|macaogeodetic|autonomousregionsofportugal2008|ptra08|kyrgyz|kazakhstanterrestrial",
-    "uzbekistangeodeticdatum2024|georgiageodeticdatum|bhutannational|ugandageodetic|caymanislandsgeodeticdatum2011",
-  ].join("|")+")");
-  // Projeções conferidas em 7.800 sistemas da base EPSG/ESRI (diferença até 2 m). Nas demais o leitor de
-  // Shapefile pode deslocar o mapa em quilômetros sem avisar.
-  const PROJECAO_LIDA = /^(?:transverse_mercator|gauss_kruger|lambert_conformal_conic(?:_[12]sp(?:_belgium)?)?|albers(?:_conic_equal_area)?|lambert_azimuthal_equal_area|(?:oblique|double|polar)_stereographic|stereographic_south_pole|hotine_oblique_mercator(?:_azimuth_(?:center|natural_origin))?|polyconic|cassini(?:_soldner)?|mercator(?:_1sp|_auxiliary_sphere)?|krovak)$/i;
   // Inspect only projection sidecars before the Shapefile reader chooses a
   // built-in datum shift. Historical local datums can have several regional
   // operations; a CRS name alone does not identify the operation used by a SIG.
   function shapeDatum(prj) {
     if(typeof prj!=="string"||!prj.trim())throw Error("Shapefile sem referência de coordenadas. Inclua o arquivo .prj ou importe GeoJSON convertido para WGS84 no SIG do município.");
-    const projecao=/\bPROJECTION\s*\[\s*["']([^"']+)["']/i.exec(prj)?.[1];
-    if(projecao&&!PROJECAO_LIDA.test(projecao))
-      throw Error("A página não lê a projeção deste Shapefile. No QGIS, exporte de novo em EPSG:4326 e envie outra vez. A base carregada foi mantida.");
     const tokens=prj.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g,s=>" ".repeat(s.length)),
       position=tokens.search(/\b(?:DATUM|ENSEMBLE)\s*\[/i),
       wkt=position<0?null:prj.slice(position).match(/(?:DATUM|ENSEMBLE)\s*\[\s*["']([^"']+)["']/i),
       proj=tokens.match(/\+datum=([^\s]+)/i),datum=wkt?.[1]||proj?.[1]||"",
-      name=datum.toLowerCase().replace(/^d_/,"").replace(/[^a-z0-9]/g,""),
+      name=datum.toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^d/,""),
       transform=tokens.match(/\bTOWGS84\s*\[([^\]]*)\]/i)||tokens.match(/\+towgs84=([^\s]*)/i);
     if(transform){
       const parts=transform[1].split(",").map(s=>s.trim());
@@ -371,7 +345,8 @@
         throw Error("Transformação TOWGS84 inválida no .prj. Use três ou sete parâmetros finitos ou importe GeoJSON convertido para WGS84.");
       return {datum:datum||"declarado no .prj",explicitTransform:true};
     }
-    if(DATUM_ATUAL.test(name))return {datum,explicitTransform:false};
+    const modern=/^(?:wgs(?:19)?84(?:ensemble)?|worldgeodeticsystem1984(?:ensemble)?|sirgas(?:2000)?|sistemadereferenciageocentricoparalasamericas2000|etrs(?:19)?89(?:ensemble)?|europeanterrestrialreferencesystem1989(?:ensemble)?)$/;
+    if(modern.test(name))return {datum,explicitTransform:false};
     throw Error("Datum local sem transformação explícita no .prj. Para evitar deslocamentos, inclua os parâmetros TOWGS84 usados no SIG ou importe GeoJSON convertido para WGS84. A base carregada foi mantida.");
   }
   async function shapeZipMetadata(buffer) {
@@ -457,72 +432,18 @@
         (chi+d.reduce((s,c,i) => s+c*Math.sin(2*(i+1)*chi),0))*180/Math.PI];
     };
   }
-  // O caminho de volta: longitude/latitude para metros, para ler relevo em UTM.
-  function paraUTM(fuso, sul) {
-    const a = 6378137, f = 1/298.257222101, n = f/(2-f), k0 = .9996, A = a/(1+n)*(1+n*n/4+n**4/64), g = 2*Math.sqrt(n)/(1+n),
-      c = [n/2-2*n*n/3+5*n**3/16, 13*n*n/48-3*n**3/5, 61*n**3/240], lon0 = fuso*6-183;
-    return ([lon,lat]) => {
-      const s = Math.sin(lat*Math.PI/180), dl = (lon-lon0)*Math.PI/180, t = Math.sinh(Math.atanh(s)-g*Math.atanh(g*s)),
-        xi = Math.atan2(t,Math.cos(dl)), eta = Math.asinh(Math.sin(dl)/Math.hypot(t,Math.cos(dl)));
-      let x = eta, y = xi;
-      c.forEach((v,i) => { const j = 2*(i+1); x += v*Math.cos(j*xi)*Math.sinh(j*eta); y += v*Math.sin(j*xi)*Math.cosh(j*eta); });
-      return [5e5+k0*A*x, (sul ? 1e7 : 0)+k0*A*y];
-    };
-  }
-  // SIRGAS 2000, ETRS89, NAD83 (e versões), RGF93, SWEREF99, GDA94/2020, NZGD2000, JGD2000/2011, KGD2002, CGCS2000, MAGNA, POSGAR
-  const GRAUS_ATUAIS = new Set([4674,4258,4269,4617,4759,6318,4171,4619,4283,7844,4167,4612,6668,4737,4490,4686,5340]);
-  // [fuso, sul] dos sistemas UTM sobre WGS84, SIRGAS 2000, ETRS89, NAD83, GDA94 e GDA2020; null nos demais.
-  // Finlândia (3067) e Suécia (3006) usam os fusos 35 e 33 com nome próprio.
-  function utmDe(c) {
-    for (const [de,ate,zero,sul] of [[32601,32660,32600,false],[32701,32760,32700,true],[31965,31976,31954,false],[31977,31985,31960,true],
-      [25828,25838,25800,false],[26901,26923,26900,false],[28348,28358,28300,true],[7846,7859,7800,true],[3067,3067,3032,false],[3006,3006,2973,false]])
-      if (c >= de && c <= ate) return [c-zero,sul];
-    return null;
-  }
-  // Referência de um GeoTIFF: {graus:true}, {codigo, ida, volta} para UTM e Web Mercator, ou null se a página não converte.
-  function referenciaRaster(chaves) {
-    const c = chaves.ProjectedCSTypeGeoKey, g = chaves.GeographicTypeGeoKey;
-    if (!c) return g === 4326 || GRAUS_ATUAIS.has(g) ? {graus:true} : null;
-    if (c === 3857) return {codigo:c,volta:conversorCRS("EPSG:3857"),ida:([lon,lat]) => [lon*Math.PI/180*6378137,Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*6378137]};
-    const utm = utmDe(c);
-    return utm ? {codigo:c,ida:paraUTM(...utm),volta:deUTM(...utm)} : null;
-  }
-  // Caixa que contém a caixa dada depois da conversão (as bordas viram curvas leves).
-  function envolve([w,s,e,n], f) {
-    const p = [];
-    for (let i=0;i<=16;i++) { const x = w+(e-w)*i/16, y = s+(n-s)*i/16; p.push(f([x,s]),f([x,n]),f([w,y]),f([e,y])); }
-    return [Math.min(...p.map(q => q[0])),Math.min(...p.map(q => q[1])),Math.max(...p.map(q => q[0])),Math.max(...p.map(q => q[1]))];
-  }
-  // Relevo em metros para uma grade regular em graus, do mesmo espaçamento, por interpolação entre os 4 pontos vizinhos.
-  function reprojetaGrade({values,width,height,bbox}, {ida,volta}, alvo) {
-    const caixa = envolve(bbox,volta), b = alvo ? [Math.max(caixa[0],alvo[0]),Math.max(caixa[1],alvo[1]),Math.min(caixa[2],alvo[2]),Math.min(caixa[3],alvo[3])] : caixa,
-      dx = (bbox[2]-bbox[0])/width, dy = (bbox[3]-bbox[1])/height, m = envolve(b,ida),
-      W = Math.max(1,Math.round((m[2]-m[0])/dx)), H = Math.max(1,Math.round((m[3]-m[1])/dy)), saida = new Array(W*H), PASSO = 16;
-    const nos = (y) => { const l = []; for (let x=0;x<W+PASSO;x+=PASSO) { const q = ida([b[0]+(x+.5)/W*(b[2]-b[0]),y]); l.push((q[0]-bbox[0])/dx-.5,(bbox[3]-q[1])/dy-.5); } return l; };
-    for (let y=0;y<H;y++) {
-      const l = nos(b[3]-(y+.5)/H*(b[3]-b[1]));
-      for (let x=0;x<W;x++) {
-        const k = Math.floor(x/PASSO)*2, t = (x%PASSO)/PASSO, c = l[k]+(l[k+2]-l[k])*t, r = l[k+1]+(l[k+3]-l[k+1])*t;
-        // fora do arquivo não há cota; a meia célula da borda usa a célula da borda
-        if (c < -.5 || r < -.5 || c > width-.5 || r > height-.5) { saida[y*W+x] = NaN; continue; }
-        const c0 = Math.min(width-1,Math.max(0,Math.floor(c))), r0 = Math.min(height-1,Math.max(0,Math.floor(r))), c1 = Math.min(width-1,c0+1), r1 = Math.min(height-1,r0+1),
-          u = Math.min(1,Math.max(0,c-c0)), v = Math.min(1,Math.max(0,r-r0)), q = [[r0,c0,(1-u)*(1-v)],[r0,c1,u*(1-v)],[r1,c0,(1-u)*v],[r1,c1,u*v]];
-        let soma = 0;
-        for (const [i,j,peso] of q) if (peso > 1e-9) soma += peso*values[i*width+j]; // vizinho sem cota deixa a célula sem cota
-        saida[y*W+x] = soma;
-      }
-    }
-    return {values:saida,width:W,height:H,bbox:b};
-  }
   // Referências modernas, coincidentes com WGS84 na precisão deste plano (as mesmas aceitas no Shapefile).
   // Devolve null se a referência não for conhecida e a identidade se já for longitude/latitude.
   function conversorCRS(nome) {
     const m = /EPSG(?::[\d.]*)?[:/](?:0\/)?(\d+)$/i.exec(String(nome || "").trim());
     if (!m) return null;
     const c = Number(m[1]);
-    if (GRAUS_ATUAIS.has(c)) return p => p;
-    const utm = utmDe(c);
-    if (utm) return deUTM(...utm);
+    if (c === 4674 || c === 4258) return p => p;
+    if (c > 32600 && c <= 32660) return deUTM(c-32600,false);
+    if (c > 32700 && c <= 32760) return deUTM(c-32700,true);
+    if (c >= 31965 && c <= 31976) return deUTM(c-31954,false);
+    if (c >= 31977 && c <= 31985) return deUTM(c-31960,true);
+    if (c >= 25828 && c <= 25838) return deUTM(c-25800,false);
     if (c === 3857) return ([x,y]) => [x/6378137*180/Math.PI,(2*Math.atan(Math.exp(y/6378137))-Math.PI/2)*180/Math.PI];
     return null;
   }
@@ -578,12 +499,7 @@
         else if (n === "LineString" || n === "LinearRing") saida.push({type:"LineString",coordinates:coords(g)});
         else if (n === "Polygon") saida.push({type:"Polygon",coordinates:["outerBoundaryIs","innerBoundaryIs"]
           .flatMap(b => XML_LOCAL(g,b).flatMap(x => XML_LOCAL(x,"LinearRing"))).map(coords)});
-        else if (n === "MultiGeometry") {
-          // várias áreas juntas são um item só: uma casa em duas partes não vira duas casas
-          const partes = geometrias(g);
-          if (partes.length > 1 && partes.every(x => x.type === "Polygon")) saida.push({type:"MultiPolygon",coordinates:partes.map(x => x.coordinates)});
-          else saida.push(...partes);
-        }
+        else if (n === "MultiGeometry") saida.push(...geometrias(g));
       }
       return saida;
     }
@@ -598,7 +514,7 @@
       for (const g of geometrias(marca)) saida.push({type:"Feature",properties:{...props},geometry:g});
     }
     if (!saida.length && todos("NetworkLink").length)
-      throw Object.assign(Error("Este KML só tem um link para o mapa, sem os desenhos. No Google Maps ou Earth, exporte com a opção de incluir os dados no arquivo."),{soLink:true});
+      throw Error("Este KML só tem um link para o mapa, sem os desenhos. No Google Maps ou Earth, exporte com a opção de incluir os dados no arquivo.");
     return {type:"FeatureCollection",features:saida};
   }
   const semAcento = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
@@ -762,17 +678,10 @@
       if (zip.nomes.some(n => /\.shp$/i.test(n))) data = await lerShape(bytes.slice().buffer);
       else {
         if (!zip.arquivos.length) throw Error("O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, KML ou GeoJSON).");
-        // KMZ do QGIS: o doc.kml só aponta para as camadas, que estão em outros KML do mesmo arquivo
-        const partes = []; let soLink = null;
-        for (const a of zip.arquivos) try { partes.push(paraGraus(doTexto(a.bytes))); }
-        catch (e) { if (!e.soLink) throw e; soLink = e; }
-        if (soLink && !partes.some(p => p?.type !== "FeatureCollection" || p.features?.length)) throw soLink;
+        const partes = zip.arquivos.map(a => paraGraus(doTexto(a.bytes)));
         data = partes.length === 1 ? partes[0] : {type:"FeatureCollection",features:partes.flatMap(p => p?.type === "FeatureCollection" ? p.features : [p])};
       }
     } else if (/\.(shp|dbf|shx|prj)$/.test(nome)) throw Error("O Shapefile é formado por vários arquivos. Junte .shp, .shx, .dbf e .prj em um ZIP e envie o ZIP.");
-    else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("Arquivo GeoPackage: a página não lê este formato. No QGIS, use Exportar, Salvar feições como, escolha GeoJSON e envie o arquivo novo.");
-    else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dxf|dgn)$/.test(nome)) throw Error("Desenho de CAD (DWG, DXF ou DGN): a página não lê este formato. Abra no QGIS, exporte a camada em GeoJSON e envie o arquivo novo.");
-    else if (/\.xls$/.test(nome)) throw Error("Planilha do Excel: use Salvar como, escolha CSV e envie o arquivo CSV.");
     else if (/^(\x89PNG|\xff\xd8|%PDF|Rar!|7z\xbc|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
     else {
       data = doTexto(bytes);
@@ -1555,9 +1464,6 @@
 
   const api = {
     shapeDatum,
-    referenciaRaster,
-    envolve,
-    reprojetaGrade,
     shapeZipMetadata,
     leArquivo,
     conversorCRS,
