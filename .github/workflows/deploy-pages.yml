@@ -32,7 +32,7 @@ jobs:
           mkdir _site
           git ls-files -z | while IFS= read -r -d '' path; do
             case "$path" in
-              .github/*|.previne/*|previne/*|codigo_python/*|scripts/*|assets/mat/*|assets/data/stz_shadow_archive/*|assets/data/basin_station_forecast_archive/*|assets/audit_workbooks/*|previsao_ao_vivo.json|previsao_ao_vivo_mucum.json|previsao_ao_vivo_estrela.json|*/previsao_ao_vivo.json|*/previsao_ao_vivo_mucum.json|*/previsao_ao_vivo_estrela.json) continue ;;
+              .github/*|.previne/*|tests/*|previne/*|codigo_python/*|scripts/*|assets/mat/*|assets/data/stz_shadow_archive/*|assets/data/basin_station_forecast_archive/*|assets/audit_workbooks/*|previsao_ao_vivo.json|previsao_ao_vivo_mucum.json|previsao_ao_vivo_estrela.json|*/previsao_ao_vivo.json|*/previsao_ao_vivo_mucum.json|*/previsao_ao_vivo_estrela.json) continue ;;
             esac
             mkdir -p "_site/$(dirname "$path")"
             cp -- "$path" "_site/$path"

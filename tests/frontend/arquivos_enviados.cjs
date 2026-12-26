@@ -1,0 +1,80 @@
+// KML/KMZ, GPX e CSV enviados pela página dão o mesmo cenário que o GeoJSON; avisos de arquivo trocado ou de outro lugar.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),A=require('node:assert/strict');
+const root=path.resolve(__dirname,'../..'),tipos={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'};
+const server=http.createServer((q,s)=>{const p=path.resolve(root,'.'+decodeURIComponent(q.url.split('?')[0]));if(!p.startsWith(root+path.sep)||!fs.existsSync(p)||!fs.statSync(p).isFile()){s.statusCode=404;return s.end();}s.setHeader('Content-Type',tipos[path.extname(p)]||'application/octet-stream');s.end(fs.readFileSync(p));});
+const f=(type,coordinates,properties={})=>({type:'Feature',geometry:{type,coordinates},properties}),fc=features=>({type:'FeatureCollection',features}),rect=(w,s,e,n)=>[[[w,s],[e,s],[e,n],[w,n],[w,s]]];
+const X=-51.96,Y=-29.46,C=c=>c.map(p=>p.join(',')+',0').join(' '),kml=(corpo,raiz='<kml xmlns="http://www.opengis.net/kml/2.2">')=>raiz+'<Document><Folder>'+corpo+'</Folder></Document></kml>';
+const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Placemark>`,poli=c=>`<Polygon><outerBoundaryIs><LinearRing><coordinates>${C(c)}</coordinates></LinearRing></outerBoundaryIs></Polygon>`,linha=c=>`<LineString><coordinates>${C(c)}</coordinates></LineString>`,ponto=p=>`<Point><coordinates>${C([p])}</coordinates></Point>`;
+(async()=>{
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']}),erros=[],p=await b.newPage({viewport:{width:390,height:844}});
+  p.on('pageerror',e=>erros.push(e.message));p.setDefaultTimeout(15000);
+  await p.route('https://cdn.jsdelivr.net/npm/**',r=>r.fulfill({path:path.join(__dirname,'node_modules',r.request().url().replace('https://cdn.jsdelivr.net/npm/','').replace(/@[^/]+/,''))}));
+  await p.route('https://tile.openstreetmap.org/**',r=>r.abort());
+  await p.goto('http://127.0.0.1:'+server.address().port+'/cenario_municipal.html');await p.locator('details').evaluateAll(n=>n.forEach(x=>x.open=true));
+  const status=()=>p.locator('#status').innerText();
+  async function envia(camada,nome,conteudo){await p.selectOption('#layerKind',camada);await p.evaluate(()=>{document.getElementById('status').textContent='…';});await p.setInputFiles('#upload',{name:nome,mimeType:'application/octet-stream',buffer:Buffer.from(conteudo)});await p.waitForFunction(()=>document.getElementById('status').textContent!=='…');return status();}
+  A.equal(await p.locator('#upload').getAttribute('accept'),null); // no celular, filtrar por extensão esconde .geojson e .kml
+  A.equal(await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0])))),'Camada importada: Área de interesse.');
+  // KML antigo com prefixo sem declaração, e item de outro tipo no meio
+  A.match(await envia('roads','ruas.kml',kml(marca('Rua A','<gx:altitudeMode>x</gx:altitudeMode>'+linha([[X,Y+.001],[X+.01,Y+.001]]))+marca('Rua B',linha([[X+.005,Y+.001],[X+.005,Y+.009]]))+marca('x',ponto([X,Y])),'<kml>')),/^Camada importada: Vias\. 1 item de outro tipo ficou de fora\.$/);
+  A.equal(await envia('buildings','casas.csv',`nome;latitude;longitude;pessoas\nA;${String(Y+.0011).replace('.',',')};${String(X+.002).replace('.',',')};4\nB;${Y+.0011};${X+.008};6`),'Camada importada: Edificações.');
+  A.equal(await envia('flood','mancha.kml',kml(marca('Cheia','<MultiGeometry>'+poli(rect(X-.001,Y-.001,X+.011,Y+.003)[0])+'</MultiGeometry>'))),'Camada importada: Inundação.');
+  A.equal(await envia('destinations','gps.gpx',`<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="${Y+.008}" lon="${X+.005}"><name>Ginásio</name></wpt></gpx>`),'Camada importada: Destinos.');
+  await p.selectOption('#mode','manual');await p.selectOption('#floodType','observada');await p.locator('#calculate').click();await p.waitForFunction(()=>/Cenário calculado/.test(document.getElementById('status').innerText)&&!document.getElementById('calculate').disabled);
+  A.match(await status(),/1 ponto de encontro; 10 de 10 pessoas/);A.match(await p.locator('#destinationTable').innerText(),/Ginásio/);
+  // a camada trocada ou de outro lugar entra com aviso
+  A.match(await envia('destinations','p.geojson',JSON.stringify(fc([f('Point',[Y+.008,X+.005],{nome:'x'})]))),/Latitude e longitude parecem trocadas/);
+  A.match(await envia('destinations','p.geojson',JSON.stringify(fc([f('Point',[X,Y-1],{nome:'x'})]))),/fica a cerca de 11\d km do restante do cenário/);
+  A.match(await envia('aoi','a.kml',kml('<NetworkLink><Link><href>x</href></Link></NetworkLink>')),/só tem um link/);
+  A.match(await envia('aoi','a.kml','<kml><Document>'),/incompleto/);
+  // casa em duas partes no KML continua uma casa; KMZ do QGIS tem um doc.kml que só aponta para a camada
+  const casa=kml(marca('Casa','<MultiGeometry>'+poli(rect(X+.002,Y+.0011,X+.0021,Y+.0012)[0])+poli(rect(X+.0022,Y+.0011,X+.0023,Y+.0012)[0])+'</MultiGeometry>','<ExtendedData><Data name="pessoas"><value>4</value></Data></ExtendedData>')),
+    crc=b=>{let c=~0;for(const x of b){c^=x;for(let i=0;i<8;i++)c=c>>>1^(c&1?0xedb88320:0);}return ~c>>>0;},
+    zip=arqs=>{const l=[],d=[];let at=0;for(const [nome,t] of arqs){const n=Buffer.from(nome),c=Buffer.from(t),h=Buffer.alloc(30),k=Buffer.alloc(46);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt32LE(crc(c),14);h.writeUInt32LE(c.length,18);h.writeUInt32LE(c.length,22);h.writeUInt16LE(n.length,26);
+      k.writeUInt32LE(0x02014b50);k.writeUInt16LE(20,4);k.writeUInt16LE(20,6);h.copy(k,16,14,28);k.writeUInt32LE(at,42);l.push(h,n,c);d.push(k,n);at+=30+n.length+c.length;}
+      const z=Buffer.concat(d),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50);e.writeUInt16LE(arqs.length,8);e.writeUInt16LE(arqs.length,10);e.writeUInt32LE(z.length,12);e.writeUInt32LE(at,16);return Buffer.concat([...l,z,e]);},
+    guarda=async()=>{const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);return JSON.parse(fs.readFileSync(await d.path(),'utf8')).layers;};
+  // planilha do Excel: título antes do cabeçalho, outra aba na frente, vírgula decimal e coluna vazia no meio
+  const xls=(...abas)=>zip([['xl/workbook.xml','<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+abas.map((_,i)=>`<sheet name="A${i}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+abas.map((_,i)=>`<Relationship Id="rId${i+1}" Target="worksheets/sheet${i+1}.xml"/>`).join('')+'</Relationships>'],
+    ['xl/sharedStrings.xml','<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+['Plano','Nome','LATITUDE','Longitude','Capacidade','Escola <r>'].map(t=>`<si><r><t>${t.replace('<r>','</t></r><r><t>Sul')}</t></r></si>`).join('')+'</sst>'],
+    ...abas.map((x,i)=>[`xl/worksheets/sheet${i+1}.xml`,'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+x+'</sheetData></worksheet>'])]);
+  const abrigos=`<row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="3"><c r="A3" t="s"><v>1</v></c><c r="C3" t="s"><v>2</v></c><c r="D3" t="s"><v>3</v></c><c r="E3" t="s"><v>4</v></c></row><row r="4"><c r="A4" t="s"><v>5</v></c><c r="C4"><v>${Y+.008}</v></c><c r="D4" t="inlineStr"><is><t>${String(X+.005).replace('.',',')}</t></is></c><c r="E4"><v>90</v></c></row><row r="5"/>`;
+  A.equal(await envia('destinations','abrigos.xlsx',xls('<row r="1"><c r="A1" t="s"><v>0</v></c></row>',abrigos)),'Camada importada: Destinos.');{const d=(await guarda()).destinations.features[0];A.equal(d.properties.nome,'Escola Sul');A.equal(+d.properties.capacidade,90);A.deepEqual(d.geometry.coordinates.map(v=>+v.toFixed(6)),[+(X+.005).toFixed(6),+(Y+.008).toFixed(6)]);}
+  A.equal(await envia('destinations','abrigos.ods',zip([['content.xml',`<o:d xmlns:o="o" xmlns:table="t" xmlns:text="x"><table:table><table:table-row><table:table-cell><text:p>nome</text:p></table:table-cell><table:table-cell><text:p>lat</text:p></table:table-cell><table:table-cell><text:p>lon</text:p></table:table-cell><table:table-cell table:number-columns-repeated="16000"/></table:table-row><table:table-row><table:table-cell><text:p>Igreja</text:p></table:table-cell><table:table-cell o:value-type="float" o:value="${Y+.008}"><text:p>-29,45</text:p></table:table-cell><table:table-cell o:value-type="float" o:value="${X+.005}"><text:p>-51,96</text:p></table:table-cell></table:table-row></table:table></o:d>`]])),'Camada importada: Destinos.');{const d=(await guarda()).destinations.features;A.equal(d.length,1);A.equal(d[0].properties.nome,'Igreja');A.equal(+d[0].geometry.coordinates[1].toFixed(6),+(Y+.008).toFixed(6));}
+  A.match(await envia('destinations','x.xlsx',xls('<row r="1"><c r="A1" t="s"><v>0</v></c></row>')),/com esses nomes no cabeçalho/);A.match(await envia('roads','x.xlsx',xls(abrigos)),/só serve para pontos/);
+  A.match(await envia('destinations','senha.xlsx',Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1])),/com senha: use Salvar como/);
+  A.equal(await envia('buildings','casas.kmz',zip([['doc.kml',kml('<NetworkLink><Link><href>layers/casas.kml</href></Link></NetworkLink>')],['layers/casas.kml',casa]])),'Camada importada: Edificações.');
+  const casas=(await guarda()).buildings.features;A.equal(casas.length,1);A.equal(casas[0].geometry.type,'MultiPolygon');
+  // Shapefile na referência oficial da França (Lambert-93) cai no lugar certo: Paris, 2,35 L 48,85 N
+  const shp=Buffer.alloc(128);shp.writeInt32BE(9994,0);shp.writeInt32BE(64,24);shp.writeInt32LE(1000,28);shp.writeInt32LE(1,32);const xy=[652301.5648,6861302.7259];[...xy,...xy].forEach((v,i)=>shp.writeDoubleLE(v,36+8*i));shp.writeInt32BE(1,100);shp.writeInt32BE(10,104);shp.writeInt32LE(1,108);xy.forEach((v,i)=>shp.writeDoubleLE(v,112+8*i));
+  const dbf=Buffer.alloc(33+32+11,32);dbf.fill(0,0,64);dbf[0]=3;dbf[1]=126;dbf[2]=1;dbf[3]=1;dbf.writeUInt32LE(1,4);dbf.writeUInt16LE(65,8);dbf.writeUInt16LE(11,10);dbf.write('nome',32);dbf[43]=67;dbf[48]=10;dbf[64]=13;dbf.write('Mairie',66);
+  const prj='PROJCS["RGF_1993_Lambert_93",GEOGCS["GCS_RGF_1993",DATUM["D_RGF_1993",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Lambert_Conformal_Conic"],PARAMETER["False_Easting",700000.0],PARAMETER["False_Northing",6600000.0],PARAMETER["Central_Meridian",3.0],PARAMETER["Standard_Parallel_1",49.0],PARAMETER["Standard_Parallel_2",44.0],PARAMETER["Latitude_Of_Origin",46.5],UNIT["Meter",1.0]]';
+  A.match(await envia('destinations','paris.zip',zip([['p.shp',shp],['p.dbf',dbf],['p.prj',prj]])),/^Camada importada: Destinos/);
+  const paris=(await guarda()).destinations.features[0];A(Math.abs(paris.geometry.coordinates[0]-2.35)<1e-4&&Math.abs(paris.geometry.coordinates[1]-48.85)<1e-4,JSON.stringify(paris));A.equal(paris.properties.nome,'Mairie');
+  // abrir cenário e relevo com o arquivo errado: explica e mantém o que estava aberto
+  await p.setInputFiles('#load',{name:'mapa.kml',mimeType:'',buffer:Buffer.from('<kml/>')});await p.waitForFunction(()=>/não é um cenário salvo/.test(document.getElementById('status').innerText));
+  await p.setInputFiles('#terrainFile',{name:'r.tif',mimeType:'image/tiff',buffer:Buffer.from('nada')});await p.waitForFunction(()=>/não é um GeoTIFF/.test(document.getElementById('status').innerText));
+  // relevo em UTM (SIRGAS 2000, fuso 22 sul): entra convertido; em referência que a página não lê, explica
+  const T=require('../../assets/js/cenario_terreno.js'),O=require('../../assets/js/cenario_osm.js'),[ux,uy]=O.referenciaRaster({ProjectedCSTypeGeoKey:31982}).ida([X,Y]),
+    utm=codigo=>{const n=200,b=Buffer.from(T.writeGeoTIFF({width:n,height:n,bbox:[ux-1000,uy-1000,ux+1000,uy+1000],values:Array.from({length:n*n},(_,i)=>20+i%n)})),k=b.length-n*n*4-32;b.writeUInt16LE(1,k+14);b.writeUInt16LE(3072,k+24);b.writeUInt16LE(codigo,k+30);return b;};
+  await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.001,Y+.001)[0]))));
+  await p.setInputFiles('#terrainFile',{name:'utm.tif',mimeType:'image/tiff',buffer:utm(31982)});await p.waitForFunction(()=>/carregado e convertido/.test(document.getElementById('status').innerText));
+  const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]),t=JSON.parse(fs.readFileSync(await d.path(),'utf8')).terrain;
+  A.equal(t.rasterCRS,'EPSG:4326');A.equal(t.sourceFileCRS,'EPSG:31982');A(t.bbox[0]<X-.001&&t.bbox[1]<Y-.001&&t.bbox[2]>X+.001&&t.bbox[3]>Y+.001,JSON.stringify(t.bbox));
+  const cota=t.values[Math.floor((t.bbox[3]-Y)/(t.bbox[3]-t.bbox[1])*t.height)*t.width+Math.floor((X-t.bbox[0])/(t.bbox[2]-t.bbox[0])*t.width)];A(Math.abs(cota-119.5)<1.1,String(cota));
+  await p.setInputFiles('#terrainFile',{name:'outra.tif',mimeType:'image/tiff',buffer:utm(2154)});await p.waitForFunction(()=>/não converte a referência/.test(document.getElementById('status').innerText));
+  // no celular, a barreira desenhada com o dedo aceita mais de 2 pontos (o segundo toque encerrava a linha)
+  const cel=await b.newContext({viewport:{width:412,height:839},isMobile:true,hasTouch:true,deviceScaleFactor:1}),q=await cel.newPage();q.on('pageerror',e=>erros.push(e.message));q.setDefaultTimeout(15000);
+  await q.route('https://cdn.jsdelivr.net/npm/**',r=>r.fulfill({path:path.join(__dirname,'node_modules',r.request().url().replace('https://cdn.jsdelivr.net/npm/','').replace(/@[^/]+/,''))}));await q.route('https://tile.openstreetmap.org/**',r=>r.abort());
+  await q.goto('http://127.0.0.1:'+server.address().port+'/cenario_municipal.html');await q.locator('details').evaluateAll(n=>n.forEach(x=>x.open=true));
+  await q.locator('[data-block-draw=Polyline]').tap();await q.waitForTimeout(500);const m=await q.locator('#map').boundingBox();
+  for(const [i,[x,y]] of [[.3,.55],[.7,.55],[.75,.8],[.3,.8]].entries()){await q.touchscreen.tap(m.x+m.width*x,m.y+m.height*y);await q.waitForTimeout(400);A.equal(await q.locator('.leaflet-editing-icon').count(),i+1);}
+  await q.locator('#finishDrawing').tap();await q.waitForFunction(()=>/Bloqueio registrado/.test(document.getElementById('status').innerText));
+  const [db]=await Promise.all([q.waitForEvent('download'),q.locator('#save').click()]);A.equal(JSON.parse(fs.readFileSync(await db.path(),'utf8')).layers.blocks.features[0].geometry.coordinates.length,4);await cel.close();
+  // nomes de duas letras existem: 東京 (Tóquio), Ba (Fiji)
+  let pedido='';await p.route(/nominatim|photon/,r=>{pedido=decodeURIComponent(r.request().url());return r.fulfill({json:[]});});await p.fill('#placeQuery','東京');await p.click('#placeSearch');await p.waitForFunction(()=>/Nenhum lugar/.test(document.getElementById('status').innerText));A.match(pedido,/東京/);
+  A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));A.deepEqual(erros,[]);console.log('arquivos_enviados: OK');
+  await b.close();server.close();
+})().catch(e=>{console.error(e);process.exit(1);});

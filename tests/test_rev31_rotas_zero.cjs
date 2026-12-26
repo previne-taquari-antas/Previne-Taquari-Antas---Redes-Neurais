@@ -1,0 +1,19 @@
+// Regression: explicit zero residents must preserve the positive household's plan.
+const A=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const E=require(process.env.REV31_ENGINE||'../assets/js/cenario_engine.js'),T=require('../assets/js/cenario_terreno.js');
+const out=process.argv[2]||'/workspace/scratch/revisao_31/rotas';fs.mkdirSync(out,{recursive:true});
+const f=(type,coordinates,properties={})=>({type:'Feature',geometry:{type,coordinates},properties}),fc=features=>({type:'FeatureCollection',features}),m=6371000*Math.PI/180,xy=(x,y=0)=>[-44+x/m,-20+y/m];
+const o={allBuildings:false,mode:'manual',speed:1,minutes:30,margin:0,snapMax:0,floodPenalty:1,peoplePerBuilding:3,pointObjective:'balanced',enforceCapacity:true};
+function data(code,properties){const width=5,height=3,bbox=[...xy(-50,-50),...xy(450,250)],classes=Array(15).fill(1);classes[10]=2;classes[11]=code;
+ return {roads:fc([f('LineString',[xy(0),xy(0,100),xy(400,100),xy(400)],{highway:'residential'}),f('LineString',[xy(100),xy(100,100)],{highway:'residential'})]),buildings:fc([f('Point',xy(0),{id:'resident',population:3}),f('Point',xy(100),{id:'empty',...properties})]),destinations:fc([f('Point',xy(400),{capacity:5,occupancy:2,name:'shelter'})]),flood:{...fc(T.faixas(classes,width,height,bbox,2)),coverage:{version:1,width,height,bbox,classes}}};}
+const groups={},failures=[];
+function trial(group,name,fn){groups[group]??={cases:0,passed:0,failed:0};groups[group].cases++;try{fn();groups[group].passed++;}catch(e){groups[group].failed++;failures.push({group,name,error:e.message});}}
+const aliases=['population','pessoas','ocupantes'],values=[0,'0',' 0 ','0.0','-0','0e0'];
+for(const code of [0,1,2])for(const alias of aliases)for(const value of values)for(const casing of [0,1]){
+ const key=casing?' '+alias.toUpperCase()+' ':alias;
+ trial('known_zero_excluded_with_positive_household',JSON.stringify({code,key,value}),()=>{const r=E.plan(data(code,{[key]:value}),o),zero=r.buildings.find(b=>b.id==='empty'),positive=r.buildings.find(b=>b.id==='resident');A(zero.people===0);A.equal(zero.required,false);A.equal(zero.destination,undefined);A.equal(zero.node,-1);A.deepEqual(E.route(r,r.buildings.indexOf(zero)),[]);A.equal(positive.people,3);A(positive.destination!=null);A.equal(r.summary.required,1);A.equal(r.summary.served,3);A.equal(r.summary.people,3);A.equal(r.summary.indeterminatePeople,0);A.equal(r.summary.indeterminateBuildings,0);A.equal(r.destinations[positive.destination].used,3);A(Math.abs(r.summary.meanWalkSeconds-positive.seconds)<1e-6);});
+}
+for(const code of [0,1,2])trial('all_buildings_does_not_override_zero',String(code),()=>{const r=E.plan(data(code,{population:0}),{...o,allBuildings:true});A.equal(r.summary.required,1);A.equal(r.summary.people,3);A.equal(r.buildings[1].required,false);A.equal(r.buildings[1].destination,undefined);});
+for(const code of [0,1,2])trial('only_zero_has_no_routes_or_mean',String(code),()=>{const d=data(code,{population:0});d.buildings.features.shift();const r=E.plan(d,o);A.equal(r.summary.required,0);A.equal(r.summary.people,0);A.equal(r.summary.served,0);A.equal(r.summary.meanWalkSeconds,null);A.equal(r.destinations.length,0);A.deepEqual(E.route(r,0),[]);});
+for(const code of [0,1,2])for(const value of [false,true,[],[0],'',' ','\t',{},-1,'-1'])trial('invalid_population_still_rejected',JSON.stringify({code,value}),()=>A.throws(()=>E.plan(data(code,{population:value}),o),/Popula.*inválida/));
+const report={groups,cases:Object.values(groups).reduce((s,g)=>s+g.cases,0),failed:Object.values(groups).reduce((s,g)=>s+g.failed,0),failures};fs.writeFileSync(path.join(out,'zero_report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({...report,failures:failures.slice(0,8)},null,2));if(report.failed)process.exitCode=1;

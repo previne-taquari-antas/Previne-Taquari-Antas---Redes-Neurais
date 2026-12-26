@@ -1,0 +1,94 @@
+name: Testes do planejador
+# Repositorio publico: minutos de Actions gratuitos. So le o codigo; nao publica nada.
+on:
+  pull_request:
+    paths:
+      - 'cenario_municipal.html'
+      - 'assets/js/cenario_*.js'
+      - 'tests/**'
+      - '.github/workflows/testes-planejador.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cenario_municipal.html'
+      - 'assets/js/cenario_*.js'
+      - 'tests/**'
+      - '.github/workflows/testes-planejador.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testes-planejador-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  calculo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /cenario_municipal.html
+            /assets/js/
+            /assets/data/rota_fuga/santa_tereza_pontos_encontro_hand.json
+            /tests/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Instalar dependencias
+        run: |
+          pip install shapely==2.2.0 pyproj==3.8.0
+          npm ci --prefix tests/frontend --no-audit --no-fund
+          # os testes gravam os relatorios nesta pasta
+          sudo mkdir -p /workspace && sudo chown "$USER" /workspace
+      - name: Calculo, rotas, terreno e leitura de arquivos
+        run: node --test --test-concurrency=4 tests/test_*.cjs
+  pagina:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*.html
+            /assets/js/
+            /assets/css/
+            /assets/*.js
+            /assets/*.css
+            /assets/data/rota_fuga/santa_tereza_pontos_encontro_hand.json
+            /tests/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tests/frontend/package-lock.json
+      - name: Instalar navegador
+        working-directory: tests/frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          sudo mkdir -p /workspace && sudo chown "$USER" /workspace
+      - name: Pagina no computador e no celular
+        working-directory: tests/frontend
+        run: |
+          # cenario_mundo_real depende de servicos de fora e tem robo proprio
+          falhou=0; i=0
+          for f in $(ls *.cjs | grep -v '^cenario_mundo_real'); do
+            if [ $((i++ % 3)) -eq ${{ matrix.parte }} ]; then
+              echo "::group::$f"; timeout 600 node "$f" || { echo "::error::falhou $f"; falhou=1; }; echo "::endgroup::"
+            fi
+          done
+          exit $falhou
