@@ -1070,6 +1070,7 @@
     if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
     if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
     if (lido.semCoordenada) saida.push(itens(lido.semCoordenada, "linha sem coordenada ficou de fora.", "linhas sem coordenada ficaram de fora."));
+    if (lido.longe) saida.push("O arquivo é grande: só a parte da área marcada foi lida. " + itens(lido.longe, "item de longe ficou de fora.", "itens de longe ficaram de fora.") + " Se mudar a área, importe o arquivo de novo.");
     if (lido.pontos) saida.push(itens(lido.pontos, "edificação com contorno defeituoso entrou como ponto.", "edificações com contorno defeituoso entraram como pontos."));
     const outra = ["aoi", "roads", "buildings", "flood"].find(k => k !== kind && state.layers[k]?.features.length),
       a = caixa(lido.data), b = outra && caixa(state.layers[outra]);
@@ -1091,7 +1092,7 @@
       source = $("source").value.trim() || file.name;
     importOperations.set(kind, operation);
     try {
-      const lido = await O.leArquivo(file, kind, { E, lerShape: async buffer => {
+      const lido = await O.leArquivo(file, kind, { E, caixa: state.layers.aoi?.features.length ? O.folga(areaBox()) : null, lerShape: async buffer => {
         if (!window.shp) throw Error("Leitor Shapefile não carregou.");
         await O.shapeZipMetadata(buffer);
         const parsed = await shp(buffer);

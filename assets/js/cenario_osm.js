@@ -434,7 +434,7 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
-  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, Shapefile em ZIP, KML ou KMZ (Google Earth), GPX ou planilha CSV com latitude e longitude.";
+  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, Shapefile em ZIP, KML ou KMZ (Google Earth), GPX ou planilha (Excel ou CSV) com latitude e longitude.";
   const XML_LOCAL = (no, nome) => [...no.children].filter(x => x.localName === nome);
   // UTF-8 (com ou sem marca), UTF-16 com marca e, se não for UTF-8 válido, a codificação antiga do Windows.
   function textoDe(bytes) {
@@ -631,9 +631,12 @@
   function deCSV(texto) {
     const t = texto.replace(/^\uFEFF/,"").replace(/^sep=.\r?\n/i,""), cabeca = t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)),
       sep = [";","\t",","].map(s => [cabeca.split(s).length,s]).sort((a,b) => b[0]-a[0])[0][1],
-      linhas = linhasCSV(t,sep), cab = (linhas.shift() || []).map(semAcento),
-      acha = nomes => cab.findIndex(c => nomes.includes(c)),
-      la = acha(["latitude","lat","latitud","y"]), lo = acha(["longitude","lon","long","lng","longitud","x"]);
+      linhas = linhasCSV(t,sep);
+    return deLinhas(linhas.shift() || [],linhas);
+  }
+  const colunasLatLon = cab => [["latitude","lat","latitud","y"],["longitude","lon","long","lng","longitud","x"]].map(nomes => cab.findIndex(c => nomes.includes(c)));
+  function deLinhas(cabeca, linhas) {
+    const cab = cabeca.map(semAcento), [la,lo] = colunasLatLon(cab);
     if (la < 0 || lo < 0) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
     const saida = []; let semCoordenada = 0;
     for (const l of linhas) {
@@ -675,6 +678,46 @@
       }
       return {arquivos:saida,nomes};
     } catch (e) { throw e instanceof RangeError || e instanceof TypeError ? ruim() : e; }
+  }
+  // Planilha do Excel (.xlsx) ou do LibreOffice (.ods): a primeira aba com colunas latitude e longitude, mesmo
+  // que haja título ou linhas vazias antes do cabeçalho (até a 30ª linha).
+  async function dePlanilha(bytes) {
+    const {arquivos} = await abreZip(bytes,/^(xl\/(workbook|sharedStrings|_rels\/workbook)\.xml(\.rels)?|xl\/worksheets\/[^/]+\.xml|content\.xml)$/i),
+      xml = nome => { const a = arquivos.find(x => x.nome.toLowerCase() === nome.toLowerCase()); return a ? new DOMParser().parseFromString(textoDe(a.bytes),"application/xml") : null; },
+      nos = (no,nome) => no ? [...no.getElementsByTagNameNS("*",nome)] : [], filhos = (no,nome) => [...no.children].filter(x => x.localName === nome),
+      valor = v => v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : v, // 29.460000000000001 no arquivo é 29.46 na tela
+      abas = [];
+    if (xml("xl/workbook.xml")) {
+      const textos = nos(xml("xl/sharedStrings.xml"),"si").map(si => nos(si,"t").filter(t => t.parentNode.localName !== "rPh").map(t => t.textContent).join("")),
+        caminhos = new Map(nos(xml("xl/_rels/workbook.xml.rels"),"Relationship").map(x => [x.getAttribute("Id"),x.getAttribute("Target").replace(/^\/?(xl\/)?/,"xl/")]));
+      for (const aba of nos(xml("xl/workbook.xml"),"sheet")) {
+        const id = [...aba.attributes].find(a => a.localName === "id" && a.name !== "id")?.value, doc = caminhos.has(id) ? xml(caminhos.get(id)) : null;
+        abas.push(nos(doc,"row").map(l => {
+          const linha = [];
+          for (const c of filhos(l,"c")) {
+            const letras = /^[A-Z]+/.exec(c.getAttribute("r") || ""), t = c.getAttribute("t"), v = filhos(c,"v")[0]?.textContent ?? "";
+            linha[letras ? [...letras[0]].reduce((n,x) => n*26+x.charCodeAt(0)-64,0)-1 : linha.length] = t === "s" ? textos[+v] ?? "" : t === "inlineStr" ? nos(c,"t").map(x => x.textContent).join("") : t === "e" ? "" : t === "str" ? v : valor(v);
+          }
+          return Array.from(linha,x => x ?? "");
+        }));
+      }
+    } else for (const aba of nos(xml("content.xml"),"table")) {
+      const atributo = (no,nome) => [...no.attributes].find(a => a.localName === nome)?.value;
+      abas.push(nos(aba,"table-row").map(l => {
+        const linha = [];
+        for (const c of filhos(l,"table-cell")) {
+          const v = atributo(c,"value"), t = v != null && atributo(c,"value-type") !== "string" ? valor(v) : filhos(c,"p").map(x => x.textContent).join(" "),
+            n = Math.min(Number(atributo(c,"number-columns-repeated") || 1),Math.max(0,500-linha.length));
+          for (let i=0;i<n;i++) linha.push(t);
+        }
+        return linha;
+      }));
+    }
+    for (const linhas of abas) {
+      const i = linhas.slice(0,30).findIndex(l => colunasLatLon(l.map(semAcento)).every(c => c >= 0));
+      if (i >= 0) return deLinhas(linhas[i],linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")));
+    }
+    throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes no cabeçalho.");
   }
   const SO_AREA = new Set(["aoi","flood","eligible"]);
   const TIPOS = {roads:["LineString","MultiLineString"],destinations:["Point","Polygon","MultiPolygon"],buildings:["Point","Polygon","MultiPolygon"],
@@ -742,13 +785,38 @@
       return {data:E.validate(data,kind),pontos};
     }
   }
-  // lerShape(buffer) devolve o GeoJSON do Shapefile. Resultado: {data, fora, vazias, semCoordenada, pontos}.
-  async function leArquivo(file, kind, { E, lerShape }) {
+  // Arquivo do município inteiro: fica só o que toca a caixa (área marcada, com volta). Item inteiro, sem cortar o desenho.
+  // Abaixo destes tamanhos a camada entra completa, como veio.
+  const MB = 1024*1024, SEM_RECORTE = 25*MB, COM_RECORTE = 150*MB;
+  function soDaArea(data, kind, caixa, forca) {
+    let vertices = 0;
+    const [w,s,e,n] = caixa, dentro = data.features.filter(f => {
+      let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity, ruim = false;
+      (function anda(x) {
+        if (!Array.isArray(x)) { ruim = true; return; }
+        if (!Array.isArray(x[0])) {
+          vertices++;
+          if (!Number.isFinite(x[0]) || !Number.isFinite(x[1])) ruim = true;
+          a = Math.min(a,x[0]); c = Math.max(c,x[0]); b = Math.min(b,x[1]); d = Math.max(d,x[1]);
+        } else x.forEach(anda);
+      })(f.geometry.coordinates);
+      return ruim || a <= e && c >= w && b <= n && d >= s; // item com defeito segue para a conferência, que explica
+    });
+    const grande = forca || vertices > (kind === "buildings" ? 2000000 : 500000) || data.features.length > 60000;
+    return grande && dentro.length < data.features.length ? {data:{...data,features:dentro},longe:data.features.length-dentro.length} : {data,longe:0};
+  }
+  // lerShape(buffer) devolve o GeoJSON do Shapefile. caixa é a área marcada com folga, ou null.
+  // Resultado: {data, fora, vazias, semCoordenada, pontos, longe}.
+  async function leArquivo(file, kind, { E, lerShape, caixa = null }) {
     if (/\.tiff?$/i.test(file.name)) throw Error("Para GeoTIFF, use Importar meu MDT na etapa 1. O limite vetorial de 25 MB não se aplica ao MDT.");
-    if (file.size > 25*1024*1024) throw Error("Arquivo vetorial excede 25 MB. GeoTIFF deve ser importado na etapa 1, sem esse limite.");
+    if (kind === "aoi") caixa = null;
+    if (file.size > SEM_RECORTE && !caixa) throw Error(kind === "aoi" ? "Arquivo vetorial excede 25 MB. GeoTIFF deve ser importado na etapa 1, sem esse limite."
+      : "O arquivo tem mais de 25 MB. Marque primeiro a área de interesse: com ela, a página lê só a parte que interessa, de arquivos de até 150 MB.");
+    if (file.size > COM_RECORTE) throw Error("O arquivo tem mais de 150 MB. No QGIS, recorte a camada pela região que interessa e envie o arquivo menor.");
     const bytes = new Uint8Array(await file.arrayBuffer()), nome = file.name.toLowerCase();
     if (!bytes.length) throw Error("O arquivo está vazio.");
     let data, semCoordenada = 0;
+    const soPontos = () => { if (kind !== "destinations" && kind !== "buildings" && kind !== "blocks") throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
     const doTexto = (b) => {
       const t = textoDe(b), c = t.replace(/^\uFEFF/,"").trimStart()[0];
       if (c === undefined) throw Error("O arquivo está vazio.");
@@ -757,9 +825,11 @@
       return null;
     };
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-      if (/\.(xlsx|ods)$/.test(nome)) throw Error("Planilha do Excel: use Salvar como, escolha CSV e envie o arquivo CSV.");
       const zip = await abreZip(bytes,/\.(kml|geojson|json)$/i);
-      if (zip.nomes.some(n => /\.shp$/i.test(n))) data = await lerShape(bytes.slice().buffer);
+      if (zip.nomes.some(n => /^(xl\/workbook|content)\.xml$/i.test(n))) {
+        soPontos();
+        ({data,semCoordenada} = await dePlanilha(bytes));
+      } else if (zip.nomes.some(n => /\.shp$/i.test(n))) data = await lerShape(bytes.slice().buffer);
       else {
         if (!zip.arquivos.length) throw Error("O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, KML ou GeoJSON).");
         // KMZ do QGIS: o doc.kml só aponta para as camadas, que estão em outros KML do mesmo arquivo
@@ -772,18 +842,23 @@
     } else if (/\.(shp|dbf|shx|prj)$/.test(nome)) throw Error("O Shapefile é formado por vários arquivos. Junte .shp, .shx, .dbf e .prj em um ZIP e envie o ZIP.");
     else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("Arquivo GeoPackage: a página não lê este formato. No QGIS, use Exportar, Salvar feições como, escolha GeoJSON e envie o arquivo novo.");
     else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dxf|dgn)$/.test(nome)) throw Error("Desenho de CAD (DWG, DXF ou DGN): a página não lê este formato. Abra no QGIS, exporte a camada em GeoJSON e envie o arquivo novo.");
-    else if (/\.xls$/.test(nome)) throw Error("Planilha do Excel: use Salvar como, escolha CSV e envie o arquivo CSV.");
+    else if (/\.xls[xm]?$/.test(nome)) throw Error("Planilha do Excel antiga ou com senha: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.");
     else if (/^(\x89PNG|\xff\xd8|%PDF|Rar!|7z\xbc|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
     else {
       data = doTexto(bytes);
       if (data) data = paraGraus(data);
       else if (/\.(csv|txt|tsv)$/.test(nome)) {
-        if (kind !== "destinations" && kind !== "buildings" && kind !== "blocks") throw Error("Planilha CSV só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa.");
+        soPontos();
         ({data,semCoordenada} = deCSV(textoDe(bytes)));
       } else throw Error(ERRO_FORMATO);
     }
-    const n = normaliza(data,kind), c = confere(n.data,kind,E);
-    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,pontos:c.pontos};
+    const n = normaliza(data,kind), corte = caixa && n.data.features.length ? soDaArea(n.data,kind,caixa,file.size > SEM_RECORTE) : {data:n.data,longe:0};
+    if (corte.longe && !corte.data.features.length) {
+      confere({...n.data,features:n.data.features.slice(0,1)},kind,E); // coordenadas trocadas ou em metros têm explicação própria
+      throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
+    }
+    const c = confere(corte.data,kind,E);
+    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,pontos:c.pontos,longe:corte.longe};
   }
 
   // área aproximada da caixa [oeste, sul, leste, norte] em km²
