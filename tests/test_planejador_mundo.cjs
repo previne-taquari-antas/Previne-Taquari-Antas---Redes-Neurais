@@ -190,7 +190,17 @@ test("casa com nível no cadastro sai pela rua; via expressa só de carros não 
   const ponte = rua(0.00012, { bridge: "yes", layer: 1, osm_node_ids: ["a", "b"], osm_node_tags: [{ barrier: "wall" }, { barrier: "wall" }] });
   A.equal(plano([rua(0.0002), ponte], [casa(0.001, 0.0001, { bridge: "yes", layer: 1 })]).summary.served, 0);
   const o = { roadTypes: "residential,trunk" }, exp = (p) => plano([rua(0.0002, { highway: "trunk", ...p }), rua(0.0095)], [casa(0.001, 0.0001)], o).summary.served;
-  A.deepEqual([exp({}), exp({ motorroad: "yes" }), exp({ motorroad: "yes", foot: "yes" })], [3, 0, 3]);
+  A.deepEqual([exp({}), exp({ motorroad: "yes" }), exp({ motorroad: "yes", foot: "yes" }), exp({ MOTORROAD: " YES " })], [3, 0, 3, 0]);
+});
+
+test("abrigo em andar de prédio entra pela rua; abrigo em ponte ou túnel não desce para a rua de baixo", () => {
+  const rua = (y, p = {}, ids = null) => feat("LineString", [[-0.001, y], [0.006, y]], { highway: "residential", ...(ids && { osm_node_ids: ids }), ...p }),
+    leva = (abrigo, ...outras) => E.plan({ roads: col([rua(0.0002), ...outras]), buildings: col([casa(0.001, 0.0001)]), flood: col([caixa(-0.0005, -0.0005, 0.002, 0.002)]),
+      destinations: col([feat("Point", [0.0055, 0.0001], { nome: "Escola", capacidade: 50, ...abrigo })]) }, { ...base, mode: "manual" }).summary.served;
+  for (const p of [{}, { level: 2 }, { layer: 1 }, { layer: "ESCOLAS" }, { bridge: "F", tunnel: "" }]) A.equal(leva(p), 3, JSON.stringify(p));
+  for (const p of [{ bridge: "yes", layer: 1 }, { bridge: "yes" }, { tunnel: "yes", layer: -1 }]) A.equal(leva(p), 0, JSON.stringify(p));
+  // há via naquele andar, sem ligação com a rua: o abrigo é de lá, e não do chão
+  A.equal(leva({ level: 2 }, rua(0.00015, { level: 2 }, ["a", "b"])), 0);
 });
 
 test("contorno com milhares de vértices: conferido depressa e com a mesma resposta da conta ponto a ponto", () => {

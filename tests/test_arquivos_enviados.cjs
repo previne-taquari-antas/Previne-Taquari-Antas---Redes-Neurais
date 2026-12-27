@@ -80,7 +80,20 @@ test("arquivo danificado recebe recado que a pessoa entende, nas três línguas"
   // arquivo que mudou no disco ou que está só na nuvem: o navegador recusa a leitura
   const sumiu = { name: "a.geojson", size: 9, arrayBuffer: async () => { throw new DOMException("The requested file could not be read", "NotReadableError"); } };
   await recusa(O.leArquivo(sumiu, "roads", { E }), /^O navegador não conseguiu abrir o arquivo/); await recusa(O.umArquivo([{ ...sumiu, name: "a.shp" }, { ...sumiu, name: "a.dbf" }, { ...sumiu, name: "a.prj" }]), /^O navegador não conseguiu abrir o arquivo/);
-  for (const [x, y] of [[shp.subarray(0, 130), dbf], [shp, dbf.subarray(0, 80)], [shp.subarray(0, 60), dbf]]) await recusa(manda(x, y), /^O arquivo está incompleto ou danificado/);
+  const menos = Buffer.from(dbf.subarray(0, 76)); menos.writeUInt32LE(1, 4); // tabela inteira, com uma linha para dois desenhos
+  for (const [x, y] of [[shp.subarray(0, 130), dbf], [shp, dbf.subarray(0, 80)], [shp, dbf.subarray(0, 16)], [shp, Buffer.alloc(0)], [shp, menos], [shp.subarray(0, 60), dbf]]) await recusa(manda(x, y), /^O arquivo está incompleto ou danificado/);
+});
+
+test("andar, ponte e túnel do arquivo são mantidos; nome de camada e hierarquia da via não viram altura", async () => {
+  const nivel = async (kind, ...ps) => (await le(fc(ps.map((p, i) => kind === "roads" ? feat("LineString", [[X, Y + i * 0.001], [X + 0.004, Y + i * 0.001]], { highway: "residential", ...p }) : feat("Point", [X, Y + i * 0.001], p))), "r.json", kind))
+    .data.features.map(({ properties: p }) => [p.layer, p.level, p.bridge]), nada = [undefined, undefined, undefined];
+  A.deepEqual(await nivel("roads", { LAYER: "RUAS", LEVEL: "LOCAL" }, { LAYER: "0", LEVEL: 0 }), [nada, ["0", 0, undefined]]); // desenho do CAD
+  A.deepEqual(await nivel("roads", { LEVEL: 1 }, { LEVEL: 4 }, { LEVEL: 4, BRIDGE: "F" }, { LEVEL: 2, BRIDGE: "T" }), [nada, nada, [undefined, undefined, "no"], [undefined, undefined, "t"]]); // nenhuma rua no chão: é a hierarquia
+  // rede com andares, passarelas e exportação do OpenStreetMap ficam como vieram
+  A.deepEqual(await nivel("roads", { level: 0 }, { level: 1 }, { level: 2 }), [0, 1, 2].map((v) => [undefined, v, undefined]));
+  A.deepEqual(await nivel("roads", { layer: 1, bridge: "yes" }, { layer: 2, bridge: "yes" }), [[1, undefined, "yes"], [2, undefined, "yes"]]);
+  A.deepEqual(await nivel("roads", { "@id": "way/1", level: 1 }, { "@id": "way/2", level: 2 }), [[undefined, 1, undefined], [undefined, 2, undefined]]);
+  A.deepEqual(await nivel("destinations", { LAYER: "ESCOLAS", LEVEL: "Elementary" }, { level: "" }, { LEVEL: 2 }, { bridge: "yes", layer: 1 }), [nada, nada, [undefined, 2, undefined], [1, undefined, "yes"]]);
 });
 
 test("prédios com muitos pátios e mancha com muitas ilhas não esgotam o limite da camada", () => {

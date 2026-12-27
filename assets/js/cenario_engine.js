@@ -8,10 +8,10 @@
   const FIELD_NAMES = new Set(["id", "nome", "name", "tipo", "pessoas", "population", "ocupantes", "moradias",
     "capacidade", "capacity", "ocupacao", "occupancy", "highway", "access", "foot", "barrier",
     "locked", "layer", "level", "bridge", "tunnel", "building", "building:levels", "building:flats",
-    "oneway:foot", "foot:forward", "foot:backward",
+    "oneway:foot", "foot:forward", "foot:backward", "motorroad",
     "node_ids", "osm_node_ids", "osm_node_tags", "modelo"]);
   const TOKEN_FIELDS = new Set(["tipo", "highway", "access", "foot", "barrier", "locked",
-    "bridge", "tunnel", "building", "oneway:foot", "foot:forward", "foot:backward"]);
+    "bridge", "tunnel", "building", "oneway:foot", "foot:forward", "foot:backward", "motorroad"]);
   // Número em branco é "não informado", não é zero nem erro.
   const CAPACITY_FIELDS = new Set(["capacity", "capacidade", "occupancy", "ocupacao", "pessoas", "population", "ocupantes", "moradias"]);
   // Jeitos de dizer "não é ponte" nas bases municipais e da Geofabrik (F de falso).
@@ -1674,15 +1674,16 @@
       return barreirasPorNivel.get(k);
     }
     function accessAllowed(p, q, props) {
-      const grade = String(Number(props.layer ?? 0))+"|"+String(props.level ?? 0),
+      const grade = String(Number(props.layer ?? 0) || 0)+"|"+String(props.level ?? 0),
         bridge = !!props.bridge && props.bridge !== "no", tunnel = !!props.tunnel && props.tunnel !== "no";
       return withinArea(p, q) && !cruzaBloqueio(p, q) && !barreirasEm(grade, bridge, tunnel)(p, q) &&
         !hazardUnknown(p, q) && (!o.excludeFlood ||
           !(cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q)));
     }
-    // Edificação com nível no cadastro (ordem de desenho do OpenStreetMap, camada do CAD, número de andares):
-    // se não há via nesse nível por perto, a saída é pela rua, no chão.
-    const temNivel = props => [props.layer, props.level, props.bridge, props.tunnel].some(v => v != null), comViaNoNivel = new Set();
+    // Item com nível no cadastro (ordem de desenho do OpenStreetMap, camada do CAD, andar do prédio):
+    // se não há via nesse nível por perto, a porta é a da rua, no chão. Abrigo em ponte ou túnel não desce nem sobe para outra via.
+    const temNivel = props => [props.layer, props.level, props.bridge, props.tunnel].some(v => v != null), comViaNoNivel = new Set(),
+      emPonteOuTunel = props => [props.bridge, props.tunnel].some(v => v && v !== "no");
     function prepareSnap(p, props = {}, accepts = null) {
       const key = requestKey(p, props);
       if (snapResults.has(key)) return;
@@ -1745,7 +1746,7 @@
       snapResults.set(key, best);
     }
     const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required).flatMap(f => temNivel(f.properties || {}) ? [[f, false], [f, false, {}]] : [[f, false]]),
-      ...(o.mode !== "automatico" ? data.destinations?.features || [] : []).map(f => [f, true])]
+      ...(o.mode !== "automatico" ? data.destinations?.features || [] : []).flatMap(f => { const p = f.properties || {}; return temNivel(p) && !emPonteOuTunel(p) ? [[f, true], [f, true, {}]] : [[f, true]]; })]
       .map(([f, destination, props = f.properties || {}]) => ({ p: representative(f.geometry), props, destination }))
       .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
       .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
@@ -1846,8 +1847,8 @@
       };
       // Local cadastrado vale em qualquer cota: a exigência de ser mais alto é só dos sugeridos.
       if (o.mode !== "automatico") for (const f of data.destinations?.features || []) {
-        const p = representative(f.geometry), s = snapResults.get(requestKey(p, f.properties || {}));
-        if (s && s.node >= 0 && safe(p)) goal(s.node, Infinity, s.d / speed);
+        const p = representative(f.geometry), s = snapSite(p, f.properties || {});
+        if (s.node >= 0 && safe(p)) goal(s.node, Infinity, s.d / speed);
       }
       if (o.mode !== "manual" && !o.enforceCapacity) for (let i = 0; i < g.nodes.length; i++)
         if (g.nodeMeta[i].ground && incidence[i].length && safeNode(g.nodes[i])) {
@@ -1926,10 +1927,11 @@
       const result=snapResults.get(requestKey(p,props));
       return result && result.node>=0 && incidence[result.node].length ? result : {node:-1,d:Infinity,accessCost:Infinity};
     }
-    function snapBuilding(p, props) {
+    function snapOnStreet(p, props) {
       const s = snap(p, props);
       return s.node < 0 && temNivel(props) && !comViaNoNivel.has(requestKey(p, props)) ? snap(p, {}) : s;
     }
+    function snapSite(p, props) { return emPonteOuTunel(props) ? snap(p, props) : snapOnStreet(p, props); }
     const buildings = data.buildings.features.map((f, i) => {
       const {p,...demand} = demandInfo[i],
         props = f.properties || {},
@@ -1947,7 +1949,7 @@
         assumedFloors: raw == null && assumesFloors(f),
         floodClass: hazardClass(p),
         ...demand,
-        ...(demand.required ? snapBuilding(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
+        ...(demand.required ? snapOnStreet(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
       };
     });
     const hasDemand=buildings.some(b=>b.required);
@@ -1958,7 +1960,7 @@
       : data.destinations?.features || []) {
       const p = representative(f.geometry),
         props = f.properties || {},
-        s = snap(p, props),
+        s = snapSite(p, props),
         name = String(
           props.nome || props.name || "Destino " + (destinations.length + 1),
         ),

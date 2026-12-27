@@ -831,7 +831,7 @@
   // Tabela do Shapefile (.dbf). Lê só a linha pedida, com um decodificador para o arquivo todo: a biblioteca abria um
   // por célula, e os prédios de Paris (20 mil linhas, 47 colunas) levavam 17 s. Sem .cpg, descobre se o acento é UTF-8 ou Windows.
   function deDBF(b, cpg) {
-    if (b.length < 32) return () => ({});
+    if (b.length < 32) throw Error(DANIFICADO);
     const v = new DataView(b.buffer,b.byteOffset,b.byteLength), ini = v.getUint16(8,true), tam = v.getUint16(10,true), campos = [], um = new TextDecoder("windows-1252"),
       n = tam ? Math.min(v.getUint32(4,true),Math.floor((b.length-ini)/tam)) : 0, abre = e => { try { return new TextDecoder(e); } catch (_) { return null; } },
       c = String(cpg || "").trim(), iso = /8859-?(\d{1,2})/.exec(c)?.[1], num = /\d{3,5}/.exec(c)?.[0];
@@ -847,8 +847,6 @@
     }
     for (const x of campos) x.nome = dec.decode(x.nome).replace(/\0[\s\S]*$/,"").trim();
     let de = 0, ate = 0, bloco = "";
-    // Tabela cortada no meio. Portal que exporta só uma parte pode escrever ali o total da cidade: por isso conta também quantos desenhos há.
-    const cortada = n < v.getUint32(4,true) ? n : Infinity;
     return Object.assign(i => {
       const p = {};
       if (i >= n) return p;
@@ -863,7 +861,7 @@
         else p[x.nome] = x.tipo === "L" ? /^[yt]/i.test(t) || (/^[nf]/i.test(t) ? false : null) : x.tipo === "D" ? /^\d{8}$/.test(t) ? t.replace(/(....)(..)(..)/,"$1-$2-$3") : null : t;
       }
       return p;
-    },{cortada});
+    },{total:n});
   }
   // ZIP de Shapefile. O cabeçalho do .shp diz que área ele cobre: num ZIP com um Shapefile por município (IBGE), os de
   // longe saem antes de abrir, e o arquivo do estado inteiro cabe no limite. A biblioteca recebe só o desenho e a referência.
@@ -1021,11 +1019,14 @@
     }
     return q;
   }
-  // Coluna com nome de altura que é outra coisa (camada do CAD, hierarquia da via): se a maioria das ruas não fica no chão, ela não vale.
+  // Coluna com nome de altura que é outra coisa. Texto (camada do CAD, etapa da escola) nunca é altura. Número só deixa de valer nas ruas
+  // quando menos de uma em dez fica no chão e quase nenhuma é ponte ou túnel: não existe cidade assim, e ali ele é a hierarquia da via.
   function semAltura(fs, kind) {
-    const zero = v => v == null || v === "" || Number(v) === 0;
-    if (kind === "roads" && 2*fs.filter(({properties:p}) => zero(p.layer) && zero(p.level)).length >= fs.length) return;
-    for (const f of fs) for (const c of kind === "roads" ? ["layer","level"] : ["layer","level","bridge","tunnel"]) delete f.properties[c];
+    const numero = /^\s*[-+]?\d+([.,]\d+)?(\s*[;-]\s*[-+]?\d+([.,]\d+)?)*\s*$/, sim = v => v && v !== "no";
+    for (const {properties:p} of fs) for (const c of ["layer","level"]) if (p[c] != null && !numero.test(p[c])) delete p[c];
+    const altas = fs.filter(({properties:p}) => Number(p.layer ?? 0) !== 0 || Number(p.level ?? 0) !== 0);
+    if (kind !== "roads" || altas.some(doOSM) || 10*(fs.length-altas.length) >= fs.length || 2*altas.filter(({properties:p}) => sim(p.bridge) || sim(p.tunnel)).length >= altas.length) return;
+    for (const f of altas) { delete f.properties.layer; delete f.properties.level; }
   }
   // Separa o que serve para a camada escolhida. O que fica de fora é contado, para a página avisar.
   function normaliza(data, kind) {
@@ -1423,7 +1424,8 @@
         const comTabela = (nome,features) => {
           const linha = z.tabela(nome);
           if (!linha || !features) return features;
-          if (features.length > linha.cortada) throw Error(DANIFICADO); // o resto entraria sem nome nem moradores
+          // Tabela cortada no meio: o resto entraria sem nome nem moradores. O total do cabeçalho não serve de prova: portal que exporta só uma parte escreve ali o da cidade.
+          if (features.length > linha.total) throw Error(DANIFICADO);
           let fs = features.map((f,i) => ({f,geometry:f.geometry,i}));
           if (caixa) { const perto = soDaArea({features:fs},kind,caixa,file.size > SEM_RECORTE); fs = perto.data.features; longe += perto.longe; }
           return fs.flatMap(({f,i}) => { const properties = linha(i); return properties ? [{...f,properties}] : []; });
