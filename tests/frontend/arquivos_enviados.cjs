@@ -37,7 +37,8 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
     zip=arqs=>{const l=[],d=[];let at=0;for(const [nome,t] of arqs){const n=Buffer.from(nome),c=Buffer.from(t),h=Buffer.alloc(30),k=Buffer.alloc(46);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt32LE(crc(c),14);h.writeUInt32LE(c.length,18);h.writeUInt32LE(c.length,22);h.writeUInt16LE(n.length,26);
       k.writeUInt32LE(0x02014b50);k.writeUInt16LE(20,4);k.writeUInt16LE(20,6);h.copy(k,16,14,28);k.writeUInt32LE(at,42);l.push(h,n,c);d.push(k,n);at+=30+n.length+c.length;}
       const z=Buffer.concat(d),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50);e.writeUInt16LE(arqs.length,8);e.writeUInt16LE(arqs.length,10);e.writeUInt32LE(z.length,12);e.writeUInt32LE(at,16);return Buffer.concat([...l,z,e]);},
-    guarda=async()=>{const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);return JSON.parse(fs.readFileSync(await d.path(),'utf8')).layers;};
+    // o Chromium descarta o download a partir do décimo em um segundo: a pausa mantém o teste abaixo disso
+    guarda=async()=>{await p.waitForTimeout(150);const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);return JSON.parse(fs.readFileSync(await d.path(),'utf8')).layers;};
   // planilha do Excel: título antes do cabeçalho, outra aba na frente, vírgula decimal e coluna vazia no meio
   const xls=(...abas)=>zip([['xl/workbook.xml','<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+abas.map((_,i)=>`<sheet name="A${i}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'],
     ['xl/_rels/workbook.xml.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+abas.map((_,i)=>`<Relationship Id="rId${i+1}" Target="worksheets/sheet${i+1}.xml"/>`).join('')+'</Relationships>'],
