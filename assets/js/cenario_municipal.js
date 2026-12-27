@@ -389,19 +389,21 @@
   function destinationInfo(r, index, localized = false) {
     if (!Number.isInteger(index) || !r.destinations[index]) return null;
     if (!destinationLabels.has(r)) {
-      const roads = (r.scenarioSnapshot?.layers.roads?.features || []).filter(f => f.properties?.name)
-        .flatMap(({properties:{name},geometry:g}) => (g?.type === "LineString" ? [g.coordinates] : g?.type === "MultiLineString" ? g.coordinates : []).map(c => ({name,c}))),
+      const roads = (r.scenarioSnapshot?.layers.roads?.features || []).filter(f =>
+        f.properties?.name && f.geometry?.type === "LineString"),
         // sem rua com nome por perto, serve de referência uma edificação com nome (escola, igreja, mercado)
         marcos = (r.scenarioSnapshot?.layers.buildings?.features || []).filter(f => f.properties?.name)
           .map(f => ({name:f.properties.name,p:E.representative(f.geometry)}));
       destinationLabels.set(r, r.destinations.map((d,i) => {
         const generated = d.origin === "algoritmo" && /^Ponto sugerido \d+$/.test(String(d.name));
         let road = null, nearest = 150;
-        if (generated) for (const {name,c} of roads)
+        if (generated) for (const f of roads) {
+          const c = f.geometry.coordinates;
           for (let j=1;j<c.length;j++) {
             const distance = E.project(d.p,c[j-1],c[j]).d;
-            if (distance < nearest) { road = name; nearest = distance; }
+            if (distance < nearest) { road = f.properties.name; nearest = distance; }
           }
+        }
         if (generated && !road) for (const m of marcos) {
           const distance = E.distance(d.p,m.p);
           if (distance < nearest) { road = m.name; nearest = distance; }
@@ -540,8 +542,6 @@
       ? "O complemento global não foi concluído. O cálculo usa somente as edificações carregadas; construções ausentes não entram na demanda. Tente Buscar edificações ausentes ou importe o cadastro municipal."
       : estimated
       ? `${estimated.toLocaleString(LOC())} contornos estimados por imagens complementam a base. A contagem de pessoas depende da cobertura e dos atributos das edificações; confirme em campo.`
-      : buildingSource && !/OpenStreetMap|VIDA/.test(buildingSource)
-      ? "As edificações vieram do arquivo enviado. A casa que não está nele não entra na conta."
       : "A cobertura de edificações pode ser incompleta. Se faltam casas no mapa, toque em Buscar edificações ausentes ou importe o cadastro municipal.";
     globalInfo.textContent=I.tr(globalInfo.dataset.pt,LANG);
     const denseBase = (state.layers.buildings?.features.length || 0) > 10000 ||
@@ -1071,10 +1071,6 @@
       saida.push("O arquivo tem mais de uma camada. Entrou “" + nomes(lido.camadas.lidas) + "”.");
       if (lido.camadas.deixadas.length) saida.push("Pelo nome, ficou de fora “" + nomes(lido.camadas.deixadas) + "”.");
     }
-    if (lido.escolhida) saida.push(`O arquivo tem ${numero(lido.escolhida.total)} áreas. ${lido.escolhida.nome ? "Entrou só a deste lugar: " + lido.escolhida.nome : "Entrou só a que está no meio do mapa"}. Para trocar, procure o outro lugar no mapa e envie o arquivo de novo.`);
-    if (lido.camadasLonge) saida.push(itens(lido.camadasLonge, "camada de outro lugar ficou de fora.", "camadas de outros lugares ficaram de fora."));
-    if (lido.censo) saida.push(`É o cadastro de endereços do Censo (IBGE): ${numero(lido.censo.domicilios)} domicílios e ${numero(lido.censo.outros)} endereços de outros usos, como escola, comércio e obra, que entraram sem morador.`);
-    if (lido.soltas) saida.push(`As ruas deste arquivo não se ligam umas às outras: são ${numero(lido.soltas.pedacos)} pedaços, e o maior tem ${numero(Math.max(1, Math.round(100 * lido.soltas.maior)))}% da extensão. Assim, o cálculo não acha caminho para muita gente. O arquivo precisa trazer o eixo das ruas; o contorno das quadras, como as faces de logradouros do IBGE, não serve. Se não houver outro, use Baixar ruas e edificações do OpenStreetMap.`);
     if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
     if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
     if (lido.semCoordenada) saida.push(itens(lido.semCoordenada, "linha sem coordenada ficou de fora.", "linhas sem coordenada ficaram de fora."));
@@ -1101,10 +1097,10 @@
     importOperations.set(kind, operation);
     try {
       const file = await O.umArquivo(escolhidos), source = fonte || file.rotulo || file.name;
-      const meio = map.getCenter(), lido = await O.leArquivo(file, kind, { E, centro: [meio.lng, meio.lat], lugar: $("municipality").value, caixa: state.layers.aoi?.features.length ? O.folga(areaBox()) : null, lerShape: async (buffer, escolhe) => {
+      const lido = await O.leArquivo(file, kind, { E, caixa: state.layers.aoi?.features.length ? O.folga(areaBox()) : null, lerShape: async (buffer, escolhe) => {
         if (!window.shp) throw Error("Leitor Shapefile não carregou.");
         await O.shapeZipMetadata(buffer);
-        const parsed = await shp(buffer).catch((e) => { throw O.semTecnico(e, true); });
+        const parsed = await shp(buffer);
         if (!Array.isArray(parsed)) return parsed;
         const partes = parsed.map(x => ({ nome: x.fileName || "", features: x.features }));
         return fc((escolhe ? escolhe(partes) : partes).flatMap(x => x.features));
@@ -1570,7 +1566,7 @@
         progress:n=>{if(revision===state.revision)status(`Buscando edificações ausentes: ${n.toLocaleString(LOC())} contornos recebidos…`);}});
       assertRevision(revision);
       const merged=O.mergeBuildings(base,extra);
-      if(!merged.fc.features.length)throw Object.assign(Error("Nenhum contorno encontrado nessa área. Importe a base de edificações do município."),{semContornos:true});
+      if(!merged.fc.features.length)throw Error("Nenhum contorno encontrado nessa área. Importe a base de edificações do município.");
       return {...merged,usable:extra.features.length};
     } catch(err) {
       assertRevision(revision);
@@ -1721,9 +1717,8 @@
           assertRevision(revision);
           // The OSM download remains useful, but its missing coverage must stay
           // visible in the results and saved provenance after status changes.
-          complementFailed=!err.semContornos;complementEmpty=!!err.semContornos;
-          fonteCasas+=err.semContornos?" · Sem contornos globais utilizáveis no recorte":" · Complemento global indisponível";
-          complemento=err.semContornos?" A base global não trouxe contornos utilizáveis para este recorte.":" O complemento global não foi concluído. "+err.message;
+          complementFailed=true;fonteCasas+=" · Complemento global indisponível";
+          complemento=" O complemento global não foi concluído. "+err.message;
         }
       }
       assertRevision(revision);
@@ -1988,12 +1983,9 @@
       // sem ponto de encontro o plano não está pronto: aviso em vez de "calculado"
       if (!r.destinations.length && r.summary.required)
         status(`Cenário calculado, sem ponto de encontro. ${semPonto(r)}`, "aviso");
-      else if (!r.summary.required) {
-        // "0 de 0 pessoas" parece um plano pronto: diz que a mancha não pegou nenhuma casa, ou que ninguém mora nas que ela pega
-        const k = r.summary.intersectingBuildings;
-        status(k ? `Cenário calculado: ${k === 1 ? "1 edificação fica na mancha, mas não é" : k.toLocaleString(LOC()) + " edificações ficam na mancha, mas nenhuma é"} moradia na base (garagem, depósito, obra ou zero morador informado). Se alguém mora ali, corrija a coluna de pessoas do arquivo e calcule de novo.`
-          : "Cenário calculado: nenhuma edificação da área precisa sair com esta mancha. Confira no mapa se a área marcada inclui a parte que inunda, ou teste a água mais alta.", "aviso");
-      }
+      else if (!r.summary.required)
+        // "0 de 0 pessoas" parece um plano pronto: diz que a mancha não pegou nenhuma casa
+        status("Cenário calculado: nenhuma edificação da área precisa sair com esta mancha. Confira no mapa se a área marcada inclui a parte que inunda, ou teste a água mais alta.", "aviso");
       else {
         // resumo curto no aviso (o leitor de tela lê o aviso, não o resultado inteiro)
         const n = (v) => Number(v || 0).toLocaleString(LOC()), d = r.destinations.length;
@@ -2310,9 +2302,7 @@
     note.className = "notice";
     note.textContent =
       (s.estimated
-        ? `População estimada em ${n0(s.estimated)} edificações (sem cadastro): ${n0($("peoplePerBuilding").value)} pessoas por moradia; prédio de apartamentos conta pela área e pelos andares do mapa. ` +
-          (s.assumedFloors ? (s.assumedFloors === 1 ? "Em 1 prédio, o mapa não diz os andares: contou 3. " : `Em ${n0(s.assumedFloors)} prédios, o mapa não diz os andares: contaram 3. `) : "") +
-          "Garagem, cobertura, galpão, ruína e obra não entram. "
+        ? `População estimada em ${n0(s.estimated)} edificações (sem cadastro): ${n0($("peoplePerBuilding").value)} pessoas por moradia; prédio de apartamentos conta pela área e pelos andares do mapa. Garagem, cobertura, galpão, ruína e obra não entram. `
         : "") +
       (!r.destinations.length
         ? ""
@@ -3062,8 +3052,7 @@
   // wide: caixa maior que se quer junto, se o arquivo tiver. A mancha precisa da volta: um rio que passa
   // logo fora da área inunda dentro dela, e sem ele parte da área ficava sem avaliação.
   async function readTerrain(tiff, bbox, wide = null) {
-    const semLeitura = (e) => { throw O.semTecnico(e, true); },
-      im = await tiff.getImage().catch(semLeitura),
+    const im = await tiff.getImage(),
       keys = im.getGeoKeys();
     const ref = O.referenciaRaster(keys);
     if (!ref) throw Error("A página não converte a referência de coordenadas deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.");
@@ -3191,7 +3180,7 @@
     const rasters = await im.readRasters({
       window: nativeWindow,
       samples: [0],
-    }).catch(semLeitura);
+    });
     const values = Array.from({ length: width * height }, (_, i) => {
       const x = i % width, y = Math.floor(i / width),
         v = rasters[0][(flipY ? height - 1 - y : y) * width + (flipX ? width - 1 - x : x)];
@@ -3243,25 +3232,15 @@
   $("terrainFile").onchange = (e) =>
     busy($("generateHand"), async () => {
       try {
-        const enviado = e.target.files[0];
-        if (!enviado) return;
+        const file = e.target.files[0];
+        if (!file) return;
         if (!window.GeoTIFF) throw Error("Leitor GeoTIFF indisponível.");
         $("terrainFile").disabled = true;
         const revision = state.revision, operation = ++terrainReadOperation;
         status("Lendo o GeoTIFF por partes e preparando o recorte…");
-        const naoTiff = () => Error("Este arquivo não é um GeoTIFF que a página consiga ler. Envie o relevo em .tif, solto ou em ZIP, em graus (EPSG:4326) ou UTM, com alturas em metros. O SRTM em .hgt também serve.");
-        const temArea = !!state.layers.aoi?.features.length, meio = temArea ? [(areaBox()[0] + areaBox()[2]) / 2, (areaBox()[1] + areaBox()[3]) / 2] : null;
-        const file = await O.arquivoDeRelevo(enviado, {
-          escreve: CenarioTerreno.writeGeoTIFF, caixa: temArea ? O.folga(areaBox()) : null,
-          cobre: temArea && (async (quadro) => {
-            let t; try {
-              t = await GeoTIFF.fromBlob(quadro);
-              const im = await t.getImage(), ref = O.referenciaRaster(im.getGeoKeys()), [w, s, e, n] = im.getBoundingBox(), [x, y] = ref?.ida ? ref.ida(meio) : meio;
-              return x >= w && x <= e && y >= s && y <= n;
-            } catch (_) { return false; } finally { await t?.close(); }
-          }),
-        });
-        if (!file) throw naoTiff();
+        const naoTiff = () => Error("Este arquivo não é um GeoTIFF que a página consiga ler. Envie o relevo em .tif, em graus (EPSG:4326) ou UTM, com alturas em metros.");
+        const marca = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+        if (!(marca[0] === 0x49 && marca[1] === 0x49 || marca[0] === 0x4d && marca[1] === 0x4d)) throw naoTiff();
         const tiff = await GeoTIFF.fromBlob(file).catch(() => { throw naoTiff(); });
         let t;
         try {
@@ -3279,7 +3258,7 @@
           );
         state.pendingTerrainFile = t.deferred ? file : null;
         state.pendingTerrainMetadata = t.deferred ? t : null;
-        state.terrain = t.deferred ? null : { ...t, source: enviado.name, fileBytes: enviado.size };
+        state.terrain = t.deferred ? null : { ...t, source: file.name, fileBytes: file.size };
         if (state.handConfiguration) state.handDirty = true;
         updateTerrain();
         invalidate();
@@ -3683,7 +3662,7 @@
       if (!state.layers.roads || !state.layers.buildings)
         await etapaAuto("osmDownload",true);
       else if($("globalBuildings").checked&&state.sources.buildings?.startsWith("OpenStreetMap (ODbL)")&&
-        !/VIDA v2|Complemento global indisponível|Sem contornos globais/.test(state.sources.buildings))
+        !state.sources.buildings.includes("VIDA v2")&&!state.sources.buildings.includes("Complemento global indisponível"))
         await etapaAuto("globalBuildingsDownload");
       if (!state.layers.flood || $("floodType").value === "hand")
         await etapaAuto("generateHand");
