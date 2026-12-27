@@ -562,6 +562,10 @@ test("DXF em graus, marcas de casa, rua que começa fora da área e bloco repeti
   const t0 = Date.now(), vezes = par(70, 32767, 71, 32767), rua = poli("RUAS", [[0, 0], [50, 0]], 0);
   A.equal((await leDXF(arquivo(rua + insere("RUAS", "V", 0, 0, vezes) + insere("RUAS", "V", 0, 0, par(70, "1e999")), bloco("V", "")), "roads")).data.features.length, 1);
   await A.rejects(leDXF(arquivo(rua + insere("RUAS", "T", 0, 0, vezes), bloco("T", insere("0", "NADA", 0, 0))), "roads"), /itens demais/); A.ok(Date.now() - t0 < 4000);
+  // ângulo infinito ou de um bilhão de voltas e curva de grau absurdo, em arquivo danificado, também não
+  const arco = (b) => par(0, "ARC", 8, "RUAS", 10, 406910.79, 20, 6740665, 40, 20, 50, 0, 51, b), nos = 6001, curva = par(0, "SPLINE", 8, "RUAS", 71, 3000) + Array.from({ length: nos + 3000 }, (_, i) => par(40, i)).join("") + Array.from({ length: nos - 1 }, (_, i) => par(10, 406910.79 + i / 100, 20, 6740665)).join("");
+  for (const x of [arco("1e999"), arco("nada"), curva]) A.ok((await leDXF(arquivo(rua + x), "roads")).data.features.length >= 1);
+  const voltas = (await leDXF(arquivo(arco(360 * 1e9 + 90)), "roads")).data.features[0].geometry.coordinates; let m = 0; for (let i = 1; i < voltas.length; i++) m += E.distance(voltas[i - 1], voltas[i]); A.ok(Math.abs(m - 10 * Math.PI) < 0.1, String(m)); A.ok(Date.now() - t0 < 8000);
   // a altitude antes das coordenadas não atrapalha
   perto((await O.leArquivo(new File([`105.2;${Y};${X}\n106.3;${Y};${X + 0.001}`], "a.csv"), "destinations", { E, caixa: caixaDXF })).data.features[0].geometry.coordinates, [X, Y], 0.1);
 });

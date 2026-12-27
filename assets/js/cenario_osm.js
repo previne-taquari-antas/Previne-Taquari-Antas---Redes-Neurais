@@ -1093,21 +1093,22 @@
       usadas = new Set(cols.flat());
     return [[...cab.filter((_,i) => !usadas.has(i)),"latitude","longitude"],linhas.map(l => [...cab.flatMap((_,i) => usadas.has(i) ? [] : [l[i]]),valor(l,0),valor(l,1)])];
   }
+  const temGMS = cabeca => juntaGMS(cabeca.map(coluna),[],[0,0,1,1])[0].length !== cabeca.length;
+  // o N e o E de "65;42;11;N;11;52;32;E" são lados, e não os títulos Norte e Este: linha com mais números que textos não é cabeçalho
+  const deDados = l => l.filter(v => /^\s*"?[-+]?\d+([.,]\d+)?"?\s*$/.test(v)).length > l.length/2;
   function deCSV(texto, caixa) {
     let t = texto.replace(/^\uFEFF/,"").replace(/^sep=.\r?\n/i,"");
     const separa = l => [";","\t",",","|"].map(s => [l.split(s).length,s]).sort((a,b) => b[0]-a[0])[0], cabeDe = l => l.split(separa(l)[1]).map(c => coluna(c.replace(/"/g,"")));
-    // o N e o E de "65;42;11;N;11;52;32;E" são lados, e não os títulos Norte e Este: linha com mais números que textos não é cabeçalho
-    const deDados = l => { const c = l.split(separa(l)[1]); return c.filter(v => /^\s*"?[-+]?\d+([.,]\d+)?"?\s*$/.test(v)).length > c.length/2; };
     // relatório com título antes do cabeçalho: começa na primeira linha que tem as colunas de coordenada
     for (let i=0,de=0;i<30 && de<t.length;i++) {
       const fim = de+(t.slice(de,de+20000)+"\n").search(/[\r\n]/), l = t.slice(de,fim);
-      if ((!i || separa(l)[0] > 1) && temCoordenada(cabeDe(l)) && !(i && deDados(l))) { t = t.slice(de); break; }
+      if ((!i || separa(l)[0] > 1) && temCoordenada(cabeDe(l)) && !(i && deDados(l.split(separa(l)[1])))) { t = t.slice(de); break; }
       de = fim+1;
     }
     const linhas = linhasCSV(t,separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1]), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
     // cortado no meio: aspas que não fecham ou última linha sem fim e com menos colunas que todas as outras
     if (linhas.aberta || linhas.length > 1 && !/[\r\n]$/.test(t.slice(-2)) && ultima.length < cabeca.length && linhas.slice(0,-1).every(l => l.length >= cabeca.length)) throw Error(DANIFICADO);
-    if (!temCoordenada(cabeca.map(coluna)) && juntaGMS(cabeca.map(coluna),[],[0,0,1,1])[0].length === cabeca.length) { const x = semTitulos(t,caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
+    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const x = semTitulos(t,caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     return deLinhas(cabeca,linhas,caixa);
   }
   // latitude, lat, NU_LATITUDE, "Latitude (graus)", lat_dec... O nome exato vale mais; nome parecido, só quando não deixa dúvida.
@@ -1520,10 +1521,12 @@
         return linha;
       }));
     }
-    for (const linhas of abas) {
-      const i = linhas.slice(0,30).findIndex(l => temCoordenada(l.map(coluna)));
+    for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) for (const linhas of abas) {
+      const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l)));
       if (i >= 0) return deLinhas(linhas[i],linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")),caixa);
     }
+    // sem título nenhum: a mesma procura das listas de texto
+    for (const linhas of abas) { const x = semTitulos(linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"),caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes no cabeçalho.");
   }
   // Cadastro de endereços do Censo (CNEFE, do IBGE): cada linha é um endereço, e a espécie diz se é domicílio
@@ -1915,7 +1918,8 @@
       fim = !mais;
       return e;
     };
-    const giro = (cx,cy,rx,ry,a,b,eixo = 0) => { const k = Math.max(2,Math.ceil(Math.abs(b-a)/(Math.PI/18)-1e-9)), c = Math.cos(eixo), s = Math.sin(eixo), l = []; for (let i=0;i<=k;i++) { const w = a+(b-a)*i/k, x = rx*Math.cos(w), y = ry*Math.sin(w); l.push([cx+x*c-y*s,cy+x*s+y*c]); } return l; };
+    // no máximo uma volta; ângulo que não é número (arquivo danificado) não desenha nada
+    const giro = (cx,cy,rx,ry,a,b,eixo = 0) => { let d = b-a; if (!Number.isFinite(d)) return []; if (Math.abs(d) > 2*Math.PI+1e-9) d %= 2*Math.PI; const k = Math.max(2,Math.ceil(Math.abs(d)/(Math.PI/18)-1e-9)), c = Math.cos(eixo), s = Math.sin(eixo), l = []; for (let i=0;i<=k;i++) { const w = a+d*i/k, x = rx*Math.cos(w), y = ry*Math.sin(w); l.push([cx+x*c-y*s,cy+x*s+y*c]); } return l; };
     // vértices com "bulge": 4 vezes o arco-tangente é o ângulo do arco até o vértice seguinte
     const comCurvas = (v,curva,fechada) => {
       const l = [], k = v.length;
@@ -1930,7 +1934,7 @@
     };
     const spline = e => {
       const g = e.v[71]?.[0] || 3, nos = e.v[40] || [], w = e.v[41] || [], c = (e.v[10] || []).map((x,i) => { const k = w[i] ?? 1; return [x*k,e.v[20][i]*k,k]; });
-      if (nos.length !== c.length+g+1 || c.length <= g) return (e.v[11]?.length > 1 ? e.v[11].map((x,i) => [x,e.v[21][i]]) : c.map(q => [q[0]/q[2],q[1]/q[2]]));
+      if (nos.length !== c.length+g+1 || c.length <= g || !(g >= 1 && g <= 25)) return (e.v[11]?.length > 1 ? e.v[11].map((x,i) => [x,e.v[21][i]]) : c.map(q => [q[0]/q[2],q[1]/q[2]]));
       const a = nos[g], b = nos[c.length], k = Math.min(400,8*(c.length-g)), l = [];
       for (let i=0;i<=k;i++) {
         const u = a+(b-a)*i/k; let s = g; while (s < c.length-1 && u >= nos[s+1]) s++;
