@@ -448,31 +448,14 @@
     try { return new TextDecoder("utf-8", {fatal:true}).decode(bytes); }
     catch (_) { return new TextDecoder("windows-1252").decode(bytes); }
   }
-  // UTM (Krüger, erro abaixo de 1 mm dentro do fuso) e Web Mercator para longitude/latitude.
+  // UTM para longitude/latitude, e o caminho de volta, para ler relevo em UTM.
   function deUTM(fuso, sul) {
-    const a = 6378137, f = 1/298.257222101, n = f/(2-f), k0 = .9996, A = a/(1+n)*(1+n*n/4+n**4/64),
-      b = [n/2-2*n*n/3+37*n**3/96, n*n/48+n**3/15, 17*n**3/480],
-      d = [2*n-2*n*n/3-2*n**3, 7*n*n/3-8*n**3/5, 56*n**3/15], lon0 = fuso*6-183;
-    return ([x,y]) => {
-      const xi = (y-(sul?1e7:0))/(k0*A), eta = (x-5e5)/(k0*A);
-      let u = xi, v = eta;
-      b.forEach((c,i) => { const j=2*(i+1); u -= c*Math.sin(j*xi)*Math.cosh(j*eta); v -= c*Math.cos(j*xi)*Math.sinh(j*eta); });
-      const chi = Math.asin(Math.sin(u)/Math.cosh(v));
-      return [lon0+Math.atan2(Math.sinh(v),Math.cos(u))*180/Math.PI,
-        (chi+d.reduce((s,c,i) => s+c*Math.sin(2*(i+1)*chi),0))*180/Math.PI];
-    };
+    const T = tmerc(6378137,1/298.257222101,.9996), lon0 = fuso*6-183;
+    return ([x,y]) => { const [l,p] = T.volta([x-5e5,y-(sul ? 1e7 : 0)]); return [lon0+l*180/Math.PI,p*180/Math.PI]; };
   }
-  // O caminho de volta: longitude/latitude para metros, para ler relevo em UTM.
   function paraUTM(fuso, sul) {
-    const a = 6378137, f = 1/298.257222101, n = f/(2-f), k0 = .9996, A = a/(1+n)*(1+n*n/4+n**4/64), g = 2*Math.sqrt(n)/(1+n),
-      c = [n/2-2*n*n/3+5*n**3/16, 13*n*n/48-3*n**3/5, 61*n**3/240], lon0 = fuso*6-183;
-    return ([lon,lat]) => {
-      const s = Math.sin(lat*Math.PI/180), dl = (lon-lon0)*Math.PI/180, t = Math.sinh(Math.atanh(s)-g*Math.atanh(g*s)),
-        xi = Math.atan2(t,Math.cos(dl)), eta = Math.asinh(Math.sin(dl)/Math.hypot(t,Math.cos(dl)));
-      let x = eta, y = xi;
-      c.forEach((v,i) => { const j = 2*(i+1); x += v*Math.cos(j*xi)*Math.sinh(j*eta); y += v*Math.sin(j*xi)*Math.cosh(j*eta); });
-      return [5e5+k0*A*x, (sul ? 1e7 : 0)+k0*A*y];
-    };
+    const T = tmerc(6378137,1/298.257222101,.9996), lon0 = fuso*6-183;
+    return ([lon,lat]) => { const [x,y] = T.ida([(lon-lon0)*Math.PI/180,lat*Math.PI/180]); return [5e5+x,(sul ? 1e7 : 0)+y]; };
   }
   // SIRGAS 2000, ETRS89, NAD83 (e versões), RGF93, SWEREF99, GDA94/2020, NZGD2000, JGD2000/2011, KGD2002, CGCS2000, MAGNA, POSGAR
   const GRAUS_ATUAIS = new Set([4674,4258,4269,4617,4759,6318,4171,4619,4283,7844,4167,4612,6668,4737,4490,4686,5340]);
@@ -484,13 +467,106 @@
       if (c >= de && c <= ate) return [c-zero,sul];
     return null;
   }
-  // Referência de um GeoTIFF: {graus:true}, {codigo, ida, volta} para UTM e Web Mercator, ou null se a página não converte.
+  // Referência de um GeoTIFF: {graus:true}, {codigo, ida, volta} para as projeções conhecidas, ou null se a página não converte.
   function referenciaRaster(chaves) {
-    const c = chaves.ProjectedCSTypeGeoKey, g = chaves.GeographicTypeGeoKey;
+    const p = chaves.ProjectedCSTypeGeoKey, c = COM_ALTITUDE[p] || p, g = chaves.GeographicTypeGeoKey;
     if (!c) return g === 4326 || GRAUS_ATUAIS.has(g) ? {graus:true} : null;
     if (c === 3857) return {codigo:c,volta:conversorCRS("EPSG:3857"),ida:([lon,lat]) => [lon*Math.PI/180*6378137,Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*6378137]};
     const utm = utmDe(c);
-    return utm ? {codigo:c,ida:paraUTM(...utm),volta:deUTM(...utm)} : null;
+    if (utm) return {codigo:c,ida:paraUTM(...utm),volta:deUTM(...utm)};
+    const nacional = defineNacional("EPSG:"+c);
+    if (nacional) return {codigo:c,...projeta(nacional)};
+    // sem código: vale o texto da referência (o ArcGIS escreve ali o .prj inteiro)
+    const texto = String(chaves.PCSCitationGeoKey || "")+" "+String(chaves.GTCitationGeoKey || ""), wkt = c === 32767 && /PROJCS\s*\[[\s\S]*/i.exec(texto)?.[0], solta = c === 32767 && /\+proj=[^|\0]*/.exec(texto)?.[0];
+    try { const d = solta || wkt && dePRJ(wkt); return d ? {codigo:null,...projeta(d)} : null; } catch (_) { return null; }
+  }
+  // O .prj que acompanha o relevo, como definição de projeção; "" quando está em graus. Referência antiga (Reino Unido, Holanda,
+  // Suíça) vale quando projeção, elipse e datum são os oficiais do país, que a tabela NACIONAIS já traz com a troca de datum.
+  const DATUM_DO_PAIS = {27700:/osgb|ordnancesurvey/,28992:/amersfoort/,2056:/ch1903/,21781:/ch1903/,31370:/belge/,5514:/jtsk|hermannskogel|trigonometric/,3003:/montemario|rome/,3004:/montemario|rome/,31287:/mgi|hermannskogel|militar/,2100:/ggrs|greek/,23700:/hungarian|hd72/,3844:/dealul|pulkovo|1970/,2039:/israel/,2326:/hongkong/};
+  function dePRJ(prj) {
+    const RUIM = "A página não reconhece a referência do arquivo .prj deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.";
+    const datum = () => { try { return shapeDatum(prj); } catch (_) { throw Error(RUIM); } }, nome = /\bPROJECTION\s*\[\s*"([^"]+)"/i.exec(prj)?.[1]?.toLowerCase(),
+      perto = (a,b,d) => Math.abs((a || 0)-(b || 0)) < d, unidade = t => /\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(t)?.[1], troca = /TOWGS84\s*\[([^\]]*)\]/i.exec(prj)?.[1].replace(/\s/g,""),
+      greenwich = !+(/\bPRIMEM\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(prj)?.[1] || 0), altura = /\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i.exec(prj)?.[0];
+    if (altura && !perto(unidade(altura) ?? 1,1,1e-9)) throw Error("O .prj deste relevo diz que as cotas não estão em metros. Converta as cotas para metros antes de importar.");
+    if (!nome) { 
+      // em graus, só o que já é WGS84 na prática: a página não desloca datum antigo nem conta de outro meridiano
+      if (!/^\s*GEOG(CS|CRS)\b/i.test(prj) || !greenwich || !perto(unidade(prj),Math.PI/180,1e-6)) throw Error(RUIM);
+      datum(); if (troca?.split(",").some(x => +x)) throw Error(RUIM); return ""; }
+    const v = {}, chave = {latitude_of_origin:"lat_0",latitude_of_center:"lat_0",central_meridian:"lon_0",longitude_of_center:"lon_0",longitude_of_origin:"lon_0",standard_parallel_1:"lat_1",standard_parallel_2:"lat_2",scale_factor:"k",false_easting:"x_0",false_northing:"y_0"};
+    for (const m of prj.matchAll(/\bPARAMETER\s*\[\s*"([^"]+)"\s*,\s*([-+.\deE]+)/gi)) { const k = chave[m[1].toLowerCase()]; if (k) v[k] = +m[2]; }
+    const proj = /^(transverse_mercator|gauss_kruger)$/.test(nome) ? "tmerc" : /^lambert_conformal_conic/.test(nome) ? "lcc" : /^albers/.test(nome) ? "aea" : nome === "lambert_azimuthal_equal_area" ? "laea" : /^(oblique|double)_stereographic$/.test(nome) ? "sterea" : /^hotine_oblique_mercator/.test(nome) ? "somerc" : nome === "polyconic" ? "poly" : nome,
+      elipse = /\bSPHEROID\s*\[\s*"[^"]*"\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(prj);
+    if (!elipse || !greenwich || !perto(unidade(prj.slice(prj.search(/\bPROJECTION\s*\[/i))),1,1e-9)) throw Error(RUIM);
+    const paralelos = o => [+(o.lat_1 ?? o.lat_0 ?? 0),+(o.lat_2 ?? o.lat_1 ?? o.lat_0 ?? 0)].sort((a,b) => a-b), pais = (/\bDATUM\s*\[\s*"([^"]*)"/i.exec(prj)?.[1] || "").toLowerCase().replace(/[^a-z0-9]/g,""),
+      oficial = Object.entries(NACIONAIS).find(([c,d]) => {
+        const [p,...r] = d.split(/\s+/), o = Object.fromEntries(r.map(x => x.slice(1).split("="))), [a,rf] = ELIPSES[o.ellps], cone = p === "lcc" || p === "aea";
+        return p === proj && ["lat_0","lon_0"].every(k => perto(o[k],v[k],1e-5)) && perto(o.x_0,v.x_0,.01) && perto(o.y_0,v.y_0,.01) && perto(o.k ?? o.k_0 ?? 1,v.k ?? 1,1e-8)
+          && (!cone || paralelos(o).every((x,i) => perto(x,paralelos(v)[i],1e-5))) && perto(a,elipse[1],.01) && perto(rf,elipse[2],1e-4) && (!DATUM_DO_PAIS[c] || DATUM_DO_PAIS[c].test(pais));
+      })?.[1];
+    if (troca) datum(); // confere os números da troca de datum
+    if (oficial) return "+proj="+(troca ? oficial.replace(/ \+towgs84=\S+/,"")+" +towgs84="+troca : oficial);
+    datum();
+    if (!["tmerc","lcc","aea","laea","sterea","poly"].includes(proj)) throw Error(RUIM);
+    return `+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +a=${elipse[1]} +rf=${elipse[2]}`+(troca ? " +towgs84="+troca : "");
+  }
+  // Grade de texto: ESRI/QGIS (.asc, .txt), Surfer (.grd) e pontos x y z em grade regular (.xyz, .csv). Lê byte a byte, sem
+  // montar o texto inteiro. Devolve {width, height, values, bbox} nas unidades do arquivo, ou null se não for uma grade.
+  function gradeDeTexto(b) {
+    let i = 0; const n = b.length, inicio = new TextDecoder("windows-1252").decode(b.subarray(0,2000));
+    const esri = /^\uFEFF?(?:ï»¿)?\s*ncols\s/i.test(inicio) || /^\s*(?:nrows|xll\w+)\s[\s\S]*\bncols\s/i.test(inicio), surfer = /^\s*DSAA\s/.test(inicio), xyz = !esri && !surfer;
+    // na grade ESRI e Surfer os números vêm separados por espaço, então a vírgula é decimal; nos pontos, só quando não há ponto e outro sinal separa
+    const amostra = inicio.replace(/[^\n]*$/,"") || inicio, decimal = !xyz || !/\d\.\d/.test(amostra) && /[ \t;]-?\d+,\d/.test(amostra) ? 44 : 0,
+      fimDe = c => c <= 32 || c === 59 || c === 44 && !decimal;
+    const numero = () => {
+      while (i < n && fimDe(b[i])) i++;
+      if (i >= n) return undefined;
+      let s = 1, x = 0, casas = 0, ponto = false, d = 0; const de = i;
+      if (b[i] === 45) { s = -1; i++; } else if (b[i] === 43) i++;
+      for (;i<n;i++) { const c = b[i]; if (c >= 48 && c <= 57) { x = x*10+c-48; d++; if (ponto) casas++; } else if (!ponto && (c === 46 || c === decimal)) ponto = true; else break; }
+      if (d && (i >= n || fimDe(b[i])) && d < 16) return s*x/10**casas;
+      while (i < n && !fimDe(b[i])) i++;
+      const t = new TextDecoder().decode(b.subarray(de,i)).replace(",","."); return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? Number(t) : NaN;
+    };
+    const CORTADO = () => Error("O arquivo de relevo está incompleto: faltam cotas no fim. Baixe de novo e envie outra vez."), CABECA = () => Error("O cabeçalho da grade de relevo está incompleto. Exporte de novo e envie outra vez."), GRANDE = () => Error("O relevo tem células demais para o navegador. No QGIS, recorte a sua região e envie o arquivo menor.");
+    if (esri || surfer) {
+      let width, height, bbox, nodata = -9999;
+      if (surfer) {
+        i = inicio.indexOf("DSAA")+4; width = numero(); height = numero();
+        const [w,e,s,nn] = [numero(),numero(),numero(),numero()], dx = (e-w)/(width-1), dy = (nn-s)/(height-1); numero(); numero(); bbox = [w-dx/2,s-dy/2,e+dx/2,nn+dy/2]; nodata = 1.70141e38;
+      } else {
+        const c = {}; let m; const linha = /^(?:\uFEFF|ï»¿)?[ \t]*([a-z_]+)[ \t]+([-+.,\deE]+|nan)[ \t]*\r?\n/i; let resto = inicio;
+        while ((m = linha.exec(resto))) { c[m[1].toLowerCase()] = Number(m[2].replace(",",".")); resto = resto.slice(m[0].length); i += m[0].length; }
+        width = c.ncols; height = c.nrows; const dx = c.cellsize ?? c.dx, dy = c.cellsize ?? c.dy, w = c.xllcorner ?? c.xllcenter-dx/2, s = c.yllcorner ?? c.yllcenter-dy/2;
+        if ("nodata_value" in c) nodata = c.nodata_value; else if ("nodata" in c) nodata = c.nodata; bbox = [w,s,w+width*dx,s+height*dy];
+      }
+      if (!(width > 1 && height > 1 && Number.isInteger(width) && Number.isInteger(height)) || !bbox.every(Number.isFinite) || bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) throw CABECA();
+      if (width*height > 6e7) throw GRANDE();
+      const values = new Float32Array(width*height);
+      for (let k=0;k<values.length;k++) { const x = numero(); if (x === undefined) throw CORTADO(); const at = surfer ? (height-1-Math.floor(k/width))*width+k%width : k; values[at] = x === nodata || surfer && x > 1e38 ? NaN : x; }
+      if (numero() !== undefined) throw CABECA(); // sobraram cotas: largura ou altura erradas no cabeçalho
+      return {width,height,values,bbox};
+    }
+    // pontos: pula o cabeçalho e confere que cada linha traz três números
+    const primeira = amostra.split(/\r?\n/).findIndex(l => /^\s*[-+]?\d/.test(l)); if (primeira < 0 || primeira > 5) return null;
+    for (let k=0;k<primeira;k++) i = b.indexOf(10,i)+1;
+    const linha = amostra.split(/\r?\n/)[primeira].trim().split(decimal ? /[ \t;]+/ : /[ \t;,]+/); if (linha.length !== 3 || !linha.every(x => Number.isFinite(Number(x.replace(",","."))))) return null;
+    let cap = 1<<16, p = new Float64Array(cap*3), k = 0;
+    for (;;) { const x = numero(); if (x === undefined) break; const y = numero(), z = numero(); if (z === undefined || !Number.isFinite(x+y)) return null; if (k === cap) { if (cap > 5e7) throw GRANDE(); const q = new Float64Array((cap *= 2)*3); q.set(p); p = q; } p[3*k] = x; p[3*k+1] = y; p[3*k+2] = z; k++; }
+    if (k < 9) return null;
+    const passo = c => { let a = Infinity, z = -Infinity; for (let j=0;j<k;j++) { const v = p[3*j+c]; if (v < a) a = v; if (v > z) z = v; } let d = Infinity, ant = p[c]; for (let j=1;j<k;j++) { const v = p[3*j+c], q = Math.abs(v-ant); if (q > (z-a)*1e-7 && q < d) d = q; ant = v; } return [a,z,(z-a)/Math.round((z-a)/d)]; },
+      [x0,x1,dx] = passo(0), [y0,y1,dy] = passo(1), width = Math.round((x1-x0)/dx)+1, height = Math.round((y1-y0)/dy)+1, SOLTOS = "Os pontos de altitude não formam uma grade regular. No QGIS, gere um raster com eles (Interpolação) e envie o GeoTIFF.";
+    if (!(width > 1 && height > 1) || width*height > 6e7 || width*height > 20*k) throw Error(SOLTOS);
+    const values = new Float32Array(width*height).fill(NaN);
+    for (let j=0;j<k;j++) { const c = (p[3*j]-x0)/dx, r = (y1-p[3*j+1])/dy, z = p[3*j+2]; if (Math.abs(c-Math.round(c)) > .05 || Math.abs(r-Math.round(r)) > .05) throw Error(SOLTOS); values[Math.round(r)*width+Math.round(c)] = z <= -9999 ? NaN : z; }
+    return {width,height,values,bbox:[x0-dx/2,y0-dy/2,x1+dx/2,y1+dy/2]};
+  }
+  // Grade em metros sem .prj: entre UTM e as referências nacionais, vale a única que põe o relevo em cima da área marcada.
+  function referenciaPelaArea([x0,y0,x1,y1], caixa) {
+    const c = [(caixa[0]+caixa[2])/2,(caixa[1]+caixa[3])/2], z = Math.floor((c[0]+180)/6)+1, UTM = (f,sul) => `+proj=tmerc +lat_0=0 +lon_0=${f*6-183} +k=0.9996 +x_0=500000 +y_0=${sul ? 1e7 : 0} +ellps=GRS80`,
+      dentro = d => { const [a,b,e,g] = envolve(caixa,projeta(d).ida); return a <= x1 && e >= x0 && b <= y1 && g >= y0; }, // o quadro pode ser menor que a área
+      nomes = [...[-3,-2,-1,0,1,2,3].flatMap(d => [false,true].map(sul => UTM((z+d+59)%60+1,sul))),...[...Object.keys(NACIONAIS),...[1,2,3,4,5,6,7].map(k => 22180+k)].map(k => defineNacional("EPSG:"+k))];
+    const servem = nomes.filter(dentro); return servem.length === 1 ? servem[0] : null;
   }
   // Caixa que contém a caixa dada depois da conversão (as bordas viram curvas leves).
   function envolve([w,s,e,n], f) {
@@ -499,25 +575,28 @@
     return [Math.min(...p.map(q => q[0])),Math.min(...p.map(q => q[1])),Math.max(...p.map(q => q[0])),Math.max(...p.map(q => q[1]))];
   }
   // Relevo em metros para uma grade regular em graus, do mesmo espaçamento, por interpolação entre os 4 pontos vizinhos.
-  function reprojetaGrade({values,width,height,bbox}, {ida,volta}, alvo) {
+  // Entre quadros vizinhos (borda 1,5), cada um avança uma célula, para a emenda não ficar com um fio sem cota; "fora" marca essas células.
+  function reprojetaGrade({values,width,height,bbox}, {ida,volta}, alvo, borda = .5) {
     const caixa = envolve(bbox,volta), b = alvo ? [Math.max(caixa[0],alvo[0]),Math.max(caixa[1],alvo[1]),Math.min(caixa[2],alvo[2]),Math.min(caixa[3],alvo[3])] : caixa,
       dx = (bbox[2]-bbox[0])/width, dy = (bbox[3]-bbox[1])/height, m = envolve(b,ida),
-      W = Math.max(1,Math.round((m[2]-m[0])/dx)), H = Math.max(1,Math.round((m[3]-m[1])/dy)), saida = new Array(W*H), PASSO = 16;
+      W = Math.max(1,Math.round((m[2]-m[0])/dx)), H = Math.max(1,Math.round((m[3]-m[1])/dy)), saida = new Array(W*H), fora = borda > .5 ? new Uint8Array(W*H) : null, PASSO = 16;
     const nos = (y) => { const l = []; for (let x=0;x<W+PASSO;x+=PASSO) { const q = ida([b[0]+(x+.5)/W*(b[2]-b[0]),y]); l.push((q[0]-bbox[0])/dx-.5,(bbox[3]-q[1])/dy-.5); } return l; };
     for (let y=0;y<H;y++) {
       const l = nos(b[3]-(y+.5)/H*(b[3]-b[1]));
       for (let x=0;x<W;x++) {
         const k = Math.floor(x/PASSO)*2, t = (x%PASSO)/PASSO, c = l[k]+(l[k+2]-l[k])*t, r = l[k+1]+(l[k+3]-l[k+1])*t;
         // fora do arquivo não há cota; a meia célula da borda usa a célula da borda
-        if (c < -.5 || r < -.5 || c > width-.5 || r > height-.5) { saida[y*W+x] = NaN; continue; }
-        const c0 = Math.min(width-1,Math.max(0,Math.floor(c))), r0 = Math.min(height-1,Math.max(0,Math.floor(r))), c1 = Math.min(width-1,c0+1), r1 = Math.min(height-1,r0+1),
-          u = Math.min(1,Math.max(0,c-c0)), v = Math.min(1,Math.max(0,r-r0)), q = [[r0,c0,(1-u)*(1-v)],[r0,c1,u*(1-v)],[r1,c0,(1-u)*v],[r1,c1,u*v]];
+        if (c < -borda || r < -borda || c > width-1+borda || r > height-1+borda) { saida[y*W+x] = NaN; continue; }
+        if (fora && (c < -.5 || r < -.5 || c > width-.5 || r > height-.5)) fora[y*W+x] = 1;
+        // a célula avançada segue a inclinação das duas últimas
+        const g = fora && width > 1 && height > 1 ? 1 : 0, c0 = Math.min(width-1-g,Math.max(0,Math.floor(c))), r0 = Math.min(height-1-g,Math.max(0,Math.floor(r))), c1 = Math.min(width-1,c0+1), r1 = Math.min(height-1,r0+1),
+          u = g ? c-c0 : Math.min(1,Math.max(0,c-c0)), v = g ? r-r0 : Math.min(1,Math.max(0,r-r0)), q = [[r0,c0,(1-u)*(1-v)],[r0,c1,u*(1-v)],[r1,c0,(1-u)*v],[r1,c1,u*v]];
         let soma = 0;
-        for (const [i,j,peso] of q) if (peso > 1e-9) soma += peso*values[i*width+j]; // vizinho sem cota deixa a célula sem cota
+        for (const [i,j,peso] of q) if (Math.abs(peso) > 1e-9) soma += peso*values[i*width+j]; // vizinho sem cota deixa a célula sem cota
         saida[y*W+x] = soma;
       }
     }
-    return {values:saida,width:W,height:H,bbox:b};
+    return {values:saida,width:W,height:H,bbox:b,...(fora ? {fora} : {})};
   }
   // Referências modernas, coincidentes com WGS84 na precisão deste plano (as mesmas aceitas no Shapefile).
   // Devolve null se a referência não for conhecida e a identidade se já for longitude/latitude.
@@ -572,6 +651,83 @@
       faixa = [5342,22170,22180].map(b => c-b).find(n => n >= 1 && n <= 7), // Argentina: 7 faixas de 3 graus
       d = faixa ? `tmerc +lat_0=-90 +lon_0=${3*faixa-75} +x_0=${faixa*1e6+5e5} +y_0=0 +ellps=WGS84` : NACIONAIS[c];
     return d ? "+proj="+d+(/towgs84/.test(d) ? "" : " +towgs84=0,0,0")+" +units=m +no_defs" : null;
+  }
+  // Projeções nacionais nos dois sentidos, para ler relevo: um GeoTIFF tem milhões de células e o leitor de Shapefile só volta.
+  // Fórmulas de Snyder e da EPSG, conferidas com o PROJ. Devolve {ida, volta} entre longitude/latitude WGS84 e metros, ou null.
+  const ELIPSES = {GRS80:[6378137,298.257222101],WGS84:[6378137,298.257223563],airy:[6377563.396,299.3249646],bessel:[6377397.155,299.1528128],intl:[6378388,297],GRS67:[6378160,298.247167427],krass:[6378245,298.3]};
+  function projeta(definicao) {
+    const q = {}; String(definicao).split(/\s+/).forEach(x => { const m = /^\+?([\w]+)=(.+)$/.exec(x); if (m) q[m[1]] = m[2]; });
+    const R = Math.PI/180, n = (k,d = 0) => k in q ? +q[k] : d, [a,rf] = q.a ? [+q.a,+q.rf] : ELIPSES[q.ellps] || [], f = 1/rf, e2 = 2*f-f*f, e = Math.sqrt(e2),
+      l0 = n("lon_0")*R, p0 = n("lat_0")*R, k0 = n("k",n("k_0",1)), x0 = n("x_0"), y0 = n("y_0"), {sin,cos,tan,atan,atan2,asin,sqrt,hypot,exp,log,PI} = Math;
+    if (!a) return null;
+    const ts = p => tan(PI/4-p/2)/((1-e*sin(p))/(1+e*sin(p)))**(e/2), ms = p => cos(p)/sqrt(1-e2*sin(p)**2),
+      deTs = t => { let p = PI/2-2*atan(t); for (let i=0;i<8;i++) p = PI/2-2*atan(t*((1-e*sin(p))/(1+e*sin(p)))**(e/2)); return p; },
+      qs = p => { const s = sin(p); return (1-e2)*(s/(1-e2*s*s)-log((1-e*s)/(1+e*s))/(2*e)); },
+      deQs = v => { let p = asin(Math.max(-1,Math.min(1,v/2))); for (let i=0;i<12;i++) { const s = sin(p), c = 1-e2*s*s; if (cos(p) < 1e-9) break; p += c*c/(2*cos(p))*(v/(1-e2)-s/c+log((1-e*s)/(1+e*s))/(2*e)); } return p; },
+      // esfera de Gauss, comum à Suíça, Holanda, Romênia, Hungria e Tchéquia
+      gauss = (p1,C) => { const g = p => tan(p/2+PI/4)**C*((1-e*sin(p))/(1+e*sin(p)))**(C*e/2), b0 = asin(sin(p1)/C), K = tan(b0/2+PI/4)/g(p1);
+        return {b0,ida:p => 2*atan(K*g(p))-PI/2,volta:b => { const t = (tan(b/2+PI/4)/K)**(1/C); let p = b; for (let i=0;i<12;i++) p = 2*atan(t*((1+e*sin(p))/(1-e*sin(p)))**(e/2))-PI/2; return p; }}; };
+    let ida, volta; // [longitude menos a central, latitude] em radianos <-> metros antes do deslocamento
+    if (q.proj === "tmerc") {
+      const T = tmerc(a,f,k0), base = T.ida([0,p0])[1];
+      ida = v => { const r = T.ida(v); return [r[0],r[1]-base]; }; volta = ([x,y]) => T.volta([x,y+base]);
+    } else if (q.proj === "lcc") {
+      const p1 = n("lat_1",n("lat_0"))*R, p2 = n("lat_2",n("lat_1",n("lat_0")))*R, N = Math.abs(p1-p2) > 1e-10 ? log(ms(p1)/ms(p2))/log(ts(p1)/ts(p2)) : sin(p1), F = ms(p1)/(N*ts(p1)**N), r = p => a*k0*F*Math.max(0,ts(p))**N, r0 = Math.abs(p0) > PI/2-1e-9 ? 0 : r(p0);
+      ida = ([l,p]) => [r(p)*sin(N*l),r0-r(p)*cos(N*l)];
+      volta = ([x,y]) => { const s = Math.sign(N), rr = s*hypot(x,r0-y); return [atan2(s*x,s*(r0-y))/N,deTs((rr/(a*k0*F))**(1/N))]; };
+    } else if (q.proj === "aea") {
+      const p1 = n("lat_1")*R, p2 = n("lat_2")*R, N = Math.abs(p1-p2) > 1e-10 ? (ms(p1)**2-ms(p2)**2)/(qs(p2)-qs(p1)) : sin(p1), C = ms(p1)**2+N*qs(p1), r = p => a*sqrt(Math.max(0,C-N*qs(p)))/N, r0 = r(p0);
+      ida = ([l,p]) => [r(p)*sin(N*l),r0-r(p)*cos(N*l)];
+      volta = ([x,y]) => { const s = Math.sign(N); return [atan2(s*x,s*(r0-y))/N,deQs((C-(hypot(x,r0-y)*N/a)**2)/N)]; };
+    } else if (q.proj === "laea") {
+      const qp = qs(PI/2), b = p => asin(Math.max(-1,Math.min(1,qs(p)/qp))), b1 = b(p0), Rq = a*sqrt(qp/2), D = a*ms(p0)/(Rq*cos(b1));
+      ida = ([l,p]) => { const y = b(p), B = Rq*sqrt(2/(1+sin(b1)*sin(y)+cos(b1)*cos(y)*cos(l))); return [B*D*cos(y)*sin(l),B/D*(cos(b1)*sin(y)-sin(b1)*cos(y)*cos(l))]; };
+      volta = ([x,y]) => { const r = hypot(x/D,D*y); if (r < 1e-9) return [0,p0]; const c = 2*asin(r/(2*Rq)); return [atan2(x*sin(c),D*r*cos(b1)*cos(c)-D*D*y*sin(b1)*sin(c)),deQs(qp*(cos(c)*sin(b1)+D*y*sin(c)*cos(b1)/r))]; };
+    } else if (q.proj === "somerc" || q.proj === "sterea") {
+      const C = sqrt(1+e2*cos(p0)**4/(1-e2)), G = gauss(p0,C), b0 = G.b0, Rc = a*sqrt(1-e2)/(1-e2*sin(p0)**2)*k0;
+      if (q.proj === "somerc") {
+        ida = ([l,p]) => { const b = G.ida(p), L = C*l, bb = asin(cos(b0)*sin(b)-sin(b0)*cos(b)*cos(L)); return [Rc*atan2(cos(b)*sin(L),sin(b0)*sin(b)+cos(b0)*cos(b)*cos(L)),Rc*Math.atanh(sin(bb))]; };
+        volta = ([x,y]) => { const L = x/Rc, bb = 2*atan(exp(y/Rc))-PI/2, b = asin(cos(b0)*sin(bb)+sin(b0)*cos(bb)*cos(L)); return [atan2(cos(bb)*sin(L),cos(b0)*cos(bb)*cos(L)-sin(b0)*sin(bb))/C,G.volta(b)]; };
+      } else {
+        ida = ([l,p]) => { const b = G.ida(p), L = C*l, k = 2*Rc/(1+sin(b0)*sin(b)+cos(b0)*cos(b)*cos(L)); return [k*cos(b)*sin(L),k*(cos(b0)*sin(b)-sin(b0)*cos(b)*cos(L))]; };
+        volta = ([x,y]) => { const r = hypot(x,y); if (r < 1e-9) return [0,p0]; const c = 2*atan2(r,2*Rc); return [atan2(x*sin(c),r*cos(b0)*cos(c)-y*sin(b0)*sin(c))/C,G.volta(asin(cos(c)*sin(b0)+y*sin(c)*cos(b0)/r))]; };
+      }
+    } else if (q.proj === "krovak") {
+      const C = sqrt(1+e2*cos(p0)**4/(1-e2)), G = gauss(p0,C), al = n("alpha")*R, s0 = 78.5*R, N = sin(s0), r0 = k0*a*sqrt(1-e2)/(1-e2*sin(p0)**2)/tan(s0), T0 = tan(s0/2+PI/4);
+      ida = ([l,p]) => { const u = G.ida(p), v = -C*l, s = asin(cos(al)*sin(u)+sin(al)*cos(u)*cos(v)), d = asin(cos(u)*sin(v)/cos(s)), r = r0*(T0/tan(s/2+PI/4))**N; return [-r*sin(N*d),-r*cos(N*d)]; };
+      volta = ([x,y]) => { const r = hypot(x,y), d = atan2(-x,-y)/N, s = 2*atan((r0/r)**(1/N)*T0)-PI/2, u = asin(cos(al)*sin(s)-sin(al)*cos(s)*cos(d)); return [-asin(cos(s)*sin(d)/cos(u))/C,G.volta(u)]; };
+    } else if (q.proj === "poly") {
+      const T = tmerc(a,f,1), M = p => T.ida([0,p])[1], m0 = M(p0), Nu = p => a/sqrt(1-e2*sin(p)**2);
+      ida = ([l,p]) => Math.abs(p) < 1e-12 ? [a*l,-m0] : [Nu(p)/tan(p)*sin(l*sin(p)),M(p)-m0+Nu(p)/tan(p)*(1-cos(l*sin(p)))];
+      volta = ([x,y]) => { let l = x/a, p = T.volta([0,y+m0])[1]; // Newton com a derivada medida
+        for (let i=0;i<12;i++) { const h = 1e-6, o = ida([l,p]), u = ida([l+h,p]), w = ida([l,p+h]), A = (u[0]-o[0])/h, B = (w[0]-o[0])/h, C = (u[1]-o[1])/h, D = (w[1]-o[1])/h, d = A*D-B*C, rx = x-o[0], ry = y-o[1]; l += (rx*D-ry*B)/d; p += (A*ry-C*rx)/d; if (hypot(rx,ry) < 1e-5) break; }
+        return [l,p]; };
+    } else return null;
+    // troca de datum (TOWGS84, 3 ou 7 parâmetros): passa pelas coordenadas ligadas ao centro da Terra
+    const h = (q.towgs84 || "").split(",").map(Number), muda = h.some(v => v), S = 1+(h[6] || 0)*1e-6, [rx,ry,rz] = [3,4,5].map(i => (h[i] || 0)*R/3600),
+      xyz = ([l,p],A,E) => { const v = A/sqrt(1-E*sin(p)**2); return [v*cos(p)*cos(l),v*cos(p)*sin(l),v*(1-E)*sin(p)]; },
+      geo = ([X,Y,Z],A,E) => { const d = hypot(X,Y); let p = atan2(Z,d*(1-E)); for (let i=0;i<6;i++) p = atan2(Z+E*A/sqrt(1-E*sin(p)**2)*sin(p),d); return [atan2(Y,X),p]; },
+      W = [6378137,.0066943799901413165],
+      paraW = v => { const [X,Y,Z] = xyz(v,a,e2); return geo([h[0]+S*(X-rz*Y+ry*Z),h[1]+S*(rz*X+Y-rx*Z),h[2]+S*(-ry*X+rx*Y+Z)],...W); },
+      deW = v => { const c = xyz(v,...W), [X,Y,Z] = c.map((u,i) => (u-h[i])/S); return geo([X+rz*Y-ry*Z,-rz*X+Y+rx*Z,ry*X-rx*Y+Z],a,e2); };
+    return {ida:([lon,lat]) => { let v = [lon*R,lat*R]; if (muda) v = deW(v); let l = v[0]-l0; if (l > PI) l -= 2*PI; else if (l < -PI) l += 2*PI; const r = ida([l,v[1]]); return [r[0]+x0,r[1]+y0]; },
+      volta:([x,y]) => { let v = volta([x-x0,y-y0]); v = [v[0]+l0,v[1]]; if (muda) v = paraW(v); return [((v[0]/R+540)%360+360)%360-180,v[1]/R]; }};
+  }
+  // Mercator transversa de Krüger (erro abaixo de 1 mm dentro do fuso): longitude contada do meridiano central, em radianos.
+  function tmerc(a, f, k0) {
+    const n = f/(2-f), A = k0*a/(1+n)*(1+n*n/4+n**4/64), g = 2*Math.sqrt(n)/(1+n),
+      b = [n/2-2*n*n/3+37*n**3/96, n*n/48+n**3/15, 17*n**3/480], d = [2*n-2*n*n/3-2*n**3, 7*n*n/3-8*n**3/5, 56*n**3/15], c = [n/2-2*n*n/3+5*n**3/16, 13*n*n/48-3*n**3/5, 61*n**3/240];
+    return {ida:([l,p]) => {
+      const t = Math.sinh(Math.atanh(Math.sin(p))-g*Math.atanh(g*Math.sin(p))), xi = Math.atan2(t,Math.cos(l)), eta = Math.asinh(Math.sin(l)/Math.hypot(t,Math.cos(l)));
+      let x = eta, y = xi;
+      c.forEach((v,i) => { const j = 2*(i+1); x += v*Math.cos(j*xi)*Math.sinh(j*eta); y += v*Math.sin(j*xi)*Math.cosh(j*eta); });
+      return [A*x,A*y];
+    },volta:([x,y]) => {
+      const xi = y/A, eta = x/A; let u = xi, v = eta;
+      b.forEach((q,i) => { const j = 2*(i+1); u -= q*Math.sin(j*xi)*Math.cosh(j*eta); v -= q*Math.cos(j*xi)*Math.sinh(j*eta); });
+      const chi = Math.asin(Math.sin(u)/Math.cosh(v));
+      return [Math.atan2(Math.sinh(v),Math.cos(u)),chi+d.reduce((s,q,i) => s+q*Math.sin(2*(i+1)*chi),0)];
+    }};
   }
   async function paraGraus(data, lerShape) {
     const nome = data?.crs?.type === "name" ? data.crs.properties?.name : null, converte = nome && conversorCRS(nome), nacional = nome && !converte && defineNacional(nome);
@@ -1027,34 +1183,132 @@
     if (total >= basta) await leitor.cancel();
     return new Uint8Array(await new Blob(partes).arrayBuffer());
   }
-  // Relevo como os portais entregam: GeoTIFF dentro de um ZIP (TOPODATA do INPE, FABDEM, ALOS) e SRTM em .hgt, solto, em .zip ou em .gz.
-  // Devolve um GeoTIFF, ou null se não for relevo. cobre(arquivo) diz se o quadro contém o meio da área; escreve(grade) grava em GeoTIFF.
-  const RELEVO_MAX = 4*ZIP_MAX, FORA_DA_COTA = /(?:^|[^a-z])(?:stk|msk|mask|edm|wbm|hem|flm|fil|num|sou)(?:[^a-z]|$)/i; // máscaras que vêm ao lado das cotas
-  const arquivoDeRelevo = (file, opcoes) => leRelevo(file,opcoes).catch(e => { throw semTecnico(e); });
-  async function leRelevo(file, {escreve, cobre = null, caixa = null}) {
+  // Relevo como os portais entregam: GeoTIFF, SRTM (.hgt) e grade de texto (.asc, .xyz, .grd), soltos, em .gz ou em ZIP (mesmo ZIP dentro de ZIP).
+  // Devolve os GeoTIFF que tocam a caixa, um por quadro, ou lista vazia se não for relevo. escreve(grade) grava em GeoTIFF;
+  // quadro(arquivo) devolve a caixa dele em graus, ou null se não der para saber.
+  const RELEVO_MAX = 4*ZIP_MAX, FORA_DA_COTA = /(?:^|[^a-z])(?:stk|msk|mask|edm|wbm|hem|flm|fil|num|sou)(?:[^a-z]|$)/i, // máscaras que vêm ao lado das cotas
+    GRADE_TEXTO = /\.(asc|xyz|grd|txt|csv)$/i, QUADROS_MAX = 64;
+  const arquivosDeRelevo = (files, opcoes) => leRelevo(files,opcoes).catch(e => { throw semTecnico(e); });
+  async function leRelevo(files, {escreve, quadro = null, caixa = null, area = null}) {
     const abre = (b,item) => itemZip(b,item,RELEVO_MAX).catch(e => { throw e.message === ZIP_GRANDE ? Error("O relevo descompactado passa de 512 MB. No QGIS, recorte a sua região e envie o arquivo menor.") : e; }),
-      [a,b] = new Uint8Array(await file.slice(0,2).arrayBuffer()), base = n => n.replace(/^.*\//,"");
-    if (/^\d\d[NS]\d{3}(?!ZN)[A-Z]{2}[^a-z]/i.test(base(file.name))) throw Error("Este arquivo do TOPODATA não é de altitude. O de altitude tem ZN no nome, como 29S525ZN.");
-    if (a === 0x49 && b === 0x49 || a === 0x4d && b === 0x4d) return file;
-    const gz = a === 0x1f && b === 0x8b, zip = a === 0x50 && b === 0x4b;
-    if (!gz && !zip && !/\.hgt$/i.test(file.name)) return null;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const vira = (nome,b) => /\.hgt$/i.test(nome) ? new File([deHGT(b,base(nome),caixa,escreve)],base(nome)) : new File([b],base(nome));
-    if (!zip) {
-      const nome = file.name.replace(/\.gz$/i,""), b = gz ? await abre(bytes,{sinais:0,metodo:"gzip",ini:0,comp:bytes.length}) : bytes;
-      return /\.hgt$/i.test(nome) || b[0] === b[1] && (b[0] === 0x49 || b[0] === 0x4d) ? vira(nome,b) : null;
+      base = n => n.replace(/^.*\//,""), tronco = n => base(n).replace(/\.[^.]+$/,"").toLowerCase(), prjs = new Map(), itens = [];
+    // cada item: {nome, bytes()}; os bytes só saem do ZIP quando o quadro é lido
+    const entra = async (nome, bytes, fundo = 0) => {
+      const [a,b] = bytes, tiff = a === 0x49 && b === 0x49 || a === 0x4d && b === 0x4d;
+      if (tiff) itens.push({nome,tipo:"tif",le:async () => bytes});
+      else if (a === 0x1f && b === 0x8b) await entra(nome.replace(/\.gz$/i,""),await abre(bytes,{sinais:0,metodo:"gzip",ini:0,comp:bytes.length}),fundo);
+      else if (a === 0x50 && b === 0x4b) {
+        if (fundo > 1) return;
+        for (const i of indiceZip(bytes)) {
+          if (/\.zip$/i.test(i.nome)) await entra(i.nome,await abre(bytes,i),fundo+1);
+          else if (/\.prj$/i.test(i.nome)) prjs.set(tronco(i.nome),textoDe(await itemZip(bytes,i,65536)));
+          else if (/\.(tiff?|hgt)$/i.test(i.nome) || GRADE_TEXTO.test(i.nome) && !/meta|readme|leia|licen/i.test(i.nome)) itens.push({nome:i.nome,tipo:/\.hgt$/i.test(i.nome) ? "hgt" : GRADE_TEXTO.test(i.nome) ? "txt" : "tif",le:() => abre(bytes,i),
+            comeco:() => itemZip(bytes,i,RELEVO_MAX,600).catch(() => new Uint8Array(0))});
+        }
+      } else if (/\.prj$/i.test(nome)) prjs.set(tronco(nome),textoDe(bytes));
+      else if (/\.hgt$/i.test(nome)) itens.push({nome,tipo:"hgt",le:async () => bytes});
+      else if (GRADE_TEXTO.test(nome)) itens.push({nome,tipo:"txt",le:async () => bytes});
+    };
+    const zipado = [];
+    for (const f of files) {
+      if (/^\d\d[NS]\d{3}(?!ZN)[A-Z]{2}[^a-z]/i.test(base(f.name))) throw Error("Este arquivo do TOPODATA não é de altitude. O de altitude tem ZN no nome, como 29S525ZN.");
+      const [a,b] = new Uint8Array(await f.slice(0,2).arrayBuffer());
+      if (a === 0x50 && b === 0x4b) zipado.push(f);
+      // GeoTIFF solto fica no disco: a página lê só o recorte
+      if (a === 0x49 && b === 0x49 || a === 0x4d && b === 0x4d) itens.push({nome:f.name,tipo:"tif",arquivo:f});
+      else if (a === 0x50 && b === 0x4b || a === 0x1f && b === 0x8b || /\.(hgt|prj)$/i.test(f.name) || GRADE_TEXTO.test(f.name)) await entra(f.name,new Uint8Array(await f.arrayBuffer()));
     }
-    let itens = indiceZip(bytes).filter(i => /\.(tiff?|hgt)$/i.test(i.nome) && !/__MACOSX/.test(i.nome));
-    if (itens.some(i => !FORA_DA_COTA.test(base(i.nome)))) itens = itens.filter(i => !FORA_DA_COTA.test(base(i.nome)));
-    if (!itens.length) throw Error("O ZIP não tem um relevo que a página leia. Ele precisa trazer um GeoTIFF (.tif) ou um SRTM (.hgt).");
-    if (itens.length === 1) return vira(itens[0].nome,await abre(bytes,itens[0]));
-    if (!cobre) throw Error(`O ZIP tem ${itens.length} quadros de relevo. Marque primeiro a área de interesse: com ela, a página escolhe o quadro certo.`);
-    for (const i of itens) {
-      const canto = /\.hgt$/i.test(i.nome) ? cantoHGT(base(i.nome)) : null;
-      if (canto && caixa && (Math.floor((caixa[0]+caixa[2])/2) !== canto[0] || Math.floor((caixa[1]+caixa[3])/2) !== canto[1])) continue;
-      const arq = vira(i.nome,await abre(bytes,i)); if (await cobre(arq)) return arq;
+    let usa = itens; if (usa.some(i => !FORA_DA_COTA.test(base(i.nome)))) usa = usa.filter(i => !FORA_DA_COTA.test(base(i.nome)));
+    // .txt e .csv ao lado do relevo costumam ser a descrição; e o mesmo quadro em dois formatos entra uma vez só
+    const certo = i => i.tipo !== "txt" || /\.(asc|xyz|grd)$/i.test(i.nome), binarios = new Set(usa.filter(i => i.tipo !== "txt").map(i => tronco(i.nome)));
+    if (usa.some(certo)) usa = usa.filter(i => certo(i) && !(i.tipo === "txt" && binarios.has(tronco(i.nome))));
+    if (!usa.length) { if (zipado.length) throw Error("O ZIP não tem um relevo que a página leia. Ele precisa trazer um GeoTIFF (.tif), um SRTM (.hgt) ou uma grade de texto (.asc ou .xyz)."); return []; }
+    if (usa.length > 1 && !caixa) throw Error(`${zipado.length === 1 && files.length === 1 ? "O ZIP tem" : "São"} ${usa.length} quadros de relevo. Marque primeiro a área de interesse: com ela, a página escolhe os quadros certos.`);
+    const toca = (q,c) => q[0] < c[2] && q[2] > c[0] && q[1] < c[3] && q[3] > c[1], achadas = new Map(); let saida = [], semPrj = false, cobre = false;
+    for (const i of usa) {
+      const nome = base(i.nome); let f = i.arquivo, q = null, adivinhada = null;
+      if (i.tipo === "hgt") { const c = cantoHGT(nome); if (c) q = [c[0],c[1],c[0]+1,c[1]+1]; if (usa.length > 1 && q && !toca(q,caixa)) continue; f = new File([deHGT(await i.le(),nome,caixa,escreve)],nome); }
+      else if (i.tipo === "txt") {
+        const prj = prjs.get(tronco(nome)) ?? (prjs.size === 1 ? [...prjs.values()][0] : null), ref = prj == null ? null : dePRJ(prj);
+        // num ZIP com o país inteiro, o cabeçalho já diz se o quadro interessa
+        if (usa.length > 1 && i.comeco && ref != null) { const c = cabecaESRI(new TextDecoder().decode(await i.comeco())); if (c && !toca(ref ? envolve(c,projeta(ref).volta) : c,caixa)) continue; }
+        const g = gradeDeTexto(await i.le());
+        if (!g) { if (usa.length === 1) throw Error("O arquivo de texto não é uma grade de relevo. Envie .asc (ESRI ou QGIS), .grd do Surfer ou .xyz com x, y e altitude em grade regular."); continue; }
+        const graus = g.bbox[0] >= -180.01 && g.bbox[2] <= 360.01 && g.bbox[1] >= -90.01 && g.bbox[3] <= 90.01;
+        let d = ref ?? (graus ? "" : null);
+        if (d == null) {
+          if (!area) throw Error("Este relevo está em metros e veio sem o arquivo .prj, que diz a referência. Marque primeiro a área de interesse, ou envie o .prj junto.");
+          d = referenciaPelaArea(g.bbox,area); if (!d) { semPrj = true; continue; } adivinhada = d;
+        }
+        if (!d && !graus) throw Error("O .prj deste relevo diz que ele está em graus, mas as coordenadas estão em metros. Confira se o .prj é deste arquivo.");
+        if (!d && g.bbox[0] >= 180) { g.bbox[0] -= 360; g.bbox[2] -= 360; }
+        q = d ? envolve(g.bbox,projeta(d).volta) : g.bbox; if (usa.length > 1 && !toca(q,caixa)) continue;
+        const corte = caixa ? recortaGrade(g,d ? envolve(caixa,projeta(d).ida) : caixa) : g;
+        if (corte.width*corte.height > 1.6e7) throw Error("O relevo tem células demais para o navegador. No QGIS, recorte a sua região e envie o arquivo menor.");
+        f = new File([escreve({...corte,...(d ? {definicao:d} : {})})],nome);
+      } else { f ||= new File([await i.le()],nome); if (usa.length > 1) { q = quadro && await quadro(f); if (!q || !toca(q,caixa)) continue; } }
+      if (area && q && toca(q,area)) cobre = true;
+      saida.push(f); if (adivinhada) achadas.set(f,adivinhada);
+      if (saida.length > QUADROS_MAX) throw Error(`Mais de ${QUADROS_MAX} quadros de relevo tocam a área. Marque uma área menor, ou junte os quadros no QGIS (Raster, Miscelânea, Mosaico) e envie um arquivo só.`);
     }
-    throw Error(`Nenhum dos ${itens.length} quadros de relevo do ZIP cobre a área marcada.`);
+    // sem .prj, os quadros são do mesmo levantamento: vale a referência da maioria; se empatar, não há como saber
+    const votos = {}; for (const d of achadas.values()) votos[d] = (votos[d] || 0)+1;
+    const [um,dois] = Object.entries(votos).sort((a,b) => b[1]-a[1]);
+    if (dois) { semPrj = true; saida = saida.filter(f => !achadas.has(f) || um[1] > dois[1] && achadas.get(f) === um[0]); }
+    if (!saida.length) throw Error(semPrj ? "Este relevo está em metros e, em nenhuma referência conhecida, cai na área marcada. Confira a área, ou envie junto o arquivo .prj." : `Nenhum dos ${usa.length} quadros de relevo cobre a área marcada.`);
+    if (usa.length > 1 && area && !cobre) throw Error(`Nenhum dos ${usa.length} quadros de relevo cobre a área marcada.`);
+    return saida;
+  }
+  // Só a parte da grade em volta da caixa (nas unidades dela), com 3 células de sobra; a grade inteira se não se tocam.
+  function recortaGrade(g, c) {
+    const [w,s,e,n] = g.bbox, dx = (e-w)/g.width, dy = (n-s)/g.height, c0 = Math.max(0,Math.floor((c[0]-w)/dx)-3), r0 = Math.max(0,Math.floor((n-c[3])/dy)-3), c1 = Math.min(g.width,Math.ceil((c[2]-w)/dx)+3), r1 = Math.min(g.height,Math.ceil((n-c[1])/dy)+3), W = c1-c0, H = r1-r0;
+    if (W < 2 || H < 2 || W === g.width && H === g.height) return g;
+    const values = new Float32Array(W*H); for (let r=0;r<H;r++) values.set(g.values.subarray((r+r0)*g.width+c0,(r+r0)*g.width+c1),r*W);
+    return {width:W,height:H,values,bbox:[w+c0*dx,n-r1*dy,w+c1*dx,n-r0*dy]};
+  }
+  function cabecaESRI(t) {
+    const c = {}; for (const m of t.matchAll(/^[ \t]*(ncols|nrows|xllcorner|yllcorner|xllcenter|yllcenter|cellsize)[ \t]+([-+.,\deE]+)/gim)) c[m[1].toLowerCase()] = +m[2].replace(",",".");
+    const {ncols:w,nrows:h,cellsize:d} = c, x = c.xllcorner ?? c.xllcenter-d/2, y = c.yllcorner ?? c.yllcenter-d/2, q = [x,y,x+w*d,y+h*d]; return q.every(Number.isFinite) ? q : null;
+  }
+  // Relevo com cantos vazios (convertido de metros, ou recortado no contorno do município): tira linhas e colunas da beirada até
+  // não haver vazio nela, sem entrar na área. Buraco no meio continua, e o cálculo avisa.
+  function aparaBorda(t, area) {
+    const {values:v,width:W,height:H,bbox:[w,s,e,n]} = t, dx = (e-w)/W, dy = (n-s)/H, vazio = (r,c) => !Number.isFinite(v[r*W+c]);
+    let [c0,r0,c1,r1] = [0,0,W-1,H-1];
+    const ate = [Math.floor((area[0]-w)/dx),Math.floor((n-area[3])/dy),Math.ceil((area[2]-w)/dx)-1,Math.ceil((n-area[1])/dy)-1],
+      col = c => { let q = 0; for (let r=r0;r<=r1;r++) q += vazio(r,c); return q/(r1-r0+1); }, lin = r => { let q = 0; for (let c=c0;c<=c1;c++) q += vazio(r,c); return q/(c1-c0+1); };
+    for (;;) {
+      const f = [c0 < ate[0] ? col(c0) : 0,r0 < ate[1] ? lin(r0) : 0,c1 > ate[2] ? col(c1) : 0,r1 > ate[3] ? lin(r1) : 0], m = Math.max(...f), k = f.indexOf(m);
+      if (!m) break;
+      if (k === 0) c0++; else if (k === 1) r0++; else if (k === 2) c1--; else r1--;
+    }
+    if (!c0 && !r0 && c1 === W-1 && r1 === H-1) return t;
+    const width = c1-c0+1, height = r1-r0+1, values = new Array(width*height);
+    for (let r=0;r<height;r++) for (let c=0;c<width;c++) values[r*width+c] = v[(r+r0)*W+c+c0];
+    return {...t,values,width,height,bbox:[w+c0*dx,n-(r1+1)*dy,w+(c1+1)*dx,n-r0*dy]};
+  }
+  // Vários quadros já em graus viram uma grade só, no passo do primeiro. Onde dois se cruzam vale o primeiro com cota.
+  function juntaQuadros(gs, alvo) {
+    const g0 = gs[0], dx = (g0.bbox[2]-g0.bbox[0])/g0.width, dy = (g0.bbox[3]-g0.bbox[1])/g0.height, u = [0,1,2,3].map(i => Math[i < 2 ? "min" : "max"](...gs.map(g => g.bbox[i]))),
+      b = [Math.max(u[0],alvo[0]),Math.max(u[1],alvo[1]),Math.min(u[2],alvo[2]),Math.min(u[3],alvo[3])],
+      c0 = Math.ceil((b[0]-g0.bbox[0])/dx-.5-1e-6), r0 = Math.ceil((g0.bbox[3]-b[3])/dy-.5-1e-6), width = Math.floor((b[2]-g0.bbox[0])/dx+.5+1e-6)-c0, height = Math.floor((g0.bbox[3]-b[1])/dy+.5+1e-6)-r0;
+    if (width*height > 4e6) throw Error("O recorte excede 4 milhões de células na resolução original. Selecione uma área de interesse menor, ou prepare um GeoTIFF com resolução explicitamente adequada ao estudo. As cotas não foram reduzidas automaticamente.");
+    const w = g0.bbox[0]+c0*dx, n = g0.bbox[3]-r0*dy, values = new Array(width*height).fill(NaN);
+    // primeiro as cotas de dentro de cada quadro; depois, na emenda, as da célula avançada
+    for (const avanco of [false,true]) for (const g of gs) {
+      if (avanco && !g.fora) continue;
+      const gx = (g.bbox[2]-g.bbox[0])/g.width, gy = (g.bbox[3]-g.bbox[1])/g.height,
+        de = Math.max(0,Math.floor((g.bbox[0]-w)/dx)-1), ate = Math.min(width,Math.ceil((g.bbox[2]-w)/dx)+1), cima = Math.max(0,Math.floor((n-g.bbox[3])/dy)-1), baixo = Math.min(height,Math.ceil((n-g.bbox[1])/dy)+1);
+      for (let r=cima;r<baixo;r++) for (let c=de;c<ate;c++) {
+        const k = r*width+c; if (Number.isFinite(values[k])) continue;
+        const x = (w+(c+.5)*dx-g.bbox[0])/gx-.5, y = (g.bbox[3]-n+(r+.5)*dy)/gy-.5; if (x < -.5-1e-6 || y < -.5-1e-6 || x > g.width-.5+1e-6 || y > g.height-.5+1e-6) continue;
+        const px = Math.min(g.width-1,Math.max(0,Math.round(x))), py = Math.min(g.height-1,Math.max(0,Math.round(y))); if (!avanco && g.fora?.[py*g.width+px]) continue;
+        const a = Math.min(g.width-1,Math.max(0,Math.floor(x))), d = Math.min(g.height-1,Math.max(0,Math.floor(y))), a1 = Math.min(g.width-1,a+1), d1 = Math.min(g.height-1,d+1), s = Math.min(1,Math.max(0,x-a)), t = Math.min(1,Math.max(0,y-d)), G = g.values,
+          v = Math.abs(x-px) < 1e-3 && Math.abs(y-py) < 1e-3 ? G[py*g.width+px] : (1-t)*((1-s)*G[d*g.width+a]+s*G[d*g.width+a1])+t*((1-s)*G[d1*g.width+a]+s*G[d1*g.width+a1]);
+        values[k] = Number.isFinite(v) ? v : G[py*g.width+px];
+      }
+    }
+    return {values,width,height,bbox:[w,n-height*dy,w+width*dx,n]};
   }
   // SRTM: o nome diz o canto sudoeste do quadro de 1 grau; as cotas são inteiros de 2 bytes, do norte para o sul, com a amostra no canto.
   function cantoHGT(nome) {
@@ -2597,10 +2851,17 @@
   const api = {
     shapeDatum,
     referenciaRaster,
+    defineNacional,
+    projeta,
+    gradeDeTexto,
+    dePRJ,
+    referenciaPelaArea,
+    arquivosDeRelevo,
+    juntaQuadros,
     envolve,
     reprojetaGrade,
     shapeZipMetadata,
-    arquivoDeRelevo,
+    aparaBorda,
     semTecnico,
     leArquivo,
     conversorCRS,

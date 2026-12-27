@@ -3064,7 +3064,8 @@
   }
   // wide: caixa maior que se quer junto, se o arquivo tiver. A mancha precisa da volta: um rio que passa
   // logo fora da área inunda dentro dela, e sem ele parte da área ficava sem avaliação.
-  async function readTerrain(tiff, bbox, wide = null) {
+  // varios: um dos quadros lado a lado; o que só encosta na área, ou não tem cota nela, volta null
+  async function readTerrain(tiff, bbox, wide = null, varios = false) {
     const semLeitura = (e) => { throw O.semTecnico(e, true); },
       im = await tiff.getImage().catch(semLeitura),
       keys = im.getGeoKeys();
@@ -3142,6 +3143,7 @@
         Math.min(b[2], ib[2]),
         Math.min(b[3], ib[3]),
       ];
+    if (varios && (inter[0] >= inter[2] || inter[1] >= inter[3])) return null;
     if (inter[0] >= inter[2] || inter[1] >= inter[3])
       throw Error("Terreno não cobre a área de interesse.");
     // Keep a cell of interpolation support around a requested AOI. Read the
@@ -3205,13 +3207,14 @@
       if (!Number.isFinite(elevation)) throw invalidBand();
       return elevation;
     });
+    if (varios && !values.some(Number.isFinite)) return null;
     if (!values.some(Number.isFinite))
       throw Error("O recorte do GeoTIFF está sem cotas válidas (NoData). Selecione outra área ou importe um MDT com cobertura válida.");
     const grade = { values, width, height, bbox: actual };
     return {
       originalWidth: iw,
       originalHeight: ih,
-      ...(ref.ida ? { ...O.reprojetaGrade(grade, ref, alvo), sourceFileCRS: "EPSG:" + ref.codigo } : grade),
+      ...(ref.ida ? { ...O.reprojetaGrade(grade, ref, alvo, varios ? 1.5 : .5), sourceFileCRS: ref.codigo ? "EPSG:" + ref.codigo : "declarada no arquivo" } : grade),
       rasterCRS: "EPSG:4326",
       rasterType: "PixelIsArea",
       sourceRasterType: point ? "PixelIsPoint" : "PixelIsArea",
@@ -3246,48 +3249,53 @@
   $("terrainFile").onchange = (e) =>
     busy($("generateHand"), async () => {
       try {
-        const enviado = e.target.files[0];
+        const enviados = [...e.target.files], enviado = enviados.find((f) => !/\.prj$/i.test(f.name)) || enviados[0];
         if (!enviado) return;
         if (!window.GeoTIFF) throw Error("Leitor GeoTIFF indisponível.");
         $("terrainFile").disabled = true;
         const revision = state.revision, operation = ++terrainReadOperation;
-        status("Lendo o GeoTIFF por partes e preparando o recorte…");
-        const naoTiff = () => Error("Este arquivo não é um GeoTIFF que a página consiga ler. Envie o relevo em .tif, solto ou em ZIP, em graus (EPSG:4326) ou UTM, com alturas em metros. O SRTM em .hgt também serve.");
-        const temArea = !!state.layers.aoi?.features.length, meio = temArea ? [(areaBox()[0] + areaBox()[2]) / 2, (areaBox()[1] + areaBox()[3]) / 2] : null;
-        const file = await O.arquivoDeRelevo(enviado, {
-          escreve: CenarioTerreno.writeGeoTIFF, caixa: temArea ? O.folga(areaBox()) : null,
-          cobre: temArea && (async (quadro) => {
+        status("Lendo o relevo por partes e preparando o recorte…");
+        const naoTiff = () => Error("Este arquivo não é um relevo que a página consiga ler. Envie GeoTIFF (.tif), SRTM (.hgt) ou grade de texto (.asc ou .xyz), solto ou em ZIP, com alturas em metros."),
+          abre = (f) => GeoTIFF.fromBlob(f).catch(() => { throw naoTiff(); });
+        const area = state.layers.aoi?.features.length ? areaBox() : null, folga = area && O.folga(area);
+        const files = await O.arquivosDeRelevo(enviados, {
+          escreve: CenarioTerreno.writeGeoTIFF, caixa: folga, area,
+          quadro: async (f) => {
             let t; try {
-              t = await GeoTIFF.fromBlob(quadro);
-              const im = await t.getImage(), ref = O.referenciaRaster(im.getGeoKeys()), [w, s, e, n] = im.getBoundingBox(), [x, y] = ref?.ida ? ref.ida(meio) : meio;
-              return x >= w && x <= e && y >= s && y <= n;
-            } catch (_) { return false; } finally { await t?.close(); }
-          }),
+              t = await GeoTIFF.fromBlob(f);
+              const im = await t.getImage(), ref = O.referenciaRaster(im.getGeoKeys()), c = im.getBoundingBox();
+              return ref?.volta ? O.envolve(c, ref.volta) : c;
+            } catch (_) { return null; } finally { await t?.close(); }
+          },
         });
-        if (!file) throw naoTiff();
-        const tiff = await GeoTIFF.fromBlob(file).catch(() => { throw naoTiff(); });
+        if (!files.length) throw naoTiff();
+        const le = async (f, ...r) => { const tiff = await abre(f); try { return await readTerrain(tiff, ...r); } finally { await tiff.close(); } };
         let t;
-        try {
-          t = await readTerrain(
-            tiff,
-            state.layers.aoi?.features.length ? areaBox() : null,
-            state.layers.aoi?.features.length ? O.folga(areaBox()) : null,
-          );
-        } finally {
-          await tiff.close();
+        if (files.length === 1) t = await le(files[0], area, folga);
+        else {
+          // quadros lado a lado: a mesma volta para todos, a maior que couber em 2 milhões de células
+          let amostra = null;
+          for (const f of files) if ((amostra = await le(f, area, null, true))) break;
+          if (!amostra) throw Error("Terreno não cobre a área de interesse.");
+          const dx = (amostra.bbox[2] - amostra.bbox[0]) / amostra.width, dy = (amostra.bbox[3] - amostra.bbox[1]) / amostra.height,
+            volta = (p) => area.map((v, i) => v + (folga[i] - v) * p + [-2 * dx, -2 * dy, 2 * dx, 2 * dy][i]), alvo = volta([1, 0.6, 0.3, 0.1].find((p) => { const [w, s, e2, n] = volta(p); return (e2 - w) * (n - s) / dx / dy <= 2000000; }) || 0),
+            partes = [];
+          for (const f of files) { const q = await le(f, alvo, null, true); if (q) partes.push(q); }
+          t = { ...partes[0], fora: undefined, ...O.juntaQuadros(partes, alvo), quadros: partes.length };
         }
         if (revision !== state.revision || operation !== terrainReadOperation)
           throw Error(
             "Cenário alterado durante a leitura do terreno. Importe novamente para usar o recorte atual.",
           );
-        state.pendingTerrainFile = t.deferred ? file : null;
+        state.pendingTerrainFile = t.deferred ? files[0] : null;
         state.pendingTerrainMetadata = t.deferred ? t : null;
-        state.terrain = t.deferred ? null : { ...t, source: enviado.name, fileBytes: enviado.size };
+        state.terrain = t.deferred ? null : { ...t, source: enviado.name, fileBytes: enviados.reduce((n, f) => n + f.size, 0) };
         if (state.handConfiguration) state.handDirty = true;
         updateTerrain();
         invalidate();
         status(t.deferred
           ? "MDT selecionado sem reduzir a resolução. Defina uma área de interesse e calcule para ler o recorte."
+          : t.quadros > 1 ? `Terreno carregado: ${t.quadros} quadros juntos. Revise a área e os parâmetros HAND.`
           : t.sourceFileCRS ? "Terreno carregado e convertido para latitude e longitude. Revise a área e os parâmetros HAND."
           : "Terreno carregado. Revise a área e os parâmetros HAND.");
       } finally {
@@ -3581,11 +3589,12 @@
         );
       };
       if (!cobre(state.terrain)) await relevoAutomatico(caixaTrabalho());
-      const t = state.terrain;
+      let t = state.terrain;
       if (!cobre(t))
         throw Error(
           "O terreno não cobre a área de interesse atual. Obtenha outro recorte.",
         );
+      if (t.values.some((v) => !Number.isFinite(v))) t = O.aparaBorda(t, caixaTrabalho());
       const rev = state.revision,
         configuration = handParameters(),
         rios = await riosDoMapa(t),
