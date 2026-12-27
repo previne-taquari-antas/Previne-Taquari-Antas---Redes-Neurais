@@ -1077,6 +1077,9 @@
     if (lido.soltas) saida.push(`As ruas deste arquivo não se ligam umas às outras: são ${numero(lido.soltas.pedacos)} pedaços, e o maior tem ${numero(Math.max(1, Math.round(100 * lido.soltas.maior)))}% da extensão. Assim, o cálculo não acha caminho para muita gente. O arquivo precisa trazer o eixo das ruas; o contorno das quadras, como as faces de logradouros do IBGE, não serve. Se não houver outro, use Baixar ruas e edificações do OpenStreetMap.`);
     if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
     if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
+    if (lido.utm) saida.push(`Planilha em UTM: lida no fuso ${lido.utm.fuso} ${lido.utm.sul ? "Sul" : "Norte"}. Confira os pontos no mapa: se ela usa uma referência antiga, como SAD 69, eles ficam dezenas de metros fora do lugar.`);
+    if (lido.colunas?.nome) saida.push(`Nome lido da coluna “${lido.colunas.nome}”.`);
+    if (lido.colunas?.capacidade) saida.push(`Capacidade lida da coluna “${lido.colunas.capacidade}”.`);
     if (lido.semCoordenada) saida.push(itens(lido.semCoordenada, "linha sem coordenada ficou de fora.", "linhas sem coordenada ficaram de fora."));
     if (lido.longe) saida.push("O arquivo é grande: só a parte da área marcada foi lida. " + itens(lido.longe, "item de longe ficou de fora.", "itens de longe ficaram de fora.") + " Se mudar a área, importe o arquivo de novo.");
     if (lido.pontos) saida.push(itens(lido.pontos, "edificação com contorno defeituoso entrou como ponto.", "edificações com contorno defeituoso entraram como pontos."));

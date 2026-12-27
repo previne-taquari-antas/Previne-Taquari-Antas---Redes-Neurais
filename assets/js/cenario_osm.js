@@ -439,7 +439,7 @@
   // enganos comuns: o projeto do QGIS ou do ArcGIS no lugar do mapa, e formatos que o navegador não abre
   const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(tab|mif|gdb|geoparquet|parquet|mbtiles|pmtiles|e00)$/i,
     ERRO_PROJETO = "O arquivo é o projeto ou o estilo do programa de mapas, que só aponta para a camada. No QGIS, clique na camada com o botão direito, escolha Exportar e envie em GeoPackage ou GeoJSON.",
-    ERRO_OUTRO_SIG = "A página não lê este formato (geodatabase, MapInfo, GeoParquet ou mosaico de mapa). Abra no QGIS, exporte a camada em GeoPackage ou GeoJSON e envie o arquivo novo.";
+    ERRO_OUTRO_SIG = "A página não lê este formato (geodatabase, MapInfo, GeoParquet, CityJSON ou mosaico de mapa). Abra no QGIS, exporte a camada em GeoPackage ou GeoJSON e envie o arquivo novo.";
   const XML_LOCAL = (no, nome) => [...no.children].filter(x => x.localName === nome);
   // UTF-8 (com ou sem marca), UTF-16 com marca e, se não for UTF-8 válido, a codificação antiga do Windows.
   function textoDe(bytes) {
@@ -601,6 +601,7 @@
       if (linhas.length > 1) try {
         const fs = linhas.map(x => JSON.parse(x));
         if (fs.every(f => f?.type === "Feature")) return {type:"FeatureCollection",features:fs};
+        if (fs.every(f => f && typeof f === "object" && !Array.isArray(f))) return fs; // uma linha da tabela por linha do arquivo
       } catch (_) { /* cai no erro abaixo */ }
       throw Error("O arquivo começa como GeoJSON, mas está incompleto ou com erro. Exporte de novo e envie outra vez.");
     }
@@ -820,6 +821,24 @@
     return paraGraus({type:"FeatureCollection",features,...(codigo && codigo !== 4326 ? {crs:{type:"name",properties:{name:"EPSG:"+codigo}}} : {})},lerShape);
   }
   const semAcento = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
+  // Nome da coluna como a página usa: sem acento e, nas quatro que importam, em português, venha em que língua vier.
+  const OUTRAS_LINGUAS = [["latitude",/^(breitengrad|geogr_breite|breedtegraad|szerokosc(_geograficzna|_geogr)?|enlem|lintang|(garis_)?lintang)$/,/^(緯度|纬度|北緯|위도|широта|географическая широта|خط العرض|دائرة العرض|अक्षांश|ละติจูด|πλάτος|γεωγραφικό πλάτος|vĩ độ|קו רוחב)$/],
+    ["longitude",/^(langengrad|geogr_lange|lengtegraad|d_ugosc(_geograficzna|_geogr)?|boylam|(garis_)?bujur)$/,/^(経度|经度|經度|東経|경도|долгота|географическая долгота|довгота|خط الطول|देशांतर|देशान्तर|ลองจิจูด|μήκος|γεωγραφικό μήκος|kinh độ|קו אורך)$/],
+    ["nome",/^(naam|nama|nazwa|naziv|nazev|nev|bezeichnung)$/,/^(名称|名稱|名前|施設名|施設名称|施設・場所名|避難所名|避難場所名|避難施設名|이름|명칭|시설명|название|наименование|назва|الاسم|اسم|नाम|ชื่อ|όνομα|ονομασία|adı|tên|שם)$/],
+    ["capacidade",/^(kapazitat|capaciteit|capienza|pojemnosc|liczba_miejsc|kapasite|kapasitas|kapacitet|kapacita|kapacitas)$/,/^(収容人数|収容可能人数|想定収容人数|容量|容纳人数|容納人數|수용인원|수용가능인원|вместимость|місткість|السعة|क्षमता|ความจุ|χωρητικότητα|sức chứa|קיבולת)$/]];
+  function coluna(c) {
+    const n = semAcento(c), bruto = String(c).normalize("NFC").trim().toLowerCase();
+    return OUTRAS_LINGUAS.find(([,latino,outro]) => latino.test(n) || outro.test(bruto))?.[0] || n || bruto;
+  }
+  // Planilha salva na codificação antiga do Japão, da China, da Coreia ou do mundo eslavo: vale a que faz aparecer as colunas de coordenada.
+  function textoDaTabela(bytes) {
+    const t = textoDe(bytes), cabeca = t => t.split(/[\r\n]+/,30).some(l => temCoordenada(l.split(/[;,\t|]/).map(c => coluna(c.replace(/"/g,"")))));
+    if (bytes[0] === 0xff || bytes[0] === 0xfe || cabeca(t)) return t;
+    for (const nome of ["shift_jis","gb18030","euc-kr","big5","windows-1251","windows-1254","windows-1256"]) try {
+      const outro = new TextDecoder(nome,{fatal:true}).decode(bytes); if (cabeca(outro)) return outro;
+    } catch (_) { /* não é esta */ }
+    return t;
+  }
   function linhasCSV(texto, sep) {
     const linhas = []; let linha = [], campo = "", aspas = false;
     for (let i=0;i<texto.length;i++) {
@@ -831,12 +850,14 @@
       else campo += c;
     }
     linha.push(campo); linhas.push(linha);
-    return linhas.filter(l => l.some(x => x.trim()));
+    const saida = linhas.filter(l => l.some(x => x.trim()));
+    saida.aberta = aspas; // acabou no meio de um campo entre aspas
+    return saida;
   }
-  // Aceita -29.46, -29,46 e 29°27'36" S. O = oeste, em português e espanhol.
+  // Aceita -29.46, -29,46, 29.46 S, 29°27'36" S, 29 27 36 S e 29:27:36 S. O = oeste, em português e espanhol.
   function grau(v) {
     const t = String(v ?? "").trim();
-    if (/[°º]/.test(t)) {
+    if (/[°º]/.test(t) || /^-?\d{1,3}(?:[.,]\d+\s*[NSLEOW]|\s*:\s*\d{1,2}(?:\s*:\s*\d{1,2}(?:[.,]\d+)?)?\s*[NSLEOW]?|\s+\d{1,2}(?:\s+\d{1,2}(?:[.,]\d+)?)?\s*[NSLEOW]?)$/i.test(t)) {
       const n = (t.match(/\d+(?:[.,]\d+)?/g) || []).map(x => Number(x.replace(",","."))), lado = /([NSLEOW])\s*$/i.exec(t)?.[1].toUpperCase();
       if (!n.length || n.length > 3) return NaN;
       const g = n[0]+(n[1]||0)/60+(n[2]||0)/3600;
@@ -846,45 +867,132 @@
   }
   const CSV_CAMPOS = {nome:"nome",name:"nome",nombre:"nome",capacidade:"capacidade",capacity:"capacidade",capacidad:"capacidade",
     ocupacao:"ocupacao",occupancy:"ocupacao",ocupacion:"ocupacao",pessoas:"pessoas",people:"pessoas",personas:"pessoas"};
-  function deCSV(texto) {
-    const t = texto.replace(/^\uFEFF/,"").replace(/^sep=.\r?\n/i,""), cabeca = t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)),
-      sep = [";","\t",","].map(s => [cabeca.split(s).length,s]).sort((a,b) => b[0]-a[0])[0][1],
-      linhas = linhasCSV(t,sep);
-    return deLinhas(linhas.shift() || [],linhas);
+  function deCSV(texto, caixa) {
+    let t = texto.replace(/^\uFEFF/,"").replace(/^sep=.\r?\n/i,"");
+    const separa = l => [";","\t",",","|"].map(s => [l.split(s).length,s]).sort((a,b) => b[0]-a[0])[0], cabeDe = l => l.split(separa(l)[1]).map(c => coluna(c.replace(/"/g,"")));
+    // relatório com título antes do cabeçalho: começa na primeira linha que tem as colunas de coordenada
+    for (let i=0,de=0;i<30 && de<t.length;i++) {
+      const fim = de+(t.slice(de,de+20000)+"\n").search(/[\r\n]/), l = t.slice(de,fim);
+      if ((!i || separa(l)[0] > 1) && temCoordenada(cabeDe(l))) { t = t.slice(de); break; }
+      de = fim+1;
+    }
+    const linhas = linhasCSV(t,separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1]), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
+    // cortado no meio: aspas que não fecham ou última linha sem fim e com menos colunas que todas as outras
+    if (linhas.aberta || linhas.length > 1 && !/[\r\n]$/.test(t.slice(-2)) && ultima.length < cabeca.length && linhas.slice(0,-1).every(l => l.length >= cabeca.length)) throw Error(DANIFICADO);
+    return deLinhas(cabeca,linhas,caixa);
   }
-  const colunasLatLon = cab => [["latitude","lat","latitud","y"],["longitude","lon","long","lng","longitud","x"]].map(nomes => cab.findIndex(c => nomes.includes(c)));
+  // latitude, lat, NU_LATITUDE, "Latitude (graus)", lat_dec... O nome exato vale mais; nome parecido, só quando não deixa dúvida.
+  const LAT = ["latitude","lat","latitud","latitudine","y"], LON = ["longitude","lon","long","lng","longitud","longitudine","x"];
+  const colunasLatLon = cab => [[LAT,LON],[LON,LAT]].map(([nomes,outros]) => {
+    const exata = nomes.map(n => cab.indexOf(n)).find(i => i >= 0); if (exata !== undefined) return exata;
+    const tem = (c,l) => c.split("_").some(p => p !== "x" && p !== "y" && l.includes(p)), i = cab.flatMap((c,i) => tem(c,nomes) && !tem(c,outros) ? [i] : []), dec = i.filter(k => /(^|_)(dec|decimal|decimais|dd|gd)(_|$)/.test(cab[k]));
+    return i.length === 1 ? i[0] : dec.length === 1 ? dec[0] : -1;
+  });
+  // Colunas de coordenada em metros (UTM): E e N, X e Y, Este e Norte, UTM_X, COORD_X... Os números é que dizem se são metros.
+  const eixo = nomes => new RegExp("^(?:(?:utm|coord|coordenada|coordenadas|point|ponto)_?)*(?:"+nomes+")(?:_?(?:utm|coord|m|metros|sirgas|sirgas_?2000|wgs_?84))*$"),
+    EIXOS = [eixo("x|e|este|leste|east|easting"),eixo("y|n|norte|north|northing")];
+  const colunasXY = cab => EIXOS.map(r => cab.flatMap((c,i) => r.test(c) ? [i] : []));
+  const temCoordenada = cab => colunasLatLon(cab).every(i => i >= 0) || colunaWKT(cab) >= 0 || colunaPar(cab) >= 0 || colunasXY(cab).every(l => l.length);
+  // 6739123.45, 6.739.123,45 e 6,739,123.45
+  function metros(v) {
+    const t = String(v ?? "").replace(/\s/g,"").replace(/m$/i,"");
+    return /^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? Number(t.replace(/\./g,"").replace(",",".")) : /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? Number(t.replace(/,/g,"")) : /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(",",".")) : NaN;
+  }
+  // Leitor de coordenada para as colunas X e Y: graus, ou UTM no fuso em que os pontos caem na área marcada.
+  function leitorXY(cab, linhas, caixa) {
+    const boa = (i,ok) => { const cheias = linhas.map(l => String(l[i] ?? "").trim()).filter(Boolean), semZero = cheias.filter(x => !/^0+([.,]0+)?$/.test(x)), v = semZero.length ? semZero : cheias; return v.filter(ok).length > v.length/2; }, acha = (l,ok) => l.find(i => boa(i,ok)), [xs,ys] = colunasXY(cab), [la,lo] = colunasLatLon(cab),
+      gx = acha(xs,v => Math.abs(grau(v)) <= 180), gy = acha(ys,v => Math.abs(grau(v)) <= 90);
+    if (gx !== undefined && gy !== undefined) return {colunas:[gx,gy],le:l => [grau(l[gx]),grau(l[gy])]};
+    const ex = acha([...xs,lo],v => Math.abs(metros(v)) > 1000 && Math.abs(metros(v)) < 13e5), ny = acha([...ys,la],v => metros(v) > 1000 && metros(v) <= 1e7);
+    if (ex === undefined || ny === undefined) return null;
+    if (!caixa) throw Error("As coordenadas da planilha estão em metros (UTM). Marque primeiro a área de interesse: com ela, a página descobre o fuso.");
+    const [w,s,e,n] = caixa, z = Math.floor(((w+e)/2+180)/6)+1, sul = s+n < 0,
+      // Noruega, Suécia e Finlândia usam um fuso só no país inteiro; por isso valem também os vizinhos
+      jeitos = [z,z-1,z+1,z-2,z+2,z-3,z+3].flatMap(f => [sul,...(s < 0 && n > 0 ? [!sul] : [])].map(a => ({fuso:(f+119)%60+1,sul:a}))).map(j => ({...j,f:deUTM(j.fuso,j.sul),vezes:0})),
+      dentro = p => p[0] >= w && p[0] <= e && p[1] >= s && p[1] <= n;
+    for (const l of linhas) { const p = [metros(l[ex]),metros(l[ny])], j = p.every(Number.isFinite) && jeitos.find(j => dentro(j.f(p))); if (j) j.vezes++; }
+    const melhor = jeitos.reduce((a,b) => b.vezes > a.vezes ? b : a);
+    if (!melhor.vezes) throw Error("As coordenadas da planilha estão em metros (UTM), e nenhuma cai na área marcada. Confira se o arquivo é deste município ou exporte a planilha com latitude e longitude em graus.");
+    return {colunas:[ex,ny],utm:{fuso:melhor.fuso,sul:melhor.sul},le:l => {
+      const p = [metros(l[ex]),metros(l[ny])]; if (!p.every(Number.isFinite) || Math.abs(p[0]) <= 1000) return null;
+      return (jeitos.find(j => j.vezes && dentro(j.f(p))) || melhor).f(p);
+    }};
+  }
   const colunaWKT = cab => cab.findIndex(c => /^(wkt|wkt_geom|geom_wkt|geometry|geometria|geom|the_geom|wkb_geometry|geo_shape|geojson|st_asgeojson)$/.test(c));
   // Uma coluna só com "latitude, longitude", como no Google Maps e nos portais de dados abertos.
-  const colunaPar = cab => cab.findIndex(c => /^(geo_point(_2d)?|geopoint|coordenadas?|coordinates?|coord|coords|lat_?(lon|long|lng)|latitude_(e_|y_|and_)?longitude|location|localizacao|ubicacion|gps)$/.test(c));
+  const colunaPar = cab => cab.findIndex(c => /^(geo_point(_2d)?|geopoint|coordenadas?|coordinates?|coord|coords|lat_?(lon|long|lng)|latitude_(e_|y_|and_)?longitude|location|localizacao|ubicacion|gps|(coordenadas?|coord)_utm|utm)$/.test(c));
   function parLatLon(v) {
-    const t = String(v ?? "").trim().replace(/^\((.*)\)$/,"$1"), m = /^([+-]?\d+(?:\.\d+)?)\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)$/.exec(t) || /^([^NS]*[NS])[\s,;]+(.*[LEOW])$/i.exec(t);
+    // UTM com o fuso escrito, como o Google Earth copia: 22 J 406910.79 m E 6740665.00 m S
+    const u = /^(\d{1,2})\s*([C-HJ-NP-X])[\s,;]+(\d[\d.,]*)\s*(?:m\s*)?E?[\s,;]+(\d[\d.,]*)\s*(?:m\s*)?[NS]?$/i.exec(String(v ?? "").trim());
+    if (u && +u[1] >= 1 && +u[1] <= 60) { const p = [metros(u[3].replace(/[.,]$/,"")),metros(u[4].replace(/[.,]$/,""))]; return p[0] > 1e4 && p[0] < 1e6 && p[1] <= 1e7 ? deUTM(+u[1],u[2].toUpperCase() < "N")(p) : null; }
+    const t = String(v ?? "").trim().replace(/^[^()]*\(([^()]*)\)$/,"$1").trim(), m = /^([+-]?\d+(?:\.\d+)?)\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)$/.exec(t) || /^([^NS]*[NS])[\s,;]+(.*[LEOW])$/i.exec(t);
     if (!m) return null;
     const a = grau(m[1]), b = grau(m[2]);
     return !Number.isFinite(a) || !Number.isFinite(b) ? null : Math.abs(a) > 90 ? [a,b] : [b,a];
   }
-  function deLinhas(cabeca, linhas) {
-    const cab = cabeca.map(semAcento), [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1;
+  // Vaga é número inteiro (moradores por casa não: 2.345 pode ser uma estimativa): "1.200" e "1,200" são mil e duzentos, "150,0" é 150, "200 pessoas" é 200 e traço é sem informação.
+  function gente(v) {
+    const t = v.replace(/\s*(pessoas|personas|people|persons|pax|lugares|vagas|hab\.?|名|人)$/i,"");
+    return /^\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g,"") : /^\d+[.,]0+$/.test(t) ? t.replace(/[.,].*/,"") : /^\d+$/.test(t) ? t : /^(-+|–|—|n\/?a|n\/?d|s\/?i)$/i.test(t) ? "" : v;
+  }
+  function deLinhas(cabeca, linhas, caixa) {
+    const cab = cabeca.map(coluna), [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1;
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
-        const geometry = deWKT(l[wk]), props = {};
+        const lugar = par >= 0 ? parLatLon(l[par]) : [grau(l[lo]),grau(l[la])], // item sem desenho, mas com latitude e longitude
+          geometry = deWKT(l[wk]) || (lugar?.every(Number.isFinite) && lugar.some(Boolean) ? {type:"Point",coordinates:lugar} : null), props = {};
         if (!geometry) { semCoordenada++; continue; }
         cab.forEach((c,i) => { const v = i === wk || !c ? "" : (l[i] ?? "").trim(); if (v !== "") props[c] = v; });
         for (const c in CSV_CAMPOS) if (c in props) props[CSV_CAMPOS[c]] ??= props[c];
+        for (const c of ["capacidade","ocupacao"]) if (c in props && (props[c] = gente(props[c])) === "") delete props[c];
         saida.push({type:"Feature",properties:props,geometry});
       }
       return {data:{type:"FeatureCollection",features:saida,desenhos:true},semCoordenada};
     }
-    if ((la < 0 || lo < 0) && !linhas.some(l => parLatLon(l[par]))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
+    // 0;0 numa planilha em metros é falta de coordenada: decide a unidade o que a maioria das linhas traz
+    const conta = f => linhas.filter(f).length, graus = la < 0 || lo < 0 ? 0 : conta(l => Math.abs(grau(l[la])) <= 180 && Math.abs(grau(l[lo])) <= 180),
+      zeros = graus && conta(l => grau(l[la]) === 0 && grau(l[lo]) === 0), emMetros = graus && conta(l => Math.abs(metros(l[la])) > 1000 && Math.abs(metros(l[lo])) > 1000),
+      emGraus = graus > 0 && graus-zeros >= emMetros, xy = emGraus || linhas.some(l => parLatLon(l[par])) ? null : leitorXY(cab,linhas,caixa);
+    // -29,4669 vira -294669 ou -29.466.900 quando o Excel toma o ponto por separador de milhar
+    if (!emGraus && !xy && la >= 0 && lo >= 0 && linhas.some(l => [l[la],l[lo]].every(v => /^-?(\d{4,}|\d{1,3}(\.\d{3}){2,})$/.test(String(v ?? "").trim())))) throw Error("As coordenadas da planilha perderam a vírgula: -29,4669 virou -294669. Formate as colunas latitude e longitude como texto, cole os valores de novo e envie outra vez.");
+    if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par]))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
     const saida = []; let semCoordenada = 0;
     for (const l of linhas) {
-      const p = par >= 0 ? parLatLon(l[par]) : [grau(l[lo]),grau(l[la])];
+      const p = xy ? xy.le(l) : par >= 0 ? parLatLon(l[par]) : [grau(l[lo]),grau(l[la])];
       if (!p?.every(Number.isFinite)) { semCoordenada++; continue; }
       const props = {};
-      cab.forEach((c,i) => { if (i === la || i === lo || i === par || !c) return; const v = (l[i] ?? "").trim(); if (v !== "") props[Object.hasOwn(CSV_CAMPOS,c) ? CSV_CAMPOS[c] : c] = v; });
+      cab.forEach((c,i) => { if ((xy ? xy.colunas.includes(i) : i === la || i === lo || i === par) || !c) return; const campo = Object.hasOwn(CSV_CAMPOS,c) ? CSV_CAMPOS[c] : c, bruto = (l[i] ?? "").trim(), v = campo === "capacidade" || campo === "ocupacao" ? gente(bruto) : bruto; if (v !== "") props[campo] = v; });
       saida.push({type:"Feature",properties:props,geometry:{type:"Point",coordinates:p}});
     }
-    return {data:{type:"FeatureCollection",features:saida},semCoordenada};
+    return {data:{type:"FeatureCollection",features:saida},semCoordenada,...(xy?.utm ? {utm:xy.utm} : {})};
+  }
+  // Lista dos portais de dados abertos (CKAN, Socrata, Opendatasoft): JSON que é tabela, e não mapa. Vira cabeçalho e linhas.
+  const GEOJSON = /^(Feature|FeatureCollection|Topology|GeometryCollection|(Multi)?(Point|LineString|Polygon))$/;
+  function listaJSON(j) {
+    // o mapa inteiro dentro da resposta de um serviço, ou uma lista de mapas
+    const mapas = Array.isArray(j) ? j : [j?.data,j?.result,j?.geojson,j?.response].filter(v => v?.type === "FeatureCollection");
+    if (!GEOJSON.test(j?.type) && mapas.length && mapas.every(v => v?.type === "FeatureCollection" && Array.isArray(v.features))) return {mapa:mapas.length === 1 ? mapas[0] : {type:"FeatureCollection",features:mapas.flatMap(v => v.features)}};
+    if (!j || typeof j !== "object" || !Array.isArray(j) && (GEOJSON.test(j.type) || j.features || j.elements)) return null;
+    const lista = [j,j.records,j.results,j.data,j.items,j.rows,j.value,j.result?.records,j.result?.results,j.result].find(v => Array.isArray(v) && v.length && v.every(x => x && typeof x === "object" && !Array.isArray(x)));
+    if (!lista) return null;
+    if (lista.every(x => GEOJSON.test(x.type) && (x.type === "Feature" || x.coordinates))) return {mapa:{type:"FeatureCollection",features:lista.map(x => x.type === "Feature" ? x : {type:"Feature",properties:{},geometry:x})}};
+    const cab = new Map(), linhas = lista.map(x => {
+      const l = [], poe = (k,v) => { if (!cab.has(k)) cab.set(k,cab.size); l[cab.get(k)] ??= String(v); };
+      (function abre(o) {
+        for (const [k,v] of Object.entries(o)) {
+          if (v == null) continue;
+          if (typeof v !== "object") poe(k,v);
+          else if (Array.isArray(v)) { if (/^geo_?point/i.test(k) && v.length === 2) poe(k,v.join(", ")); }
+          else if (v.type === "Feature" ? v.geometry : v.coordinates) poe("geometry",JSON.stringify(v));
+          else if ((v.latitude ?? v.lat) != null && (v.longitude ?? v.lon ?? v.lng) != null) { poe("latitude",v.latitude ?? v.lat); poe("longitude",v.longitude ?? v.lon ?? v.lng); }
+          else if (/^(fields|attributes|properties)$/.test(k)) abre(v);
+        }
+      })(x);
+      return l;
+    }), nomes = [...cab.keys()];
+    if (!temCoordenada(nomes.map(coluna))) throw Error("O arquivo é uma lista de dados sem coordenadas. Cada item precisa de latitude e longitude.");
+    return {nomes,linhas:linhas.map(l => nomes.map((_,i) => l[i] ?? ""))};
   }
   // Conteúdo de um ZIP comum (KMZ ou GeoJSON compactado), com limite do tamanho descompactado.
   const ZIP_RUIM = () => Error("O arquivo compactado está incompleto ou usa um formato que a página não lê. Gere um ZIP ou KMZ comum."),
@@ -1051,7 +1159,7 @@
   }
   // Planilha do Excel (.xlsx) ou do LibreOffice (.ods): a primeira aba com colunas latitude e longitude, mesmo
   // que haja título ou linhas vazias antes do cabeçalho (até a 30ª linha).
-  async function dePlanilha(bytes) {
+  async function dePlanilha(bytes, caixa) {
     const {arquivos} = await abreZip(bytes,/^(xl\/(workbook|sharedStrings|_rels\/workbook)\.xml(\.rels)?|xl\/worksheets\/[^/]+\.xml|content\.xml)$/i),
       xml = nome => { const a = arquivos.find(x => x.nome.toLowerCase() === nome.toLowerCase()); return a ? new DOMParser().parseFromString(textoDe(a.bytes),"application/xml") : null; },
       nos = (no,nome) => no ? [...no.getElementsByTagNameNS("*",nome)] : [], filhos = (no,nome) => [...no.children].filter(x => x.localName === nome),
@@ -1084,8 +1192,8 @@
       }));
     }
     for (const linhas of abas) {
-      const i = linhas.slice(0,30).findIndex(l => { const c = l.map(semAcento); return colunasLatLon(c).every(x => x >= 0) || colunaWKT(c) >= 0 || colunaPar(c) >= 0; });
-      if (i >= 0) return deLinhas(linhas[i],linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")));
+      const i = linhas.slice(0,30).findIndex(l => temCoordenada(l.map(coluna)));
+      if (i >= 0) return deLinhas(linhas[i],linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")),caixa);
     }
     throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes no cabeçalho.");
   }
@@ -1224,6 +1332,25 @@
     const altas = fs.filter(({properties:p}) => Number(p.layer ?? 0) !== 0 || Number(p.level ?? 0) !== 0);
     if (kind !== "roads" || altas.some(doOSM) || 10*(fs.length-altas.length) >= fs.length || 2*altas.filter(({properties:p}) => sim(p.bridge) || sim(p.tunnel)).length >= altas.length) return;
     for (const f of altas) { delete f.properties.layer; delete f.properties.level; }
+  }
+  // Pontos de encontro: nome e capacidade, quando a base usa outra coluna (NO_ENTIDADE, libelle, school_name; aforo e vagas não contam como capacidade).
+  // Devolve as colunas usadas, para a página dizer de onde leu.
+  const NOME_PONTO = [/^(nom|nombre|denominacao|denominacion|denomination|designation|libelle|bezeichnung|titulo|title|label|local|lugar|abrigo|albergue|escola|escuela|shelter|equipamento)$/,/^(denominacao|denominacion|nome|nom|nombre|name|nm|no|ds|dsc)_|_(nome|nom|nombre|name)$/],
+    OUTRO_NOME = /(^|_)(rua|via|logradouro|logr|street|road|calle|rue|bairro|barrio|district|distrito|munic|municipio|municipality|city|cidade|ciudad|commune|uf|estado|state|region|regiao|county|user|usuario|owner|arquivo|file|network|rede)(_|$)/,
+    CAPACIDADE_PONTO = /^(capacidad|capacite|capacita|capienza|capaciteit|kapazitat|(capacidade|capacidad)_(total|maxima|(de_)?(pessoas|personas))|(total|max|maximum)_capacity)$/;
+  function doPonto(fs) {
+    const colunas = [...new Set(fs.flatMap(f => Object.keys(f.properties || {})))].map(c => ({c,n:semAcento(c)})), usadas = {}, valores = c => fs.map(f => String(f.properties?.[c] ?? "").trim());
+    const usa = (para,c) => { usadas[para] = c; for (const f of fs) if (f.properties && String(f.properties[c] ?? "").trim()) f.properties[para] = String(f.properties[c]).trim(); };
+    if (!colunas.some(x => x.n === "nome" || x.n === "name")) for (const r of NOME_PONTO) {
+      // serve de nome a coluna com letras e que muda de um item para o outro
+      const x = colunas.find(x => { if (!r.test(x.n) || OUTRO_NOME.test(x.n)) return false; const v = valores(x.c), com = v.filter(t => /\p{L}{2}/u.test(t) && !/^https?:/.test(t)); return com.length > fs.length/2 && new Set(com).size > fs.length/2; });
+      if (x) { usa("nome",x.c); break; }
+    }
+    if (!colunas.some(x => x.n === "capacidade" || x.n === "capacity")) {
+      const x = colunas.filter(x => CAPACIDADE_PONTO.test(x.n));
+      if (x.length === 1 && valores(x[0].c).every(t => !gente(t) || /^\d+$/.test(gente(t)))) { usa("capacidade",x[0].c); for (const f of fs) if (f.properties?.capacidade !== undefined && (f.properties.capacidade = gente(f.properties.capacidade)) === "") delete f.properties.capacidade; }
+    }
+    return usadas.nome || usadas.capacidade ? usadas : null;
   }
   // Separa o que serve para a camada escolhida. O que fica de fora é contado, para a página avisar.
   function normaliza(data, kind) {
@@ -1553,7 +1680,7 @@
     return {type:"FeatureCollection",features:j.features.map(f => ({type:"Feature",properties:f.attributes || {},geometry:geo(f.geometry)})),
       ...(c && c !== 4326 ? {crs:{type:"name",properties:{name:"EPSG:"+(c === 102100 ? 3857 : c)}}} : {})};
   }
-  const outrosJSON = j => { try { return j?.type === "Topology" && j.objects && Array.isArray(j.arcs) ? deTopoJSON(j) : Array.isArray(j?.features) && j.type !== "FeatureCollection" && j.features.some(f => f?.attributes || f?.geometry?.rings || f?.geometry?.paths) ? deArcGIS(j) : j; }
+  const outrosJSON = j => { try { return j?.type === "Topology" && j.objects && Array.isArray(j.arcs) ? deTopoJSON(j) : Array.isArray(j?.features) && j.type !== "FeatureCollection" && (/^esriGeometry/.test(j.geometryType) || j.features.some(f => f?.attributes || f?.geometry?.rings || f?.geometry?.paths)) ? deArcGIS(j) : j; }
     catch (_) { throw Error("O arquivo começa como GeoJSON, mas está incompleto ou com erro. Exporte de novo e envie outra vez."); } };
   // lerShape(buffer) devolve o GeoJSON do Shapefile. caixa é a área marcada com folga, ou null.
   // Resultado: {data, fora, vazias, semCoordenada, pontos, longe, camadas}; camadas só quando o arquivo traz mais de uma.
@@ -1591,23 +1718,33 @@
     let bytes = new Uint8Array(await file.arrayBuffer()); const nome = file.name.toLowerCase().replace(/\.gz$/,"");
     if (!bytes.length) throw Error("O arquivo está vazio.");
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await itemZip(bytes,{sinais:0,metodo:"gzip",ini:0,comp:bytes.length},ZIP_MAX); // .json.gz do cadastro francês
-    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0;
+    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null;
     const soPontos = () => { if (kind !== "destinations" && kind !== "buildings" && kind !== "blocks") throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
     const porNome = (todas) => { const ficam = escolheCamadas(todas,kind); if (ficam.length < todas.length) camadas = soNomes(ficam,todas); return ficam; };
+    const daTabela = t => { if (!t.data.desenhos) soPontos(); semCoordenada += t.semCoordenada; utm ||= t.utm || null; return t.data; };
+    const doOpenStreetMap = x => {
+      if (!ETIQUETA[kind]) throw Error("O arquivo .osm serve para as ruas e as edificações. Para esta camada, abra no QGIS e exporte só o que interessa em GeoJSON.");
+      return converte(x.elements.some(e => e?.geometry || e?.members?.some(m => m.geometry)) ? x : deMapa(x))[kind];
+    };
     const doTexto = (b) => {
       const t = textoDe(b), c = t.replace(/^\uFEFF/,"").trimStart()[0];
       if (c === undefined) throw Error("O arquivo está vazio.");
       if (c === "{" || c === "[") {
         const j = deJSON(t);
+        if (/^CityJSON/.test(j?.type)) throw Error(ERRO_OUTRO_SIG);
+        if (j?.error && !j.features && !j.elements) throw Error("O arquivo é um aviso de erro do servidor de mapas, e não um mapa. Baixe a camada de novo no portal e envie outra vez.");
+        if (j?.type !== "FeatureCollection" && Array.isArray(j?.elements)) return doOpenStreetMap(j); // resposta do Overpass
+        const lista = listaJSON(j);
+        if (lista) return lista.mapa || daTabela(deLinhas(lista.nomes,lista.linhas,caixa));
         if (j?.type === "Topology" && j.objects && typeof j.objects === "object") j.objects = Object.fromEntries(porNome(Object.entries(j.objects).map(([nome,o]) => ({nome,o}))).map(c => [c.nome,c.o]));
         return outrosJSON(j);
       }
       if (c === "<") {
+        if (/^\uFEFF?\s*<(!doctype\s+html|html)/i.test(t)) throw Error("O arquivo é uma página da internet, e não um mapa: o portal pode ter recusado o download. Baixe a camada de novo e envie outra vez.");
         const x = deXML(t);
         if (x.pastas) { if (x.pastas.length > 1) x.features = porNome(x.pastas).flatMap(p => p.features); delete x.pastas; }
         if (!x.elements) return x;
-        if (!ETIQUETA[kind]) throw Error("O arquivo .osm serve para as ruas e as edificações. Para esta camada, abra no QGIS e exporte só o que interessa em GeoJSON.");
-        return converte(deMapa(x))[kind];
+        return doOpenStreetMap(x);
       }
       return null;
     };
@@ -1619,7 +1756,7 @@
         try {
           if (/\.fgb$/i.test(a.nome)) lidos.push({nome,d:await deFlatGeobuf(a.bytes,lerShape)});
           else if (/\.gpkg$/i.test(a.nome)) { const g = await deGeoPackage(a.bytes,kind,lerShape); camadas = g.camadas; lidos.push({nome,d:g.data}); }
-          else if (tabelas.test(a.nome)) { const t = a.bytes[0] === 0x50 && a.bytes[1] === 0x4b ? await dePlanilha(a.bytes) : deCSV(textoDe(a.bytes)); if (!t.data.desenhos) soPontos(); semCoordenada += t.semCoordenada; lidos.push({nome,d:t.data}); }
+          else if (tabelas.test(a.nome)) lidos.push({nome,d:daTabela(a.bytes[0] === 0x50 && a.bytes[1] === 0x4b ? await dePlanilha(a.bytes,caixa) : deCSV(textoDaTabela(a.bytes),caixa))});
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
@@ -1628,8 +1765,7 @@
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
       if (zip.nomes.some(n => /^(xl\/workbook|content)\.xml$/i.test(n))) {
-        ({data,semCoordenada} = await dePlanilha(bytes));
-        if (!data.desenhos) soPontos();
+        data = daTabela(await dePlanilha(bytes,caixa));
       } else if (zip.nomes.some(n => /\.shp$/i.test(n))) {
         const z = await abreShapes(bytes,caixa); let varias = false;
         const comTabela = (nome,features) => {
@@ -1663,6 +1799,7 @@
     else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) ({data,camadas} = await deGeoPackage(bytes,kind,lerShape));
     else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dxf|dgn)$/.test(nome)) throw Error("Desenho de CAD (DWG, DXF ou DGN): a página não lê este formato. Abra no QGIS, exporte a camada em GeoJSON e envie o arquivo novo.");
     else if (/\.xls[xm]?$/.test(nome)) throw Error("Planilha do Excel antiga ou com senha: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.");
+    else if (/\.pbf$/.test(nome)) throw Error("Recorte do OpenStreetMap em .pbf: a página não lê este formato. Use Baixar ruas e edificações do OpenStreetMap ou, no QGIS, exporte a camada em GeoPackage.");
     else if (PROJETO.test(nome)) throw Error(ERRO_PROJETO);
     else if (OUTRO_SIG.test(nome) || /^PAR1/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_OUTRO_SIG);
     else if (/^(Rar!|7z\xbc)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("A página abre ZIP, mas não RAR nem 7z. Descompacte no computador e envie o mapa, ou compacte de novo em ZIP.");
@@ -1671,8 +1808,7 @@
       data = doTexto(bytes);
       if (data) data = await paraGraus(data,lerShape);
       else if (/\.(csv|txt|tsv)$/.test(nome)) {
-        ({data,semCoordenada} = deCSV(textoDe(bytes)));
-        if (!data.desenhos) soPontos();
+        data = daTabela(deCSV(textoDaTabela(bytes),caixa));
       } else throw Error(ERRO_FORMATO);
     }
     delete data.desenhos;
@@ -1682,9 +1818,9 @@
       confere({...n.data,features:n.data.features.slice(0,1)},kind,E); // coordenadas trocadas ou em metros têm explicação própria
       throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
     }
-    const c = confere(corte.data,kind,E);
+    const colunas = kind === "destinations" ? doPonto(corte.data.features) : null, c = confere(corte.data,kind,E); // a capacidade lida de outra coluna também é conferida
     if (kind === "roads" || kind === "destinations") semAltura(c.data.features,kind);
-    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
+    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
       soltas:kind === "roads" && E?.graph ? ruasSoltas(caixa ? soDaArea(c.data,kind,caixa,true).data.features : c.data.features,E) : null};
   }
 
@@ -1944,7 +2080,7 @@
       if (el.type === "node" && el.tags)
         elements.push(el);
       else if (el.type === "way" && el.tags)
-        elements.push({ ...el, geometry: geom(el) });
+        elements.push(el.nodes?.some((id) => nos.has(id)) || !el.center ? { ...el, geometry: geom(el) } : el); // com "out center" vem só o meio
       else if (el.type === "relation" && el.tags)
         elements.push({
           ...el,

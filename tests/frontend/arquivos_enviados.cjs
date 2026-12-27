@@ -157,6 +157,11 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   A.match(await envia('buildings','casas.fgb',Buffer.from(fgb)),/^Camada importada/);
   {const b=(await guarda()).buildings.features[0],[a,c]=b.geometry.coordinates[0][0];A.equal(b.properties.pessoas,4);A(Math.abs(a+51.961156)<1e-5&&Math.abs(c+29.461481)<1e-5,a+','+c);}
   A.match(await envia('buildings','cortado.fgb',Buffer.from(fgb.slice(0,120))),/incompleto ou danificado/);await p.click('#reset');
+  // abrigos numa planilha em UTM: com a área marcada, a página acha o fuso, avisa e lê o nome da coluna NO_ENTIDADE
+  {const utm='Abrigos do município;;;\nNO_ENTIDADE;capacidade;X;Y\nGinásio;100;406910,79;6740665,00\nEscola;50;407103,83;6740777,41\n';
+   await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));const t=await envia('destinations','utm.csv',utm);
+   A.match(t,/lida no fuso 22 Sul/);A.match(t,/Nome lido da coluna “no_entidade”/);const d=(await guarda()).destinations.features;A.deepEqual(d.map(x=>x.properties.nome),['Ginásio','Escola']);
+   A(d.every((x,i)=>Math.abs(x.geometry.coordinates[0]-(X+.002*i))<1e-6&&Math.abs(x.geometry.coordinates[1]-(Y+.001*i))<1e-6));await p.click('#reset');}
   // contorno das quadras no lugar do eixo das ruas: a página avisa antes do cálculo
   await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));
   A.match(await envia('roads','faces.geojson',JSON.stringify(fc(Array.from({length:16},(_,i)=>f('LineString',rect(X+(i%4)*.0012,Y+(i>>2)*.0012,X+(i%4)*.0012+.001,Y+(i>>2)*.0012+.001)[0]))))),/não se ligam umas às outras: são 16 pedaços/);
