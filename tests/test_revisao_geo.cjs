@@ -14,7 +14,7 @@ const readTerrain = isolated('async function readTerrain(', '  async function ma
 const geographic = isolated('function terrenoGeografico(', '  async function relevoAutomatico(');
 const geotiff = import('./frontend/node_modules/geotiff/dist-module/geotiff.js');
 test('F20: declared non-metric vertical units are rejected before reading pixels', async () => {
-  for (const unit of [9002,9003,9030,32767]) {
+  for (const unit of [9030,32767]) { // pés (9002, 9003) são convertidos: ver test_arquivos_enviados
     let reads=0;
     const image={getGeoKeys:()=>({GeographicTypeGeoKey:4326,VerticalUnitsGeoKey:unit}),readRasters:()=>{reads++;throw Error('must not read');}};
     await A.rejects(readTerrain({getImage:async()=>image},null),/unidade vertical.*metros/);

@@ -87,7 +87,7 @@ test("planilha CSV com vírgula decimal, aspas, graus e colunas em outra língua
 test("formato errado explica o que fazer, nas três línguas", async () => {
   const utm = fc([feat("Polygon", [[[406922, 6740509], [407922, 6740509], [407922, 6741509], [406922, 6740509]]])]), japao = fc([feat("Point", [35.6, 139.7])]);
   for (const [c, n, k, re] of [["", "a.json", "aoi", /vazio/], ["{\"type\":", "a.geojson", "aoi", /incompleto/], ["oi", "a.json", "aoi", /Não reconheci/], ["Rar!", "a.rar", "aoi", /não RAR nem 7z/], ["<qgis/>", "projeto.qgs", "aoi", /projeto ou o estilo/], ["!table", "ruas.tab", "roads", /MapInfo/], ["PAR1xxxxPAR1", "casas.parquet", "buildings", /GeoParquet/],
-    ["x", "a.shp", "aoi", /vários arquivos/], ["SQLite format 3\0", "a.gpkg", "aoi", /GeoPackage/], ["AC1032", "a.dwg", "aoi", /CAD/], ["  0\nSECTION", "a.dxf", "aoi", /CAD/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xls", "destinations", /Excel/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.xlsx", "aoi", /compactado está incompleto/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xlsx", "destinations", /com senha/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.kmz", "aoi", /compactado está incompleto/],
+    ["x", "a.shp", "aoi", /vários arquivos/], ["SQLite format 3\0", "a.gpkg", "aoi", /GeoPackage/], ["AC1032", "a.dwg", "aoi", /CAD/], ["  0\nSECTION", "a.dxf", "aoi", /CAD não diz/], ["AutoCAD Binary DXF\r\n\x1a\0", "a.dxf", "aoi", /tipo binário/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xls", "destinations", /Excel/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.xlsx", "aoi", /compactado está incompleto/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xlsx", "destinations", /com senha/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.kmz", "aoi", /compactado está incompleto/],
     [utm, "a.json", "aoi", /metros \(UTM\)/], [japao, "a.json", "destinations", /trocadas/], [japao, "a.json", "roads", /não tem linhas/]]) {
     let msg = ""; await le(c, n, k).catch((e) => (msg = e.message)); A.match(msg, re);
     for (const l of ["en", "es"]) A.doesNotMatch(I.tr(msg, l), /arquivo|não|planilha|coordenadas parecem/i, l + ": " + I.tr(msg, l));
@@ -506,4 +506,101 @@ test("linha sem coordenada na planilha em UTM, capacidade de outra coluna menor 
   for (const el of [meio(), meio({ nodes: [1, 2, 3, 1] })]) A.deepEqual((await abre(JSON.stringify({ elements: [el] }), "a.json", "buildings")).data.features[0].geometry, { type: "Point", coordinates: [X, Y] });
   const r = await abre(JSON.stringify([{ nome: "A", lat: Y, lon: X, capacidade: "1.200", geo_shape: { type: "Point", coordinates: [X, Y] } }, { nome: "B", lat: Y, lon: X + 0.001, geo_shape: null }]), "a.json");
   A.deepEqual(r.data.features.map((f) => [f.properties.nome, f.properties.capacidade, ...f.geometry.coordinates]), [["A", "1200", X, Y], ["B", undefined, X + 0.001, Y]]);
+});
+
+// DXF escrito à mão, em UTM fuso 22 Sul (o ponto X, Y fica em 406910.79 E, 6740665.00 N)
+const DXF = (() => {
+  const E0 = 406910.79, N0 = 6740665, par = (...l) => l.map((x) => x + "\n").join(""), k = { v: 1 };
+  const linha = (c, a, b, d, e) => par(0, "LINE", 8, c, 10, (E0 + a) * k.v, 20, (N0 + b) * k.v, 11, (E0 + d) * k.v, 21, (N0 + e) * k.v);
+  const poli = (c, v, fecha = 1, curva = {}) => par(0, "LWPOLYLINE", 8, c, 90, v.length, 70, fecha) + v.map(([x, y], i) => par(10, (E0 + x) * k.v, 20, (N0 + y) * k.v) + (curva[i] ? par(42, curva[i]) : "")).join("");
+  const bloco = (nome, ents) => par(0, "BLOCK", 8, 0, 2, nome, 10, 0, 20, 0) + ents + par(0, "ENDBLK");
+  const insere = (c, nome, x, y, extra = "") => par(0, "INSERT", 8, c, 2, nome, 10, E0 + x, 20, N0 + y) + extra;
+  const arquivo = (ents, blocos = "") => par(0, "SECTION", 2, "HEADER", 9, "$UCSNAME", 2, "", 0, "ENDSEC") + (blocos && par(0, "SECTION", 2, "BLOCKS") + blocos + par(0, "ENDSEC")) + par(0, "SECTION", 2, "ENTITIES") + ents + par(0, "ENDSEC", 0, "EOF");
+  return { par, linha, poli, bloco, insere, arquivo, k, quadra: (x = 0, y = 0) => [[x, y], [x + 10, y], [x + 10, y + 8], [x, y + 8]] };
+})();
+const caixaDXF = [X - 0.03, Y - 0.03, X + 0.04, Y + 0.04], leDXF = (t, kind, o = {}) => O.leArquivo(new File([t], "a.dxf"), kind, { E, caixa: caixaDXF, ...o });
+
+test("DXF: camada certa pelo nome, fuso pela área, blocos, curvas e linhas soltas", async () => {
+  const { par, linha, poli, bloco, insere, arquivo, k, quadra } = DXF, casa = poli("EDIFICAÇÃO", quadra());
+  const tudo = arquivo(casa + poli("LOTES", quadra(-2, -2)) + linha("EIXO-VIA", 0, -5, 90, -5) + linha("MEIO_FIO", 0, -3, 90, -3) + linha("RIO", 0, 50, 9, 60) + par(0, "TEXT", 8, "NOMES", 10, 406911, 20, 6740666, 1, "Rua A"));
+  let r = await leDXF(tudo, "roads"); A.equal(r.data.features.length, 1); A.deepEqual(r.camadas.lidas, ["EIXO-VIA"]); A.deepEqual([r.desenho.fuso, r.desenho.sul], [22, true]);
+  r = await leDXF(tudo, "buildings"); A.deepEqual(r.camadas.lidas, ["EDIFICAÇÃO"]); perto(r.data.features[0].geometry.coordinates[0][0], [X, Y], 0.1); A.equal(r.data.features[0].geometry.coordinates[0].length, 5);
+  // CRLF, milímetros, dentro de um ZIP e com o acento na codificação antiga
+  A.equal((await leDXF(tudo.replace(/\n/g, "\r\n"), "roads")).data.features.length, 1);
+  k.v = 1000; const mm = arquivo(poli("CASA", quadra())); k.v = 1; perto((await leDXF(mm, "buildings")).data.features[0].geometry.coordinates[0][0], [X, Y], 0.1);
+  const z = await O.leArquivo(new File([zip([["leia.txt", "x"], ["base/a.dxf", tudo]])], "a.zip"), "roads", { E, caixa: caixaDXF }); A.equal(z.data.features.length, 1);
+  const antigo = Uint8Array.from(tudo, (c) => c.charCodeAt(0)); A.deepEqual((await leDXF(antigo, "buildings")).camadas.lidas, ["EDIFICAÇÃO"]);
+  // meio círculo: raio 5, comprimento 5π
+  r = await leDXF(arquivo(poli("RUA", [[0, 0], [10, 0]], 0, { 0: 1 })), "roads"); const c = r.data.features[0].geometry.coordinates; let m = 0; for (let i = 1; i < c.length; i++) m += E.distance(c[i - 1], c[i]); A.ok(Math.abs(m - 5 * Math.PI) < 0.1, String(m));
+  // bloco na camada 0 herda a camada de quem insere; girado 90 graus, a casa de 10 x 8 fica à esquerda do ponto
+  const b = bloco("CASA_A", par(0, "LWPOLYLINE", 8, 0, 90, 4, 70, 1, 10, 0, 20, 0, 10, 10, 20, 0, 10, 10, 20, 8, 10, 0, 20, 8));
+  r = await leDXF(arquivo(insere("EDIF", "CASA_A", 0, 0, par(50, 90)) + insere("EDIF", "CASA_A", 100, 0, par(41, -1))+insere("EDIF", "NAO_EXISTE", 5, 5), b), "buildings"); A.equal(r.data.features.length, 2); A.equal(r.data.features[0].properties.camada, "EDIF");
+  const q = r.data.features[0].geometry.coordinates[0][2]; A.ok(q[0] < X && q[1] > Y); A.ok(Math.abs(E.distance([X, Y], q) - Math.hypot(10, 8)) < 0.1);
+  // quatro linhas soltas fecham uma casa, em qualquer sentido; a que sobra é contada
+  r = await leDXF(arquivo(linha("EDIF", 0, 0, 10, 0) + linha("EDIF", 10, 8, 10, 0) + linha("EDIF", 10, 8, 0, 8) + linha("EDIF", 0, 0, 0, 8) + linha("EDIF", 50, 0, 60, 0) + linha("EDIF", 70, 0, 70, 0)), "buildings"); A.equal(r.data.features.length, 1); A.equal(r.desenho.abertas, 2);
+  // símbolo com atributos é um ponto só; limite do município vale pelo meio do mapa
+  r = await leDXF(arquivo(insere("ABRIGOS", "S", 0, 0, par(66, 1, 0, "ATTRIB", 8, 0, 1, "Ginásio", 2, "NOME", 0, "ATTRIB", 8, 0, 1, "300", 2, "CAPACIDADE", 0, "SEQEND")) + par(0, "POINT", 8, "POSTES", 10, 406950, 20, 6740700), bloco("S", par(0, "CIRCLE", 8, 0, 10, 0, 20, 0, 40, 1))), "destinations");
+  A.deepEqual(r.data.features.map((f) => [f.geometry.type, f.properties.nome, Number(f.properties.capacidade)]), [["Point", "Ginásio", 300]]);
+  const limite = arquivo(poli("LIMITE", [[0, 0], [900, 0], [900, 900]])); A.equal((await leDXF(limite, "aoi", { caixa: null, centro: [X, Y] })).data.features.length, 1); await A.rejects(leDXF(limite, "aoi", { caixa: null, centro: [-46, -23] }), /meio do mapa/);
+});
+
+test("DXF em graus, marcas de casa, rua que começa fora da área e bloco repetido demais", async () => {
+  const { par, poli, bloco, insere, arquivo, quadra } = DXF, poliG = (c, v, fecha) => par(0, "LWPOLYLINE", 8, c, 90, v.length, 70, fecha) + v.map(([x, y]) => par(10, x, 20, y)).join(""), d = 1e-4;
+  // contorno aberto de 10 m em graus continua aberto: não vira triângulo
+  await A.rejects(leDXF(arquivo(poliG("EDIF", [[X, Y], [X + d, Y], [X + d, Y + d], [X, Y + d]], 0)), "buildings"), /não tem pontos ou polígonos/);
+  A.equal((await leDXF(arquivo(poliG("EDIF", [[X, Y], [X + d, Y], [X + d, Y + d], [X, Y + d]], 1)), "buildings")).data.features[0].geometry.coordinates[0].length, 5);
+  // a marca dentro da casa ou na quina é a mesma casa; a marca longe é outra
+  const marca = (x, y) => par(0, "POINT", 8, "EDIF", 10, 406910.79 + x, 20, 6740665 + y);
+  A.deepEqual((await leDXF(arquivo(poli("EDIF", quadra()) + marca(5, 4) + marca(10, 8) + marca(60, 40)), "buildings")).data.features.map((f) => f.geometry.type), ["Polygon", "Point"]);
+  // rua que entra na área por qualquer ponta, rua que só cruza a área e mancha que cobre a área toda
+  for (const v of [[[X - 0.04, Y], [X, Y]], [[X, Y], [X - 0.04, Y]], [[X - 0.04, Y], [X + 0.05, Y]]]) A.equal((await leDXF(arquivo(poliG("RUA", v, 0)), "roads")).data.features.length, 1);
+  A.equal((await leDXF(arquivo(poli("MANCHA", [[-9000, -9000], [9000, -9000], [9000, 9000], [-9000, 9000]])), "flood")).data.features.length, 1);
+  // bloco vazio ou enorme repetido um bilhão de vezes não trava a página
+  const t0 = Date.now(), vezes = par(70, 32767, 71, 32767), rua = poli("RUAS", [[0, 0], [50, 0]], 0);
+  A.equal((await leDXF(arquivo(rua + insere("RUAS", "V", 0, 0, vezes) + insere("RUAS", "V", 0, 0, par(70, "1e999")), bloco("V", "")), "roads")).data.features.length, 1);
+  await A.rejects(leDXF(arquivo(rua + insere("RUAS", "T", 0, 0, vezes), bloco("T", insere("0", "NADA", 0, 0))), "roads"), /itens demais/); A.ok(Date.now() - t0 < 4000);
+  // a altitude antes das coordenadas não atrapalha
+  perto((await O.leArquivo(new File([`105.2;${Y};${X}\n106.3;${Y};${X + 0.001}`], "a.csv"), "destinations", { E, caixa: caixaDXF })).data.features[0].geometry.coordinates, [X, Y], 0.1);
+});
+
+test("DXF que não dá para ler diz o motivo, nas três línguas", async () => {
+  const { par, linha, poli, bloco, insere, arquivo, quadra } = DXF, rua = arquivo(linha("RUAS", 0, 0, 50, 0));
+  for (const [t, kind, erro, o] of [[rua, "roads", /não diz em que referência/, { caixa: null }], [rua.slice(0, -30), "roads", /incompleto ou danificado/], ["isto não\né um DXF\n", "roads", /incompleto ou danificado/], [arquivo(linha("A1", 0, 0, 9, 0) + linha("B2", 0, 9, 9, 9)), "roads", /2 camadas, e pelo nome.*A1, B2/],
+    [arquivo(par(0, "LINE", 8, "RUAS", 10, 0, 20, 0, 11, 90, 21, 5)), "roads", /nenhuma referência conhecida/], [arquivo(linha("EDIF", 0, 0, 5, 0)), "buildings", /não tem pontos ou polígonos/], [arquivo(poli("EDIF", quadra(), 0)), "flood", /não tem polígonos/],
+    [arquivo(insere("RUAS", "B0", 0, 0), [0, 1, 2, 3, 4, 5].map((i) => bloco("B" + i, i < 5 ? par(0, "INSERT", 8, 0, 2, "B" + (i + 1), 10, 1, 20, 1, 70, 30, 71, 30) : par(0, "LINE", 8, 0, 10, 0, 20, 0, 11, 9, 21, 9))).join("")), "roads", /itens demais/]]) {
+    let msg = ""; await leDXF(t, kind, o).catch((e) => (msg = e.message)); A.match(msg, erro); for (const l of ["en", "es"]) A.notEqual(I.tr(msg, l), msg, l + ": " + msg);
+  }
+  // bloco que chama a si mesmo não trava
+  A.ok((await leDXF(arquivo(insere("RUAS", "B", 0, 0), bloco("B", par(0, "INSERT", 8, 0, 2, "B", 10, 1, 20, 1, 0, "LINE", 8, 0, 10, 0, 20, 0, 11, 9, 21, 9))), "roads")).data.features.length < 20);
+});
+
+test("listas soltas: sem títulos, graus em colunas e WKT puro", async () => {
+  const abre = async (t, o = {}, nome = "a.csv", kind = "destinations") => (await O.leArquivo(new File([t], nome), kind, { E, caixa: caixaDXF, ...o })).data.features, v = (n) => String(n).replace(".", ","), certo = (fs, nome) => { perto(fs[0].geometry.coordinates, [X, Y], 0.5); A.equal(fs[0].properties.nome, nome); };
+  const x2 = X + 0.001;
+  for (const [t, nome] of [[`${Y}, ${X}`], [`${Y},${X}\n${Y},${x2}`], [`${X} ${Y}\n${x2} ${Y}`], [`Escola A;${v(Y)};${v(X)}\nIgreja;${v(Y)};${v(x2)}`, "Escola A"], [`${Y}\t${X}\tEscola A\n${Y}\t${x2}\tIgreja`, "Escola A"], ["406910.79 6740665.00\n406920 6740700"], ["6740665,00;406910,79;Escola A\n6740700,00;406920,00;Igreja", "Escola A"], ["29°27'36\"S 51°57'36\"W"], [`Escola A;${Y}, ${X}\nIgreja;${Y}, ${x2}`, "Escola A"], [`Escola A,"${Y}, ${X}"`, "Escola A"]]) certo(await abre(t, {}, "a.txt"), nome);
+  const titulo = await abre(`Ponto;Coord 1;Coord 2\nA;${v(Y)};${v(X)}`); A.equal(titulo.length, 1); A.equal(titulo[0].properties.ponto, "A");
+  await A.rejects(abre(`${Y},${X}`, { caixa: null }), /não tem títulos/); await A.rejects(abre("-10.1,-40.2"), /área marcada/); await A.rejects(abre("1,1001,2002\n2,1002,2003"), /coluna latitude/);
+  // sem sinal: o lado vem da coluna N/S ou da área marcada
+  for (const t of ["nome,lat_g,lat_m,lat_s,lon_g,lon_m,lon_s\nA,-29,27,36,-51,57,36", "nome;Grau Lat;Min Lat;Seg Lat;Grau Long;Min Long;Seg Long\nA;29;27;36,0;51;57;36,0", "nome,lat_deg,lat_min,lat_sec,lat_dir,lon_deg,lon_min,lon_sec,lon_dir\nA,29,27,36,S,51,57,36,W"]) certo(await abre(t), "A");
+  // no nordeste do mundo, o "N" e o "E" da linha de dados não são os títulos Norte e Este
+  perto((await abre("nome,lat_g,lat_m,lat_s,lat_dir,lon_g,lon_m,lon_s,lon_dir\nA,65,42,11,N,11,52,32,E", { caixa: [11.8, 65.6, 11.9, 65.8] }))[0].geometry.coordinates, [11.875556, 65.703056], 0.5);
+  await A.rejects(abre("nome,lat_g,lat_m,lon_g,lon_m\nA,29,27.6,51,57.6", { caixa: null }), /Norte ou Sul/);
+  A.equal((await abre(`POINT(${X} ${Y})\nPOINT(${x2} ${Y})\n`, {}, "a.wkt")).length, 2); A.equal((await abre(`SRID=4326;MULTIPOLYGON(((${anel().map((p) => p.join(" ")).join(",")})))`, { caixa: null }, "a.txt", "aoi")).length, 1); await A.rejects(abre(`POINT(${X} ${Y}`, {}, "a.wkt"), /incompleto/);
+  for (const m of ["A lista de coordenadas não tem títulos nas colunas. Marque primeiro a área de interesse, para a página saber qual é a latitude, ou escreva latitude e longitude na primeira linha.", "As alturas estavam em pés e foram convertidas para metros."]) for (const l of ["en", "es"]) A.notEqual(I.tr(m, l), m);
+});
+
+test("relevo em pés vira metros só quando o arquivo declara a unidade; Porto Alegre tem projeção própria", async () => {
+  const geo = 'GEOGCS["g",DATUM["D_WGS_1984",SPHEROID["e",6378137,298.257223563]],PRIMEM["p",0],UNIT["Degree",0.0174532925199433]]', asc = "ncols 2\nnrows 2\nxllcorner 10\nyllcorner 45\ncellsize 0.01\nNODATA_value -9999\n100 200\n-9999 300\n";
+  for (const [u, pe] of [["1.0", 1], ["0.3048", 0.3048], ["0.3048006096012192", 1200 / 3937]]) {
+    let g = null; const prj = `COMPD_CS["c",${geo},VERT_CS["h",VERT_DATUM["d",2005],UNIT["u",${u}]]]`, [f] = await O.arquivosDeRelevo([new File([asc], "a.asc"), new File([prj], "a.prj")], { escreve: (x) => ((g = x), new Uint8Array(4)) });
+    A.ok([100, 200, NaN, 300].every((v, i) => (Number.isNaN(v) ? Number.isNaN(g.values[i]) : Math.abs(g.values[i] - v * pe) < 1e-3)), u); A.equal(!!f.emPes, pe !== 1);
+  }
+  await A.rejects(O.arquivosDeRelevo([new File([asc], "a.asc"), new File([`COMPD_CS["c",${geo},VERT_CS["h",VERT_DATUM["d",2005],UNIT["jarda",0.9144]]]`], "a.prj")], { escreve: () => new Uint8Array(4) }), /cotas não estão em metros/);
+  for (const [u, pe] of [["ft", 0.3048], ["US survey foot", 1200 / 3937], ["us-ft", 1200 / 3937], [9002, 0.3048], [9003, 1200 / 3937], ["m", null], [9001, null], ["yard", null]]) A.equal(O.peEmMetros(u), pe, String(u));
+  // o GDAL grava só o código da referência de altitude (6360 e 8228 são em pés): lidas como metros, as cotas ficariam 3,28 vezes maiores
+  for (const [k, pe] of [[{}, 1], [{ VerticalCSTypeGeoKey: 5703 }, 1], [{ VerticalCSTypeGeoKey: 6360 }, 1200 / 3937], [{ VerticalCSTypeGeoKey: 8228 }, 0.3048], [{ VerticalUnitsGeoKey: 9001 }, 1], [{ VerticalUnitsGeoKey: 9030 }, null], [{ VerticalCitationGeoKey: "NAVD88 height - Geoid18 (ftUS)|" }, 1200 / 3937], [{ GTCitationGeoKey: "NAD83 / UTM zone 18N + NAVD88 height (ft)" }, 0.3048], [{ GTCitationGeoKey: "NAD83 / Florida East (ftUS)" }, 1]]) A.equal(O.unidadeDaCota(k), pe, JSON.stringify(k));
+  for (const k of [{ VerticalCSTypeGeoKey: 5715 }, { VerticalCSTypeGeoKey: 6357, VerticalUnitsGeoKey: 9001 }, { VerticalCitationGeoKey: "MSL depth" }]) A.throws(() => O.unidadeDaCota(k), /profundidade/);
+  A.throws(() => O.dePRJ(`COMPD_CS["c",${geo},VERT_CS["h",VERT_DATUM["d",2005],UNIT["metre",1],AXIS["Depth",DOWN]]]`), /profundidade/);
+  // conferido com o PROJ
+  for (const [c, p, m] of [[10665, [-51.2, -30.03], [280708.6276, 1676560.7883]], [10773, [-47.81, -21.18], [12230.5388, 27214.361]]]) { const r = O.referenciaRaster({ ProjectedCSTypeGeoKey: c }), q = r.ida(p); A.ok(Math.hypot(q[0] - m[0], q[1] - m[1]) < 1e-3); perto(r.volta(q), p); }
 });

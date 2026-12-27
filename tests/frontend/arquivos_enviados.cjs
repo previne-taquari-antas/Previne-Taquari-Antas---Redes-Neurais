@@ -166,6 +166,10 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
    await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));const t=await envia('destinations','utm.csv',utm);
    A.match(t,/lida no fuso 22 Sul/);A.match(t,/Nome lido da coluna “no_entidade”/);const d=(await guarda()).destinations.features;A.deepEqual(d.map(x=>x.properties.nome),['Ginásio','Escola']);
    A(d.every((x,i)=>Math.abs(x.geometry.coordinates[0]-(X+.002*i))<1e-6&&Math.abs(x.geometry.coordinates[1]-(Y+.001*i))<1e-6));await p.click('#reset');}
+  // DXF em UTM: a camada certa entra, a outra é avisada, e a linha que não fecha é contada
+  {const P=require('../../assets/js/cenario_osm.js').referenciaRaster({ProjectedCSTypeGeoKey:31982}),linha=(c,a,z)=>['0','LINE','8',c,'10',a[0],'20',a[1],'11',z[0],'21',z[1]].join('\n')+'\n',pt=(i,j)=>P.ida([X+i*.001,Y+j*.001]),dxf='0\nSECTION\n2\nENTITIES\n'+linha('EIXO_VIA',pt(0,0),pt(5,0))+linha('EDIF',pt(1,1),pt(2,1))+linha('EDIF',pt(2,2),pt(2,1))+linha('EDIF',pt(2,2),pt(1,1))+linha('EDIF',pt(5,5),pt(6,5))+'0\nENDSEC\n0\nEOF\n';
+   await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));A.match(await envia('roads','base.dxf',dxf),/Entrou “EIXO_VIA”.*“EDIF”.*CAD em UTM: lido no fuso 22 Sul/);A.match(await envia('buildings','base.dxf',dxf),/Edificações\..*1 linha que não fecha uma área ficou de fora/);
+   const g=await guarda();A.equal(g.roads.features.length,1);A.equal(g.buildings.features.length,1);A.match(await envia('roads','base.dwg','AC1032'),/salve como DXF/);await p.click('#reset');}
   // contorno das quadras no lugar do eixo das ruas: a página avisa antes do cálculo
   await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));
   A.match(await envia('roads','faces.geojson',JSON.stringify(fc(Array.from({length:16},(_,i)=>f('LineString',rect(X+(i%4)*.0012,Y+(i>>2)*.0012,X+(i%4)*.0012+.001,Y+(i>>2)*.0012+.001)[0]))))),/não se ligam umas às outras: são 16 pedaços/);
