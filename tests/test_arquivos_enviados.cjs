@@ -19,6 +19,24 @@ test("SIRGAS 2000 e UTM viram longitude e latitude", async () => {
     const r = await O.leArquivo(new File([JSON.stringify(c)], "a.geojson"), "buildings", { E, lerShape: async (u) => { prj = new TextDecoder().decode(u).match(/\+proj=[^\0]*?\+no_defs/)[0]; return fc([feat("MultiPoint", [[X, Y]])]); } });
     A.match(prj, def); A.deepEqual([r.data.features[0].geometry.coordinates, r.data.crs], [[X, Y], undefined]);
   }
+  // a biblioteca devolve um ponto só fora da lista; e o desenho pode vir na raiz do arquivo, sem Feature
+  const n = crs("urn:ogc:def:crs:EPSG::2154"), m = [700000, 6600000], volta = (g) => async () => fc([g]),
+    abre = (d, g) => O.leArquivo(new File([JSON.stringify(d)], "a.geojson"), "destinations", { E, lerShape: volta(g) }).then((r) => r.data.features.map((f) => f.geometry.coordinates));
+  const um = feat("Point", [X, Y]), dois = feat("MultiPoint", [[X, Y], [X + 0.001, Y]]);
+  A.deepEqual(await abre({ ...fc([feat("Point", m)]), ...n }, um), [[X, Y]]);
+  A.deepEqual(await abre({ type: "Point", coordinates: m, ...n }, um), [[X, Y]]);
+  A.deepEqual(await abre({ type: "MultiPoint", coordinates: [m, m], ...n }, dois), dois.geometry.coordinates);
+  A.deepEqual(await abre({ type: "GeometryCollection", geometries: [{ type: "Point", coordinates: m }, { type: "Point", coordinates: m }], ...n }, dois), dois.geometry.coordinates);
+  await A.rejects(abre({ type: "Feature", properties: {}, geometry: null, ...n }, um), /Camada vazia/);
+});
+
+test("item sem atributos é aceito em todas as camadas; arquivo sem itens diz que não é um mapa", async () => {
+  for (const k of ["aoi", "roads", "buildings", "flood", "destinations"]) {
+    const f = k === "roads" ? feat("LineString", [[X, Y], [X + 0.001, Y]]) : k === "destinations" ? feat("Point", [X, Y]) : feat("Polygon", [anel()]);
+    for (const extra of [{ properties: null }, { properties: undefined }]) A.equal((await le(fc([{ ...f, ...extra }]), "a.geojson", k)).data.features.length, 1, k);
+    for (const c of [{}, crs("urn:ogc:def:crs:EPSG::2154")]) for (const features of [undefined, null, [null]])
+      await A.rejects(O.leArquivo(new File([JSON.stringify({ type: "FeatureCollection", features, ...c })], "a.geojson"), k, { E, lerShape: async () => fc([]) }), /não tem um mapa em GeoJSON/, k);
+  }
 });
 
 test("defeitos de exportação são arrumados e o que sobra é contado", async () => {
