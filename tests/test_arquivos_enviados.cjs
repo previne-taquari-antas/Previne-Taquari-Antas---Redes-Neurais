@@ -50,6 +50,25 @@ test("defeitos de exportação são arrumados e o que sobra é contado", async (
   A.equal((await le(area.features.concat(area.features).map((f) => JSON.stringify(f)).join("\n"), "a.geojson")).data.features.length, 2);
 });
 
+test("mancha feita de imagem: contorno que encosta em si mesmo ou no próprio furo é separado sem mudar a área; o que se cruza continua recusado", async () => {
+  const p = (l) => l.map(([x, y]) => [X + x / 1000, Y + y / 1000]), an = (r) => { let s = 0; for (let i = 1; i < r.length; i++) s += (r[i - 1][0] - X) * (r[i][1] - Y) - (r[i][0] - X) * (r[i - 1][1] - Y); return Math.abs(s / 2) * 1e6; };
+  const abre = async (c) => { const r = (await le(fc([feat("Polygon", c), feat("Polygon", [anel(X + 0.05, Y, 0.001)])]), "mancha.geojson")).data.features[0].geometry, ps = r.type === "Polygon" ? [r.coordinates] : r.coordinates;
+    return [ps.length, ps.reduce((n, q) => n + q.length - 1, 0), +ps.reduce((s, q) => s + an(q[0]) - q.slice(1).reduce((t, h) => t + an(h), 0), 0).toFixed(6)]; };
+  // dois quadros ligados só pela ponta
+  A.deepEqual(await abre([p([[0, 0], [1, 0], [1, 1], [2, 1], [2, 2], [1, 2], [1, 1], [0, 1], [0, 0]])]), [2, 0, 2]);
+  // volta que se fecha numa ponta e cerca um furo
+  A.deepEqual(await abre([p([[0, 0], [3, 0], [3, 3], [1, 3], [1, 2], [2, 2], [2, 1], [1, 1], [1, 2], [0, 2], [0, 0]])]), [1, 1, 7]);
+  // furo que encosta no contorno em duas pontas parte a área em duas
+  A.deepEqual(await abre([p([[0, 0], [4, 0], [4, 2], [4, 4], [0, 4], [0, 2], [0, 0]]), p([[0, 2], [2, 1], [4, 2], [2, 3], [0, 2]])]), [2, 0, 12]);
+  // vai e volta pelo mesmo caminho não tem área
+  A.deepEqual(await abre([p([[0, 0], [2, 0], [2, 2], [3, 3], [2, 2], [0, 2], [0, 0]])]), [1, 0, 4]);
+  // imagem grande num desenho só: 6.400 furos e um encontro de ponta, sem travar a página
+  const furos = Array.from({ length: 6400 }, (_, k) => { const x = 0.1 + (k % 80) / 10, y = 0.1 + Math.floor(k / 80) / 10; return p([[x, y], [x, y + 0.05], [x + 0.05, y + 0.05], [x + 0.05, y], [x, y]]); }), t0 = Date.now();
+  A.deepEqual(await abre([p([[0, 0], [9, 0], [9, 9], [10, 9], [10, 10], [9, 10], [9, 9], [0, 9], [0, 0]]), ...furos]), [2, 6400, 66]);
+  A(Date.now() - t0 < 8000, "levou " + (Date.now() - t0) + " ms");
+  for (const ruim of [[p([[0, 0], [2, 2], [2, 0], [0, 2], [0, 0]])], [p([[0, 0], [1, 1], [2, 2.5], [2, 0], [1, 1], [0, 2], [0, 0]])]]) await A.rejects(abre(ruim), /Confira o item 1 do arquivo/);
+});
+
 test("um contorno defeituoso não derruba a base de edificações; na mancha é recusado com o número", async () => {
   const laco = [[X, Y], [X + 1e-4, Y + 1e-4], [X + 1e-4, Y], [X, Y + 1e-4], [X, Y]], dados = fc([feat("Polygon", [anel(X, Y, 1e-4)], { pessoas: 2 }), feat("Polygon", [laco], { pessoas: 5 })]);
   const r = await le(dados, "casas.json", "buildings"); A.equal(r.pontos, 1); A.equal(r.data.features[1].geometry.type, "Point"); A.equal(r.data.features[1].properties.pessoas, 5);
@@ -67,7 +86,7 @@ test("planilha CSV com vírgula decimal, aspas, graus e colunas em outra língua
 
 test("formato errado explica o que fazer, nas três línguas", async () => {
   const utm = fc([feat("Polygon", [[[406922, 6740509], [407922, 6740509], [407922, 6741509], [406922, 6740509]]])]), japao = fc([feat("Point", [35.6, 139.7])]);
-  for (const [c, n, k, re] of [["", "a.json", "aoi", /vazio/], ["{\"type\":", "a.geojson", "aoi", /incompleto/], ["oi", "a.json", "aoi", /Não reconheci/], ["Rar!", "a.rar", "aoi", /Não reconheci/],
+  for (const [c, n, k, re] of [["", "a.json", "aoi", /vazio/], ["{\"type\":", "a.geojson", "aoi", /incompleto/], ["oi", "a.json", "aoi", /Não reconheci/], ["Rar!", "a.rar", "aoi", /não RAR nem 7z/], ["<qgis/>", "projeto.qgs", "aoi", /projeto ou o estilo/], ["!table", "ruas.tab", "roads", /MapInfo/], ["PAR1xxxxPAR1", "casas.parquet", "buildings", /GeoParquet/],
     ["x", "a.shp", "aoi", /vários arquivos/], ["SQLite format 3\0", "a.gpkg", "aoi", /GeoPackage/], ["AC1032", "a.dwg", "aoi", /CAD/], ["  0\nSECTION", "a.dxf", "aoi", /CAD/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xls", "destinations", /Excel/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.xlsx", "aoi", /compactado está incompleto/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xlsx", "destinations", /com senha/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.kmz", "aoi", /compactado está incompleto/],
     [utm, "a.json", "aoi", /metros \(UTM\)/], [japao, "a.json", "destinations", /trocadas/], [japao, "a.json", "roads", /não tem linhas/]]) {
     let msg = ""; await le(c, n, k).catch((e) => (msg = e.message)); A.match(msg, re);

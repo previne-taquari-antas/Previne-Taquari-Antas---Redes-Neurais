@@ -435,7 +435,11 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
-  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, KML ou KMZ (Google Earth), GPX ou planilha (Excel ou CSV) com latitude e longitude.";
+  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GML, KML ou KMZ (Google Earth), GPX ou planilha (Excel ou CSV) com latitude e longitude.";
+  // enganos comuns: o projeto do QGIS ou do ArcGIS no lugar do mapa, e formatos que o navegador não abre
+  const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(tab|mif|gdb|geoparquet|parquet|mbtiles|pmtiles|e00)$/i,
+    ERRO_PROJETO = "O arquivo é o projeto ou o estilo do programa de mapas, que só aponta para a camada. No QGIS, clique na camada com o botão direito, escolha Exportar e envie em GeoPackage ou GeoJSON.",
+    ERRO_OUTRO_SIG = "A página não lê este formato (geodatabase, MapInfo, GeoParquet ou mosaico de mapa). Abra no QGIS, exporte a camada em GeoPackage ou GeoJSON e envie o arquivo novo.";
   const XML_LOCAL = (no, nome) => [...no.children].filter(x => x.localName === nome);
   // UTF-8 (com ou sem marca), UTF-16 com marca e, se não for UTF-8 válido, a codificação antiga do Windows.
   function textoDe(bytes) {
@@ -604,10 +608,13 @@
   function deXML(texto) {
     const le = t => new DOMParser().parseFromString(t,"application/xml");
     let doc = le(texto.replace(/^\uFEFF/,"").trim());
+    // GML do QGIS com coluna do OpenStreetMap que começa por número (4wd_only): o navegador recusa o nome
+    if (doc.getElementsByTagName("parsererror").length && /<[\w.-]+:\d/.test(texto))
+      doc = le(texto.replace(/^\uFEFF/,"").trim().replace(/<(\/?[\w.-]+:)(?=\d)/g,"<$1_"));
     // KML antigo usa prefixos sem declarar (gx:, atom:); sem eles o conteúdo é legível
     if (doc.getElementsByTagName("parsererror").length)
       doc = le(texto.replace(/^\uFEFF/,"").trim().replace(/<(\/?)[\w.-]+:/g,"<$1").replace(/\s[\w.-]+:[\w.-]+\s*=\s*("[^"]*"|'[^']*')/g,""));
-    if (doc.getElementsByTagName("parsererror").length) throw Error("O arquivo KML ou GPX está incompleto ou com erro. Exporte de novo e envie outra vez.");
+    if (doc.getElementsByTagName("parsererror").length) throw Error("O arquivo KML, GPX ou GML está incompleto ou com erro. Baixe ou exporte de novo e envie outra vez.");
     const todos = nome => [...doc.getElementsByTagNameNS("*",nome)], tipo = doc.documentElement.localName.toLowerCase(),
       feicao = (type,coordinates,properties) => ({type:"Feature",properties,geometry:{type,coordinates}}),
       texto1 = (no,nome) => XML_LOCAL(no,nome)[0]?.textContent.trim() || "";
@@ -625,7 +632,8 @@
         : {members:XML_LOCAL(no,"member").map(m => ({type:m.getAttribute("type"),ref:Number(m.getAttribute("ref")),role:m.getAttribute("role")}))}),
         ...(tags.length ? {tags:Object.fromEntries(tags.map(t => [t.getAttribute("k"),t.getAttribute("v")]))} : {})};
     })};
-    if (tipo !== "kml") throw Error(ERRO_FORMATO);
+    if (/^(service)?exceptionreport$/.test(tipo)) throw Error("O arquivo é um aviso de erro do servidor de mapas, e não um mapa. Baixe a camada de novo no portal e envie outra vez.");
+    if (tipo !== "kml") return deGML(doc);
     const coords = no => { const c = XML_LOCAL(no,"coordinates")[0]; return (c?.textContent || "").trim().split(/\s+/).filter(Boolean).map(x => x.split(",").slice(0,2).map(Number)); };
     function geometrias(no) {
       const saida = [];
@@ -667,6 +675,128 @@
     if (!saida.length && todos("NetworkLink").length)
       throw Object.assign(Error("Este KML só tem um link para o mapa, sem os desenhos. No Google Maps ou Earth, exporte com a opção de incluir os dados no arquivo."),{soLink:true});
     return {type:"FeatureCollection",features:saida,pastas:[...pastas].map(([nome,features]) => ({nome:nome || "–",features}))};
+  }
+  // GML: como o INSPIRE europeu, o cadastro espanhol, o Japão e os servidores WFS entregam os mapas oficiais.
+  const NORTE_LESTE = new Set([4326,3035,2180,31287,3844,2193,9377,6372,5179,5186,3414,2326]), // na forma urn: a primeira coordenada é o norte (base EPSG)
+    COM_ALTITUDE = {4979:4326,6697:6668,4937:4258,7415:28992,5554:25831,5555:25832,5556:25833};
+  function crsDoGML(nome) {
+    const n = String(nome || "").trim(), estrita = /^urn:|\/def\/crs/i.test(n);
+    if (/CRS84$/i.test(n)) return {codigo:4326,troca:false};
+    if (/JGD ?20|jgd20/.test(n)) return {codigo:4326,troca:/B, ?L|\.bl/i.test(n)};
+    const c = Number(/EPSG[^,]*?[:\/#](\d{4,5})(?:,|$)/i.exec(n)?.[1]), codigo = COM_ALTITUDE[c] || c;
+    return codigo ? {codigo,troca:estrita && (GRAUS_ATUAIS.has(codigo) || NORTE_LESTE.has(codigo) || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
+  }
+  function deGML(doc) {
+    const raiz = doc.documentElement, filho = (no,...nomes) => [...no.children].filter(x => nomes.includes(x.localName)), doGML = no => /opengis\.net\/gml/.test(no.namespaceURI || "") || no.prefix === "gml";
+    const LINHA = /^(LineString|LinearRing|Curve|Ring|CompositeCurve|OrientableCurve|MultiCurve|MultiLineString|LineStringSegment|Arc|ArcString|Circle|GeodesicString)$/, AREA = /^(Polygon|PolygonPatch|Rectangle|Triangle|Surface|CompositeSurface|OrientableSurface|MultiSurface|MultiPolygon|PolyhedralSurface|Solid|CompositeSolid|MultiSolid)$/;
+    const eDesenho = no => LINHA.test(no.localName) || AREA.test(no.localName) || /^(Point|MultiPoint|MultiGeometry)$/.test(no.localName) && doGML(no);
+    let ids = null; const aponta = no => {
+      const h = [...no.attributes].find(a => a.localName === "href")?.value; if (h?.[0] !== "#") return null;
+      if (!ids) { ids = new Map(); for (const x of doc.getElementsByTagName("*")) { const i = [...x.attributes].find(a => a.localName === "id"); if (i && !ids.has(i.value)) ids.set(i.value,x); } }
+      return ids.get(h.slice(1)) || null;
+    };
+    // o que há dentro de uma propriedade: os filhos, ou o desenho apontado por xlink:href
+    const dentro = no => no.children.length ? [...no.children] : [aponta(no)].filter(Boolean);
+    let caixaDoc; const crsDe = no => {
+      for (let x=no; x?.getAttribute; x=x.parentElement) { const s = x.getAttribute("srsName"); if (s) return s; }
+      if (caixaDoc === undefined) caixaDoc = [...doc.getElementsByTagNameNS("*","Envelope"),...doc.getElementsByTagNameNS("*","EnvelopeWithTimePeriod")].map(x => x.getAttribute("srsName")).find(Boolean) || null;
+      return caixaDoc;
+    };
+    const crs = new Map(), refDe = no => { const n = crsDe(no); if (!crs.has(n)) crs.set(n,crsDoGML(n)); return crs.get(n); };
+    function numeros(no) {
+      const pares = [], poe = (l,d) => { for (let i=0;i+d<=l.length;i+=d) pares.push(l.slice(i,i+d)); }, lista = x => x.textContent.trim().split(/\s+/).filter(Boolean).map(Number);
+      for (const x of no.children) {
+        const n = x.localName;
+        if (n === "pos") pares.push(lista(x));
+        else if (n === "posList") {
+          const l = lista(x); let d = 0; for (let y=x; y?.getAttribute && !d; y=y.parentElement) d = Number(y.getAttribute("srsDimension") || 0);
+          if (!d) d = l.length%2 || l.length%3 === 0 && l.length > 5 && l[0] === l.at(-3) && l[1] === l.at(-2) && !(l[0] === l.at(-2) && l[1] === l.at(-1)) ? 3 : 2;
+          poe(l,d);
+        } else if (n === "coordinates") {
+          const cs = x.getAttribute("cs") || ",", ts = x.getAttribute("ts") || " ", dec = x.getAttribute("decimal") || ".";
+          for (const t of x.textContent.trim().split(/\s/.test(ts) ? /\s+/ : ts)) if (t.trim()) pares.push(t.trim().split(/\s/.test(cs) ? /\s+/ : cs).map(v => Number(dec === "." ? v : v.replace(dec,"."))));
+        } else if (n === "coord") pares.push(["X","Y"].map(k => Number(filho(x,k)[0]?.textContent ?? NaN)));
+        else if (n === "pointProperty" || n === "pointRep") for (const p of dentro(x)) pares.push(...numeros(p));
+      }
+      return pares;
+    }
+    const junta = partes => partes.reduce((l,p) => { const u = l.at(-1); l.push(...(u && p.length && u[0] === p[0][0] && u[1] === p[0][1] ? p.slice(1) : p)); return l; },[]);
+    // cada desenho vira uma lista de linhas ou de polígonos, com a altitude quando houver
+    function linhas(no) {
+      const n = no.localName;
+      if (n === "Curve") return [junta(filho(no,"segments").flatMap(s => [...s.children]).map(numeros))];
+      if (n === "Ring" || n === "CompositeCurve") return [junta(filho(no,"curveMember","curveMembers").flatMap(dentro).flatMap(linhas))];
+      if (n === "OrientableCurve") return filho(no,"baseCurve").flatMap(dentro).flatMap(linhas).map(l => no.getAttribute("orientation") === "-" ? [...l].reverse() : l);
+      if (n === "MultiCurve" || n === "MultiLineString") return filho(no,"curveMember","curveMembers","lineStringMember").flatMap(dentro).flatMap(linhas);
+      return [numeros(no)];
+    }
+    function areas(no) {
+      const n = no.localName;
+      if (n === "Polygon" || n === "PolygonPatch" || n === "Rectangle" || n === "Triangle") {
+        const anel = (...nomes) => filho(no,...nomes).flatMap(dentro).flatMap(linhas).filter(l => l.length);
+        return [[...anel("exterior","outerBoundaryIs"),...anel("interior","innerBoundaryIs")]];
+      }
+      if (/Solid$/.test(n)) { // volume: só o piso interessa
+        const lados = filho(no,"exterior","solidMember","solidMembers").flatMap(dentro).flatMap(areas).filter(a => a[0]?.length), z = a => a[0].map(p => p[2] ?? 0), piso = Math.min(...lados.flatMap(z));
+        return lados.filter(a => z(a).every(v => v-piso < .05));
+      }
+      if (n === "Shell") return filho(no,"surfaceMember").flatMap(dentro).flatMap(areas);
+      return filho(no,"patches","polygonPatches","surfaceMember","surfaceMembers","polygonMember","baseSurface").flatMap(dentro).flatMap(areas);
+    }
+    function pontos(no) {
+      if (no.localName === "Point") return numeros(no).slice(0,1);
+      return filho(no,"pointMember","pointMembers").flatMap(dentro).flatMap(numeros);
+    }
+    function desenho(no) {
+      const r = refDe(no), g = (type,coordinates) => ({type,coordinates,ref:r});
+      const chao = c => typeof c?.[0] === "number" ? r?.troca ? [c[1],c[0]] : c.slice(0,2) : c.map(chao);
+      if (no.localName === "MultiGeometry") return filho(no,"geometryMember","geometryMembers").flatMap(dentro).flatMap(desenho);
+      if (AREA.test(no.localName)) return areas(no).filter(a => a.length).map(a => g("Polygon",chao(a)));
+      if (LINHA.test(no.localName)) return linhas(no).filter(l => l.length).map(l => g("LineString",chao(l)));
+      return pontos(no).map(p => g("Point",chao(p)));
+    }
+    // desenhos de um item, por propriedade; as propriedades em texto viram atributos
+    function item(no) {
+      const grupos = new Map(), props = {};
+      const anda = (x,caminho) => {
+        for (const y of x.children) {
+          if (y.localName === "boundedBy" && doGML(y)) continue;
+          const alvo = !y.children.length ? aponta(y) : null;
+          if (eDesenho(y) || alvo && eDesenho(alvo)) { if (!grupos.has(caminho)) grupos.set(caminho,[]); grupos.get(caminho).push(alvo || y); }
+          else if (y.children.length) anda(y,caminho+"/"+y.localName);
+          else { const v = y.textContent.trim(); if (v && !Object.hasOwn(props,y.localName)) props[y.localName] = v; }
+        }
+      };
+      anda(no,"");
+      let ks = [...grupos.keys()]; // num prédio em 3D, a pegada no chão vem antes do telhado e das paredes
+      for (const re of [/foot_?print/i,/GroundSurface/i,/lod0/i]) if (ks.some(k => re.test(k))) { ks = ks.filter(k => re.test(k)); break; }
+      const feitos = ks.map(k => grupos.get(k).flatMap(desenho)).filter(l => l.length), usa = ["Polygon","LineString","Point"].map(t => feitos.find(l => l[0].type === t)).find(Boolean);
+      if (!usa) return grupos.size ? [{props,geometry:null}] : [];
+      const type = usa[0].type, mesmos = usa.filter(g => g.type === type);
+      const geometry = mesmos.length === 1 ? {type,coordinates:mesmos[0].coordinates} : {type:"Multi"+type,coordinates:mesmos.map(g => g.coordinates)};
+      return [{props,geometry,ref:mesmos[0].ref}];
+    }
+    const camadas = new Map(), poe = no => { for (const x of item(no)) { if (!camadas.has(no.localName)) camadas.set(no.localName,[]); camadas.get(no.localName).push(x); } };
+    const colecao = no => /Collection$/.test(no.localName), membro = no => /^(members?|featureMembers?|cityObjectMember)$/.test(no.localName);
+    const abre = no => { for (const x of no.children) if (membro(x)) for (const y of x.children) colecao(y) ? abre(y) : poe(y); else if (colecao(x)) abre(x); };
+    abre(raiz);
+    if (!camadas.size) for (const x of raiz.children) if (!doGML(x)) poe(x); // sem lista de membros: Japão e servidores antigos
+    if (!camadas.size) { // recipiente desconhecido: o item é quem tem a propriedade com o desenho
+      const desce = no => { if ([...no.children].some(p => !eDesenho(p) && [...p.children].some(eDesenho))) poe(no); else for (const x of no.children) desce(x); };
+      desce(raiz);
+    }
+    const lidos = [...camadas.values()].flat(), refs = new Map(lidos.filter(x => x.geometry).map(x => [x.ref?.codigo,x.ref]));
+    if (!lidos.length) throw Error(raiz.getElementsByTagNameNS("http://www.opengis.net/gml","*").length+raiz.getElementsByTagNameNS("http://www.opengis.net/gml/3.2","*").length || /Collection$/.test(raiz.localName) ? "O arquivo GML não tem itens com desenho. Confira no portal se a camada escolhida não veio vazia." : ERRO_FORMATO);
+    if (refs.size > 1) throw Error("O arquivo GML mistura referências de coordenadas diferentes. No QGIS, exporte a camada em EPSG:4326 e envie outra vez.");
+    const [codigo] = refs.keys(), pastas = [...camadas].map(([nome,l]) => ({nome,features:l.map(x => ({type:"Feature",properties:x.props,geometry:x.geometry}))}));
+    return {type:"FeatureCollection",features:pastas.flatMap(p => p.features),pastas,...(codigo && codigo !== 4326 ? {crs:{type:"name",properties:{name:"EPSG:"+codigo}}} : {})};
+  }
+  // FlatGeobuf, com o mesmo leitor que a página usa nas edificações por satélite.
+  async function deFlatGeobuf(bytes, lerShape) {
+    const leitor = await buildingReader(), features = []; let codigo = 0;
+    try { for await (const f of leitor.deserialize(bytes,{headerMetaFn:h => { codigo = h?.crs?.code || 0; }})) features.push(f); }
+    catch (e) { throw semTecnico(e,true); }
+    return paraGraus({type:"FeatureCollection",features,...(codigo && codigo !== 4326 ? {crs:{type:"name",properties:{name:"EPSG:"+codigo}}} : {})},lerShape);
   }
   const semAcento = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"");
   function linhasCSV(texto, sep) {
@@ -966,6 +1096,51 @@
     if (s.length > 2 && igual(s[0],s.at(-1))) s[s.length-1] = s[0]; else if (s.length > 2) s.push(s[0]);
     return s;
   }
+  // Mancha feita a partir de imagem: o contorno encosta em si mesmo, ou no próprio furo, num vértice. Separa ali, sem mudar
+  // a área. Devolve os polígonos, ou null quando não há encontro assim ou quando o contorno se cruza de verdade.
+  function separaPontas(aneis) {
+    if (!Array.isArray(aneis) || !aneis.length || !aneis.every(r => Array.isArray(r) && r.length > 3 && r.every(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])) && igual(r[0],r.at(-1)))) return null;
+    const [ox,oy] = aneis[0][0], conta = r => { let s = 0; for (let i=1;i<r.length;i++) s += (r[i-1][0]-ox)*(r[i][1]-oy)-(r[i][0]-ox)*(r[i-1][1]-oy); return s/2; },
+      chave = p => p[0]+","+p[1], sai = new Map(), lados = []; let repete = false;
+    // área sempre à esquerda: contorno num sentido, furos no outro
+    aneis.forEach((r,n) => {
+      const l = conta(r) > 0 === !n ? r : [...r].reverse();
+      for (let i=1;i<l.length;i++) { const k = chave(l[i-1]), lado = {a:l[i-1],b:l[i],usado:false}; lados.push(lado); if (sai.has(k)) { sai.get(k).push(lado); repete = true; } else sai.set(k,[lado]); }
+    });
+    if (!repete) return null;
+    const fora = [], furos = [];
+    for (const inicio of lados) {
+      if (inicio.usado) continue;
+      const volta = []; let l = inicio;
+      while (l && !l.usado) {
+        l.usado = true; volta.push(l.a);
+        const de = Math.atan2(l.a[1]-l.b[1],l.a[0]-l.b[0]), giro = x => { const g = de-Math.atan2(x.b[1]-x.a[1],x.b[0]-x.a[0]); return g > 1e-12 ? g : g+2*Math.PI; };
+        l = (sai.get(chave(l.b)) || []).filter(x => !x.usado).sort((x,y) => giro(x)-giro(y))[0];
+      }
+      // a volta ainda pode passar duas vezes pelo mesmo ponto: cada laço vira um contorno ou um furo
+      const pilha = [], onde = new Map(), fecha = laco => { if (laco.length < 3) return; const r = [...laco,laco[0]], s = conta(r); if (s > 0) fora.push({r,s}); else if (s < 0) furos.push({r,s}); };
+      for (const p of volta) {
+        const k = chave(p);
+        if (onde.has(k)) { const laco = pilha.splice(onde.get(k)); for (const q of laco) onde.delete(chave(q)); fecha(laco); }
+        onde.set(k,pilha.length); pilha.push(p);
+      }
+      fecha(pilha);
+    }
+    // dono do furo: o menor contorno em volta de um ponto colado na borda, do lado da área. As faixas evitam comparar tudo com tudo
+    const saida = fora.map(x => ({...x,furos:[]})), ys = saida.reduce((m,x) => { for (const p of x.r) { if (p[1] < m[0]) m[0] = p[1]; if (p[1] > m[1]) m[1] = p[1]; } return m; },[Infinity,-Infinity]),
+      N = furos.length ? Math.min(4000,1+(lados.length>>3)) : 1, faixa = y => Math.min(N-1,Math.floor((y-ys[0])/(ys[1]-ys[0])*N)), faixas = Array.from({length:N},() => []); let soma = 0;
+    if (furos.length) for (const x of saida) for (let i=1;i<x.r.length;i++) { const c = x.r[i-1], d = x.r[i]; for (let k=faixa(Math.min(c[1],d[1])),u=faixa(Math.max(c[1],d[1]));k<=u;k++) faixas[k].push([x,c,d]); }
+    for (const f of furos) {
+      const [a,b] = f.r, px = (a[0]+b[0])/2-(b[1]-a[1])*1e-6, py = (a[1]+b[1])/2+(b[0]-a[0])*1e-6, dentro = new Set();
+      for (const [x,c,d] of faixas[faixa(py)] || []) if (c[1] > py !== d[1] > py && px < (d[0]-c[0])*(py-c[1])/(d[1]-c[1])+c[0]) { if (dentro.has(x)) dentro.delete(x); else dentro.add(x); }
+      let dono = null; for (const x of dentro) if (!dono || x.s < dono.s) dono = x;
+      if (!dono) return null;
+      dono.furos.push(f.r);
+    }
+    for (const x of [...fora,...furos]) soma += x.s;
+    const antes = aneis.reduce((s,r,n) => s+(n ? -1 : 1)*Math.abs(conta(r)),0);
+    return saida.length && Math.abs(soma-antes) <= 1e-9*Math.abs(antes) ? saida.map(x => [x.r,...x.furos]) : null;
+  }
   // Mapa do OpenStreetMap salvo por outro programa (QGIS, Geofabrik, overpass-turbo, osmnx): a mesma etiqueta
   // muda de coluna, e rio, trilho, praça e árvore vêm junto das ruas e das casas.
   const OSM_ID = ["osm_id","osm_way_id","@id","full_id","osmid"], ETIQUETA = {roads:"highway",buildings:"building"},
@@ -1007,7 +1182,7 @@
   const QTD = "(?:n|no|nr|nro|num|numero|qt|qtd|qtde|quant|quantidade|total|tot|nb|nombre|number)?_?(?:de_|d_|of_?)?",
     COLUNA_CASA = {pessoas:RegExp("^"+QTD+"(?:pessoas|pop|moradores|habitantes|residentes|populacao|poblacion|personas|residents|occupants|people|persons|einwohner|abitanti|inwoners)$"),
       moradias:RegExp("^"+QTD+"(?:domicilios|moradias|unidades_habitacionais|unidades_residenciais|economias|apartamentos|aptos|viviendas|logements|logts?|dwellings|dwelling_units|housing_units|unitsres|wohnungen)$"),
-      "building:levels":RegExp("^"+QTD+"(?:pavimentos|pav|pavtos|andares|pisos|plantas|floors(?:_?above_?ground)?|stories|storeys|etages|geschosse|vollgeschosse)$|^building_l[evls]*$"),"building:flats":/^building_f[lats]*$/},
+      "building:levels":RegExp("^"+QTD+"(?:pavimentos|pav|pavtos|andares|pisos|plantas|(?:floors|stories|storeys)(?:_?above_?ground)?|etages|geschosse|vollgeschosse)$|^building_l[evls]*$"),"building:flats":/^building_f[lats]*$/},
     TETO_CASA = {pessoas:20000,moradias:5000,"building:levels":170,"building:flats":5000};
   function daCasa(p) {
     let q = p;
@@ -1081,7 +1256,7 @@
   }
   // Uma edificação com contorno defeituoso não derruba a base inteira: entra como ponto. Nas demais
   // camadas o defeito é recusado, com o número do item, porque mudaria a área sem ninguém ver.
-  function confere(data, kind, E) {
+  function confere(data, kind, E, separado = false) {
     // o primeiro vértice basta para reconhecer metros sem referência e latitude/longitude trocadas
     let c = data.features?.[0]?.geometry?.coordinates;
     while (Array.isArray(c?.[0])) c = c[0];
@@ -1091,7 +1266,16 @@
     }
     try { return {data:E.validate(data,kind),pontos:0}; }
     catch (erro) {
-      const fs = data.features || [];
+      const fs = data.features || []; let separou = false;
+      if (!separado) for (const f of fs) {
+        const g = f?.geometry; if (g?.type !== "Polygon" && g?.type !== "MultiPolygon") continue;
+        try { E.validate({type:"FeatureCollection",features:[f]},kind); } catch (_) {
+          const partes = g.type === "Polygon" ? [g.coordinates] : g.coordinates, novas = Array.isArray(partes) ? partes.map(p => separaPontas(p)) : [];
+          if (!novas.some(Boolean)) continue;
+          const c = novas.flatMap((n,i) => n || [partes[i]]); f.geometry = c.length === 1 ? {type:"Polygon",coordinates:c[0]} : {type:"MultiPolygon",coordinates:c}; separou = true;
+        }
+      }
+      if (separou) return confere(data,kind,E,true);
       if (fs.length < 2) throw /estrutura GeoJSON correta/.test(erro.message) && fs.length ? erroDoItem(erro,0) : erro;
       let pontos = 0;
       for (const [i,f] of fs.entries()) try { E.validate({type:"FeatureCollection",features:[f]},kind); }
@@ -1221,8 +1405,10 @@
     eligible:"eleg|permitid|candidat|eligib",outras:"rio|river|hidro|hydro|dren|arroio|stream|sanga|curso|waterway|curva|contour|ferrov|rail"};
   const temNome = (nome,lista) => semAcento(nome).split("_").some(t => new RegExp("^(?:"+lista+")").test(t));
   function escolheCamadas(camadas, kind) {
-    const ficam = camadas.filter(c => temNome(c.nome,NOMES_CAMADA[kind] || "$^") || !Object.keys(NOMES_CAMADA).some(k => k !== kind && temNome(c.nome,NOMES_CAMADA[k])));
-    return ficam.length ? ficam : camadas;
+    // o cadastro INSPIRE traz a casa e, à parte, os blocos dela: contar os dois dobraria as moradias
+    const inteiras = camadas.filter(c => !/(?:building|edific\w*)_?parts?$/.test(semAcento(c.nome))), todas = inteiras.length ? inteiras : camadas,
+      ficam = todas.filter(c => temNome(c.nome,NOMES_CAMADA[kind] || "$^") || !Object.keys(NOMES_CAMADA).some(k => k !== kind && temNome(c.nome,NOMES_CAMADA[k])));
+    return ficam.length ? ficam : todas;
   }
   const soNomes = (escolhidas, todas) => todas.length > 1 ? {lidas:escolhidas.map(c => c.nome),deixadas:todas.filter(c => !escolhidas.includes(c)).map(c => c.nome)} : null;
   async function deGeoPackage(bytes, kind, lerShape) {
@@ -1410,12 +1596,13 @@
       const guarda = async a => {
         const nome = a.nome.replace(/^.*\//,"").replace(/\.\w+$/,"");
         try {
-          if (/\.gpkg$/i.test(a.nome)) { const g = await deGeoPackage(a.bytes,kind,lerShape); camadas = g.camadas; lidos.push({nome,d:g.data}); }
+          if (/\.fgb$/i.test(a.nome)) lidos.push({nome,d:await deFlatGeobuf(a.bytes,lerShape)});
+          else if (/\.gpkg$/i.test(a.nome)) { const g = await deGeoPackage(a.bytes,kind,lerShape); camadas = g.camadas; lidos.push({nome,d:g.data}); }
           else if (tabelas.test(a.nome)) { const t = a.bytes[0] === 0x50 && a.bytes[1] === 0x4b ? await dePlanilha(a.bytes) : deCSV(textoDe(a.bytes)); if (!t.data.desenhos) soPontos(); semCoordenada += t.semCoordenada; lidos.push({nome,d:t.data}); }
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
-      const zip = await abreZip(bytes,/\.(kml|gpx|osm|geojson|json|csv|tsv|xlsx|ods|gpkg)$/i,caixa && !SO_AREA.has(kind) && (async a => {
+      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
@@ -1443,17 +1630,22 @@
         // a planilha que acompanha um mapa costuma ser só a descrição das colunas
         const mapas = zip.arquivos.filter(a => !tabelas.test(a.nome));
         if (!zip.arquivos.length && !lidos.length) throw Error(longe ? "Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município."
-          : "O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, KML ou GeoJSON).");
+          : zip.nomes.some(n => PROJETO.test(n)) ? ERRO_PROJETO : zip.nomes.some(n => /\.gdbtable$/i.test(n) || OUTRO_SIG.test(n)) ? ERRO_OUTRO_SIG
+          : "O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, GeoPackage, GML, KML ou GeoJSON).");
         for (const a of mapas.length ? mapas : zip.arquivos) await guarda(a);
         const partes = (lidos.length > 1 ? porNome(lidos) : lidos).map(x => x.d);
         if (soLink && !partes.some(p => p?.type !== "FeatureCollection" || p.features?.length)) throw soLink;
         data = partes.length === 1 ? partes[0] : {type:"FeatureCollection",features:partes.flatMap(p => p?.type === "FeatureCollection" ? p.features : [p])};
       }
     } else if (/\.(shp|dbf|shx|prj)$/.test(nome)) throw Error("O Shapefile é formado por vários arquivos. Na janela de escolher arquivo, selecione juntos o .shp, o .dbf e o .prj, ou envie um ZIP com eles.");
+    else if (bytes[0] === 0x66 && bytes[1] === 0x67 && bytes[2] === 0x62) data = await deFlatGeobuf(bytes,lerShape);
     else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) ({data,camadas} = await deGeoPackage(bytes,kind,lerShape));
     else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dxf|dgn)$/.test(nome)) throw Error("Desenho de CAD (DWG, DXF ou DGN): a página não lê este formato. Abra no QGIS, exporte a camada em GeoJSON e envie o arquivo novo.");
     else if (/\.xls[xm]?$/.test(nome)) throw Error("Planilha do Excel antiga ou com senha: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.");
-    else if (/^(\x89PNG|\xff\xd8|%PDF|Rar!|7z\xbc|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
+    else if (PROJETO.test(nome)) throw Error(ERRO_PROJETO);
+    else if (OUTRO_SIG.test(nome) || /^PAR1/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_OUTRO_SIG);
+    else if (/^(Rar!|7z\xbc)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("A página abre ZIP, mas não RAR nem 7z. Descompacte no computador e envie o mapa, ou compacte de novo em ZIP.");
+    else if (/^(\x89PNG|\xff\xd8|%PDF|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
     else {
       data = doTexto(bytes);
       if (data) data = await paraGraus(data,lerShape);
