@@ -355,3 +355,70 @@ test("relevo como os portais entregam: SRTM em .hgt e GeoTIFF dentro de ZIP", as
     for (const l of ["en", "es"]) A.doesNotMatch(I.tr(e.message, l), /quadros|arquivo|relevo|\bnão\b|incompleto\. Baixe/, l + ": " + I.tr(e.message, l));
   }
 });
+
+test("lista JSON dos portais de dados abertos, resposta do Overpass e páginas salvas como arquivo", async () => {
+  const P = [[X, Y, "Escola A", 120], [X + 0.002, Y + 0.001, "Escola B", 80]], lista = (f) => P.map(([x, y, n, c]) => f(x, y, n, c)), ponto = (x, y) => ({ type: "Point", coordinates: [x, y] });
+  for (const [nome, j] of Object.entries({
+    simples: lista((x, y, nome, capacidade) => ({ nome, capacidade, lat: String(y), lng: x })),
+    socrata: lista((x, y, name, capacity) => ({ name, capacity: String(capacity), location: { latitude: String(y), longitude: String(x) } })),
+    ckan: { success: true, result: { records: lista((x, y, nome, capacidade) => ({ nome, capacidade, LATITUDE: String(y).replace(".", ","), LONGITUDE: String(x).replace(".", ",") })) } },
+    ods: { total_count: 2, results: lista((lon, lat, libelle, capacite) => ({ libelle, capacite, geo_point_2d: { lon, lat }, geo_shape: { type: "Feature", properties: {}, geometry: ponto(lon, lat) } })) },
+    antigo: lista((x, y, nom, capacite) => ({ recordid: "a1", fields: { nom, capacite, geo_point_2d: [y, x] }, geometry: ponto(x, y) })),
+    feicoes: lista((x, y, nome, capacidade) => feat("Point", [x, y], { nome, capacidade })) })) {
+    const r = await le(j, "a.json", "destinations");
+    A.deepEqual(r.data.features.map((f) => [...f.geometry.coordinates, f.properties.nome || f.properties.name, Number(f.properties.capacidade ?? f.properties.capacity)]), P, nome);
+  }
+  const casa = (id, extra) => ({ type: "way", id, tags: { building: "yes" }, ...extra }), q = anel(X, Y, 0.0002);
+  for (const elements of [[casa(9, { geometry: q.map(([lon, lat]) => ({ lat, lon })) })], [...q.slice(0, 4).map(([lon, lat], i) => ({ type: "node", id: i + 1, lat, lon })), casa(9, { nodes: [1, 2, 3, 4, 1] })]])
+    A.deepEqual((await le({ version: 0.6, elements }, "raw.json", "buildings")).data.features[0].geometry.coordinates, [q]);
+  for (const [t, nome, erro] of [[[{ nome: "sem lugar" }], "a.json", /lista de dados sem coordenadas/], ["<!DOCTYPE html><html><body>Access Denied</body></html>", "escolas.csv", /página da internet/], [{ type: "CityJSON", CityObjects: {}, vertices: [] }, "a.city.json", /não lê este formato/], ["\0\0\0\rosm", "rs.osm.pbf", /em \.pbf/]]) {
+    const e = await le(t, nome, "destinations").then(() => null, (x) => x); A.ok(e && erro.test(e.message), nome + ": " + e?.message);
+    for (const l of ["en", "es"]) A.doesNotMatch(I.tr(e.message, l), /arquivo|\bnão\b/, l + ": " + I.tr(e.message, l));
+  }
+});
+
+test("planilha em UTM, com título, colunas de outro nome ou cortada no meio", async () => {
+  const caixa = [X - 0.03, Y - 0.03, X + 0.04, Y + 0.04], abre = (t, o = {}) => O.leArquivo(new File([t], "a.csv"), "destinations", { E, caixa, ...o }), utm = [[406910.79, 6740665.00], [407103.83, 6740777.41]];
+  // valores de referência do PROJ (EPSG:31982) para os dois pontos
+  const certo = (r, m = 0.05) => { A.equal(r.data.features.length, 2); [[-51.96, -29.46], [-51.958, -29.459]].forEach((c, i) => perto(r.data.features[i].geometry.coordinates, c, m)); };
+  const tab = (a, b, f, sep = ";") => ["Nº", "Nome", a, b].join(sep) + "\n" + utm.map(([x, y], i) => [i + 1, "L" + i, f(x), f(y)].join(sep)).join("\n") + "\n", pt = (v) => v.toFixed(2).replace(".", ","), milhar = (v) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
+  for (const [a, b, f] of [["X", "Y", pt], ["E", "N", milhar], ["Este", "Norte", (v) => v.toLocaleString("en-US")], ["UTM_X", "UTM_Y", String], ["Coordenada X", "Coordenada Y", pt], ["Longitude", "Latitude", pt]]) {
+    const r = await abre(tab(a, b, f)); certo(r); A.deepEqual(r.utm, { fuso: 22, sul: true }); A.equal(r.data.features[1].properties.nome, "L1");
+  }
+  await A.rejects(abre(tab("X", "Y", pt), { caixa: null }), /Marque primeiro a área/); await A.rejects(abre(tab("X", "Y", pt), { caixa: [10, 45, 10.1, 45.1] }), /nenhuma cai na área marcada/);
+  // país de um fuso só (Suécia): a planilha vem no fuso vizinho
+  const su = await abre("E;N\n980157.97;7508298.21", { caixa: [26, 67, 26.4, 67.6] }); perto(su.data.features[0].geometry.coordinates, [26.2, 67.3], 0.05); A.deepEqual(su.utm, { fuso: 33, sul: false });
+  const g = `;${Y};${X}\n`;
+  for (const cab of ["n;Latitude (graus);Longitude (graus)", "n;NU_LATITUDE;NU_LONGITUDE", "n;lat_min;lat_dec;lon_min;lon_dec", "Relatório de escolas;;\n;;\nn;latitude;longitude", "n;coord_y;coord_x"]) {
+    const t = cab.includes("lat_min") ? `${cab}\na;0;${Y};0;${X}\n` : cab + "\na" + g; A.deepEqual((await abre(t)).data.features[0].geometry.coordinates, [X, Y], cab);
+  }
+  A.deepEqual((await abre(`x;y;latitude;longitude\n406830;6740665${g}`)).data.features[0].geometry.coordinates, [X, Y]);
+  for (const v of ["29 27 36 S;51 57 36 W", "29:27:36 S;51:57:36 O", "29.46 S;51.96 W"]) perto((await abre("lat;lon\n" + v)).data.features[0].geometry.coordinates, [X, Y], 0.05);
+  await A.rejects(abre("nome;latitude;longitude\na;-29.466.900;-51.961.400"), /perderam a vírgula/); await A.rejects(abre("nome;latitude;longitude\na;-294669;-519614"), /perderam a vírgula/);
+  const inteira = "nome,capacidade,latitude,longitude\n" + ["a", "b", "c"].map((n) => `${n},10,${Y},${X}`).join("\n");
+  A.equal((await abre(inteira)).data.features.length, 3); await A.rejects(abre(inteira.slice(0, -15)), /incompleto ou danificado/); await A.rejects(abre(inteira.replace("c,", '"c,')), /incompleto ou danificado/);
+  // nome e capacidade em coluna de outro nome; o nome da rua não serve, e duas capacidades deixam dúvida
+  const c = await abre(`NO_ENTIDADE;street_name;capacidad;latitude;longitude\nEscola A;Rua X;50${g}Escola B;Rua Y;${g}`); A.deepEqual(c.colunas, { nome: "no_entidade" });
+  A.deepEqual(c.data.features.map((f) => [f.properties.nome, f.properties.capacidade]), [["Escola A", "50"], ["Escola B", undefined]].slice(0, c.data.features.length));
+  A.deepEqual((await O.leArquivo(new File([JSON.stringify(fc([feat("Point", [X, Y], { LIBELLE: "Gymnase", CAPACITE: 90 })]))], "a.geojson"), "destinations", { E })).colunas, { nome: "LIBELLE", capacidade: "CAPACITE" });
+  A.equal((await abre(`street_name;capacidade_total;capacidade_maxima;latitude;longitude\nRua X;50;60${g}`)).colunas, null);
+});
+
+test("cabeçalho em outras línguas, codificação antiga, coordenada do Google Earth e número de pessoas escrito à mão", async () => {
+  const abre = async (t, nome = "a.csv") => (await O.leArquivo(new File([t], nome), "destinations", { E })).data.features.map((f) => [...f.geometry.coordinates, f.properties.nome, f.properties.capacidade]), certo = [[X, Y, "A", "30"]];
+  for (const c of ["Bezeichnung,Breitengrad,Längengrad,Kapazität", "Nazwa,Szerokość geograficzna,Długość geograficzna,Pojemność", "Название,Широта,Долгота,Вместимость", "施設・場所名,緯度,経度,収容人数", "名称,纬度,经度,容量", "이름,위도,경도,수용인원", "الاسم,خط العرض,خط الطول,السعة", "Nama,Lintang,Bujur,Kapasitas", "Adı,Enlem,Boylam,Kapasite"])
+    A.deepEqual(await abre(`${c}\nA,${Y},${X},30`), certo, c);
+  // 施設名,緯度,経度,収容人数 em Shift_JIS e Название,Широта,Долгота,Вместимость em Windows-1251
+  for (const h of ["8e7b90dd96bc2c88dc93782c8c6f93782c8efb9765906c9094", "cde0e7e2e0ede8e52cd8e8f0eef2e02cc4eeebe3eef2e02cc2ece5f1f2e8eceef1f2fc"]) A.deepEqual(await abre(Buffer.concat([Buffer.from(h, "hex"), Buffer.from(`\nA,${Y},${X},30\n`)])), certo, h);
+  const [g] = await abre("nome;coordenadas\nA;22 J 406910.79 m E 6740665.00 m S"); perto(g, [X, Y], 0.05);
+  A.deepEqual((await abre(`nome,location\nA,"Rua X, 10\n(${Y}, ${X})"`))[0].slice(0, 2), [X, Y]);
+  for (const [v, n] of [["1.200", "1200"], ["150,0", "150"], ["200 pessoas", "200"], ["-", undefined]]) A.equal((await abre(`nome;latitude;longitude;capacidade\nA;${Y};${X};${v}`))[0][3], n);
+  await A.rejects(abre(`nome;latitude;longitude;capacidade\nA;${Y};${X};muita`), /Capacidade/);
+  // moradores por casa podem ser estimativa com três casas decimais; "ширина" é largura, e não latitude
+  A.equal((await le(`latitude;longitude;pessoas\n${Y};${X};2.345`, "a.csv", "buildings")).data.features[0].properties.pessoas, "2.345");
+  await A.rejects(abre(`ширина,долгота\n${Y},${X}`), /coluna latitude/);
+  // resposta de serviço com o mapa dentro, tabela com um item por linha, aviso de erro e camada vazia do ArcGIS
+  const m = fc([feat("Point", [X, Y], { nome: "A", capacidade: "30" })]);
+  for (const t of [JSON.stringify({ success: true, data: m }), JSON.stringify([m]), [1, 2].map(() => JSON.stringify({ nome: "A", lat: Y, lon: X, capacidade: 30 })).join("\n")]) A.deepEqual((await abre(t, "a.json"))[0], certo[0]);
+  await A.rejects(abre('{"error":{"code":400}}', "a.json"), /aviso de erro do servidor/); await A.rejects(abre('{"geometryType":"esriGeometryPoint","features":[]}', "a.json"), /Camada vazia/);
+});
