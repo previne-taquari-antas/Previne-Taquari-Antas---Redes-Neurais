@@ -23,6 +23,9 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   A.equal(await envia('destinations','gps.gpx',`<gpx xmlns="http://www.topografix.com/GPX/1/1"><wpt lat="${Y+.008}" lon="${X+.005}"><name>Ginásio</name></wpt></gpx>`),'Camada importada: Destinos.');
   await p.selectOption('#mode','manual');await p.selectOption('#floodType','observada');await p.locator('#calculate').click();await p.waitForFunction(()=>/Cenário calculado/.test(document.getElementById('status').innerText)&&!document.getElementById('calculate').disabled);
   A.match(await status(),/1 ponto de encontro; 10 de 10 pessoas/);A.match(await p.locator('#destinationTable').innerText(),/Ginásio/);
+  // coluna de pessoas toda em zero: a página diz por que ninguém entrou na conta
+  await envia('buildings','casas.csv',`nome;latitude;longitude;pessoas\nA;${Y+.0011};${X+.002};0\nB;${Y+.0011};${X+.008};0`);await p.evaluate(()=>{document.getElementById('status').textContent='…';});await p.locator('#calculate').click();
+  await p.waitForFunction(()=>/2 edificações ficam na mancha, mas nenhuma é moradia/.test(document.getElementById('status').innerText)&&!document.getElementById('calculate').disabled);
   // a camada trocada ou de outro lugar entra com aviso
   A.match(await envia('destinations','p.geojson',JSON.stringify(fc([f('Point',[Y+.008,X+.005],{nome:'x'})]))),/Latitude e longitude parecem trocadas/);
   A.match(await envia('destinations','p.geojson',JSON.stringify(fc([f('Point',[X,Y-1],{nome:'x'})]))),/fica a cerca de 11\d km do restante do cenário/);
@@ -72,7 +75,17 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]),t=JSON.parse(fs.readFileSync(await d.path(),'utf8')).terrain;
   A.equal(t.rasterCRS,'EPSG:4326');A.equal(t.sourceFileCRS,'EPSG:31982');A(t.bbox[0]<X-.001&&t.bbox[1]<Y-.001&&t.bbox[2]>X+.001&&t.bbox[3]>Y+.001,JSON.stringify(t.bbox));
   const cota=t.values[Math.floor((t.bbox[3]-Y)/(t.bbox[3]-t.bbox[1])*t.height)*t.width+Math.floor((X-t.bbox[0])/(t.bbox[2]-t.bbox[0])*t.width)];A(Math.abs(cota-119.5)<1.1,String(cota));
+  // o mesmo relevo dentro de um ZIP, e o SRTM em .hgt: entram com as mesmas cotas
+  const relevo=async(nome,buffer)=>{await p.evaluate(()=>{document.getElementById('status').textContent='…';});await p.setInputFiles('#terrainFile',{name:nome,mimeType:'application/octet-stream',buffer});await p.waitForFunction(()=>document.getElementById('status').innerText.startsWith('Terreno carregado')&&!document.getElementById('terrainFile').disabled);
+    const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);return JSON.parse(fs.readFileSync(await d.path(),'utf8')).terrain;};
+  const tz=await relevo('29S525ZN.zip',zip([['29S525ZN.tif',utm(31982)],['leia-me.txt','relevo']]));A.deepEqual([tz.values,tz.bbox,tz.source],[t.values,t.bbox,'29S525ZN.zip']);
+  const hgt=Buffer.alloc(1201*1201*2);for(let r=0;r<1201;r++)for(let c=0;c<1201;c++)hgt.writeInt16BE(r+c,2*(r*1201+c));const th=await relevo('S30W052.hgt',hgt),lc=Math.floor((X-th.bbox[0])*1200),lr=Math.floor((th.bbox[3]-Y)*1200);
+  A(th.width<200&&th.height<200,th.width+'x'+th.height);A(Math.abs(th.values[lr*th.width+lc]-((X+52)*1200+(-29-Y)*1200))<=1.01,String(th.values[lr*th.width+lc]));
   await p.setInputFiles('#terrainFile',{name:'outra.tif',mimeType:'image/tiff',buffer:utm(2154)});await p.waitForFunction(()=>/não converte a referência/.test(document.getElementById('status').innerText));
+  // relevo cortado no meio ou com compactação que o leitor não conhece (ZSTD): recado claro, e o relevo que estava aberto fica
+  const inteiro=utm(31982),zstd=Buffer.from(inteiro),ifd=zstd.readUInt32LE(4);for(let i=0;i<zstd.readUInt16LE(ifd);i++)if(zstd.readUInt16LE(ifd+2+12*i)===259)zstd.writeUInt16LE(50000,ifd+10+12*i);
+  for(const [buffer,re] of [[inteiro.subarray(0,inteiro.length*.4|0),/^O arquivo está incompleto ou danificado/],[zstd,/usa uma compactação que a página não lê/]]){await p.evaluate(()=>{document.getElementById('status').textContent='';});await p.setInputFiles('#terrainFile',{name:'r.tif',mimeType:'image/tiff',buffer});await p.waitForFunction(()=>document.getElementById('status').classList.contains('error')&&!document.getElementById('terrainFile').disabled);A.match(await p.locator('#status').innerText(),re);
+    const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);A.equal(JSON.parse(fs.readFileSync(await d.path(),'utf8')).terrain.source,'S30W052.hgt');}
   // no celular, a barreira desenhada com o dedo aceita mais de 2 pontos (o segundo toque encerrava a linha)
   const cel=await b.newContext({viewport:{width:412,height:839},isMobile:true,hasTouch:true,deviceScaleFactor:1}),q=await cel.newPage();q.on('pageerror',e=>erros.push(e.message));q.setDefaultTimeout(15000);
   await q.route('https://cdn.jsdelivr.net/npm/**',r=>r.fulfill({path:path.join(__dirname,'node_modules',r.request().url().replace('https://cdn.jsdelivr.net/npm/','').replace(/@[^/]+/,''))}));await q.route('https://tile.openstreetmap.org/**',r=>r.abort());
@@ -81,6 +94,34 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   for(const [i,[x,y]] of [[.3,.55],[.7,.55],[.75,.8],[.3,.8]].entries()){await q.touchscreen.tap(m.x+m.width*x,m.y+m.height*y);await q.waitForTimeout(400);A.equal(await q.locator('.leaflet-editing-icon').count(),i+1);}
   await q.locator('#finishDrawing').tap();await q.waitForFunction(()=>/Bloqueio registrado/.test(document.getElementById('status').innerText));
   const [db]=await Promise.all([q.waitForEvent('download'),q.locator('#save').click()]);A.equal(JSON.parse(fs.readFileSync(await db.path(),'utf8')).layers.blocks.features[0].geometry.coordinates.length,4);await cel.close();
+  // mapa do OpenStreetMap em .osm; KML com uma pasta por camada: o rio não vira rua
+  const nos=[[0,0],[.004,0],[.004,.0001],[.0041,.0001],[.0041,.0002],[.004,.0002]],osm='<osm version="0.6">'+nos.map(([x,y],i)=>`<node id="${i+1}" lat="${Y+y}" lon="${X+x}"/>`).join('')+'<way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="residential"/><tag k="name" v="Rua Um"/></way><way id="11"><nd ref="3"/><nd ref="4"/><nd ref="5"/><nd ref="6"/><nd ref="3"/><tag k="building" v="house"/></way><way id="12"><nd ref="1"/><nd ref="6"/><tag k="waterway" v="river"/></way></osm>';
+  await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));
+  A.equal(await envia('roads','mapa.osm',osm),'Camada importada: Vias.');A.equal(await envia('buildings','mapa.osm',osm),'Camada importada: Edificações.');
+  {const g=await guarda();A.deepEqual([g.roads.features.length,g.roads.features[0].properties.name,g.buildings.features.length,g.buildings.features[0].geometry.type],[1,'Rua Um',1,'Polygon']);}
+  A.match(await envia('destinations','mapa.osm',osm),/serve para as ruas e as edificações/);
+  const pasta=(nome,...y)=>`<Folder><name>${nome}</name>${y.map(v=>marca('x',linha([[X,Y+v],[X+.01,Y+v]]))).join('')}</Folder>`;
+  A.match(await envia('roads','tudo.kml','<kml xmlns="http://www.opengis.net/kml/2.2"><Document>'+pasta('Ruas do centro',.001,.002)+pasta('Rio Taquari',.003)+'</Document></kml>'),/Entrou “Ruas do centro”.*ficou de fora “Rio Taquari”/);A.equal((await guarda()).roads.features.length,2);
+  // Shapefile por município num ZIP só: o de longe fica de fora; acento sem .cpg, linha apagada e a coluna de moradores
+  const cabShp=(b,xy)=>{b.writeInt32BE(9994,0);b.writeInt32BE(b.length/2,24);b.writeInt32LE(1000,28);b.writeInt32LE(1,32);const x=xy.map(p=>p[0]),y=xy.map(p=>p[1]);[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)].forEach((v,i)=>b.writeDoubleLE(v,36+8*i));return b;},
+    pts=xy=>{const b=cabShp(Buffer.alloc(100+28*xy.length),xy);xy.forEach(([x,y],i)=>{const o=100+28*i;b.writeInt32BE(i+1,o);b.writeInt32BE(10,o+4);b.writeInt32LE(1,o+8);b.writeDoubleLE(x,o+12);b.writeDoubleLE(y,o+20);});return b;},
+    tab=(linhas,cod)=>{const h=97,r=25,b=Buffer.alloc(h+linhas.length*r+1,32);b.fill(0,0,h);b[0]=3;b.writeUInt32LE(linhas.length,4);b.writeUInt16LE(h,8);b.writeUInt16LE(r,10);b.write('NOME',32);b[43]=67;b[48]=20;b.write('N_PESSOAS',64);b[75]=78;b[80]=4;b[96]=13;linhas.forEach(([nome,n,apagada],i)=>{const o=h+i*r;if(apagada)b[o]=42;Buffer.from(nome,cod).copy(b,o+1);b.write(String(n).padStart(4),o+21);});b[b.length-1]=26;return b;},
+    grau='GEOGCS["GCS_SIRGAS_2000",DATUM["D_SIRGAS_2000",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]',perto=[[X+.002,Y+.0011],[X+.003,Y+.0011],[X+.004,Y+.0011]],nomes=[['São João',4],['Apagada',9,1],['Muçum','']];
+  for(const cod of ['latin1','utf8']){A.match(await envia('buildings','estado.zip',zip([['a/perto.shp',pts(perto)],['a/perto.dbf',tab(nomes,cod)],['a/perto.prj',grau],['a/longe.shp',pts([[X+5,Y]])],['a/longe.dbf',tab([['Longe',1]],cod)],['a/longe.prj',grau]])),/1 camada de outro lugar ficou de fora\./);
+    const g=(await guarda()).buildings.features;A.deepEqual(g.map(x=>[x.properties.NOME??x.properties.nome,x.properties.pessoas??null]),[['São João',4],['Muçum',null]],cod);}
+  // Shapefile cortado no meio do download: recado claro, sem erro do programa, e a base anterior fica
+  A.match(await envia('buildings','cortado.zip',zip([['a.shp',pts(perto).subarray(0,140)],['a.dbf',tab(nomes,'utf8')],['a.prj',grau]])),/^O arquivo (?:compactado )?está incompleto/);A.equal((await guarda()).buildings.features.length,2);
+  // limites do estado inteiro: entra o município escrito na etapa 1
+  await p.fill('#municipality','Encantado');const mun=(i,NM_MUN)=>f('Polygon',rect(X+i*.2,Y,X+i*.2+.1,Y+.1),{NM_MUN});
+  A.match(await envia('aoi','mun.geojson',JSON.stringify(fc([mun(0,'Muçum'),mun(1,'Encantado'),mun(2,'Roca Sales')]))),/O arquivo tem 3 áreas\. Entrou só a deste lugar: Encantado\./);A.equal((await guarda()).aoi.features.length,1);
+  // GeoJSON na referência nacional, só com o código, como o serviço de mapas da Holanda e o da França gravam
+  const nac=(cod,x,y)=>JSON.stringify({...fc([f('Polygon',rect(x,y,x+1000,y+1000))]),crs:{type:'name',properties:{name:'urn:ogc:def:crs:EPSG::'+cod}}});
+  for(const [cod,x,y,lon,lat] of [[28992,155000,463000,5.387206,52.155174],[2154,700000,6600000,3,46.5],[27700,400000,100000,-2.001367,50.799561]]){A.match(await envia('aoi','nacional.geojson',nac(cod,x,y)),/^Camada importada: Área de interesse/);
+    const [a,b]=(await guarda()).aoi.features[0].geometry.coordinates[0][0];A(Math.abs(a-lon)<3e-5&&Math.abs(b-lat)<3e-5,cod+': '+a+','+b);}
+  A.match(await envia('aoi','nacional.geojson',nac(29192,300000,6700000)),/não converte com segurança a referência/);
+  // contorno das quadras no lugar do eixo das ruas: a página avisa antes do cálculo
+  await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));
+  A.match(await envia('roads','faces.geojson',JSON.stringify(fc(Array.from({length:16},(_,i)=>f('LineString',rect(X+(i%4)*.0012,Y+(i>>2)*.0012,X+(i%4)*.0012+.001,Y+(i>>2)*.0012+.001)[0]))))),/não se ligam umas às outras: são 16 pedaços/);
   // nomes de duas letras existem: 東京 (Tóquio), Ba (Fiji)
   let pedido='';await p.route(/nominatim|photon/,r=>{pedido=decodeURIComponent(r.request().url());return r.fulfill({json:[]});});await p.fill('#placeQuery','東京');await p.click('#placeSearch');await p.waitForFunction(()=>/Nenhum lugar/.test(document.getElementById('status').innerText));A.match(pedido,/東京/);
   A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));A.deepEqual(erros,[]);console.log('arquivos_enviados: OK');

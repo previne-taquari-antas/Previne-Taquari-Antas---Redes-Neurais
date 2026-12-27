@@ -801,10 +801,9 @@
           <fieldset id="terrainStart">
             <legend>Opcional: terreno do município (MDT)</legend>
             <label
-              >Importar meu MDT / modelo de elevação (GeoTIFF)<input
+              >Importar meu MDT / modelo de elevação (GeoTIFF, ZIP ou SRTM .hgt)<input
                 id="terrainFile"
                 type="file"
-                accept=".tif,.tiff"
             /></label>
             <button id="copernicus">
               Buscar o relevo da área (automático)
@@ -920,13 +919,19 @@
                 multiple
             /></label>
             <p class="muted">
-              Aceita mapas do QGIS e de outros SIG, do Google Earth e Google Maps
-              (KML ou KMZ), de GPS (GPX) e planilha Excel ou CSV com as
+              Aceita mapas do QGIS e de outros SIG, do OpenStreetMap (.osm), do
+              Google Earth e Google Maps (KML ou KMZ), de GPS (GPX) e planilha Excel ou CSV com as
               colunas nome, latitude, longitude e capacidade. No Shapefile, escolha
               juntos o .shp, o .dbf e o .prj, ou envie um ZIP com eles. Cada importação substitui apenas a camada
               selecionada. Limite para estas camadas vetoriais: 25 MB; com a área de
               interesse marcada, 150 MB, e entra só a parte dela. Esse limite não
               se aplica ao GeoTIFF do MDT, importado na etapa 1.
+            </p>
+            <p class="muted">
+              Nas edificações, a página usa as colunas de moradores, domicílios e
+              andares, se houver, e lê o cadastro de endereços do Censo (CNEFE, do
+              IBGE). Em limites de um estado inteiro, entra só o município escrito
+              na etapa 1.
             </p>
             <label
               >Fonte / identificação da base<input
@@ -939,10 +944,13 @@
               <label
                 >Classes highway separadas por vírgula<input
                   id="roadTypes"
-                  value="residential,unclassified,tertiary,secondary,primary,living_street,service,pedestrian,footway,path,steps,track,cycleway,sem_classificacao"
+                  value="residential,unclassified,tertiary,secondary,primary,trunk,tertiary_link,secondary_link,primary_link,trunk_link,living_street,service,pedestrian,footway,path,bridleway,steps,track,road,cycleway,sem_classificacao"
               /></label>
               <p class="muted">
-                Usa acesso a pé; exclui foot=no e access=no. Ciclovias só entram
+                Usa acesso a pé; exclui foot=no e access=no. Rodovia comum (trunk)
+                entra, porque em muita cidade é a rua principal; autoestrada
+                (motorway) e via só para veículos (motorroad=yes) não entram.
+                Ciclovias só entram
                 com foot=yes, designated ou permissive. Retirar cycleway desta
                 lista exclui também essas ligações. Pontes e túneis em
                 níveis distintos não são conectados nos cruzamentos. A rede é
@@ -1276,10 +1284,10 @@
     <script src="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/shpjs@6.1.0/dist/shp.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
-    <script src="assets/js/cenario_idiomas.js?v=cb5b7b705950ce6b"></script>
-    <script src="assets/js/cenario_engine.js?v=17f24381297537e0"></script>
-    <script src="assets/js/cenario_osm.js?v=f05195f502bac52d"></script>
+    <script src="assets/js/cenario_idiomas.js?v=07abfbbea6cfaf11"></script>
+    <script src="assets/js/cenario_engine.js?v=6808ada08a6f5f21"></script>
+    <script src="assets/js/cenario_osm.js?v=233db3b09fb7f77f"></script>
     <script src="assets/js/cenario_terreno.js?v=039720d44d8c26db"></script>
-    <script src="assets/js/cenario_municipal.js?v=46f9b4b0c18030ef"></script>
+    <script src="assets/js/cenario_municipal.js?v=2ab5c184513e7c42"></script>
   </body>
 </html>

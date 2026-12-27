@@ -998,7 +998,7 @@
       }
       return '';
     }
-    var obsAt = parseT(l.observed_at_utc), fcs = Array.isArray(l.forecasts) ? l.forecasts : [];
+    var obsAt = parseT(l.observed_at_utc), fcs = levelAhead(l);
     var h = '<section class="gd-sec"><h3>Nível do rio <span class="pill">experimental</span></h3><div class="tiles">' +
       tile('Agora', fmtN(l.current_cm, 0) + ' cm', fmtT(obsAt) + ' · ' + age(obsAt)) +
       tile('Tendência', l.trend_label || '—', fin(l.trend_cm_per_hour) ? (l.trend_cm_per_hour > 0 ? '+' : '') + fmtN(l.trend_cm_per_hour, 0) + ' cm/h' : '');
@@ -1009,10 +1009,16 @@
     return h;
   }
 
+  // Previsão com horário já passado não é mais previsão (o arquivo pode estar parado há horas).
+  function levelAhead(l) {
+    var now = Date.now();
+    return (Array.isArray(l.forecasts) ? l.forecasts : []).filter(function (f) { return f && parseT(f.time) > now; });
+  }
+
   function levelChart(l) {
     var pts = (l.series || []).map(function (p) { return { t: parseT(p.time), v: num(p.cm) }; }).filter(function (p) { return Number.isFinite(p.t) && p.v !== null; });
     if (pts.length < 2) return '';
-    var fcs = (l.forecasts || []).map(function (f) { return { t: parseT(f.time), v: num(f.cm), c: f.color || '#7c3aed', lab: f.label }; }).filter(function (p) { return Number.isFinite(p.t) && p.v !== null; });
+    var fcs = levelAhead(l).map(function (f) { return { t: parseT(f.time), v: num(f.cm), c: f.color || '#7c3aed', lab: f.label }; }).filter(function (p) { return Number.isFinite(p.t) && p.v !== null; });
     var all = pts.concat(fcs), W = 400, H = 150, L0 = 36, R0 = 8, T0 = 10, B0 = 22;
     var t0 = pts[0].t, t1 = Math.max(Date.now(), Math.max.apply(null, all.map(function (p) { return p.t; })) + 1800000);
     var lo = Math.min.apply(null, all.map(function (p) { return p.v; })), hi = Math.max.apply(null, all.map(function (p) { return p.v; }));

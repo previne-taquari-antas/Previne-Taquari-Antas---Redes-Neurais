@@ -1,9 +1,11 @@
 """Testes sem rede do robô reserva (os envios usam repositórios temporários)."""
 import hashlib
+import io
 import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
@@ -101,6 +103,52 @@ class RoboReserva(unittest.TestCase):
                 mock.patch.object(robo, "par_da_chuva_integro", return_value=True), \
                 mock.patch.object(robo, "estacoes", side_effect=[550, 100, 100]):
             self.assertIn("só 100 estações", robo.coletar(self.robo, mapa))
+
+    def test_previsao_sem_chuva_nao_substitui_a_boa(self):
+        grupo = robo.GRUPOS[MUCUM]
+        ok = [{"hours": 24, "rain_point_mm": 0.0}, {"hours": 48, "rain_point_mm": 3.1}]
+        casos = [
+            (feed(0, current_forecast_state="available", horizons=ok), None),
+            (feed(0, current_forecast_state="unknown_or_stale", horizons=ok), "sem a chuva"),
+            (feed(0, current_forecast_state="available",
+                  horizons=[{"hours": 24, "rain_point_mm": None}, ok[1]]), "sem a chuva"),
+            (feed(0, current_forecast_state="available", horizons=[]), "sem a chuva"),
+        ]
+        for corpo, motivo in casos:
+            def roda(*_args, **_kw):
+                (self.robo / RELOGIO).write_bytes(corpo)
+                return mock.Mock(returncode=0)
+
+            with self.subTest(motivo=motivo), mock.patch.object(robo.subprocess, "run", side_effect=roda):
+                saida = robo.coletar(self.robo, grupo)
+                self.assertIn(motivo, saida) if motivo else self.assertIsNone(saida)
+
+    def origem_da_chuva(self, *minutos):
+        agora = datetime.now(timezone.utc)
+        horas = {f"20261226{i:02d}00": (agora - timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+                 for i, m in enumerate(minutos)}
+        (self.robo / robo.META).write_text(json.dumps({"csv_sha256": "", "cells": {"chuva_1": {}, "chuva_2": horas}}))
+
+    def test_idade_da_chuva_vem_da_ultima_leitura(self):
+        self.assertEqual(robo.idade_da_chuva_min(self.robo), float("inf"))
+        self.origem_da_chuva(900, 30, 600)
+        self.assertAlmostEqual(robo.idade_da_chuva_min(self.robo), 30, delta=1)
+        self.origem_da_chuva()
+        self.assertEqual(robo.idade_da_chuva_min(self.robo), float("inf"))
+
+    def test_avisa_quando_so_a_chuva_parou(self):
+        # Mapa e meteorologia novos em folha, chuva lida pela última vez há 10 h.
+        for grupo in robo.GRUPOS.values():
+            (self.robo / grupo["relogio"]).write_bytes(feed(5))
+        for minutos, esperado in ((30, "parado=nao"), (600, "parado=sim")):
+            self.origem_da_chuva(minutos)
+            aviso, fala = self.base / f"saida{minutos}", io.StringIO()
+            with self.subTest(minutos=minutos), mock.patch.object(robo, "ROOT", self.robo), \
+                    mock.patch.object(robo.sys, "argv", ["robo", "--sem-publicar"]), \
+                    mock.patch.dict(robo.os.environ, {"GITHUB_OUTPUT": str(aviso)}), redirect_stdout(fala):
+                self.assertEqual(robo.main(), 0)
+                self.assertEqual(aviso.read_text().strip(), esperado)
+                self.assertEqual("::warning::chuva observada" in fala.getvalue(), minutos > 360)
 
 
 if __name__ == "__main__":
