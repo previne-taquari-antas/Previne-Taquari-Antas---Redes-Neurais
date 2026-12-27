@@ -119,6 +119,9 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   for(const [cod,x,y,lon,lat] of [[28992,155000,463000,5.387206,52.155174],[2154,700000,6600000,3,46.5],[27700,400000,100000,-2.001367,50.799561]]){A.match(await envia('aoi','nacional.geojson',nac(cod,x,y)),/^Camada importada: Área de interesse/);
     const [a,b]=(await guarda()).aoi.features[0].geometry.coordinates[0][0];A(Math.abs(a-lon)<3e-5&&Math.abs(b-lat)<3e-5,cod+': '+a+','+b);}
   A.match(await envia('aoi','nacional.geojson',nac(29192,300000,6700000)),/não converte com segurança a referência/);
+  // um abrigo só, e com o desenho na raiz do arquivo
+  A.match(await envia('destinations','um_ponto.geojson',JSON.stringify({type:'Point',coordinates:[652469,6862035],crs:{type:'name',properties:{name:'urn:ogc:def:crs:EPSG::2154'}}})),/^Camada importada/);
+  {const [a,b]=(await guarda()).destinations.features[0].geometry.coordinates;A(Math.abs(a-2.3522)<3e-5&&Math.abs(b-48.8566)<3e-5,a+','+b);}
   // contorno das quadras no lugar do eixo das ruas: a página avisa antes do cálculo
   await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));
   A.match(await envia('roads','faces.geojson',JSON.stringify(fc(Array.from({length:16},(_,i)=>f('LineString',rect(X+(i%4)*.0012,Y+(i>>2)*.0012,X+(i%4)*.0012+.001,Y+(i>>2)*.0012+.001)[0]))))),/não se ligam umas às outras: são 16 pedaços/);

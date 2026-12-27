@@ -201,6 +201,11 @@ test("abrigo em andar de prédio entra pela rua; abrigo em ponte ou túnel não 
   for (const p of [{ bridge: "yes", layer: 1 }, { bridge: "yes" }, { tunnel: "yes", layer: -1 }]) A.equal(leva(p), 0, JSON.stringify(p));
   // há via naquele andar, sem ligação com a rua: o abrigo é de lá, e não do chão
   A.equal(leva({ level: 2 }, rua(0.00015, { level: 2 }, ["a", "b"])), 0);
+  // a mesma regra vale para a casa de onde as pessoas saem
+  const sai = (p) => E.plan({ roads: col([rua(0.0002)]), buildings: col([{ ...casa(0.001, 0.0001), properties: { ...casa(0.001, 0.0001).properties, ...p } }]), flood: col([caixa(-0.0005, -0.0005, 0.002, 0.002)]),
+    destinations: col([feat("Point", [0.0055, 0.0001], { nome: "Escola", capacidade: 50 })]) }, { ...base, mode: "manual" }).summary.served;
+  for (const p of [{}, { level: 3 }, { layer: 1 }, { bridge: "no" }]) A.equal(sai(p), 3, JSON.stringify(p));
+  for (const p of [{ bridge: "yes", layer: 1 }, { tunnel: "yes", layer: -1 }]) A.equal(sai(p), 0, JSON.stringify(p));
 });
 
 test("contorno com milhares de vértices: conferido depressa e com a mesma resposta da conta ponto a ponto", () => {
