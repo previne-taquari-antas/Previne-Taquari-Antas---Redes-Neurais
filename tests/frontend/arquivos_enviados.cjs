@@ -37,7 +37,8 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
     zip=arqs=>{const l=[],d=[];let at=0;for(const [nome,t] of arqs){const n=Buffer.from(nome),c=Buffer.from(t),h=Buffer.alloc(30),k=Buffer.alloc(46);h.writeUInt32LE(0x04034b50);h.writeUInt16LE(20,4);h.writeUInt32LE(crc(c),14);h.writeUInt32LE(c.length,18);h.writeUInt32LE(c.length,22);h.writeUInt16LE(n.length,26);
       k.writeUInt32LE(0x02014b50);k.writeUInt16LE(20,4);k.writeUInt16LE(20,6);h.copy(k,16,14,28);k.writeUInt32LE(at,42);l.push(h,n,c);d.push(k,n);at+=30+n.length+c.length;}
       const z=Buffer.concat(d),e=Buffer.alloc(22);e.writeUInt32LE(0x06054b50);e.writeUInt16LE(arqs.length,8);e.writeUInt16LE(arqs.length,10);e.writeUInt32LE(z.length,12);e.writeUInt32LE(at,16);return Buffer.concat([...l,z,e]);},
-    guarda=async()=>{const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);return JSON.parse(fs.readFileSync(await d.path(),'utf8')).layers;};
+    // o Chromium descarta o download a partir do décimo em um segundo: a pausa mantém o teste abaixo disso
+    guarda=async()=>{await p.waitForTimeout(150);const [d]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);return JSON.parse(fs.readFileSync(await d.path(),'utf8')).layers;};
   // planilha do Excel: título antes do cabeçalho, outra aba na frente, vírgula decimal e coluna vazia no meio
   const xls=(...abas)=>zip([['xl/workbook.xml','<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+abas.map((_,i)=>`<sheet name="A${i}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>'],
     ['xl/_rels/workbook.xml.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+abas.map((_,i)=>`<Relationship Id="rId${i+1}" Target="worksheets/sheet${i+1}.xml"/>`).join('')+'</Relationships>'],
@@ -122,6 +123,40 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   // um abrigo só, e com o desenho na raiz do arquivo
   A.match(await envia('destinations','um_ponto.geojson',JSON.stringify({type:'Point',coordinates:[652469,6862035],crs:{type:'name',properties:{name:'urn:ogc:def:crs:EPSG::2154'}}})),/^Camada importada/);
   {const [a,b]=(await guarda()).destinations.features[0].geometry.coordinates;A(Math.abs(a-2.3522)<3e-5&&Math.abs(b-48.8566)<3e-5,a+','+b);}
+  // GML dos portais oficiais: servidor WFS (latitude antes), cadastro espanhol (UTM, com os domicílios) e Japão (desenho apontado por link)
+  const gml=(corpo,raiz='wfs:FeatureCollection')=>`<?xml version="1.0" encoding="UTF-8"?><${raiz} xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:a="urn:a">${corpo}</${raiz}>`,lista=(r,f)=>r[0].map(f).join(' ');
+  const quadro=(srs,r,f=c=>c[1]+' '+c[0])=>`<gml:Polygon srsName="${srs}"><gml:exterior><gml:LinearRing><gml:posList>${lista(r,f)}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon>`,alvo=rect(X,Y,X+.01,Y+.01);
+  for(const [srs,f] of [['urn:ogc:def:crs:EPSG::4326'],['http://www.opengis.net/def/crs/EPSG/0/4674'],['EPSG:4326',c=>c.join(' ')],['http://www.opengis.net/gml/srs/epsg.xml#4326',c=>c.join(' ')]]){
+    A.match(await envia('flood','mancha.gml',gml(`<wfs:member><a:mancha gml:id="m1"><a:cota>12.5</a:cota><a:4wd_only>yes</a:4wd_only><a:geom>${quadro(srs,alvo,f)}</a:geom></a:mancha></wfs:member>`)),/^Camada importada/,srs);
+    const m=(await guarda()).flood.features[0];A.deepEqual([m.geometry.coordinates,m.properties.cota],[alvo,'12.5'],srs);}
+  const predio=(i,x,n)=>`<gml:featureMember><a:Building gml:id="b${i}"><gml:boundedBy><gml:Envelope srsName="urn:ogc:def:crs:EPSG::25830"><gml:lowerCorner>0 0</gml:lowerCorner></gml:Envelope></gml:boundedBy><a:geometry><a:BuildingGeometry><a:geometry><gml:Surface srsName="urn:ogc:def:crs:EPSG::25830"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList srsDimension="2">${lista(rect(x,4740000,x+10,4740010),c=>c.join(' '))}</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></a:geometry></a:BuildingGeometry></a:geometry><a:numberOfDwellings>${n}</a:numberOfDwellings></a:Building></gml:featureMember>`;
+  const partes=s=>gml(s,'gml:FeatureCollection'),es=zip([['A.ES.SDGC.BU.31001.building.gml',partes(predio(1,610000,3)+predio(2,610100,2))],['A.ES.SDGC.BU.31001.buildingpart.gml',partes(predio(3,610000,9).replace(/a:Building\b/g,'a:BuildingPart'))],['A.ES.SDGC.BU.MD.31001.xml','<x/>']]);
+  await p.click('#reset');A.match(await envia('buildings','cadastro.zip',es),/^Camada importada/);
+  {const b=(await guarda()).buildings.features;A.deepEqual(b.map(x=>x.properties.moradias),[3,2]);const [a,c]=b[0].geometry.coordinates[0][0];A(Math.abs(a+1.654709)<1e-5&&Math.abs(c-42.804655)<1e-5,a+','+c);}
+  await p.click('#reset');A.match(await envia('destinations','P20.xml',gml('<gml:boundedBy><gml:EnvelopeWithTimePeriod srsName="JGD2000 / (B, L)"/></gml:boundedBy><gml:Point gml:id="pt1"><gml:pos>33.55 133.54</gml:pos></gml:Point><a:Abrigo gml:id="s1"><a:position xlink:href="#pt1"/><a:name>避難所</a:name></a:Abrigo>','a:Dataset')),/^Camada importada/);
+  {const d=(await guarda()).destinations.features[0];A.deepEqual([d.geometry.coordinates,d.properties.nome],[[133.54,33.55],'避難所']);}
+  await p.click('#reset');
+  // referência escrita no próprio ponto, altitude sem aviso, arco de círculo; blocos de prédio sem o prédio inteiro ficam
+  const um=g=>gml(`<wfs:member><a:item><a:geom>${g}</a:geom></a:item></wfs:member>`),urn='srsName="urn:ogc:def:crs:EPSG::';
+  A.match(await envia('destinations','ponto.gml',um(`<gml:MultiPoint><gml:pointMember><gml:Point ${urn}4326"><gml:pos>48.8566 2.3522</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>`)),/^Camada importada/);
+  A.deepEqual((await guarda()).destinations.features[0].geometry.coordinates,[2.3522,48.8566]);
+  A.match(await envia('roads','tres.gml',um(`<gml:LineString ${urn}4979"><gml:posList>48.8566 2.3522 35 48.8576 2.3532 36</gml:posList></gml:LineString>`)),/^Camada importada/);
+  A.deepEqual((await guarda()).roads.features[0].geometry.coordinates,[[2.3522,48.8566],[2.3532,48.8576]]);
+  A.match(await envia('roads','arco.gml',um(`<gml:Curve srsName="EPSG:4326"><gml:segments><gml:Arc><gml:posList>2 48 2.001 48.001 2.002 48</gml:posList></gml:Arc></gml:segments></gml:Curve>`)),/^Camada importada/);
+  {const l=(await guarda()).roads.features[0].geometry.coordinates;A(l.length>40&&l.every(([x,y])=>Math.abs(Math.hypot(x-2.001,y-48)-.001)<1e-9)&&l.some(c=>Math.abs(c[1]-48.001)<1e-9),'arco '+l.length);}
+  // ponto e área no mesmo item, área com a referência no membro; trecho com 140 mil vértices
+  await p.click('#reset');A.match(await envia('flood','junto.gml',um(`<gml:MultiGeometry><gml:geometryMember><gml:Point ${urn}4326"><gml:pos>${Y} ${X}</gml:pos></gml:Point></gml:geometryMember><gml:geometryMember><gml:MultiSurface><gml:surfaceMember>${quadro('urn:ogc:def:crs:EPSG::4326',alvo)}</gml:surfaceMember></gml:MultiSurface></gml:geometryMember></gml:MultiGeometry>`)),/^Camada importada/);
+  A.deepEqual((await guarda()).flood.features[0].geometry.coordinates,alvo);
+  A.match(await envia('roads','longa.gml',um(`<gml:Curve srsName="EPSG:4326"><gml:segments><gml:LineStringSegment><gml:posList>${Array.from({length:140000},(_,i)=>(X+i*1e-6).toFixed(6)+' '+(Y+(i%2)*1e-5).toFixed(6)).join(' ')}</gml:posList></gml:LineStringSegment></gml:segments></gml:Curve>`)),/^Camada importada/);await p.click('#reset');
+  A.match(await envia('roads','curva.gml',um('<gml:Curve srsName="EPSG:4326"><gml:segments><gml:ArcByCenterPoint><gml:pos>2 48</gml:pos></gml:ArcByCenterPoint></gml:segments></gml:Curve>')),/tem curvas \(arcos\)/);
+  A.match(await envia('buildings','blocos.zip',zip([['BuildingPart.geojson',JSON.stringify(fc([f('Polygon',rect(X,Y,X+.0001,Y+.0001))]))],['rivers.geojson',JSON.stringify(fc([f('LineString',[[X,Y],[X+.01,Y]])]))]])),/^Camada importada/);await p.click('#reset');
+  for(const [nome,corpo,re] of [['erro.gml','<ServiceExceptionReport><ServiceException>x</ServiceException></ServiceExceptionReport>',/aviso de erro do servidor de mapas/],['vazio.gml',gml(''),/não tem itens com desenho/],['cortado.gml',gml('').slice(0,-9),/está incompleto ou com erro/]])A.match(await envia('flood',nome,corpo),re);
+  // FlatGeobuf em UTM
+  await p.addScriptTag({path:path.join(__dirname,'node_modules/flatgeobuf/dist/flatgeobuf-geojson.min.js')});
+  const fgb=await p.evaluate(async()=>{const q=[[406800,6740500],[406900,6740500],[406900,6740600],[406800,6740500]],b=flatgeobuf.serialize({type:'FeatureCollection',features:[{type:'Feature',properties:{pessoas:4},geometry:{type:'Polygon',coordinates:[q]}}]},31982);delete window.flatgeobuf;return [...b];});
+  A.match(await envia('buildings','casas.fgb',Buffer.from(fgb)),/^Camada importada/);
+  {const b=(await guarda()).buildings.features[0],[a,c]=b.geometry.coordinates[0][0];A.equal(b.properties.pessoas,4);A(Math.abs(a+51.961156)<1e-5&&Math.abs(c+29.461481)<1e-5,a+','+c);}
+  A.match(await envia('buildings','cortado.fgb',Buffer.from(fgb.slice(0,120))),/incompleto ou danificado/);await p.click('#reset');
   // contorno das quadras no lugar do eixo das ruas: a página avisa antes do cálculo
   await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));
   A.match(await envia('roads','faces.geojson',JSON.stringify(fc(Array.from({length:16},(_,i)=>f('LineString',rect(X+(i%4)*.0012,Y+(i>>2)*.0012,X+(i%4)*.0012+.001,Y+(i>>2)*.0012+.001)[0]))))),/não se ligam umas às outras: são 16 pedaços/);
