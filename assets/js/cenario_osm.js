@@ -900,7 +900,7 @@
   }
   // Leitor de coordenada para as colunas X e Y: graus, ou UTM no fuso em que os pontos caem na área marcada.
   function leitorXY(cab, linhas, caixa) {
-    const boa = (i,ok) => { const v = linhas.map(l => l[i]).filter(x => String(x ?? "").trim()); return v.filter(ok).length > v.length/2; }, acha = (l,ok) => l.find(i => boa(i,ok)), [xs,ys] = colunasXY(cab), [la,lo] = colunasLatLon(cab),
+    const boa = (i,ok) => { const cheias = linhas.map(l => String(l[i] ?? "").trim()).filter(Boolean), semZero = cheias.filter(x => !/^0+([.,]0+)?$/.test(x)), v = semZero.length ? semZero : cheias; return v.filter(ok).length > v.length/2; }, acha = (l,ok) => l.find(i => boa(i,ok)), [xs,ys] = colunasXY(cab), [la,lo] = colunasLatLon(cab),
       gx = acha(xs,v => Math.abs(grau(v)) <= 180), gy = acha(ys,v => Math.abs(grau(v)) <= 90);
     if (gx !== undefined && gy !== undefined) return {colunas:[gx,gy],le:l => [grau(l[gx]),grau(l[gy])]};
     const ex = acha([...xs,lo],v => Math.abs(metros(v)) > 1000 && Math.abs(metros(v)) < 13e5), ny = acha([...ys,la],v => metros(v) > 1000 && metros(v) <= 1e7);
@@ -914,7 +914,7 @@
     const melhor = jeitos.reduce((a,b) => b.vezes > a.vezes ? b : a);
     if (!melhor.vezes) throw Error("As coordenadas da planilha estão em metros (UTM), e nenhuma cai na área marcada. Confira se o arquivo é deste município ou exporte a planilha com latitude e longitude em graus.");
     return {colunas:[ex,ny],utm:{fuso:melhor.fuso,sul:melhor.sul},le:l => {
-      const p = [metros(l[ex]),metros(l[ny])]; if (!p.every(Number.isFinite)) return null;
+      const p = [metros(l[ex]),metros(l[ny])]; if (!p.every(Number.isFinite) || Math.abs(p[0]) <= 1000) return null;
       return (jeitos.find(j => j.vezes && dentro(j.f(p))) || melhor).f(p);
     }};
   }
@@ -940,15 +940,20 @@
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
-        const geometry = deWKT(l[wk]), props = {};
+        const lugar = par >= 0 ? parLatLon(l[par]) : [grau(l[lo]),grau(l[la])], // item sem desenho, mas com latitude e longitude
+          geometry = deWKT(l[wk]) || (lugar?.every(Number.isFinite) && lugar.some(Boolean) ? {type:"Point",coordinates:lugar} : null), props = {};
         if (!geometry) { semCoordenada++; continue; }
         cab.forEach((c,i) => { const v = i === wk || !c ? "" : (l[i] ?? "").trim(); if (v !== "") props[c] = v; });
         for (const c in CSV_CAMPOS) if (c in props) props[CSV_CAMPOS[c]] ??= props[c];
+        for (const c of ["capacidade","ocupacao"]) if (c in props && (props[c] = gente(props[c])) === "") delete props[c];
         saida.push({type:"Feature",properties:props,geometry});
       }
       return {data:{type:"FeatureCollection",features:saida,desenhos:true},semCoordenada};
     }
-    const emGraus = la >= 0 && lo >= 0 && linhas.some(l => Math.abs(grau(l[la])) <= 180 && Math.abs(grau(l[lo])) <= 180), xy = emGraus || linhas.some(l => parLatLon(l[par])) ? null : leitorXY(cab,linhas,caixa);
+    // 0;0 numa planilha em metros é falta de coordenada: decide a unidade o que a maioria das linhas traz
+    const conta = f => linhas.filter(f).length, graus = la < 0 || lo < 0 ? 0 : conta(l => Math.abs(grau(l[la])) <= 180 && Math.abs(grau(l[lo])) <= 180),
+      zeros = graus && conta(l => grau(l[la]) === 0 && grau(l[lo]) === 0), emMetros = graus && conta(l => Math.abs(metros(l[la])) > 1000 && Math.abs(metros(l[lo])) > 1000),
+      emGraus = graus > 0 && graus-zeros >= emMetros, xy = emGraus || linhas.some(l => parLatLon(l[par])) ? null : leitorXY(cab,linhas,caixa);
     // -29,4669 vira -294669 ou -29.466.900 quando o Excel toma o ponto por separador de milhar
     if (!emGraus && !xy && la >= 0 && lo >= 0 && linhas.some(l => [l[la],l[lo]].every(v => /^-?(\d{4,}|\d{1,3}(\.\d{3}){2,})$/.test(String(v ?? "").trim())))) throw Error("As coordenadas da planilha perderam a vírgula: -29,4669 virou -294669. Formate as colunas latitude e longitude como texto, cole os valores de novo e envie outra vez.");
     if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par]))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
@@ -1813,9 +1818,8 @@
       confere({...n.data,features:n.data.features.slice(0,1)},kind,E); // coordenadas trocadas ou em metros têm explicação própria
       throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
     }
-    const c = confere(corte.data,kind,E);
+    const colunas = kind === "destinations" ? doPonto(corte.data.features) : null, c = confere(corte.data,kind,E); // a capacidade lida de outra coluna também é conferida
     if (kind === "roads" || kind === "destinations") semAltura(c.data.features,kind);
-    const colunas = kind === "destinations" ? doPonto(c.data.features) : null;
     return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
       soltas:kind === "roads" && E?.graph ? ruasSoltas(caixa ? soDaArea(c.data,kind,caixa,true).data.features : c.data.features,E) : null};
   }
@@ -2076,7 +2080,7 @@
       if (el.type === "node" && el.tags)
         elements.push(el);
       else if (el.type === "way" && el.tags)
-        elements.push({ ...el, geometry: geom(el) });
+        elements.push(el.nodes?.some((id) => nos.has(id)) || !el.center ? { ...el, geometry: geom(el) } : el); // com "out center" vem só o meio
       else if (el.type === "relation" && el.tags)
         elements.push({
           ...el,

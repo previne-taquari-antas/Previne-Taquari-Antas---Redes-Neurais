@@ -422,3 +422,13 @@ test("cabeçalho em outras línguas, codificação antiga, coordenada do Google 
   for (const t of [JSON.stringify({ success: true, data: m }), JSON.stringify([m]), [1, 2].map(() => JSON.stringify({ nome: "A", lat: Y, lon: X, capacidade: 30 })).join("\n")]) A.deepEqual((await abre(t, "a.json"))[0], certo[0]);
   await A.rejects(abre('{"error":{"code":400}}', "a.json"), /aviso de erro do servidor/); await A.rejects(abre('{"geometryType":"esriGeometryPoint","features":[]}', "a.json"), /Camada vazia/);
 });
+
+test("linha sem coordenada na planilha em UTM, capacidade de outra coluna menor que a ocupação, prédio só com o meio e item sem desenho", async () => {
+  const abre = (t, nome = "a.csv", kind = "destinations") => O.leArquivo(new File([t], nome), kind, { E, caixa: [X - 0.03, Y - 0.03, X + 0.04, Y + 0.04] });
+  for (const c of ["X;Y", "Longitude;Latitude"]) { const r = await abre(`nome;${c}\nA;406910.79;6740665.00\nB;0;0\n`); A.deepEqual([r.data.features.length, r.semCoordenada], [1, 1], c); perto(r.data.features[0].geometry.coordinates, [X, Y], 0.05); }
+  await A.rejects(abre(`nome;latitude;longitude;capacidade_total;ocupacao\nA;${Y};${X};50;60`), /Capacidade\/ocupação inválida/);
+  const meio = (o) => ({ type: "way", id: 9, tags: { building: "yes" }, center: { lat: Y, lon: X }, ...o });
+  for (const el of [meio(), meio({ nodes: [1, 2, 3, 1] })]) A.deepEqual((await abre(JSON.stringify({ elements: [el] }), "a.json", "buildings")).data.features[0].geometry, { type: "Point", coordinates: [X, Y] });
+  const r = await abre(JSON.stringify([{ nome: "A", lat: Y, lon: X, capacidade: "1.200", geo_shape: { type: "Point", coordinates: [X, Y] } }, { nome: "B", lat: Y, lon: X + 0.001, geo_shape: null }]), "a.json");
+  A.deepEqual(r.data.features.map((f) => [f.properties.nome, f.properties.capacidade, ...f.geometry.coordinates]), [["A", "1200", X, Y], ["B", undefined, X + 0.001, Y]]);
+});

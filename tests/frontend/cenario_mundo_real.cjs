@@ -294,6 +294,13 @@ async function validaSantaTereza(p, reg, estado) {
     try {
       await p.goto(base);
       await p.waitForTimeout(1500);
+      // um arquivo da CDN que não veio: a página oferece tentar de novo, e o teste faz o que a pessoa faria
+      for (let k = 0; k < 3 && (await p.locator("#retryStartup").count()); k++) {
+        await p.waitForTimeout(5000);
+        reg.erros.length = 0; // os da carga que falhou
+        await Promise.all([p.waitForEvent("load"), p.click("#retryStartup")]);
+        await p.waitForTimeout(1500);
+      }
       // as etapas detalhadas ficam em "Opções avançadas"
       await p.evaluate(() =>
         document
