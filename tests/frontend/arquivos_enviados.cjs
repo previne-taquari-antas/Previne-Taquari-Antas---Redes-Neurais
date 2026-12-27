@@ -165,6 +165,11 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   // contorno das quadras no lugar do eixo das ruas: a página avisa antes do cálculo
   await envia('aoi','area.kml',kml(marca('Área',poli(rect(X-.001,Y-.001,X+.011,Y+.011)[0]))));
   A.match(await envia('roads','faces.geojson',JSON.stringify(fc(Array.from({length:16},(_,i)=>f('LineString',rect(X+(i%4)*.0012,Y+(i>>2)*.0012,X+(i%4)*.0012+.001,Y+(i>>2)*.0012+.001)[0]))))),/não se ligam umas às outras: são 16 pedaços/);
+  // a primeira CDN fora do ar: as bibliotecas vêm da segunda, na mesma versão; as duas fora, a página avisa e oferece tentar de novo
+  for(const reserva of [true,false]){const r=await b.newPage(),pedidos=[],falhas=[];r.on('pageerror',e=>falhas.push(e.message));await r.route('https://cdn.jsdelivr.net/**',x=>{pedidos.push(x.request().url().split('/npm/')[1]);return x.abort();});await r.route('https://tile.openstreetmap.org/**',x=>x.abort());
+   await r.route('https://unpkg.com/**',x=>{const n=x.request().url().replace('https://unpkg.com/','');A(/\/images\//.test(n)||pedidos.includes(n),n);return reserva?x.fulfill({path:path.join(__dirname,'node_modules',n.replace(/@[^/]+/,''))}):x.abort();});
+   await r.goto('http://127.0.0.1:'+server.address().port+'/cenario_municipal.html');A.equal(await r.evaluate(()=>!!(window.L&&L.Control.Draw&&window.shp&&window.GeoTIFF)),reserva);A.equal(await r.locator('#retryStartup').count(),reserva?0:1);
+   if(reserva)A.equal(await r.evaluate(()=>getComputedStyle(document.querySelector('.leaflet-pane')).position),'absolute');A.deepEqual(falhas,[]);await r.close();}
   // nomes de duas letras existem: 東京 (Tóquio), Ba (Fiji)
   let pedido='';await p.route(/nominatim|photon/,r=>{pedido=decodeURIComponent(r.request().url());return r.fulfill({json:[]});});await p.fill('#placeQuery','東京');await p.click('#placeSearch');await p.waitForFunction(()=>/Nenhum lugar/.test(document.getElementById('status').innerText));A.match(pedido,/東京/);
   A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));A.deepEqual(erros,[]);console.log('arquivos_enviados: OK');
