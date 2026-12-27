@@ -1078,6 +1078,9 @@
     if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
     if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
     if (lido.utm) saida.push(`Planilha em UTM: lida no fuso ${lido.utm.fuso} ${lido.utm.sul ? "Sul" : "Norte"}. Confira os pontos no mapa: se ela usa uma referência antiga, como SAD 69, eles ficam dezenas de metros fora do lugar.`);
+    if (lido.desenho?.fuso) saida.push(`Desenho de CAD em UTM: lido no fuso ${lido.desenho.fuso} ${lido.desenho.sul ? "Sul" : "Norte"}. Confira no mapa: se ele usa uma referência antiga, como SAD 69, fica dezenas de metros fora do lugar.`);
+    if (lido.desenho?.epsg) saida.push(`Desenho de CAD lido na referência nacional EPSG:${lido.desenho.epsg}. Confira no mapa se ele ficou no lugar certo.`);
+    if (lido.desenho?.abertas) saida.push(itens(lido.desenho.abertas, "linha que não fecha uma área ficou de fora.", "linhas que não fecham uma área ficaram de fora."));
     if (lido.colunas?.nome) saida.push(`Nome lido da coluna “${lido.colunas.nome}”.`);
     if (lido.colunas?.capacidade) saida.push(`Capacidade lida da coluna “${lido.colunas.capacidade}”.`);
     if (lido.semCoordenada) saida.push(itens(lido.semCoordenada, "linha sem coordenada ficou de fora.", "linhas sem coordenada ficaram de fora."));
@@ -3073,7 +3076,9 @@
     if (!ref) throw Error("A página não converte a referência de coordenadas deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.");
     // relevo em UTM: o recorte é feito em metros e o resultado, passado para graus no fim
     const noArquivo = caixa => ref.ida ? O.envolve(caixa, ref.ida) : caixa;
-    if (keys.VerticalUnitsGeoKey != null && keys.VerticalUnitsGeoKey !== 9001)
+    // pés viram metros junto com a escala da banda; outra unidade é recusada
+    const cota = O.unidadeDaCota(keys);
+    if (!cota)
       throw Error("O GeoTIFF declara uma unidade vertical diferente de metros. Converta as cotas para metros antes de importar.");
     const directory = im.getFileDirectory();
     // The importer has no band selector. Colour channels/palette indices and
@@ -3110,9 +3115,10 @@
       if (!["number","string"].includes(typeof value) || typeof value === "string" && !value.trim() || !Number.isFinite(Number(value)))
         throw invalidBand();
       return Number(value);
-    }, sampleScale = coefficient("SCALE",1), sampleOffset = coefficient("OFFSET",0),
-      bandUnit = String(band.UNITTYPE || "").trim().toLowerCase();
-    if (bandUnit && !["m","meter","meters","metre","metres"].includes(bandUnit))
+    }, bandUnit = String(band.UNITTYPE || "").trim().toLowerCase(), emMetros = ["m","meter","meters","metre","metres"].includes(bandUnit),
+      unidade = O.peEmMetros(bandUnit) || cota, sampleScale = coefficient("SCALE",1)*unidade, sampleOffset = coefficient("OFFSET",0)*unidade;
+    // as duas declarações do arquivo precisam dizer a mesma coisa
+    if (bandUnit && (emMetros ? cota !== 1 : !O.peEmMetros(bandUnit) || O.cotaEmMetros(keys)))
       throw Error("A unidade vertical declarada na banda do GeoTIFF não é reconhecida como metro. Converta as cotas para metros antes de importar.");
     if (matrix && (matrix[1] !== 0 || matrix[4] !== 0 || !Number.isFinite(matrix[0]) || !matrix[0] ||
       !Number.isFinite(matrix[5]) || !matrix[5] ||
@@ -3167,7 +3173,7 @@
       height = window[3] - window[1],
       nodata = im.getGDALNoData();
     if (width * height > 4000000) {
-      if (!bbox) return { deferred: true, originalWidth: iw, originalHeight: ih,
+      if (!bbox) return { deferred: true, emPes: unidade !== 1, originalWidth: iw, originalHeight: ih,
         bbox: ref.volta ? O.envolve(ib, ref.volta) : ib, rasterCRS: "EPSG:4326", rasterType: "PixelIsArea",
         sourceRasterType: point ? "PixelIsPoint" : "PixelIsArea", resampling: "none" };
       throw Error("O recorte excede 4 milhões de células na resolução original. Selecione uma área de interesse menor, ou prepare um GeoTIFF com resolução explicitamente adequada ao estudo. As cotas não foram reduzidas automaticamente.");
@@ -3221,6 +3227,7 @@
       sourceAxisDirections: { x: flipX ? "west" : "east", y: flipY ? "north" : "south" },
       resampling: ref.ida ? "bilinear" : "none",
       sourceElevationTransform: {scale:sampleScale,offset:sampleOffset,unit:bandUnit || null,appliedToValues:true},
+      emPes: unidade !== 1,
     };
   }
   async function materializePendingTerrain() {
@@ -3269,7 +3276,8 @@
           },
         });
         if (!files.length) throw naoTiff();
-        const le = async (f, ...r) => { const tiff = await abre(f); try { return await readTerrain(tiff, ...r); } finally { await tiff.close(); } };
+        let emPes = files.some(f => f.emPes);
+        const le = async (f, ...r) => { const tiff = await abre(f); try { const t = await readTerrain(tiff, ...r); emPes ||= !!t?.emPes; return t; } finally { await tiff.close(); } };
         let t;
         if (files.length === 1) t = await le(files[0], area, folga);
         else {
@@ -3293,11 +3301,11 @@
         if (state.handConfiguration) state.handDirty = true;
         updateTerrain();
         invalidate();
-        status(t.deferred
+        status((t.deferred
           ? "MDT selecionado sem reduzir a resolução. Defina uma área de interesse e calcule para ler o recorte."
           : t.quadros > 1 ? `Terreno carregado: ${t.quadros} quadros juntos. Revise a área e os parâmetros HAND.`
           : t.sourceFileCRS ? "Terreno carregado e convertido para latitude e longitude. Revise a área e os parâmetros HAND."
-          : "Terreno carregado. Revise a área e os parâmetros HAND.");
+          : "Terreno carregado. Revise a área e os parâmetros HAND.") + (emPes ? " As alturas estavam em pés e foram convertidas para metros." : ""));
       } finally {
         $("terrainFile").disabled = false;
         e.target.value = "";

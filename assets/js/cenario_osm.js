@@ -435,7 +435,7 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
-  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GML, KML ou KMZ (Google Earth), GPX ou planilha (Excel ou CSV) com latitude e longitude.";
+  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GML, KML ou KMZ (Google Earth), GPX, DXF (CAD) ou planilha (Excel ou CSV) com latitude e longitude.";
   // enganos comuns: o projeto do QGIS ou do ArcGIS no lugar do mapa, e formatos que o navegador não abre
   const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(tab|mif|gdb|geoparquet|parquet|mbtiles|pmtiles|e00)$/i,
     ERRO_PROJETO = "O arquivo é o projeto ou o estilo do programa de mapas, que só aponta para a camada. No QGIS, clique na camada com o botão direito, escolha Exportar e envie em GeoPackage ou GeoJSON.",
@@ -483,15 +483,35 @@
   // O .prj que acompanha o relevo, como definição de projeção; "" quando está em graus. Referência antiga (Reino Unido, Holanda,
   // Suíça) vale quando projeção, elipse e datum são os oficiais do país, que a tabela NACIONAIS já traz com a troca de datum.
   const DATUM_DO_PAIS = {27700:/osgb|ordnancesurvey/,28992:/amersfoort/,2056:/ch1903/,21781:/ch1903/,31370:/belge/,5514:/jtsk|hermannskogel|trigonometric/,3003:/montemario|rome/,3004:/montemario|rome/,31287:/mgi|hermannskogel|militar/,2100:/ggrs|greek/,23700:/hungarian|hd72/,3844:/dealul|pulkovo|1970/,2039:/israel/,2326:/hongkong/};
-  function dePRJ(prj) {
+  // Pé internacional (0,3048 m) e pé de agrimensura dos EUA (1200/3937 m): quanto vale em metros; null nas outras unidades.
+  const PES = [.3048,1200/3937], PE_ESCRITO = /^(?:ft|foot|feet|international[ _-]?(?:foot|feet)|(?:us|u\.s\.)[ _-]?(?:survey[ _-]?)?(?:ft|foot|feet)|(?:us[ _-]?)?survey[ _-]?(?:ft|foot|feet)|ft[ _-]?us|foot_us)$/i;
+  const peEmMetros = u => typeof u === "string" ? PE_ESCRITO.test(u.trim()) ? PES[/us|u\.s|survey/i.test(u) ? 1 : 0] : null : u === 9002 ? PES[0] : u === 9003 ? PES[1] : null;
+  const unidadeVertical = prj => { const v = +(/\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*?\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(prj)?.[1] ?? 1); return PES.find(p => Math.abs(p-v) < 5e-8) ?? v; };
+  // Unidade das cotas de um GeoTIFF, em metros: pela chave de unidade ou, quando ela falta, pelo código e pelo nome da referência
+  // de altitude, que é como o GDAL grava. 1 quando o arquivo não diz nada; null quando a unidade não é metro nem pé.
+  const ALTITUDE_PES = {6130:0,6131:0,6132:0,8050:0,8228:0,5702:1,5754:1,6360:1,8052:1,10919:1}, FUNDO = "Este arquivo é de profundidade da água, em que o número cresce para baixo, e não de altitude do terreno. Envie um modelo de altitude.",
+    PROFUNDIDADE = new Set([5336,5612,5614,5706,5715,5734,5739,5789,5831,5861,5862,5863,5864,5865,5866,5867,5873,6357,6358,6359,7976,8051,8053,8358,8378,8897,9287,9288,9672,10150,10151,10349,10364,10370,10371,10372,10373,10374,10375,10376,10377,10378,10379,10547,10548,10549,10550,10551,10552,10649,10650,10678]);
+  function unidadeDaCota(chaves) {
+    const u = chaves.VerticalUnitsGeoKey, c = chaves.VerticalCSTypeGeoKey, nome = String(chaves.VerticalCitationGeoKey || "")+" "+(/\+(.*)/s.exec(String(chaves.GTCitationGeoKey || ""))?.[1] || "");
+    if (PROFUNDIDADE.has(c) || /\bdepth\b/i.test(nome)) throw Error(FUNDO);
+    if (u != null) return u === 9001 ? 1 : peEmMetros(u);
+    if (c in ALTITUDE_PES) return PES[ALTITUDE_PES[c]];
+    return /ft[ _-]?us\b|\bus[ _-]?ft\b|survey (?:foot|feet)/i.test(nome) ? PES[1] : /\b(?:ft|foot|feet)\b/i.test(nome) ? PES[0] : 1;
+  }
+  // o arquivo diz que as cotas são em metros (e não só deixa de dizer): pela unidade ou pelo código da referência de altitude.
+  // De 5001 a 5106 são códigos antigos do GeoTIFF, sem unidade; 32767 é "definida pelo usuário".
+  const cotaEmMetros = ({VerticalUnitsGeoKey:u,VerticalCSTypeGeoKey:c}) => u != null ? u === 9001 : c > 1024 && c < 32767 && !(c > 5000 && c < 5200) && !(c in ALTITUDE_PES);
+  // comPes: quem chama converte as cotas em pés; os outros continuam recusando
+  function dePRJ(prj, comPes = false) {
     const RUIM = "A página não reconhece a referência do arquivo .prj deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.";
     const datum = () => { try { return shapeDatum(prj); } catch (_) { throw Error(RUIM); } }, nome = /\bPROJECTION\s*\[\s*"([^"]+)"/i.exec(prj)?.[1]?.toLowerCase(),
       perto = (a,b,d) => Math.abs((a || 0)-(b || 0)) < d, unidade = t => /\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(t)?.[1], troca = /TOWGS84\s*\[([^\]]*)\]/i.exec(prj)?.[1].replace(/\s/g,""),
       greenwich = !+(/\bPRIMEM\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(prj)?.[1] || 0), altura = /\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i.exec(prj)?.[0];
-    if (altura && !perto(unidade(altura) ?? 1,1,1e-9)) throw Error("O .prj deste relevo diz que as cotas não estão em metros. Converta as cotas para metros antes de importar.");
+    if (altura && /AXIS\s*\[[^\]]*\bDOWN\b|"Direction"\s*,\s*-1/i.test(altura)) throw Error(FUNDO);
+    if (altura && !perto(unidade(altura) ?? 1,1,1e-9) && !(comPes && PES.includes(unidadeVertical(prj)))) throw Error("O .prj deste relevo diz que as cotas não estão em metros. Converta as cotas para metros antes de importar.");
     if (!nome) { 
       // em graus, só o que já é WGS84 na prática: a página não desloca datum antigo nem conta de outro meridiano
-      if (!/^\s*GEOG(CS|CRS)\b/i.test(prj) || !greenwich || !perto(unidade(prj),Math.PI/180,1e-6)) throw Error(RUIM);
+      if (!/^\s*(?:COMPD_CS\s*\[\s*"[^"]*"\s*,\s*)?GEOG(CS|CRS)\b/i.test(prj) || !greenwich || !perto(unidade(prj),Math.PI/180,1e-6)) throw Error(RUIM);
       datum(); if (troca?.split(",").some(x => +x)) throw Error(RUIM); return ""; }
     const v = {}, chave = {latitude_of_origin:"lat_0",latitude_of_center:"lat_0",central_meridian:"lon_0",longitude_of_center:"lon_0",longitude_of_origin:"lon_0",standard_parallel_1:"lat_1",standard_parallel_2:"lat_2",scale_factor:"k",false_easting:"x_0",false_northing:"y_0"};
     for (const m of prj.matchAll(/\bPARAMETER\s*\[\s*"([^"]+)"\s*,\s*([-+.\deE]+)/gi)) { const k = chave[m[1].toLowerCase()]; if (k) v[k] = +m[2]; }
@@ -635,6 +655,8 @@
     2039:"tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 +towgs84=23.772,17.49,17.859,-0.3132,-1.85274,1.67299,-5.4262", // Israel
     2193:"tmerc +lat_0=0 +lon_0=173 +k=0.9996 +x_0=1600000 +y_0=10000000 +ellps=GRS80", // Nova Zelândia
     5880:"poly +lat_0=0 +lon_0=-54 +x_0=5000000 +y_0=10000000 +ellps=GRS80", // Brasil, policônica
+    10665:"tmerc +lat_0=0 +lon_0=-51 +k=0.999995 +x_0=300000 +y_0=5000000 +ellps=GRS80", // Porto Alegre (TM-POA)
+    10773:"tmerc +lat_0=-21.2 +lon_0=-47.7833333333333 +k=1.000092 +x_0=15000 +y_0=25000 +ellps=GRS80", // Ribeirão Preto
     9377:"tmerc +lat_0=4 +lon_0=-73 +k=0.9992 +x_0=5000000 +y_0=2000000 +ellps=GRS80", // Colômbia
     6372:"lcc +lat_0=12 +lon_0=-102 +lat_1=17.5 +lat_2=29.5 +x_0=2500000 +y_0=0 +ellps=GRS80", // México
     3347:"lcc +lat_0=63.390675 +lon_0=-91.8666666666667 +lat_1=49 +lat_2=77 +x_0=6200000 +y_0=3000000 +ellps=GRS80", // Canadá
@@ -1023,18 +1045,70 @@
   }
   const CSV_CAMPOS = {nome:"nome",name:"nome",nombre:"nome",capacidade:"capacidade",capacity:"capacidade",capacidad:"capacidade",
     ocupacao:"ocupacao",occupancy:"ocupacao",ocupacion:"ocupacao",pessoas:"pessoas",people:"pessoas",personas:"pessoas"};
+  // Lista colada do Google Maps ou do GPS, sem linha de títulos: acha o par de colunas que são coordenadas. A ordem (latitude ou
+  // longitude primeiro) é a que põe os pontos na área marcada. Devolve cabeçalho e linhas, ou null se não for uma lista assim.
+  function semTitulos(t, caixa) {
+    const brutas = t.split(/\r\n|\n|\r/).filter(l => l.trim()); if (!brutas.length || brutas.length > 2e5) return null;
+    const quase = (n,total) => n > 0 && n >= total*.8, dentro = p => p && p[0] >= caixa[0] && p[0] <= caixa[2] && p[1] >= caixa[1] && p[1] <= caixa[3], decimal = v => /[.,°º:]\d|\d\s*[°º]/.test(v);
+    const jeitos = [brutas.map(l => { const p = parLatLon(l); return p ? [String(p[1]),String(p[0])] : [l]; }),...[";","\t","|",","].filter(s => t.includes(s)).map(s => linhasCSV(t,s)),brutas.map(l => l.trim().split(/\s+/)),
+      // "Escola;-29.46, -51.96": as duas coordenadas numa coluna só
+      ...[";","\t","|",","].filter(s => t.includes(s)).map(s => linhasCSV(t,s).map(l => l.flatMap(v => { const p = parLatLon(v); return p ? [String(p[1]),String(p[0])] : [v]; })))];
+    let fora = false;
+    for (const linhas of jeitos) {
+      const largura = Math.min(40,linhas.reduce((n,l) => Math.max(n,l.length),0));
+      for (let i=0;i+1<largura;i++) {
+        // a primeira linha pode ser um título que a página não conhece ("Ponto;Coord 1;Coord 2")
+        const graus = l => { const a = grau(l[i]), b = grau(l[i+1]); return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 180 && Math.abs(b) <= 180 && decimal(l[i]) && decimal(l[i+1]) ? [a,b] : null; },
+          emMetros = l => { const a = metros(l[i]), b = metros(l[i+1]); return Math.abs(a) > 1000 && Math.abs(b) > 1000 ? [a,b] : null; };
+        for (const le of [graus,emMetros]) {
+          const p = linhas.map(le), corpo = p[0] ? linhas : linhas.slice(1), n = p.filter(Boolean).length; if (!quase(n,corpo.length)) continue;
+          if (!caixa && !p[0]) return null; // há título, mas a página não conhece: o recado geral explica
+          if (!caixa) throw Error("A lista de coordenadas não tem títulos nas colunas. Marque primeiro a área de interesse, para a página saber qual é a latitude, ou escreva latitude e longitude na primeira linha.");
+          let ordem = null, utm = null;
+          if (le === graus) { const a = p.filter(q => q && dentro([q[1],q[0]])).length, b = p.filter(q => q && dentro(q)).length; if (a || b) ordem = a >= b ? ["latitude","longitude"] : ["longitude","latitude"]; }
+          else for (const o of [["utm_e","utm_n"],["utm_n","utm_e"]]) { const cab = []; cab[i] = o[0]; cab[i+1] = o[1]; let x = null; try { x = leitorXY(Array.from(cab,c => c || ""),corpo,caixa); } catch (_) { /* não cai na área nesta ordem */ } if (x?.utm && (!utm || corpo.filter(l => dentro(x.le(l))).length > utm)) { ordem = o; utm = corpo.filter(l => dentro(x.le(l))).length; } }
+          if (!ordem) { fora ||= le === graus; continue; } // outra coluna com vírgula, como a altitude, pode vir antes
+          // o primeiro texto com letras vira o nome
+          const cab = Array.from({length:largura},(_,c) => p[0] ? "" : String(linhas[0][c] ?? "").trim()), letras = c => corpo.filter(l => /\p{L}{2}/u.test(l[c] ?? "")).length > corpo.length/2;
+          cab[i] = ordem[0]; cab[i+1] = ordem[1];
+          if (p[0]) { const nome = cab.findIndex((_,c) => c !== i && c !== i+1 && letras(c)); cab.forEach((v,c) => { if (!v) cab[c] = c === nome ? "nome" : "coluna_"+(c+1); }); }
+          return {cab,linhas:corpo};
+        }
+      }
+    }
+    if (fora) throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
+    return null;
+  }
+  // Graus, minutos e segundos em colunas separadas viram uma coluna só. Sem sinal nem N/S/L/O, vale o lado em que está a área marcada.
+  function juntaGMS(cab, linhas, caixa) {
+    const parte = (eixo,p) => cab.findIndex(c => new RegExp(`^(?:${eixo})_?(?:${p})$|^(?:${p})_?(?:de_|da_)?(?:${eixo})$`).test(c)), LA = "lat|latitude|latitud", LO = "lon|long|lng|longitude|longitud",
+      cols = [LA,LO].map(e => [parte(e,"g|gr|grau|graus|grados?|d|deg|degs?|degrees?"),parte(e,"m|min|mins|minutos?|minutes?"),parte(e,"s|seg|segs|sec|secs|segundos?|seconds?"),parte(e,"h|hem|hemisferio|hemisphere|dir|direcao|sentido|ref|sinal")]);
+    if (cols.some(c => c[0] < 0 || c[1] < 0)) return [cab,linhas];
+    const num = v => Math.abs(Number(String(v ?? "").trim().replace(",","."))), lado = (l,[g,,,h]) => /^\s*-/.test(l[g] ?? "") ? -1 : h >= 0 && /^\s*[NSLEOW]/i.test(l[h] ?? "") ? /^\s*[SOW]/i.test(l[h]) ? -1 : 1 : 0;
+    const semLado = cols.map(c => !linhas.some(l => lado(l,c))), comMenos = cols.map(c => linhas.some(l => /^\s*-/.test(l[c[0]] ?? "")));
+    // linha sem lado escrito: o que cai na área marcada. Numa coluna que usa o sinal de menos, número sem sinal é positivo. Sem área nem sinal, a linha fica sem coordenada
+    const falta = (g,k) => { const cai = v => caixa && v >= caixa[k ? 0 : 1] && v <= caixa[k ? 2 : 3], mais = cai(g), menos = cai(-g); return mais !== menos ? mais ? 1 : -1 : comMenos[k] ? 1 : caixa ? Math.sign(k ? caixa[0]+caixa[2] : caixa[1]+caixa[3]) || 1 : NaN; };
+    if (semLado.some(Boolean) && !caixa) throw Error("As coordenadas em graus, minutos e segundos não dizem se são Norte ou Sul, Leste ou Oeste. Marque primeiro a área de interesse, ou escreva os graus com sinal de menos.");
+    const valor = (l,k) => { const c = cols[k], [g,m,s] = c.slice(0,3).map(i => i < 0 || !String(l[i] ?? "").trim() ? 0 : num(l[i])); return !String(l[c[0]] ?? "").trim() || !(m < 60 && s < 60) || !Number.isFinite(g) ? "" : String((lado(l,c) || falta(g+m/60+s/3600,k))*(g+m/60+s/3600)); },
+      usadas = new Set(cols.flat());
+    return [[...cab.filter((_,i) => !usadas.has(i)),"latitude","longitude"],linhas.map(l => [...cab.flatMap((_,i) => usadas.has(i) ? [] : [l[i]]),valor(l,0),valor(l,1)])];
+  }
+  const temGMS = cabeca => juntaGMS(cabeca.map(coluna),[],[0,0,1,1])[0].length !== cabeca.length;
+  // o N e o E de "65;42;11;N;11;52;32;E" são lados, e não os títulos Norte e Este: linha com mais números que textos não é cabeçalho
+  const deDados = l => l.filter(v => /^\s*"?[-+]?\d+([.,]\d+)?"?\s*$/.test(v)).length > l.length/2;
   function deCSV(texto, caixa) {
     let t = texto.replace(/^\uFEFF/,"").replace(/^sep=.\r?\n/i,"");
     const separa = l => [";","\t",",","|"].map(s => [l.split(s).length,s]).sort((a,b) => b[0]-a[0])[0], cabeDe = l => l.split(separa(l)[1]).map(c => coluna(c.replace(/"/g,"")));
     // relatório com título antes do cabeçalho: começa na primeira linha que tem as colunas de coordenada
     for (let i=0,de=0;i<30 && de<t.length;i++) {
       const fim = de+(t.slice(de,de+20000)+"\n").search(/[\r\n]/), l = t.slice(de,fim);
-      if ((!i || separa(l)[0] > 1) && temCoordenada(cabeDe(l))) { t = t.slice(de); break; }
+      if ((!i || separa(l)[0] > 1) && temCoordenada(cabeDe(l)) && !(i && deDados(l.split(separa(l)[1])))) { t = t.slice(de); break; }
       de = fim+1;
     }
     const linhas = linhasCSV(t,separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1]), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
     // cortado no meio: aspas que não fecham ou última linha sem fim e com menos colunas que todas as outras
     if (linhas.aberta || linhas.length > 1 && !/[\r\n]$/.test(t.slice(-2)) && ultima.length < cabeca.length && linhas.slice(0,-1).every(l => l.length >= cabeca.length)) throw Error(DANIFICADO);
+    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const x = semTitulos(t,caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     return deLinhas(cabeca,linhas,caixa);
   }
   // latitude, lat, NU_LATITUDE, "Latitude (graus)", lat_dec... O nome exato vale mais; nome parecido, só quando não deixa dúvida.
@@ -1092,7 +1166,8 @@
     return /^\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g,"") : /^\d+[.,]0+$/.test(t) ? t.replace(/[.,].*/,"") : /^\d+$/.test(t) ? t : /^(-+|–|—|n\/?a|n\/?d|s\/?i)$/i.test(t) ? "" : v;
   }
   function deLinhas(cabeca, linhas, caixa) {
-    const cab = cabeca.map(coluna), [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1;
+    let cab = cabeca.map(coluna); if (!temCoordenada(cab)) [cab,linhas] = juntaGMS(cab,linhas,caixa);
+    const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1;
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
@@ -1229,7 +1304,7 @@
       const nome = base(i.nome); let f = i.arquivo, q = null, adivinhada = null;
       if (i.tipo === "hgt") { const c = cantoHGT(nome); if (c) q = [c[0],c[1],c[0]+1,c[1]+1]; if (usa.length > 1 && q && !toca(q,caixa)) continue; f = new File([deHGT(await i.le(),nome,caixa,escreve)],nome); }
       else if (i.tipo === "txt") {
-        const prj = prjs.get(tronco(nome)) ?? (prjs.size === 1 ? [...prjs.values()][0] : null), ref = prj == null ? null : dePRJ(prj);
+        const prj = prjs.get(tronco(nome)) ?? (prjs.size === 1 ? [...prjs.values()][0] : null), ref = prj == null ? null : dePRJ(prj,true), pes = prj == null ? 1 : unidadeVertical(prj);
         // num ZIP com o país inteiro, o cabeçalho já diz se o quadro interessa
         if (usa.length > 1 && i.comeco && ref != null) { const c = cabecaESRI(new TextDecoder().decode(await i.comeco())); if (c && !toca(ref ? envolve(c,projeta(ref).volta) : c,caixa)) continue; }
         const g = gradeDeTexto(await i.le());
@@ -1245,7 +1320,8 @@
         q = d ? envolve(g.bbox,projeta(d).volta) : g.bbox; if (usa.length > 1 && !toca(q,caixa)) continue;
         const corte = caixa ? recortaGrade(g,d ? envolve(caixa,projeta(d).ida) : caixa) : g;
         if (corte.width*corte.height > 1.6e7) throw Error("O relevo tem células demais para o navegador. No QGIS, recorte a sua região e envie o arquivo menor.");
-        f = new File([escreve({...corte,...(d ? {definicao:d} : {})})],nome);
+        if (pes !== 1) corte.values = corte.values.map(v => v*pes);
+        f = new File([escreve({...corte,...(d ? {definicao:d} : {})})],nome); f.emPes = pes !== 1;
       } else { f ||= new File([await i.le()],nome); if (usa.length > 1) { q = quadro && await quadro(f); if (!q || !toca(q,caixa)) continue; } }
       if (area && q && toca(q,area)) cobre = true;
       saida.push(f); if (adivinhada) achadas.set(f,adivinhada);
@@ -1445,10 +1521,12 @@
         return linha;
       }));
     }
-    for (const linhas of abas) {
-      const i = linhas.slice(0,30).findIndex(l => temCoordenada(l.map(coluna)));
+    for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) for (const linhas of abas) {
+      const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l)));
       if (i >= 0) return deLinhas(linhas[i],linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")),caixa);
     }
+    // sem título nenhum: a mesma procura das listas de texto
+    for (const linhas of abas) { const x = semTitulos(linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"),caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes no cabeçalho.");
   }
   // Cadastro de endereços do Censo (CNEFE, do IBGE): cada linha é um endereço, e a espécie diz se é domicílio
@@ -1813,6 +1891,192 @@
     return ficam.length ? ficam : todas;
   }
   const soNomes = (escolhidas, todas) => todas.length > 1 ? {lidas:escolhidas.map(c => c.nome),deixadas:todas.filter(c => !escolhidas.includes(c)).map(c => c.nome)} : null;
+  // Desenho de CAD em texto (DXF). Linhas, polilinhas, arcos, círculos, elipses, curvas e blocos viram linhas e áreas, por camada.
+  // O DXF não diz a referência: entre graus, UTM e as nacionais, vale a que põe o desenho em cima da área marcada.
+  const DXF_CAMADA = {roads:[/eixo|centerline|centreline|(^|_)(cntr|cntrline|eje|ejes)(_|$)/,/(^|_)(rue|rues|voie|voirie|strasse|weg)/],buildings:[/edif|constru|build|predio|casa|house|bldg|batiment|gebaeude/]},
+    FORA_DO_LUGAR = "O desenho de CAD não cai na área marcada em nenhuma referência conhecida. Confira a área. Se o desenho usa coordenadas próprias, começando em zero, é preciso colocá-lo no lugar certo no programa de CAD ou no QGIS.";
+  function deDXF(bytes, kind, caixa) {
+    if (/^AutoCAD Binary DXF/.test(String.fromCharCode(...bytes.subarray(0,18)))) throw Error("Este DXF é do tipo binário, que a página não lê. No programa de CAD, salve como DXF de texto (ASCII) e envie o arquivo novo.");
+    if (!caixa) throw Error("O desenho de CAD não diz em que referência está. Marque primeiro a área de interesse: com ela, a página descobre.");
+    let t; try { t = new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+    catch (_) { const p = /\$DWGCODEPAGE\s+3\s+ANSI_(125\d|874)\b/i.exec(new TextDecoder("latin1").decode(bytes.subarray(0,60000)))?.[1] || 1252; t = new TextDecoder("windows-"+p).decode(bytes); }
+    const n = t.length; let p = 0, cod = 0, val = "", fim = false;
+    const linha = () => { let q = t.indexOf("\n",p); if (q < 0) q = n; const s = t.slice(p,q > p && t.charCodeAt(q-1) === 13 ? q-1 : q); p = q+1; return s; };
+    // um par código/valor; false no fim do arquivo
+    const par = () => { if (p >= n) return false; const a = linha(); if (p >= n) return false; cod = /^\s*-?\d+\s*$/.test(a) ? +a : NaN; val = linha(); if (Number.isNaN(cod)) throw Error(DANIFICADO); return true; };
+    const nomeDe = s => s.trim().replace(/\\U\+([0-9a-f]{4})/gi,(_,h) => String.fromCharCode(parseInt(h,16)));
+    // lê uma entidade até o próximo código 0, que fica em cod/val para quem chama
+    const entidade = tipo => {
+      const e = {tipo,camada:"0",v:{},curva:[]}; let objeto = false, mais = false;
+      while ((mais = par()) && cod !== 0) {
+        if (cod === 101) objeto = true; // objeto embutido repete os códigos de coordenada
+        if (objeto || cod >= 1000) continue;
+        if (cod === 8) e.camada = nomeDe(val); else if (cod === 2) e.nome ??= nomeDe(val); else if (cod === 1) e.texto = nomeDe(val);
+        else if (cod === 42 && tipo === "LWPOLYLINE") e.curva[(e.v[10]?.length || 1)-1] = +val;
+        else if (cod >= 10 && cod < 80 || cod >= 210 && cod <= 230) (e.v[cod] ??= []).push(+val);
+      }
+      fim = !mais;
+      return e;
+    };
+    // no máximo uma volta; ângulo que não é número (arquivo danificado) não desenha nada
+    const giro = (cx,cy,rx,ry,a,b,eixo = 0) => { let d = b-a; if (!Number.isFinite(d)) return []; if (Math.abs(d) > 2*Math.PI+1e-9) d %= 2*Math.PI; const k = Math.max(2,Math.ceil(Math.abs(d)/(Math.PI/18)-1e-9)), c = Math.cos(eixo), s = Math.sin(eixo), l = []; for (let i=0;i<=k;i++) { const w = a+d*i/k, x = rx*Math.cos(w), y = ry*Math.sin(w); l.push([cx+x*c-y*s,cy+x*s+y*c]); } return l; };
+    // vértices com "bulge": 4 vezes o arco-tangente é o ângulo do arco até o vértice seguinte
+    const comCurvas = (v,curva,fechada) => {
+      const l = [], k = v.length;
+      for (let i=0;i<k;i++) {
+        l.push(v[i]); const b = curva[i], q = v[i+1] || (fechada ? v[0] : null);
+        if (!b || !q) continue;
+        const [x1,y1] = v[i], [x2,y2] = q, h = (1-b*b)/(4*b), cx = (x1+x2)/2-(y2-y1)*h, cy = (y1+y2)/2+(x2-x1)*h, a = Math.atan2(y1-cy,x1-cx), r = Math.hypot(x1-cx,y1-cy);
+        if (Number.isFinite(r)) l.push(...giro(cx,cy,r,r,a,a+4*Math.atan(b)).slice(1,-1));
+      }
+      if (fechada && k > 2) l.push(l[0]);
+      return l;
+    };
+    const spline = e => {
+      const g = e.v[71]?.[0] || 3, nos = e.v[40] || [], w = e.v[41] || [], c = (e.v[10] || []).map((x,i) => { const k = w[i] ?? 1; return [x*k,e.v[20][i]*k,k]; });
+      if (nos.length !== c.length+g+1 || c.length <= g || !(g >= 1 && g <= 25)) return (e.v[11]?.length > 1 ? e.v[11].map((x,i) => [x,e.v[21][i]]) : c.map(q => [q[0]/q[2],q[1]/q[2]]));
+      const a = nos[g], b = nos[c.length], k = Math.min(400,8*(c.length-g)), l = [];
+      for (let i=0;i<=k;i++) {
+        const u = a+(b-a)*i/k; let s = g; while (s < c.length-1 && u >= nos[s+1]) s++;
+        const d = Array.from({length:g+1},(_,j) => c[s-g+j]);
+        for (let r=1;r<=g;r++) for (let j=g;j>=r;j--) { const y = nos[s-g+j], z = nos[s+1+j-r]-y, f = z ? (u-y)/z : 0; d[j] = d[j].map((q,m) => d[j-1][m]*(1-f)+q*f); }
+        l.push([d[g][0]/d[g][2],d[g][1]/d[g][2]]);
+      }
+      return l;
+    };
+    // {c: camada, l: linha, f: fechada} | {c, p: ponto, a: atributos} | {c, b: bloco, ...}
+    const forma = (e,lista) => {
+      const v = e.v, um = (k,d = 0) => v[k]?.[0] ?? d, lado = um(230,1) < 0 ? -1 : 1, junta = (l,f = false) => { if (l.length > 1 && l.every(q => q.every(Number.isFinite))) lista.push({c:e.camada,l:lado < 0 && e.plano ? l.map(q => [-q[0],q[1]]) : l,f}); };
+      if (um(67) === 1 || um(60) === 1) return; // folha de impressão ou invisível
+      const xy = (v[10] || []).map((x,i) => [x,v[20]?.[i]]);
+      if (e.tipo === "LINE") junta([xy[0] || [],[um(11,NaN),um(21,NaN)]]);
+      else if (e.tipo === "LWPOLYLINE" || e.tipo === "POLYLINE") {
+        const m = um(70); if (e.tipo === "POLYLINE" && m & 80) return; // malha 3D
+        const vs = e.vertices || xy; e.plano = !(m & 8 && e.tipo === "POLYLINE");
+        junta(comCurvas(vs,e.curva,!!(m & 1)),!!(m & 1) && vs.length > (e.curva.some(Boolean) ? 1 : 2));
+      } else if (e.tipo === "CIRCLE" || e.tipo === "ARC") {
+        const g = Math.PI/180, a = e.tipo === "ARC" ? um(50)*g : 0; let b = e.tipo === "ARC" ? um(51)*g : 2*Math.PI; if (b <= a) b += 2*Math.PI;
+        e.plano = true; junta(giro(um(10),um(20),um(40),um(40),a,b),e.tipo === "CIRCLE");
+      } else if (e.tipo === "ELLIPSE") {
+        const mx = um(11), my = um(21), r = Math.hypot(mx,my), a = um(41); let b = um(42,2*Math.PI); if (b <= a) b += 2*Math.PI;
+        junta(giro(um(10),um(20),r,r*um(40)*lado,a,b,Math.atan2(my,mx)),b-a > 2*Math.PI-1e-6);
+      } else if (e.tipo === "SPLINE") junta(spline(e),!!(um(70) & 1));
+      else if (e.tipo === "POINT") lista.push({c:e.camada,p:xy[0],a:{}});
+      else if (e.tipo === "TEXT" || e.tipo === "MTEXT") { const nome = (e.texto || "").replace(/\\P/g," ").replace(/\\[A-Za-z][^;\\{}]*;|[{}]/g,"").trim(); if (nome) lista.push({c:e.camada,p:xy[0],a:{nome},t:true}); }
+      else if (e.tipo === "INSERT") lista.push({c:e.camada,b:e.nome,p:xy[0],a:e.atributos || {},s:[um(41,1),um(42,1)],g:um(50)*Math.PI/180,k:[Math.max(1,um(70,1)),Math.max(1,um(71,1))],d:[um(44),um(45)],lado});
+    };
+    const blocos = new Map(), desenho = []; let secao = "", bloco = null, fechou = false;
+    if (!par()) throw Error(DANIFICADO);
+    while (!fim) {
+      if (cod !== 0) { if (!par()) break; continue; }
+      const tipo = val.trim(), e = entidade(tipo);
+      if (tipo === "SECTION") secao = e.nome;
+      else if (tipo === "ENDSEC") { if (secao === "ENTITIES") fechou = true; secao = ""; }
+      else if (tipo === "EOF") break;
+      else if (secao === "BLOCKS" && tipo === "BLOCK") blocos.set(e.nome,bloco = {o:[e.v[10]?.[0] || 0,e.v[20]?.[0] || 0],l:[]});
+      else if (secao === "BLOCKS" && tipo === "ENDBLK") bloco = null;
+      else if (secao === "ENTITIES" || bloco) {
+        if (tipo === "POLYLINE") { e.vertices = []; while (!fim && val.trim() === "VERTEX") { const x = entidade("VERTEX"); if (!((x.v[70]?.[0] || 0) & 16)) { if (x.v[42]?.[0]) e.curva[e.vertices.length] = x.v[42][0]; e.vertices.push([x.v[10]?.[0],x.v[20]?.[0]]); } } }
+        if (tipo === "INSERT") while (!fim && val.trim() === "ATTRIB") { const x = entidade("ATTRIB"); if (x.nome && x.texto) (e.atributos ??= {})[coluna(x.nome)] = x.texto; }
+        forma(e,secao === "ENTITIES" ? desenho : bloco.l);
+      }
+    }
+    if (!fechou) throw Error(DANIFICADO);
+    // abre os blocos no lugar; em ponto de encontro e bloqueio, o símbolo já é o ponto
+    const DEMAIS = "O desenho de CAD tem itens demais para o navegador. Salve em outro arquivo só a camada que interessa e envie de novo."; let voltas = 0;
+    const itens = [], soPonto = kind === "destinations" || kind === "blocks", simbolo = b => !b.l.some(x => x.b !== undefined || x.p && !x.t);
+    (function abre(lista,f,camada,attrs,nivel) {
+      for (const x of lista) {
+        if (itens.length > 1e6) throw Error(DEMAIS);
+        const c = x.c === "0" && camada ? camada : x.c;
+        if (x.l) { itens.push({c,l:f ? x.l.map(f) : x.l,f:x.f,a:attrs}); continue; }
+        if (!x.p?.every(Number.isFinite)) continue;
+        const b = x.b !== undefined && blocos.get(x.b);
+        if (x.b === undefined) { itens.push({c,p:f ? f([x.lado < 0 ? -x.p[0] : x.p[0],x.p[1]]) : [x.lado < 0 ? -x.p[0] : x.p[0],x.p[1]],a:{...attrs,...x.a},t:x.t}); continue; }
+        const marca = soPonto && (!b || simbolo(b)), o = b ? b.o : [0,0];
+        if (!marca && !b?.l.length || nivel > 8) continue;
+        const co = Math.cos(x.g), se = Math.sin(x.g);
+        for (let i=0;i<x.k[0];i++) for (let j=0;j<x.k[1];j++) {
+          if (++voltas > 2e6) throw Error(DEMAIS);
+          const m = q => { const u = (q[0]-o[0])*x.s[0]+i*x.d[0], v = (q[1]-o[1])*x.s[1]+j*x.d[1], r = [(x.p[0]+u*co-v*se)*x.lado,x.p[1]+u*se+v*co]; return f ? f(r) : r; };
+          if (marca) itens.push({c,p:m(o),a:{...attrs,...x.a}}); else abre(b.l,m,c,{...attrs,...x.a},nivel+1);
+        }
+      }
+    })(desenho,null,"",{},0);
+    // área desenhada como linha que volta ao começo também é área
+    const abertas = new Map(), emGraus = q => Math.abs(q[0]) <= 360 && Math.abs(q[1]) <= 360, // um milímetro, também quando o desenho está em graus
+      fechada = x => x.f || x.l.length > 3 && Math.hypot(x.l[0][0]-x.l.at(-1)[0],x.l[0][1]-x.l.at(-1)[1]) < (emGraus(x.l[0]) ? 1e-8 : 1e-3), comPonto = !SO_AREA.has(kind) && kind !== "roads",
+      porCamada = l => [...l.reduce((m,x) => (m.get(x.c)?.push(x) || m.set(x.c,[x]),m),new Map())].map(([nome,itens]) => ({nome,itens})),
+      // casa ou limite feito de linhas soltas: junta as que se tocam ponta com ponta e dão a volta; onde três se encontram, não escolhe
+      junta = ({nome,itens:lista}) => {
+        const soltas = lista.filter(x => x.l && !fechada(x)), nos = new Map(), no = q => { const e = emGraus(q) ? 1e7 : 100; return Math.round(q[0]*e)+" "+Math.round(q[1]*e); }, usada = new Set(), saida = lista.filter(x => !x.l || fechada(x));
+        for (const x of soltas) for (const q of [x.l[0],x.l.at(-1)]) { const k = no(q); if (nos.has(k)) nos.get(k).push(x); else nos.set(k,[x]); }
+        for (const x of soltas) {
+          if (usada.has(x)) continue;
+          const l = [...x.l], fim = no(l[0]), volta = [x]; let atual = x; usada.add(x);
+          for (;;) {
+            const k = no(l.at(-1)), aqui = nos.get(k); if (k === fim && volta.length > 1 || aqui.length !== 2) break;
+            const y = aqui[0] === atual ? aqui[1] : aqui[0]; if (usada.has(y)) break;
+            l.push(...(no(y.l[0]) === k ? y.l : [...y.l].reverse()).slice(1)); usada.add(atual = y); volta.push(y);
+          }
+          if (volta.length > 1 && l.length > 3 && no(l.at(-1)) === fim && nos.get(fim).length === 2) saida.push({...x,l,f:true}); else abertas.set(nome,(abertas.get(nome) || 0)+volta.length);
+        }
+        return saida;
+      },
+      desenhos = kind === "buildings" || SO_AREA.has(kind) ? porCamada(itens.filter(x => x.l || !x.t)).flatMap(junta) : itens,
+      camadas = porCamada(desenhos.filter(x => x.l ? kind === "roads" || kind === "blocks" || fechada(x) : comPonto && !x.t)), textos = comPonto ? porCamada(itens.filter(x => x.t)) : [],
+      outra = c => Object.keys(NOMES_CAMADA).some(k => k !== kind && temNome(c.nome,NOMES_CAMADA[k])), daCamada = c => temNome(c.nome,NOMES_CAMADA[kind] || "$^"),
+      porNome = [...(DXF_CAMADA[kind] || []).map(r => c => r.test(semAcento(c.nome))),daCamada].map(f => camadas.filter(c => f(c) && !temNome(c.nome,NOMES_CAMADA.outras))).find(l => l.length);
+    let ficam = porNome || textos.filter(daCamada); // a palavra escrita no lugar do abrigo, quando não há símbolo
+    if (!ficam.length) {
+      if (!camadas.length) throw Error(`O arquivo não tem ${PEDE[kind] || "desenhos"}, que é o que esta camada usa. Confira a camada escolhida.`);
+      ficam = camadas.length === 1 ? camadas : camadas.filter(c => !outra(c));
+      // muitas camadas e nenhuma com nome conhecido: juntar tudo poria margem, cota e poste como rua ou casa
+      if (ficam.length !== 1) throw Error(`O desenho tem ${camadas.length} camadas, e pelo nome não dá para saber qual é a certa: “${camadas.slice(0,6).map(c => c.nome).join(", ")}${camadas.length > 6 ? "…" : ""}”. No programa de CAD, salve em outro DXF só a camada certa, ou troque o nome dela.`);
+    }
+    // na referência contam pontos ao longo de cada linha e o meio das áreas: a rua pode começar fora da área marcada, e a mancha cobrir a área toda
+    const amostra = x => x.p ? [x.p] : [...[0,.25,.5,.75,1].map(f => { const k = f*(x.l.length-1), i = Math.floor(k), a = x.l[i], b = x.l[i+1] || a; return [a[0]+(b[0]-a[0])*(k-i),a[1]+(b[1]-a[1])*(k-i)]; }),...(fechada(x) ? [x.l.reduce((s,q) => [s[0]+q[0]/x.l.length,s[1]+q[1]/x.l.length],[0,0])] : [])];
+    let usados = ficam.flatMap(c => c.itens); const ref = referenciaDoDesenho(usados.flatMap(amostra),caixa,kind);
+    // casa com contorno e marca dentro dele, ou na quina, é uma casa só; a marca longe de todo contorno é outra casa
+    if (kind === "buildings" && usados.some(x => x.p) && usados.some(x => x.l)) {
+      const passo = 5e-4, grade = new Map(), casa = q => Math.floor(q[0]/passo)+" "+Math.floor(q[1]/passo), grandes = [], aneis = usados.filter(x => x.l).map(x => x.l.map(ref.volta));
+      for (const a of aneis) {
+        const b = a.reduce((s,q) => [Math.min(s[0],q[0]),Math.min(s[1],q[1]),Math.max(s[2],q[0]),Math.max(s[3],q[1])],[Infinity,Infinity,-Infinity,-Infinity]), [x0,y0,x1,y1] = [b[0]-5e-5,b[1]-5e-5,b[2]+5e-5,b[3]+5e-5].map(v => Math.floor(v/passo));
+        if (!((x1-x0+1)*(y1-y0+1) <= 400)) { grandes.push(a); continue; }
+        for (let x=x0;x<=x1;x++) for (let y=y0;y<=y1;y++) { const k = x+" "+y; if (grade.has(k)) grade.get(k).push(a); else grade.set(k,[a]); }
+      }
+      const naCasa = (q,a) => {
+        const cx = Math.cos(q[1]*Math.PI/180)*111320; let dentro = false;
+        for (let i=1;i<a.length;i++) {
+          const x1 = (a[i-1][0]-q[0])*cx, y1 = (a[i-1][1]-q[1])*111320, x2 = (a[i][0]-q[0])*cx, y2 = (a[i][1]-q[1])*111320, dx = x2-x1, dy = y2-y1, f = Math.max(0,Math.min(1,-(x1*dx+y1*dy)/(dx*dx+dy*dy || 1)));
+          if (Math.hypot(x1+dx*f,y1+dy*f) < 3) return true;
+          if (y1 > 0 !== y2 > 0 && x1-y1*dx/dy > 0) dentro = !dentro;
+        }
+        return dentro;
+      };
+      usados = usados.filter(x => { if (x.l) return true; const q = ref.volta(x.p); return ![...(grade.get(casa(q)) || []),...grandes].some(a => naCasa(q,a)); });
+    }
+    return {data:{type:"FeatureCollection",features:usados.flatMap(x => {
+      const l = x.l?.map(ref.volta).filter((q,i,a) => !i || !igual(q,a[i-1])), anel = l && kind !== "roads" && fechada(x);
+      if (l && l.length < (anel ? 4 : 2)) return []; // traço de comprimento zero, comum em CAD
+      if (anel) l[l.length-1] = [...l[0]];
+      return {type:"Feature",properties:{...x.a,camada:x.c},geometry:x.p ? {type:"Point",coordinates:ref.volta(x.p)} : anel ? {type:"Polygon",coordinates:[l]} : {type:"LineString",coordinates:l}};
+    })},camadas:soNomes(ficam,camadas),desenho:{fuso:ref.fuso,sul:ref.sul,epsg:ref.epsg,abertas:ficam.reduce((n,c) => n+(abertas.get(c.nome) || 0),0)}};
+  }
+  // Conta quantos pontos caem na área em cada referência. Duas que dão o mesmo lugar valem como uma; lugares diferentes, não escolhe.
+  function referenciaDoDesenho(pontos, caixa, kind) {
+    const [w,s,e,n] = caixa, z = Math.floor(((w+e)/2+180)/6)+1, dentro = p => p[0] >= w && p[0] <= e && p[1] >= s && p[1] <= n,
+      todas = [{ida:p => p,volta:p => p},...[0,-1,1,-2,2,-3,3].flatMap(d => [false,true].map(sul => { const fuso = (z+d+59)%60+1; return {fuso,sul,ida:paraUTM(fuso,sul),volta:deUTM(fuso,sul)}; })),
+        ...[...Object.keys(NACIONAIS),...[1,2,3,4,5,6,7].map(k => 22180+k)].map(epsg => ({epsg:+epsg,...projeta(defineNacional("EPSG:"+epsg))}))].map(r => ({...r,b:envolve(caixa,r.ida)})).filter(r => r.b.every(Number.isFinite));
+    for (const k of [1,.001,.01]) { // metros; depois milímetros e centímetros
+      const v = todas.map(r => ({r,volta:p => r.volta([p[0]*k,p[1]*k]),q:pontos.filter(p => p[0]*k >= r.b[0] && p[0]*k <= r.b[2] && p[1]*k >= r.b[1] && p[1]*k <= r.b[3])})).filter(x => x.q.length && (x.q = x.q.slice(0,5000).filter(p => dentro(x.volta(p)))).length).sort((a,b) => b.q.length-a.q.length);
+      if (!v.length) continue;
+      const a = v[0].volta(v[0].q[0]), longe = x => { const b = x.volta(v[0].q[0]); return !(Math.hypot((a[0]-b[0])*Math.cos(a[1]*Math.PI/180),a[1]-b[1])*111320 < 300); };
+      if (v.some((x,i) => i && x.q.length > v[0].q.length/2 && longe(x))) throw Error("O desenho de CAD cabe na área marcada em mais de uma referência de coordenadas. No QGIS, exporte a camada em EPSG:4326 e envie o arquivo novo.");
+      return {...v[0].r,volta:v[0].volta};
+    }
+    throw Error(kind === "aoi" ? "O limite desenhado no CAD não cai perto do meio do mapa. Procure o município no mapa e envie o arquivo de novo." : FORA_DO_LUGAR);
+  }
   async function deGeoPackage(bytes, kind, lerShape) {
     try {
       const le = abreSQLite(bytes), geo = new Map([...le("gpkg_geometry_columns")].map(g => [String(g.table_name).toLowerCase(),g])),
@@ -1905,6 +2169,18 @@
     const g = {type:tipo,coordinates:tipo === "Point" ? c[0] : c}, f = porSRID(m[1]);
     return f ? mapeiaGeo(g,f) : g;
   }
+  // Arquivo só com desenhos em WKT, um depois do outro.
+  function deTextoWKT(t) {
+    const fs = []; let i = 0;
+    while (i < t.length) {
+      const m = /[;,\s"]*((?:SRID=\d+;)?\s*[A-Z]+\s*(?:ZM|Z|M)?\s*\()/iy; m.lastIndex = i; const k = m.exec(t);
+      if (!k) { if (/[^;,\s"]/.test(t.slice(i))) throw Error(DANIFICADO); break; }
+      let n = 1, j = m.lastIndex; while (n && j < t.length) { const c = t.charCodeAt(j++); n += c === 40 ? 1 : c === 41 ? -1 : 0; }
+      const geometry = n ? null : deWKT(t.slice(m.lastIndex-k[1].length,j)); if (!geometry) throw Error(DANIFICADO);
+      fs.push({type:"Feature",properties:{},geometry}); i = j;
+    }
+    return {type:"FeatureCollection",features:fs};
+  }
   // TopoJSON (malhas do IBGE) e o JSON dos servidores ArcGIS viram GeoJSON.
   function deTopoJSON(t) {
     const {scale:[kx,ky],translate:[tx0,ty0]} = t.transform || {scale:[1,1],translate:[0,0]},
@@ -1972,9 +2248,10 @@
     let bytes = new Uint8Array(await file.arrayBuffer()); const nome = file.name.toLowerCase().replace(/\.gz$/,"");
     if (!bytes.length) throw Error("O arquivo está vazio.");
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await itemZip(bytes,{sinais:0,metodo:"gzip",ini:0,comp:bytes.length},ZIP_MAX); // .json.gz do cadastro francês
-    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null;
+    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null, desenho = null;
     const soPontos = () => { if (kind !== "destinations" && kind !== "buildings" && kind !== "blocks") throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
     const porNome = (todas) => { const ficam = escolheCamadas(todas,kind); if (ficam.length < todas.length) camadas = soNomes(ficam,todas); return ficam; };
+    const doCAD = b => { const [x,y] = centro || [], d = deDXF(b,kind,kind === "aoi" ? centro && [x-.4,y-.3,x+.4,y+.3] : caixa); camadas = d.camadas; desenho = d.desenho; return d.data; };
     const daTabela = t => { if (!t.data.desenhos) soPontos(); semCoordenada += t.semCoordenada; utm ||= t.utm || null; return t.data; };
     const doOpenStreetMap = x => {
       if (!ETIQUETA[kind]) throw Error("O arquivo .osm serve para as ruas e as edificações. Para esta camada, abra no QGIS e exporte só o que interessa em GeoJSON.");
@@ -2000,6 +2277,7 @@
         if (!x.elements) return x;
         return doOpenStreetMap(x);
       }
+      if (/^\uFEFF?\s*"?(?:SRID=\d+;)?\s*(?:MULTI)?(?:POINT|LINESTRING|POLYGON)\s*(?:ZM|Z|M)?\s*\(/i.test(t)) return deTextoWKT(t.replace(/^\uFEFF/,""));
       return null;
     };
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
@@ -2009,12 +2287,13 @@
         const nome = a.nome.replace(/^.*\//,"").replace(/\.\w+$/,"");
         try {
           if (/\.fgb$/i.test(a.nome)) lidos.push({nome,d:await deFlatGeobuf(a.bytes,lerShape)});
+          else if (/\.dxf$/i.test(a.nome)) lidos.push({nome,d:doCAD(a.bytes)});
           else if (/\.gpkg$/i.test(a.nome)) { const g = await deGeoPackage(a.bytes,kind,lerShape); camadas = g.camadas; lidos.push({nome,d:g.data}); }
           else if (tabelas.test(a.nome)) lidos.push({nome,d:daTabela(a.bytes[0] === 0x50 && a.bytes[1] === 0x4b ? await dePlanilha(a.bytes,caixa) : deCSV(textoDaTabela(a.bytes),caixa))});
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
-      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
+      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg|dxf)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
@@ -2051,7 +2330,8 @@
     } else if (/\.(shp|dbf|shx|prj)$/.test(nome)) throw Error("O Shapefile é formado por vários arquivos. Na janela de escolher arquivo, selecione juntos o .shp, o .dbf e o .prj, ou envie um ZIP com eles.");
     else if (bytes[0] === 0x66 && bytes[1] === 0x67 && bytes[2] === 0x62) data = await deFlatGeobuf(bytes,lerShape);
     else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) ({data,camadas} = await deGeoPackage(bytes,kind,lerShape));
-    else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dxf|dgn)$/.test(nome)) throw Error("Desenho de CAD (DWG, DXF ou DGN): a página não lê este formato. Abra no QGIS, exporte a camada em GeoJSON e envie o arquivo novo.");
+    else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dwg|dgn)$/.test(nome)) throw Error("Desenho de CAD em DWG ou DGN: a página não lê este formato. No programa de CAD, salve como DXF e envie o arquivo novo.");
+    else if (/\.dxf$/.test(nome)) data = doCAD(bytes);
     else if (/\.xls[xm]?$/.test(nome)) throw Error("Planilha do Excel antiga ou com senha: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.");
     else if (/\.pbf$/.test(nome)) throw Error("Recorte do OpenStreetMap em .pbf: a página não lê este formato. Use Baixar ruas e edificações do OpenStreetMap ou, no QGIS, exporte a camada em GeoPackage.");
     else if (PROJETO.test(nome)) throw Error(ERRO_PROJETO);
@@ -2074,7 +2354,7 @@
     }
     const colunas = kind === "destinations" ? doPonto(corte.data.features) : null, c = confere(corte.data,kind,E); // a capacidade lida de outra coluna também é conferida
     if (kind === "roads" || kind === "destinations") semAltura(c.data.features,kind);
-    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
+    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,desenho,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
       soltas:kind === "roads" && E?.graph ? ruasSoltas(caixa ? soDaArea(c.data,kind,caixa,true).data.features : c.data.features,E) : null};
   }
 
@@ -2856,6 +3136,9 @@
     gradeDeTexto,
     dePRJ,
     referenciaPelaArea,
+    peEmMetros,
+    unidadeDaCota,
+    cotaEmMetros,
     arquivosDeRelevo,
     juntaQuadros,
     envolve,
