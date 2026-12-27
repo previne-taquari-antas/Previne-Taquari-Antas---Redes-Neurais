@@ -1317,10 +1317,20 @@
   function withinTimeLimit(seconds, limit) {
     return Number.isFinite(seconds) && (seconds <= limit || seconds - limit <= 1e-7);
   }
+  // Rede em vetores numéricos, na mesma ordem das listas: a busca roda centenas de vezes sobre ela.
+  function compacta(adj) {
+    const inicio = new Int32Array(adj.length + 1); let n = 0;
+    for (let u = 0; u < adj.length; u++) { inicio[u] = n; n += adj[u].length; }
+    inicio[adj.length] = n;
+    const alvo = new Int32Array(n), custo = new Float64Array(n), tempo = new Float64Array(n); n = 0;
+    for (let u = 0; u < adj.length; u++) for (const e of adj[u]) { alvo[n] = e[0]; custo[n] = e[1]; tempo[n++] = e[2]; }
+    return { length: adj.length, inicio, alvo, custo, tempo };
+  }
   let filaV = new Float64Array(4096), filaNo = new Int32Array(4096);
   // t = custo (o tempo, mais caro dentro da mancha); s = tempo real a pé, em segundos.
   // Com fast, a árvore é a do menor tempo real (t continua sendo o custo desse caminho).
-  function shortest(adj, start, fast = false, maxSeconds = Infinity) {
+  function shortest(rede, start, fast = false, maxSeconds = Infinity) {
+    const adj = rede.alvo ? rede : compacta(rede), { inicio, alvo, custo, tempo } = adj;
     // Float64: com Float32 o custo arredondado difere do valor na fila e o nó volta a ser expandido.
     const t = new Float64Array(adj.length).fill(Infinity),
       s = new Float64Array(adj.length).fill(Infinity),
@@ -1362,9 +1372,9 @@
         filaV[i] = lastV; filaNo[i] = lastNo;
       }
       if (v !== key[u]) continue;
-      const tu = t[u], su = s[u], out = adj[u];
-      for (let k = 0; k < out.length; k++) {
-        const e = out[k], n = e[0], tn = tu + e[1], sn = su + e[2];
+      const tu = t[u], su = s[u];
+      for (let k = inicio[u], fim = inicio[u + 1]; k < fim; k++) {
+        const n = alvo[k], tn = tu + custo[k], sn = su + tempo[k];
         if (fast ? sn < s[n] && withinTimeLimit(sn, maxSeconds) : tn < t[n]) {
           t[n] = tn;
           s[n] = sn;
@@ -2037,8 +2047,9 @@
       throw Error("Use até 300 destinos por cenário.");
     // Cada ponto guarda a árvore do caminho de menor custo (mais seco). O tempo do caminho mais
     // rápido só é calculado se faltar atender alguém; a árvore dele, no fim, se alguém usar.
+    const volta = compacta(reverseAdj);
     for (const d of destinations) {
-      d.route = shortest(reverseAdj, d.node);
+      d.route = shortest(volta, d.node);
       d.assigned = [];
       d.used = 0;
     }
@@ -2137,6 +2148,15 @@
       const w=permittedWay(d,b);
       return w && b.people<=d.remaining ? w : null;
     }
+    // Só os segundos de feasible(d,b).sec, sem criar objeto: a escolha gulosa pergunta isso milhões de vezes.
+    function secondsTo(d,b) {
+      if (b.node < 0 || !(b.people <= d.remaining) || (higherGround && d.origin !== "usuario" && !verifiedGain(d,b)) ||
+        (o.enforceCapacity && (d.capacity === null || d.occupancy === null))) return Infinity;
+      const extra = b.d / speed + d.d / speed, dry = d.route.s[b.node] + extra;
+      if (withinTimeLimit(dry, limit)) return dry;
+      const quick = d.quick ? d.quick.s[b.node] + extra : Infinity;
+      return withinTimeLimit(quick, limit) ? quick : Infinity;
+    }
     function verifiedGain(d,b) {
       return b.elevation !== null && d.elevation !== null && d.elevation > b.elevation && d.elevation-b.elevation >= minimumGain;
     }
@@ -2167,16 +2187,19 @@
       take(d);
     }
     function greedy() {
+      // quem um ponto atende só diminui de uma volta para a outra: abaixo do melhor da vez, nem precisa contar de novo
+      const teto = new Map(), porAltura = higherGround && !balanced;
       while (o.mode !== "manual" && pending.size) {
         let best = null,
           score = 0, bestSeconds = Infinity;
         for (const d of destinations) {
-          if (selected.includes(d)) continue;
+          if (selected.includes(d) || best && !porAltura && teto.get(d) < score) continue;
           let s = 0, seconds = 0;
           for (const i of pending) {
-            const w = feasible(d,buildings[i]);
-            if (w) { s += buildings[i].people; seconds += buildings[i].people*w.sec; }
+            const b = buildings[i], sec = secondsTo(d,b);
+            if (sec !== Infinity) { s += b.people; seconds += b.people*sec; }
           }
+          teto.set(d,s);
           if (s > 0 && (!best || (higherGround
             && !balanced ? d.elevation > best.elevation || (d.elevation === best.elevation && s > score)
             : s > score || (balanced && s === score && seconds < bestSeconds)))) {
@@ -2197,7 +2220,7 @@
     // caminho mais rápido, mesmo passando pela mancha.
     if (hasWet && pending.size) {
       for (const d of destinations) {
-        const q = shortest(reverseAdj, d.node, true, limit);
+        const q = shortest(volta, d.node, true, limit);
         d.quick = { s: q.s, t: q.t };
       }
       for (const d of balanced?selected.slice().sort(destinationOrder):selected) take(d);
@@ -2209,21 +2232,23 @@
     if (balanced && o.mode !== "manual" && !o.enforceCapacity && pending.size) {
       const groups=new Map();
       for(const c of automaticNodes){const k=component[c.node];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
+      // os destinos só aumentam: cada lugar é comparado uma vez com cada um
+      const ida=compacta(adj), vistos=new Int32Array(g.nodes.length), ocupados=new Uint8Array(g.nodes.length),
+        livre=c=>{for(;!ocupados[c.node] && vistos[c.node]<destinations.length;vistos[c.node]++)if(sameAutomaticLocation(destinations[vistos[c.node]],c))ocupados[c.node]=1;return !ocupados[c.node];};
       const missing=[...pending].sort(buildingOrder),
         // tempo de cada nó até o candidato mais próximo: quem não alcança nenhum não precisa de busca própria
-        nearest=shortest(reverseAdj,automaticNodes.map(c=>c.node),true,limit).s;
+        nearest=shortest(volta,automaticNodes.map(c=>c.node),true,limit).s;
       for(const i of missing){
         if(!pending.has(i) || destinations.length>=300)continue;
         const b=buildings[i];if(b.node<0 || !withinTimeLimit(nearest[b.node]+b.d/speed,limit+1e-3))continue;
-        const eligible=(groups.get(component[b.node])||[]).filter(c=>(!higherGround || verifiedGain(c,b)) &&
-          !destinations.some(d=>sameAutomaticLocation(d,c)));
+        const eligible=(groups.get(component[b.node])||[]).filter(c=>(!higherGround || verifiedGain(c,b)) && livre(c));
         if(!eligible.length)continue;
-        const fromOrigin=shortest(adj,b.node,true,Math.max(0,limit-b.d/speed));
+        const fromOrigin=shortest(ida,b.node,true,Math.max(0,limit-b.d/speed));
         let best=null,seconds=Infinity;
         for(const c of eligible){const sec=fromOrigin.s[c.node]+b.d/speed;if(withinTimeLimit(sec,limit) && sec<seconds){best=c;seconds=sec;}}
         if(!best)continue;
-        const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(reverseAdj,best.node)};
-        if(hasWet){const q=shortest(reverseAdj,best.node,true,limit);d.quick={s:q.s,t:q.t};}
+        const d={...best,d:0,name:"Ponto sugerido "+(g.nodes.length+best.node+1),kind:"ponto_de_encontro",capacity:null,remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(volta,best.node)};
+        if(hasWet){const q=shortest(volta,best.node,true,limit);d.quick={s:q.s,t:q.t};}
         destinations.push(d);assign(d);
       }
     }
@@ -2298,8 +2323,8 @@
           let k=destinations.findIndex(x=>x.origin==="algoritmo" && x.node===n.node);
           if(k<0) {
             const e={...n,d:0,name:"Ponto sugerido "+(g.nodes.length+n.node+1),kind:"ponto_de_encontro",capacity:null,
-              remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(reverseAdj,n.node)};
-            if(hasWet){const q=shortest(reverseAdj,n.node,true,limit);e.quick={s:q.s,t:q.t};}
+              remaining:Infinity,occupancy:0,origin:"algoritmo",assigned:[],used:0,route:shortest(volta,n.node)};
+            if(hasWet){const q=shortest(volta,n.node,true,limit);e.quick={s:q.s,t:q.t};}
             k=destinations.push(e)-1;
             times[k]=new Float64Array(count);costs[k]=new Float64Array(count);fast[k]=new Uint8Array(count);measure(e,k);
           }
@@ -2329,11 +2354,14 @@
         const owners = new Int32Array(count).fill(-1), seconds = new Float64Array(count).fill(Infinity),
           spent = new Float64Array(count).fill(Infinity);
         let people = 0, total = 0, maximum = 0;
-        for (let r=0;r<count;r++) {
-          for (const c of set) if (costs[c][r] < spent[r] ||
-            (owners[r]>=0 && costs[c][r]===spent[r] && destinationOrder(destinations[c],destinations[owners[r]])<0)) {
-            spent[r]=costs[c][r];seconds[r]=times[c][r];owners[r]=c;
+        for (const c of set) {
+          const cost=costs[c], time=times[c];
+          for (let r=0;r<count;r++) if (cost[r] < spent[r] ||
+            (cost[r]===spent[r] && owners[r]>=0 && destinationOrder(destinations[c],destinations[owners[r]])<0)) {
+            spent[r]=cost[r];seconds[r]=time[r];owners[r]=c;
           }
+        }
+        for (let r=0;r<count;r++) {
           if (owners[r]>=0) { people+=weights[r]; total+=weights[r]*spent[r]; maximum=Math.max(maximum,seconds[r]); }
         }
         return {owners,seconds,spent,people,total,maximum};
@@ -2613,7 +2641,7 @@
       [i,destinations.filter(d => way(d,buildings[i]))]));
     for (const d of selected) {
       if (d.assigned.some((i) => buildings[i].via === "fast"))
-        d.fast = shortest(reverseAdj, d.node, true, limit);
+        d.fast = shortest(volta, d.node, true, limit);
       delete d.quick;
     }
     // Inspect the complete exported route, including both access connectors. Exact
