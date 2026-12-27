@@ -742,7 +742,7 @@
       }
       return l;
     }
-    const junta = partes => partes.reduce((l,p) => { const u = l.at(-1); l.push(...(u && p.length && u[0] === p[0][0] && u[1] === p[0][1] ? p.slice(1) : p)); return l; },[]);
+    const junta = partes => partes.reduce((l,p) => { const u = l.at(-1); for (let i=u && p.length && u[0] === p[0][0] && u[1] === p[0][1] ? 1 : 0;i<p.length;i++) l.push(p[i]); return l; },[]);
     // cada desenho vira uma lista de linhas ou de polígonos, com a altitude quando houver
     function linhas(no) {
       const n = no.localName;
@@ -791,9 +791,9 @@
       anda(no,"");
       let ks = [...grupos.keys()]; // num prédio em 3D, a pegada no chão vem antes do telhado e das paredes
       for (const re of [/foot_?print/i,/GroundSurface/i,/lod0/i]) if (ks.some(k => re.test(k))) { ks = ks.filter(k => re.test(k)); break; }
-      const feitos = ks.map(k => { lidas = new Set(); const l = grupos.get(k).flatMap(desenho); l.refs = lidas; return l; }).filter(l => l.length), usa = ["Polygon","LineString","Point"].map(t => feitos.find(l => l[0].type === t)).find(Boolean);
+      const feitos = ks.map(k => { lidas = new Set(); const l = grupos.get(k).flatMap(desenho); l.refs = lidas; return l; }).filter(l => l.length), type = ["Polygon","LineString","Point"].find(t => feitos.some(l => l.some(g => g.type === t))), usa = feitos.find(l => l.some(g => g.type === type));
       if (!usa) return grupos.size ? [{props,geometry:null}] : [];
-      const type = usa[0].type, mesmos = usa.filter(g => g.type === type);
+      const mesmos = usa.filter(g => g.type === type);
       const geometry = mesmos.length === 1 ? {type,coordinates:mesmos[0].coordinates} : {type:"Multi"+type,coordinates:mesmos.map(g => g.coordinates)};
       return [{props,geometry,refs:usa.refs}];
     }
