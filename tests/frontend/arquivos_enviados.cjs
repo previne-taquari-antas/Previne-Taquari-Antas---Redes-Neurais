@@ -135,6 +135,16 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   await p.click('#reset');A.match(await envia('destinations','P20.xml',gml('<gml:boundedBy><gml:EnvelopeWithTimePeriod srsName="JGD2000 / (B, L)"/></gml:boundedBy><gml:Point gml:id="pt1"><gml:pos>33.55 133.54</gml:pos></gml:Point><a:Abrigo gml:id="s1"><a:position xlink:href="#pt1"/><a:name>避難所</a:name></a:Abrigo>','a:Dataset')),/^Camada importada/);
   {const d=(await guarda()).destinations.features[0];A.deepEqual([d.geometry.coordinates,d.properties.nome],[[133.54,33.55],'避難所']);}
   await p.click('#reset');
+  // referência escrita no próprio ponto, altitude sem aviso, arco de círculo; blocos de prédio sem o prédio inteiro ficam
+  const um=g=>gml(`<wfs:member><a:item><a:geom>${g}</a:geom></a:item></wfs:member>`),urn='srsName="urn:ogc:def:crs:EPSG::';
+  A.match(await envia('destinations','ponto.gml',um(`<gml:MultiPoint><gml:pointMember><gml:Point ${urn}4326"><gml:pos>48.8566 2.3522</gml:pos></gml:Point></gml:pointMember></gml:MultiPoint>`)),/^Camada importada/);
+  A.deepEqual((await guarda()).destinations.features[0].geometry.coordinates,[2.3522,48.8566]);
+  A.match(await envia('roads','tres.gml',um(`<gml:LineString ${urn}4979"><gml:posList>48.8566 2.3522 35 48.8576 2.3532 36</gml:posList></gml:LineString>`)),/^Camada importada/);
+  A.deepEqual((await guarda()).roads.features[0].geometry.coordinates,[[2.3522,48.8566],[2.3532,48.8576]]);
+  A.match(await envia('roads','arco.gml',um(`<gml:Curve srsName="EPSG:4326"><gml:segments><gml:Arc><gml:posList>2 48 2.001 48.001 2.002 48</gml:posList></gml:Arc></gml:segments></gml:Curve>`)),/^Camada importada/);
+  {const l=(await guarda()).roads.features[0].geometry.coordinates;A(l.length>40&&l.every(([x,y])=>Math.abs(Math.hypot(x-2.001,y-48)-.001)<1e-9)&&l.some(c=>Math.abs(c[1]-48.001)<1e-9),'arco '+l.length);}
+  A.match(await envia('roads','curva.gml',um('<gml:Curve srsName="EPSG:4326"><gml:segments><gml:ArcByCenterPoint><gml:pos>2 48</gml:pos></gml:ArcByCenterPoint></gml:segments></gml:Curve>')),/tem curvas \(arcos\)/);
+  A.match(await envia('buildings','blocos.zip',zip([['BuildingPart.geojson',JSON.stringify(fc([f('Polygon',rect(X,Y,X+.0001,Y+.0001))]))],['rivers.geojson',JSON.stringify(fc([f('LineString',[[X,Y],[X+.01,Y]])]))]])),/^Camada importada/);await p.click('#reset');
   for(const [nome,corpo,re] of [['erro.gml','<ServiceExceptionReport><ServiceException>x</ServiceException></ServiceExceptionReport>',/aviso de erro do servidor de mapas/],['vazio.gml',gml(''),/não tem itens com desenho/],['cortado.gml',gml('').slice(0,-9),/está incompleto ou com erro/]])A.match(await envia('flood',nome,corpo),re);
   // FlatGeobuf em UTM
   await p.addScriptTag({path:path.join(__dirname,'node_modules/flatgeobuf/dist/flatgeobuf-geojson.min.js')});

@@ -683,8 +683,8 @@
     const n = String(nome || "").trim(), estrita = /^urn:|\/def\/crs/i.test(n);
     if (/CRS84$/i.test(n)) return {codigo:4326,troca:false};
     if (/JGD ?20|jgd20/.test(n)) return {codigo:4326,troca:/B, ?L|\.bl/i.test(n)};
-    const c = Number(/EPSG[^,]*?[:\/#](\d{4,5})(?:,|$)/i.exec(n)?.[1]), codigo = COM_ALTITUDE[c] || c;
-    return codigo ? {codigo,troca:estrita && (GRAUS_ATUAIS.has(codigo) || NORTE_LESTE.has(codigo) || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
+    const m = /EPSG[^,]*?[:\/#](\d{4,5})([,+&]|$)/i.exec(n), c = Number(m?.[1]), codigo = COM_ALTITUDE[c] || c;
+    return codigo ? {codigo,tres:!!(m[2] || COM_ALTITUDE[c]),troca:estrita && (GRAUS_ATUAIS.has(codigo) || NORTE_LESTE.has(codigo) || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
   }
   function deGML(doc) {
     const raiz = doc.documentElement, filho = (no,...nomes) => [...no.children].filter(x => nomes.includes(x.localName)), doGML = no => /opengis\.net\/gml/.test(no.namespaceURI || "") || no.prefix === "gml";
@@ -702,33 +702,55 @@
       if (caixaDoc === undefined) caixaDoc = [...doc.getElementsByTagNameNS("*","Envelope"),...doc.getElementsByTagNameNS("*","EnvelopeWithTimePeriod")].map(x => x.getAttribute("srsName")).find(Boolean) || null;
       return caixaDoc;
     };
-    const crs = new Map(), refDe = no => { const n = crsDe(no); if (!crs.has(n)) crs.set(n,crsDoGML(n)); return crs.get(n); };
+    let lidas = new Set(); const crs = new Map(), refDe = no => { const n = crsDe(no); if (!crs.has(n)) crs.set(n,crsDoGML(n)); return crs.get(n); };
     function numeros(no) {
-      const pares = [], poe = (l,d) => { for (let i=0;i+d<=l.length;i+=d) pares.push(l.slice(i,i+d)); }, lista = x => x.textContent.trim().split(/\s+/).filter(Boolean).map(Number);
+      const todos = [], lista = x => x.textContent.trim().split(/\s+/).filter(Boolean).map(Number);
       for (const x of no.children) {
-        const n = x.localName;
+        // a referência pode estar no próprio par de coordenadas: a ordem dos eixos sai dali
+        const n = x.localName, pares = [], r = /^(pos|posList|coordinates|coord)$/.test(n) ? refDe(x) : null;
         if (n === "pos") pares.push(lista(x));
         else if (n === "posList") {
           const l = lista(x); let d = 0; for (let y=x; y?.getAttribute && !d; y=y.parentElement) d = Number(y.getAttribute("srsDimension") || 0);
-          if (!d) d = l.length%2 || l.length%3 === 0 && l.length > 5 && l[0] === l.at(-3) && l[1] === l.at(-2) && !(l[0] === l.at(-2) && l[1] === l.at(-1)) ? 3 : 2;
-          poe(l,d);
+          const fecha = k => l.length > 5 && l[0] === l.at(-k) && l[1] === l.at(1-k);
+          if (!d) d = l.length%2 || l.length%3 === 0 && (r?.tres ? fecha(3) || !fecha(2) : fecha(3) && !fecha(2)) ? 3 : 2;
+          for (let i=0;i+d<=l.length;i+=d) pares.push(l.slice(i,i+d));
         } else if (n === "coordinates") {
           const cs = x.getAttribute("cs") || ",", ts = x.getAttribute("ts") || " ", dec = x.getAttribute("decimal") || ".";
           for (const t of x.textContent.trim().split(/\s/.test(ts) ? /\s+/ : ts)) if (t.trim()) pares.push(t.trim().split(/\s/.test(cs) ? /\s+/ : cs).map(v => Number(dec === "." ? v : v.replace(dec,"."))));
         } else if (n === "coord") pares.push(["X","Y"].map(k => Number(filho(x,k)[0]?.textContent ?? NaN)));
         else if (n === "pointProperty" || n === "pointRep") for (const p of dentro(x)) pares.push(...numeros(p));
+        if (pares.length && /^(pos|posList|coordinates|coord)$/.test(n)) lidas.add(r?.codigo);
+        for (const p of pares) todos.push(r?.troca ? [p[1],p[0],...p.slice(2)] : p);
       }
-      return pares;
+      return todos;
+    }
+    // trecho em arco (três pontos por arco) vira linha com um vértice a cada 4 graus; curva de outro tipo a página não refaz
+    function trecho(no) {
+      const n = no.localName, ps = numeros(no);
+      if (/Bulge|CenterPoint|Spline|Bezier|Clothoid|OffsetCurve/.test(n)) throw Error("A camada tem curvas (arcos), que a página não lê. No QGIS, exporte de novo em GeoJSON e envie outra vez.");
+      if (!/^(Arc|ArcString|Circle)$/.test(n) || ps.length < 3) return ps;
+      const l = [ps[0]], volta = 2*Math.PI;
+      for (let i=2;i<ps.length;i+=2) {
+        const [a,b,c] = [ps[i-2],ps[i-1],ps[i]], bx = b[0]-a[0], by = b[1]-a[1], cx = c[0]-a[0], cy = c[1]-a[1], k = 2*(bx*cy-by*cx), inteiro = !cx && !cy;
+        if (!inteiro && Math.abs(k) < 1e-9*(bx*bx+by*by+cx*cx+cy*cy)) { l.push(b,c); continue; }
+        const B = bx*bx+by*by, C = cx*cx+cy*cy, ox = inteiro ? bx/2 : (cy*B-by*C)/k, oy = inteiro ? by/2 : (bx*C-cx*B)/k, R = Math.hypot(ox,oy), ang = p => Math.atan2(p[1]-a[1]-oy,p[0]-a[0]-ox);
+        for (const [p,q] of n === "Circle" ? [[a,b],[b,c],[c,a]] : [[a,b],[b,c]]) {
+          const de = ang(p); let g = ang(q)-de; if (inteiro || k > 0) { while (g <= 0) g += volta; } else while (g >= 0) g -= volta;
+          const passos = Math.ceil(Math.abs(g)/volta*90); for (let j=1;j<passos;j++) l.push([a[0]+ox+R*Math.cos(de+g*j/passos),a[1]+oy+R*Math.sin(de+g*j/passos)]);
+          l.push(q);
+        }
+      }
+      return l;
     }
     const junta = partes => partes.reduce((l,p) => { const u = l.at(-1); l.push(...(u && p.length && u[0] === p[0][0] && u[1] === p[0][1] ? p.slice(1) : p)); return l; },[]);
     // cada desenho vira uma lista de linhas ou de polígonos, com a altitude quando houver
     function linhas(no) {
       const n = no.localName;
-      if (n === "Curve") return [junta(filho(no,"segments").flatMap(s => [...s.children]).map(numeros))];
+      if (n === "Curve") return [junta(filho(no,"segments").flatMap(s => [...s.children]).map(trecho))];
       if (n === "Ring" || n === "CompositeCurve") return [junta(filho(no,"curveMember","curveMembers").flatMap(dentro).flatMap(linhas))];
       if (n === "OrientableCurve") return filho(no,"baseCurve").flatMap(dentro).flatMap(linhas).map(l => no.getAttribute("orientation") === "-" ? [...l].reverse() : l);
       if (n === "MultiCurve" || n === "MultiLineString") return filho(no,"curveMember","curveMembers","lineStringMember").flatMap(dentro).flatMap(linhas);
-      return [numeros(no)];
+      return [trecho(no)];
     }
     function areas(no) {
       const n = no.localName;
@@ -748,8 +770,7 @@
       return filho(no,"pointMember","pointMembers").flatMap(dentro).flatMap(numeros);
     }
     function desenho(no) {
-      const r = refDe(no), g = (type,coordinates) => ({type,coordinates,ref:r});
-      const chao = c => typeof c?.[0] === "number" ? r?.troca ? [c[1],c[0]] : c.slice(0,2) : c.map(chao);
+      const g = (type,coordinates) => ({type,coordinates}), chao = c => typeof c?.[0] === "number" ? c.slice(0,2) : c.map(chao);
       if (no.localName === "MultiGeometry") return filho(no,"geometryMember","geometryMembers").flatMap(dentro).flatMap(desenho);
       if (AREA.test(no.localName)) return areas(no).filter(a => a.length).map(a => g("Polygon",chao(a)));
       if (LINHA.test(no.localName)) return linhas(no).filter(l => l.length).map(l => g("LineString",chao(l)));
@@ -770,11 +791,11 @@
       anda(no,"");
       let ks = [...grupos.keys()]; // num prédio em 3D, a pegada no chão vem antes do telhado e das paredes
       for (const re of [/foot_?print/i,/GroundSurface/i,/lod0/i]) if (ks.some(k => re.test(k))) { ks = ks.filter(k => re.test(k)); break; }
-      const feitos = ks.map(k => grupos.get(k).flatMap(desenho)).filter(l => l.length), usa = ["Polygon","LineString","Point"].map(t => feitos.find(l => l[0].type === t)).find(Boolean);
+      const feitos = ks.map(k => { lidas = new Set(); const l = grupos.get(k).flatMap(desenho); l.refs = lidas; return l; }).filter(l => l.length), usa = ["Polygon","LineString","Point"].map(t => feitos.find(l => l[0].type === t)).find(Boolean);
       if (!usa) return grupos.size ? [{props,geometry:null}] : [];
       const type = usa[0].type, mesmos = usa.filter(g => g.type === type);
       const geometry = mesmos.length === 1 ? {type,coordinates:mesmos[0].coordinates} : {type:"Multi"+type,coordinates:mesmos.map(g => g.coordinates)};
-      return [{props,geometry,ref:mesmos[0].ref}];
+      return [{props,geometry,refs:usa.refs}];
     }
     const camadas = new Map(), poe = no => { for (const x of item(no)) { if (!camadas.has(no.localName)) camadas.set(no.localName,[]); camadas.get(no.localName).push(x); } };
     const colecao = no => /Collection$/.test(no.localName), membro = no => /^(members?|featureMembers?|cityObjectMember)$/.test(no.localName);
@@ -785,10 +806,10 @@
       const desce = no => { if ([...no.children].some(p => !eDesenho(p) && [...p.children].some(eDesenho))) poe(no); else for (const x of no.children) desce(x); };
       desce(raiz);
     }
-    const lidos = [...camadas.values()].flat(), refs = new Map(lidos.filter(x => x.geometry).map(x => [x.ref?.codigo,x.ref]));
+    const lidos = [...camadas.values()].flat(), refs = new Set(lidos.flatMap(x => x.geometry ? [...x.refs] : []));
     if (!lidos.length) throw Error(raiz.getElementsByTagNameNS("http://www.opengis.net/gml","*").length+raiz.getElementsByTagNameNS("http://www.opengis.net/gml/3.2","*").length || /Collection$/.test(raiz.localName) ? "O arquivo GML não tem itens com desenho. Confira no portal se a camada escolhida não veio vazia." : ERRO_FORMATO);
     if (refs.size > 1) throw Error("O arquivo GML mistura referências de coordenadas diferentes. No QGIS, exporte a camada em EPSG:4326 e envie outra vez.");
-    const [codigo] = refs.keys(), pastas = [...camadas].map(([nome,l]) => ({nome,features:l.map(x => ({type:"Feature",properties:x.props,geometry:x.geometry}))}));
+    const [codigo] = refs, pastas = [...camadas].map(([nome,l]) => ({nome,features:l.map(x => ({type:"Feature",properties:x.props,geometry:x.geometry}))}));
     return {type:"FeatureCollection",features:pastas.flatMap(p => p.features),pastas,...(codigo && codigo !== 4326 ? {crs:{type:"name",properties:{name:"EPSG:"+codigo}}} : {})};
   }
   // FlatGeobuf, com o mesmo leitor que a página usa nas edificações por satélite.
@@ -1406,7 +1427,7 @@
   const temNome = (nome,lista) => semAcento(nome).split("_").some(t => new RegExp("^(?:"+lista+")").test(t));
   function escolheCamadas(camadas, kind) {
     // o cadastro INSPIRE traz a casa e, à parte, os blocos dela: contar os dois dobraria as moradias
-    const inteiras = camadas.filter(c => !/(?:building|edific\w*)_?parts?$/.test(semAcento(c.nome))), todas = inteiras.length ? inteiras : camadas,
+    const inteiras = camadas.filter(c => !/(?:building|edific\w*)_?parts?$/.test(semAcento(c.nome))), todas = inteiras.some(c => temNome(c.nome,NOMES_CAMADA.buildings)) ? inteiras : camadas,
       ficam = todas.filter(c => temNome(c.nome,NOMES_CAMADA[kind] || "$^") || !Object.keys(NOMES_CAMADA).some(k => k !== kind && temNome(c.nome,NOMES_CAMADA[k])));
     return ficam.length ? ficam : todas;
   }
