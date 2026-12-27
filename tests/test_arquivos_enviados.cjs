@@ -168,7 +168,7 @@ test("relevo em UTM vira grade em graus no mesmo lugar e com as mesmas cotas", (
     A.ok(tudo.values.some(Number.isNaN)); A.ok(tudo.values.filter(Number.isFinite).length > 0.9 * n * n);
   }
   A.deepEqual(O.referenciaRaster({ GeographicTypeGeoKey: 4674 }), { graus: true });
-  for (const k of [{ ProjectedCSTypeGeoKey: 2154 }, { ProjectedCSTypeGeoKey: 29192 }, { ProjectedCSTypeGeoKey: 32767 }, { GeographicTypeGeoKey: 4618 }, {}]) A.equal(O.referenciaRaster(k), null);
+  for (const k of [{ ProjectedCSTypeGeoKey: 29192 }, { ProjectedCSTypeGeoKey: 32767 }, { GeographicTypeGeoKey: 4618 }, {}]) A.equal(O.referenciaRaster(k), null);
 });
 
 test("sem casa na mancha e com trecho sem avaliação, a página diz quantas avaliou, nas três línguas", () => {
@@ -328,7 +328,7 @@ test("avisos da leitura têm inglês e espanhol", () => {
 test("relevo como os portais entregam: SRTM em .hgt e GeoTIFF dentro de ZIP", async () => {
   const z = require("node:zlib"), n = 1201, hgt = Buffer.alloc(n * n * 2), cota = (r, c) => (r * 7 + c * 3) % 900 - 20;
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) hgt.writeInt16BE(r === 600 && c === 610 ? -32768 : cota(r, c), 2 * (r * n + c));
-  const abre = (b, nome, o = {}) => { let g = null; return O.arquivoDeRelevo(new File([b], nome), { escreve: x => { g = x; return new Uint8Array([0x49, 0x49, 42, 0]); }, ...o }).then(f => ({ f, g })); };
+  const abre = (b, nome, o = {}) => { let g = null; return O.arquivosDeRelevo([new File([b], nome)], { escreve: x => { g = x; return new Uint8Array([0x49, 0x49, 42, 0]); }, ...o }).then(r => ({ f: r[0], g, r })); };
   // inteiro: a amostra fica no canto do grau, então a célula passa meio passo para cada lado
   const t = (await abre(hgt, "S30W052.hgt")).g, d = 1 / 1200;
   A.deepEqual([t.width, t.height], [n, n]); [-52 - d / 2, -30 - d / 2, -51 + d / 2, -29 + d / 2].forEach((x, i) => A.ok(Math.abs(t.bbox[i] - x) < 1e-9, t.bbox + ""));
@@ -336,7 +336,7 @@ test("relevo como os portais entregam: SRTM em .hgt e GeoTIFF dentro de ZIP", as
   // com a área: só o recorte dela, com as mesmas cotas no mesmo lugar, venha solto, em .gz ou em .zip (até com dois quadros)
   const caixa = [-51.5, -29.52, -51.48, -29.49], outro = Buffer.alloc(n * n * 2);
   for (const [b, nome] of [[hgt, "S30W052.hgt"], [z.gzipSync(hgt), "S30W052.hgt.gz"], [zip([["S30W052.hgt", hgt]]), "S30W052.SRTMGL3.hgt.zip"], [zip([["N10E010.hgt", outro], ["pasta/s30w052.hgt", hgt]]), "varios.zip"]]) {
-    const { f, g } = await abre(b, nome, { caixa, cobre: async () => true });
+    const { f, g } = await abre(b, nome, { caixa, area: caixa });
     A.ok(g.width < 40 && g.height < 60, nome); A.match(f.name, /^s30w052\.hgt$/i);
     const c0 = Math.round((g.bbox[0] + 52) / d + .5), r0 = Math.round((-29 - g.bbox[3]) / d + .5);
     for (const [r, c] of [[0, 0], [3, 7], [g.height - 1, g.width - 1]]) A.equal(g.values[r * g.width + c], cota(r + r0, c + c0), nome);
@@ -346,14 +346,89 @@ test("relevo como os portais entregam: SRTM em .hgt e GeoTIFF dentro de ZIP", as
   A.equal(await byte((await abre(tif(1), "a.tif")).f), 1); A.equal(await byte((await abre(zip([["29S525ZN.tif", tif(2)], ["leia.txt", "x"]]), "29S525ZN.zip")).f), 2); A.equal(await byte((await abre(z.gzipSync(tif(3)), "a.tif.gz")).f), 3);
   // máscara e contagem não são cota; entre vários quadros entra o que cobre a área
   A.equal(await byte((await abre(zip([["AW3D30_MSK.tif", tif(4)], ["AW3D30_STK.tif", tif(5)], ["AW3D30_DSM.tif", tif(6)]]), "alos.zip")).f), 6);
-  const dois = zip([["a.tif", tif(7)], ["b.tif", tif(8)]]), cobre = (k) => async (f) => await byte(f) === k;
-  A.equal(await byte((await abre(dois, "q.zip", { cobre: cobre(8) })).f), 8);
-  A.equal((await abre("qualquer coisa", "a.tif")).f, null);
-  for (const [b, nome, erro, o] of [[dois, "q.zip", /O ZIP tem 2 quadros de relevo/], [dois, "q.zip", /Nenhum dos 2 quadros/, { cobre: cobre(9) }], [zip([["leia.txt", "x"]]), "a.zip", /não tem um relevo/], [hgt, "relevo.hgt", /diz onde ele fica/],
+  const dois = zip([["a.tif", tif(7)], ["b.tif", tif(8)]]), caixa1 = { caixa, area: caixa }, cobre = (...k) => ({ ...caixa1, quadro: async (f) => k.includes(await byte(f)) ? caixa : [10, 10, 11, 11] });
+  A.equal(await byte((await abre(dois, "q.zip", cobre(8))).f), 8); A.equal((await abre(dois, "q.zip", cobre(7, 8))).r.length, 2);
+  A.equal((await abre("qualquer coisa", "a.tif")).f, undefined);
+  for (const [b, nome, erro, o] of [[dois, "q.zip", /O ZIP tem 2 quadros de relevo/], [dois, "q.zip", /Nenhum dos 2 quadros/, cobre(9)], [zip([["leia.txt", "x"]]), "a.zip", /não tem um relevo/], [hgt, "relevo.hgt", /diz onde ele fica/],
     [hgt.subarray(0, 5000), "S30W052.hgt", /incompleto/], [tif(1), "29S525SN.tif", /não é de altitude/], [z.gzipSync(hgt).subarray(0, 900), "S30W052.hgt.gz", /corrompido|incompleto/]]) {
     const e = await abre(b, nome, o).then(() => null, (x) => x); A.ok(e && erro.test(e.message), nome + ": " + e?.message);
     for (const l of ["en", "es"]) A.doesNotMatch(I.tr(e.message, l), /quadros|arquivo|relevo|\bnão\b|incompleto\. Baixe/, l + ": " + I.tr(e.message, l));
   }
+});
+
+test("projeções nacionais nos dois sentidos batem com o PROJ, para ler relevo", () => {
+  // código EPSG, longitude, latitude, leste e norte calculados pelo PROJ 9.8 com a mesma definição
+  for (const [c, lon, lat, x, y] of [[2154, -8.119689, 49.979224, -95668.324, 7042858.739], [27700, 1.1001929, 58.7574948, 579428.575, 989688.94], [28992, 3.7815434, 50.9192286, 42094.265, 326736.339], [2056, 6.4202955, 46.4086667, 2521696.399, 1140210.653], [31370, 2.5830215, 50.489524, 23295.492, 132491.263], [3035, 17.1651974, 40.5964932, 4929365.268, 1973137.622], [2180, 14.3241178, 55.4626442, 204548.155, 854371.518], [5514, 22.3717727, 49.8144359, -177001.115, -1121190.469], [3004, 16.711277, 37.3327995, 2671611.76, 4133164.751], [31287, 9.776486, 46.4056559, 126684.298, 284700.535], [23700, 20.9362405, 45.8107737, 796823.051, 53552.713], [3844, 24.0593826, 46.0238612, 427307.461, 503112.987], [2039, 34.5317062, 31.5343979, 155566.959, 604886.691], [2193, 170.0947862, -36.7240061, 1340542.281, 5931808.504], [5880, -34.8625337, 5.5409207, 7120117.417, 10646893.415], [5347, -61.3681401, -34.8079772, 5374809.747, 6147822.304], [9377, -73.8191284, 5.1705828, 4909253.211, 2129399.599], [6372, -121.1377529, 14.7194878, 432553.451, 442044.322], [3347, -51.3772018, 73.8204586, 7359140.01, 4515102.514], [5179, 122.8015208, 39.9989162, 598854.148, 2232407.084], [3826, 121.375758, 22.5999443, 288632.59, 2500033.582], [2326, 114.1036422, 22.1525588, 828714.007, 801570.894], [7755, 80.0941318, 13.2136921, 4010178.307, 2822525.133]]) {
+    const r = O.referenciaRaster({ ProjectedCSTypeGeoKey: c }), m = r.ida([lon, lat]);
+    A.ok(Math.hypot(m[0] - x, m[1] - y) < 0.01, c + ": " + m); perto(r.volta([x, y]), [lon, lat], 0.02);
+  }
+});
+
+test("relevo em grade de texto (.asc, .xyz, .grd), com e sem .prj, em um ou vários quadros", async () => {
+  const T = require("../assets/js/cenario_terreno.js"), cota = (lon, lat) => 200 + 900 * (lon - 4.84) + 700 * (lat - 45.75), n = 60, d = 25,
+    F = O.projeta(O.defineNacional("EPSG:2154")), c = F.ida([4.84, 45.75]).map(v => Math.round(v / d) * d), [x0, y1] = [c[0] - n * d / 2, c[1] + n * d / 2],
+    z = (i, j) => { const [a, b] = F.volta([x0 + (j + 0.5) * d, y1 - (i + 0.5) * d]); return cota(a, b).toFixed(3); }, faixa = (a, b) => Array.from({ length: b - a }, (_, k) => a + k),
+    asc = (i0, i1, j0, j1) => `ncols ${j1 - j0}\r\nnrows ${i1 - i0}\r\nxllcorner ${x0 + j0 * d}\r\nyllcorner ${y1 - i1 * d}\r\ncellsize ${d}\r\nNODATA_value -9999\r\n` + faixa(i0, i1).map(i => faixa(j0, j1).map(j => i === 3 && j === 4 ? -9999 : z(i, j)).join(" ")).join("\r\n"),
+    xyz = (s, v = x => x) => faixa(0, n).flatMap(i => faixa(0, n).map(j => [x0 + (j + 0.5) * d, y1 - (i + 0.5) * d, z(i, j)].map(q => v(String(q))).join(s))).join("\n"),
+    grd = `DSAA\n${n} ${n}\n${x0 + d / 2} ${x0 + (n - 0.5) * d}\n${y1 - (n - 0.5) * d} ${y1 - d / 2}\n0 1\n` + faixa(0, n).reverse().map(i => faixa(0, n).map(j => z(i, j)).join(" ")).join("\n"),
+    prj = 'PROJCS["RGF93_Lambert_93",GEOGCS["GCS_RGF93",DATUM["D_RGF_1993",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Lambert_Conformal_Conic"],PARAMETER["False_Easting",700000.0],PARAMETER["False_Northing",6600000.0],PARAMETER["Central_Meridian",3.0],PARAMETER["Standard_Parallel_1",49.0],PARAMETER["Standard_Parallel_2",44.0],PARAMETER["Latitude_Of_Origin",46.5],UNIT["Meter",1.0]]',
+    area = [4.836, 45.747, 4.844, 45.753], caixa = [4.82, 45.74, 4.86, 45.76], virg = s => s.replace(".", ","),
+    le = async (arquivos, o = { area, caixa }) => { const gs = []; const r = await O.arquivosDeRelevo(arquivos.map(([nome, b]) => new File([b], nome)), { escreve: g => { gs.push(g); return T.writeGeoTIFF(g); }, ...o }); A.equal(r.length, gs.length); return gs; };
+  for (const [nome, arquivos, o] of [["asc com prj, sem área", [["a.asc", asc(0, n, 0, n)], ["a.prj", prj]], {}], ["asc sem prj", [["a.asc", asc(0, n, 0, n)]]], ["vírgula decimal", [["a.asc", asc(0, n, 0, n).replace(/(\d)\.(\d)/g, "$1,$2")]]], ["ponto no cabeçalho e vírgula nas cotas", [["a.asc", asc(0, n, 0, n).replace("cellsize 25", "cellsize 25.0").replace(/ (\d+)\.(\d{3})/g, " $1,$2")]]],
+    ["xyz", [["a.xyz", xyz(" ")]]], ["xyz com ;", [["a.xyz", "X;Y;Z\n" + xyz(";", virg)]]], ["xyz com ,", [["a.csv", "x,y,z\n" + xyz(",")]]], ["surfer", [["a.grd", grd]]]]) {
+    const [g] = await le(arquivos, o); A.deepEqual([g.width, g.height], [n, n], nome); A.ok(Math.abs(g.bbox[0] - x0) < 1e-6 && Math.abs(g.bbox[3] - y1) < 1e-6, nome + g.bbox);
+    const P = O.projeta(g.definicao); for (const [i, j] of [[0, 0], [7, 50], [59, 59]]) { const [a, b] = P.volta([x0 + (j + 0.5) * d, y1 - (i + 0.5) * d]); A.ok(Math.abs(g.values[i * n + j] - cota(a, b)) < 0.01, nome); }
+    if (/asc/.test(arquivos[0][0])) A.ok(Number.isNaN(g.values[3 * n + 4]), nome);
+    // a referência vai escrita no GeoTIFF e volta igual
+    const r = O.referenciaRaster({ ProjectedCSTypeGeoKey: 32767, GTCitationGeoKey: g.definicao + "|" }); perto(r.volta(c), F.volta(c), 0.01);
+  }
+  // quatro quadros num ZIP dentro de outro ZIP; juntos, sem fio vazio na emenda e com a cota certa
+  const m = n / 2, q = [[0, m, 0, m], [0, m, m, n], [m, n, 0, m], [m, n, m, n]], gs = await le([["pais.zip", zip([["regiao.zip", Buffer.from(zip(q.flatMap((v, i) => [[`q${i}.asc`, asc(...v)], [`q${i}.prj`, prj]])))], ["leia-me.txt", "x"]])]]); A.equal(gs.length, 4);
+  const graus = gs.map(g => { const P = O.projeta(g.definicao); return O.reprojetaGrade({ ...g, values: Array.from(g.values) }, P, caixa, 1.5); }), j = O.aparaBorda(O.juntaQuadros(graus, caixa), area);
+  A.ok(j.bbox[0] <= area[0] && j.bbox[1] <= area[1] && j.bbox[2] >= area[2] && j.bbox[3] >= area[3]); let vazios = 0;
+  j.values.forEach((v, i) => { const lon = j.bbox[0] + (i % j.width + 0.5) / j.width * (j.bbox[2] - j.bbox[0]), lat = j.bbox[3] - (Math.floor(i / j.width) + 0.5) / j.height * (j.bbox[3] - j.bbox[1]); if (Number.isFinite(v)) A.ok(Math.abs(v - cota(lon, lat)) < 0.4, lon + " " + lat + " " + v); else vazios++; });
+  A.ok(vazios <= 12, "só o ponto sem cota do arquivo: " + vazios);
+  const ruim = async (arquivos, erro, o) => { const e = await le(arquivos, o).then(() => null, x => x); A.ok(e && erro.test(e.message), erro + ": " + e?.message); for (const l of ["en", "es"]) A.doesNotMatch(I.tr(e.message, l), /relevo|arquivo|\bnão\b|envie/, l + ": " + I.tr(e.message, l)); };
+  const inteiro = asc(0, n, 0, n), longe = { area: [20, 45, 20.1, 45.1], caixa: [19.9, 44.9, 20.2, 45.2] };
+  await ruim([["a.asc", inteiro]], /sem o arquivo \.prj/, {}); await ruim([["a.asc", inteiro]], /em nenhuma referência conhecida/, longe); await ruim([["a.asc", inteiro.slice(0, 9000)]], /faltam cotas no fim/); await ruim([["a.asc", inteiro.replace("ncols 60", "ncols 50")]], /cabeçalho/);
+  await ruim([["a.asc", inteiro], ["a.prj", prj.replace("Lambert_Conformal_Conic", "Bonne").replace("3.0]", "3.5]")]], /não reconhece a referência/); await ruim([["p.xyz", faixa(0, 200).map(i => [842000 + Math.sin(i) * 999, 6518000 + Math.cos(i * 7) * 999, i].join(" ")).join("\n")]], /não formam uma grade regular/);
+  await ruim([["abrigos.csv", "nome;lat;lon\nEscola;45,1;4,2\n"]], /não é uma grade de relevo/); await ruim([["a.asc", inteiro], ["b.asc", inteiro]], /São 2 quadros/, {});
+});
+
+test("o .prj do relevo só vira a referência oficial do país quando tudo confere", () => {
+  const prj = (datum, elipse, proj, p, extra = "", unidade = 1) => `PROJCS["x",GEOGCS["g",DATUM["${datum}",SPHEROID["e",${elipse}]${extra}],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]],PROJECTION["${proj}"],${Object.entries(p).map(([k, v]) => `PARAMETER["${k}",${v}]`).join(",")},UNIT["m",${unidade}]]`,
+    GRS = "6378137,298.257222101", AIRY = "6377563.396,299.3249646", l93 = { False_Easting: 700000, False_Northing: 6600000, Central_Meridian: 3, Standard_Parallel_1: 49, Standard_Parallel_2: 44, Latitude_Of_Origin: 46.5 },
+    uk = { False_Easting: 400000, False_Northing: -100000, Central_Meridian: -2, Scale_Factor: 0.9996012717, Latitude_Of_Origin: 49 }, L93 = O.projeta(O.defineNacional("EPSG:2154")), UK = O.projeta(O.defineNacional("EPSG:27700"));
+  const ida = (...a) => O.projeta(O.dePRJ(prj(...a))).ida, longe = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  A.ok(longe(ida("D_RGF_1993", GRS, "Lambert_Conformal_Conic", l93)([4, 46]), L93.ida([4, 46])) < 1e-6);
+  A.ok(longe(ida("D_RGF_1993", GRS, "Lambert_Conformal_Conic_2SP", { ...l93, Standard_Parallel_1: 44, Standard_Parallel_2: 49 })([4, 46]), L93.ida([4, 46])) < 1e-3);
+  // mesma projeção com outra origem: vale a do arquivo
+  const outra = ida("D_RGF_1993", GRS, "Lambert_Conformal_Conic", { ...l93, Latitude_Of_Origin: 45.5 }); A.ok(longe(outra([3, 45.5]), [700000, 6600000]) < 1e-3);
+  for (const d of ["D_OSGB_1936", "Ordnance_Survey_of_Great_Britain_1936"]) A.ok(longe(ida(d, AIRY, "Transverse_Mercator", uk)([-1, 52]), UK.ida([-1, 52])) < 1e-6, d);
+  // a troca de datum escrita no arquivo vale mais que a da tabela
+  const t = ",TOWGS84[375,-111,431,0,0,0,0]", m = longe(ida("OSGB_1936", AIRY, "Transverse_Mercator", uk, t)([-1, 52]), UK.ida([-1, 52])); A.ok(m > 0.5 && m < 30, String(m));
+  const grau = (datum, extra = "", meridiano = 0) => `GEOGCS["g",DATUM["${datum}",SPHEROID["e",${GRS}]${extra}],PRIMEM["p",${meridiano}],UNIT["Degree",0.0174532925199433]]`;
+  A.equal(O.dePRJ(grau("D_SIRGAS_2000")), ""); A.equal(O.dePRJ(grau("D_SIRGAS_2000", ",TOWGS84[0,0,0,0,0,0,0]")), "");
+  for (const p of [grau("OSGB_1936", ",TOWGS84[446.448,-125.157,542.06,0.15,0.247,0.842,-20.489]"), grau("D_RGF_1993", "", 2.33722917), prj("D_European_1950", "6378388,297", "Transverse_Mercator", { False_Easting: 1500000, Central_Meridian: 9, Scale_Factor: 0.9996 }), prj("D_RGF_1993", GRS, "Lambert_Conformal_Conic", l93, "", 0.3048)]) A.throws(() => O.dePRJ(p), /não reconhece a referência/);
+  A.throws(() => O.dePRJ('COMPD_CS["c",' + prj("D_RGF_1993", GRS, "Lambert_Conformal_Conic", l93) + ',VERT_CS["h",VERT_DATUM["d",2005],UNIT["foot",0.3048]]]'), /cotas não estão em metros/);
+});
+
+test("quadros pequenos dentro da área, vírgula no cabeçalho dentro do ZIP e formatos misturados", async () => {
+  const T = require("../assets/js/cenario_terreno.js"), area = [-51.6, -29.6, -51.4, -29.4], caixa = [-51.65, -29.65, -51.35, -29.35], F = O.projeta("+proj=tmerc +lat_0=0 +lon_0=-51 +k=0.9996 +x_0=500000 +y_0=10000000 +ellps=GRS80"), [x, y] = F.ida([-51.55, -29.55]).map(Math.round);
+  A.match(O.referenciaPelaArea([x - 100, y - 100, x + 100, y + 100], area), /lon_0=-51 .*y_0=10000000/);
+  const asc = (w, s, d, v = "5,5") => `ncols 10\nnrows 10\nxllcorner ${String(w).replace(".", ",")}\nyllcorner ${String(s).replace(".", ",")}\ncellsize ${String(d).replace(".", ",")}\n` + Array(100).fill(v).join(" "),
+    le = (fs, o) => O.arquivosDeRelevo(fs.map(([n, b]) => new File([b], n)), { escreve: T.writeGeoTIFF, area, caixa, ...o }).then(r => r.map(f => f.name)), prj = 'GEOGCS["g",DATUM["D_WGS_1984",SPHEROID["w",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]';
+  A.deepEqual(await le([["z.zip", zip([["a.asc", asc(-51.6, -29.6, 0.01)], ["a.prj", prj], ["b.asc", asc(-51.5, -29.6, 0.01)], ["b.prj", prj]])]]), ["a.asc", "b.asc"]);
+  A.deepEqual(await le([["z.zip", zip([["a.asc", asc(x - 100, y - 100, 20)], ["b.asc", asc(x + 100, y - 100, 20)]])]]), ["a.asc", "b.asc"]);
+  const tif = T.writeGeoTIFF({ width: 10, height: 10, bbox: [-51.6, -29.6, -51.5, -29.5], values: Array(100).fill(3) }), quadro = async () => [-51.6, -29.6, -51.5, -29.5];
+  A.deepEqual(await le([["oeste.tif", tif], ["leste.asc", asc(-51.5, -29.6, 0.01)]], { quadro }), ["oeste.tif", "leste.asc"]);
+  A.deepEqual(await le([["oeste.tif", tif], ["oeste.asc", asc(-51.6, -29.6, 0.01)], ["pontos.txt", "1 2 3"]], { area: null, caixa: null }), ["oeste.tif"]); // o mesmo quadro em dois formatos e um texto ao lado
+});
+
+test("beirada sem cota sai do relevo sem entrar na área", () => {
+  const values = Array.from({ length: 100 }, (_, i) => i % 10 < 2 && i < 50 || i >= 95 ? NaN : i), t = { values, width: 10, height: 10, bbox: [0, 0, 10, 10] }, r = O.aparaBorda(t, [4, 3, 7, 6]);
+  A.deepEqual([r.width, r.height, r.bbox], [8, 9, [2, 1, 10, 10]]); A.ok(r.values.every(Number.isFinite)); A.equal(r.values[0], 2);
+  A.ok(O.aparaBorda(t, [0, 0, 10, 10]).values.some(Number.isNaN)); const cheio = { ...t, values: values.map((_, i) => i) }; A.equal(O.aparaBorda(cheio, [4, 3, 7, 6]), cheio);
 });
 
 test("lista JSON dos portais de dados abertos, resposta do Overpass e páginas salvas como arquivo", async () => {

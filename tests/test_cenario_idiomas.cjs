@@ -69,8 +69,8 @@ test("mensagem da mancha sem rios lidos: traduzida frase a frase", () => {
 });
 test("terreno principal, premissas e popups ficam no idioma escolhido", () => {
   assert.equal(
-    I.tr("Importar meu MDT / modelo de elevação (GeoTIFF, ZIP ou SRTM .hgt)", "en"),
-    "Import my DTM / elevation model (GeoTIFF, ZIP or SRTM .hgt)",
+    I.tr("Importar meu MDT / modelo de elevação (GeoTIFF, SRTM .hgt, grade .asc ou .xyz, soltos ou em ZIP)", "en"),
+    "Import my DTM / elevation model (GeoTIFF, SRTM .hgt, .asc or .xyz grid, loose or in a ZIP)",
   );
   assert.equal(
     I.tr("Nenhum terreno carregado.", "es"),
