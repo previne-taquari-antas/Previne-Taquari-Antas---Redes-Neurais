@@ -573,8 +573,9 @@
     const nome = data?.crs?.type === "name" ? data.crs.properties?.name : null, converte = nome && conversorCRS(nome), nacional = nome && !converte && defineNacional(nome);
     if (nacional) {
       const {crs,...resto} = data;
-      await reprojeta(resto.type === "FeatureCollection" ? resto.features : resto.type === "Feature" ? [resto] : [{geometry:resto}],nacional,lerShape);
-      return resto;
+      const solto = /^Feature/.test(resto.type) ? null : {geometry:resto}, fs = solto ? [solto] : resto.type === "Feature" ? [resto] : resto.features;
+      if (Array.isArray(fs)) await reprojeta(fs.filter(f => f?.geometry),nacional,lerShape);
+      return solto ? solto.geometry : resto;
     }
     if (!converte) {
       if (/EPSG/i.test(nome || "") && !/4326$/.test(String(nome).trim())) throw Error(SEM_CONVERSAO);
@@ -941,7 +942,7 @@
   // (1 e 2) ou outro uso (escola, saúde, comércio, igreja, obra), que entra sem morador.
   function doCenso(data) {
     const fs = data.features;
-    if (!fs.length || !fs.every(f => /^[1-8]$/.test(f.properties.cod_especie || "") && f.properties.cod_setor)) return null;
+    if (!Array.isArray(fs) || !fs.length || !fs.every(f => /^[1-8]$/.test(f?.properties?.cod_especie || "") && f.properties.cod_setor)) return null;
     let domicilios = 0;
     for (const f of fs) {
       const p = f.properties, casa = p.cod_especie < 3, texto = (...c) => c.map(k => p[k]).filter(Boolean).join(" ");
@@ -1255,6 +1256,7 @@
     if (!definicao || /^undefined$/i.test(definicao)) throw Error("A camada não diz a referência das coordenadas. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.");
     const pontos = []; const junta = p => { pontos.push(p); return p; };
     for (const f of fs) if (f.geometry) mapeiaGeo(f.geometry,junta);
+    if (!pontos.length) return; // sem desenho não há o que converter; quem chama avisa que a camada está vazia
     const shp = new Uint8Array(100+8+40+16*pontos.length), v = new DataView(shp.buffer);
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
     pontos.forEach(([x,y],i) => { v.setFloat64(148+16*i,x,true); v.setFloat64(156+16*i,y,true); a = Math.min(a,x); b = Math.min(b,y); c = Math.max(c,x); d = Math.max(d,y); });
@@ -1262,6 +1264,7 @@
     [a,b,c,d].forEach((x,i) => { v.setFloat64(36+8*i,x,true); v.setFloat64(112+8*i,x,true); });
     let saida;
     try { saida = (await lerShape(fazZip([["v.shp",shp],["v.prj",new TextEncoder().encode(definicao)]]).buffer)).features[0].geometry.coordinates; } catch (_) { /* recusado abaixo */ }
+    if (pontos.length === 1 && Number.isFinite(saida?.[0])) saida = [saida]; // um ponto só volta solto, sem a lista
     if (saida?.length !== pontos.length || !saida.every(p => Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90))
       throw Error(SEM_CONVERSAO);
     let i = 0;

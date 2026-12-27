@@ -1745,8 +1745,9 @@
       }
       snapResults.set(key, best);
     }
-    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required).flatMap(f => temNivel(f.properties || {}) ? [[f, false], [f, false, {}]] : [[f, false]]),
-      ...(o.mode !== "automatico" ? data.destinations?.features || [] : []).flatMap(f => { const p = f.properties || {}; return temNivel(p) && !emPonteOuTunel(p) ? [[f, true], [f, true, {}]] : [[f, true]]; })]
+    const pedidos = (f, destino) => { const p = f.properties || {}; return temNivel(p) && !emPonteOuTunel(p) ? [[f, destino], [f, destino, {}]] : [[f, destino]]; };
+    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required).flatMap(f => pedidos(f, false)),
+      ...(o.mode !== "automatico" ? data.destinations?.features || [] : []).flatMap(f => pedidos(f, true))]
       .map(([f, destination, props = f.properties || {}]) => ({ p: representative(f.geometry), props, destination }))
       .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
       .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
@@ -1949,7 +1950,7 @@
         assumedFloors: raw == null && assumesFloors(f),
         floodClass: hazardClass(p),
         ...demand,
-        ...(demand.required ? snapOnStreet(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
+        ...(demand.required ? snapSite(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
       };
     });
     const hasDemand=buildings.some(b=>b.required);
