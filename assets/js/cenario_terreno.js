@@ -303,15 +303,21 @@
     return features;
   }
   function writeGeoTIFF(t) {
-    const { width, height, bbox, values } = t;
+    // definicao: grade em metros, na projeção escrita no texto da referência (relevo enviado como .asc ou .xyz)
+    const { width, height, bbox, values, definicao } = t,
+      texto = definicao ? definicao + "|\0" : "",
+      chaves = definicao
+        ? [1, 1, 0, 4, 1024, 0, 1, 1, 1025, 0, 1, 1, 1026, 34737, texto.length - 1, 0, 3072, 0, 1, 32767]
+        : [1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326];
     if (values.length !== width * height)
       throw Error("Dimensões do terreno inválidas.");
-    const count = 14,
+    const count = definicao ? 15 : 14,
       ifdEnd = 8 + 2 + count * 12 + 4,
       scaleOffset = (ifdEnd + 7) & ~7,
       tieOffset = scaleOffset + 24,
       keysOffset = tieOffset + 48,
-      pixelsOffset = keysOffset + 32;
+      textoOffset = keysOffset + chaves.length * 2,
+      pixelsOffset = (textoOffset + texto.length + 7) & ~7;
     const buffer = new ArrayBuffer(pixelsOffset + values.length * 4),
       v = new DataView(buffer);
     v.setUint16(0, 0x4949, true);
@@ -332,7 +338,8 @@
       [339, 3, 1, 3],
       [33550, 12, 3, scaleOffset],
       [33922, 12, 6, tieOffset],
-      [34735, 3, 16, keysOffset],
+      [34735, 3, chaves.length, keysOffset],
+      ...(definicao ? [[34737, 2, texto.length, textoOffset]] : []),
     ];
     tags.forEach(([tag, type, n, value], i) => {
       const o = 10 + i * 12;
@@ -349,9 +356,8 @@
     [0, 0, 0, w, n, 0].forEach((x, i) =>
       v.setFloat64(tieOffset + i * 8, x, true),
     );
-    [1, 1, 0, 3, 1024, 0, 1, 2, 1025, 0, 1, 1, 2048, 0, 1, 4326].forEach(
-      (x, i) => v.setUint16(keysOffset + i * 2, x, true),
-    );
+    chaves.forEach((x, i) => v.setUint16(keysOffset + i * 2, x, true));
+    for (let i = 0; i < texto.length; i++) v.setUint8(textoOffset + i, texto.charCodeAt(i));
     values.forEach((x, i) => v.setFloat32(pixelsOffset + i * 4, x, true));
     return buffer;
   }
