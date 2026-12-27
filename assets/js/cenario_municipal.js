@@ -3404,7 +3404,17 @@
     );
   };
   // relevo carregado direto na página (sem baixar nem importar arquivo), para qualquer lugar
-  function quadro(z, x, y) {
+  // Uma falha passageira num quadro só não pode derrubar o cálculo: tenta até mais duas vezes, com uma pausa.
+  async function quadro(z, x, y) {
+    for (let vez = 0; ; vez++) {
+      try { return await umQuadro(z, x, y); }
+      catch (err) {
+        if (err.semResposta || vez === 2 || navigator.onLine === false) throw err;
+        await new Promise((r) => setTimeout(r, vez ? 2000 : 600));
+      }
+    }
+  }
+  function umQuadro(z, x, y) {
     return new Promise((ok, falha) => {
       const img = new Image();
       img.crossOrigin = "anonymous";
@@ -3412,7 +3422,7 @@
       const prazo = setTimeout(() => {
         img.onload = img.onerror = null;
         img.src = "";
-        falha(Error("quadro de relevo " + z + "/" + x + "/" + y + " sem resposta"));
+        falha(Object.assign(Error("quadro de relevo " + z + "/" + x + "/" + y + " sem resposta"), { semResposta: true }));
       }, 45000);
       img.onload = () => {
         clearTimeout(prazo);
