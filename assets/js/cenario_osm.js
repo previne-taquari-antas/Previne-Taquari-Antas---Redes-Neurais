@@ -498,6 +498,9 @@
     if (c in ALTITUDE_PES) return PES[ALTITUDE_PES[c]];
     return /ft[ _-]?us\b|\bus[ _-]?ft\b|survey (?:foot|feet)/i.test(nome) ? PES[1] : /\b(?:ft|foot|feet)\b/i.test(nome) ? PES[0] : 1;
   }
+  // o arquivo diz que as cotas são em metros (e não só deixa de dizer): pela unidade ou pelo código da referência de altitude.
+  // De 5001 a 5106 são códigos antigos do GeoTIFF, sem unidade; 32767 é "definida pelo usuário".
+  const cotaEmMetros = ({VerticalUnitsGeoKey:u,VerticalCSTypeGeoKey:c}) => u != null ? u === 9001 : c > 1024 && c < 32767 && !(c > 5000 && c < 5200) && !(c in ALTITUDE_PES);
   // comPes: quem chama converte as cotas em pés; os outros continuam recusando
   function dePRJ(prj, comPes = false) {
     const RUIM = "A página não reconhece a referência do arquivo .prj deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.";
@@ -1082,9 +1085,11 @@
       cols = [LA,LO].map(e => [parte(e,"g|gr|grau|graus|grados?|d|deg|degs?|degrees?"),parte(e,"m|min|mins|minutos?|minutes?"),parte(e,"s|seg|segs|sec|secs|segundos?|seconds?"),parte(e,"h|hem|hemisferio|hemisphere|dir|direcao|sentido|ref|sinal")]);
     if (cols.some(c => c[0] < 0 || c[1] < 0)) return [cab,linhas];
     const num = v => Math.abs(Number(String(v ?? "").trim().replace(",","."))), lado = (l,[g,,,h]) => /^\s*-/.test(l[g] ?? "") ? -1 : h >= 0 && /^\s*[NSLEOW]/i.test(l[h] ?? "") ? /^\s*[SOW]/i.test(l[h]) ? -1 : 1 : 0;
-    const semLado = cols.map(c => !linhas.some(l => lado(l,c)));
+    const semLado = cols.map(c => !linhas.some(l => lado(l,c))), comMenos = cols.map(c => linhas.some(l => /^\s*-/.test(l[c[0]] ?? "")));
+    // linha sem lado escrito: o que cai na área marcada. Numa coluna que usa o sinal de menos, número sem sinal é positivo. Sem área nem sinal, a linha fica sem coordenada
+    const falta = (g,k) => { const cai = v => caixa && v >= caixa[k ? 0 : 1] && v <= caixa[k ? 2 : 3], mais = cai(g), menos = cai(-g); return mais !== menos ? mais ? 1 : -1 : comMenos[k] ? 1 : caixa ? Math.sign(k ? caixa[0]+caixa[2] : caixa[1]+caixa[3]) || 1 : NaN; };
     if (semLado.some(Boolean) && !caixa) throw Error("As coordenadas em graus, minutos e segundos não dizem se são Norte ou Sul, Leste ou Oeste. Marque primeiro a área de interesse, ou escreva os graus com sinal de menos.");
-    const valor = (l,k) => { const c = cols[k], [g,m,s] = c.slice(0,3).map(i => i < 0 || !String(l[i] ?? "").trim() ? 0 : num(l[i])); return !String(l[c[0]] ?? "").trim() || !(m < 60 && s < 60) || !Number.isFinite(g) ? "" : String((semLado[k] ? Math.sign(k ? caixa[0]+caixa[2] : caixa[1]+caixa[3]) || 1 : lado(l,c) || 1)*(g+m/60+s/3600)); },
+    const valor = (l,k) => { const c = cols[k], [g,m,s] = c.slice(0,3).map(i => i < 0 || !String(l[i] ?? "").trim() ? 0 : num(l[i])); return !String(l[c[0]] ?? "").trim() || !(m < 60 && s < 60) || !Number.isFinite(g) ? "" : String((lado(l,c) || falta(g+m/60+s/3600,k))*(g+m/60+s/3600)); },
       usadas = new Set(cols.flat());
     return [[...cab.filter((_,i) => !usadas.has(i)),"latitude","longitude"],linhas.map(l => [...cab.flatMap((_,i) => usadas.has(i) ? [] : [l[i]]),valor(l,0),valor(l,1)])];
   }
@@ -1983,13 +1988,14 @@
         if (x.l) { itens.push({c,l:f ? x.l.map(f) : x.l,f:x.f,a:attrs}); continue; }
         if (!x.p?.every(Number.isFinite)) continue;
         const b = x.b !== undefined && blocos.get(x.b);
-        if (x.b === undefined || soPonto && (!b || simbolo(b))) { itens.push({c,p:f ? f([x.lado < 0 ? -x.p[0] : x.p[0],x.p[1]]) : [x.lado < 0 ? -x.p[0] : x.p[0],x.p[1]],a:{...attrs,...x.a},t:x.t}); continue; }
-        if (!b?.l.length || nivel > 8) continue;
+        if (x.b === undefined) { itens.push({c,p:f ? f([x.lado < 0 ? -x.p[0] : x.p[0],x.p[1]]) : [x.lado < 0 ? -x.p[0] : x.p[0],x.p[1]],a:{...attrs,...x.a},t:x.t}); continue; }
+        const marca = soPonto && (!b || simbolo(b)), o = b ? b.o : [0,0];
+        if (!marca && !b?.l.length || nivel > 8) continue;
         const co = Math.cos(x.g), se = Math.sin(x.g);
         for (let i=0;i<x.k[0];i++) for (let j=0;j<x.k[1];j++) {
           if (++voltas > 2e6) throw Error(DEMAIS);
-          const m = q => { const u = (q[0]-b.o[0])*x.s[0]+i*x.d[0], v = (q[1]-b.o[1])*x.s[1]+j*x.d[1], r = [(x.p[0]+u*co-v*se)*x.lado,x.p[1]+u*se+v*co]; return f ? f(r) : r; };
-          abre(b.l,m,c,{...attrs,...x.a},nivel+1);
+          const m = q => { const u = (q[0]-o[0])*x.s[0]+i*x.d[0], v = (q[1]-o[1])*x.s[1]+j*x.d[1], r = [(x.p[0]+u*co-v*se)*x.lado,x.p[1]+u*se+v*co]; return f ? f(r) : r; };
+          if (marca) itens.push({c,p:m(o),a:{...attrs,...x.a}}); else abre(b.l,m,c,{...attrs,...x.a},nivel+1);
         }
       }
     })(desenho,null,"",{},0);
@@ -3128,6 +3134,7 @@
     referenciaPelaArea,
     peEmMetros,
     unidadeDaCota,
+    cotaEmMetros,
     arquivosDeRelevo,
     juntaQuadros,
     envolve,

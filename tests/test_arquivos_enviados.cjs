@@ -538,6 +538,9 @@ test("DXF: camada certa pelo nome, fuso pela área, blocos, curvas e linhas solt
   const q = r.data.features[0].geometry.coordinates[0][2]; A.ok(q[0] < X && q[1] > Y); A.ok(Math.abs(E.distance([X, Y], q) - Math.hypot(10, 8)) < 0.1);
   // quatro linhas soltas fecham uma casa, em qualquer sentido; a que sobra é contada
   r = await leDXF(arquivo(linha("EDIF", 0, 0, 10, 0) + linha("EDIF", 10, 8, 10, 0) + linha("EDIF", 10, 8, 0, 8) + linha("EDIF", 0, 0, 0, 8) + linha("EDIF", 50, 0, 60, 0) + linha("EDIF", 70, 0, 70, 0)), "buildings"); A.equal(r.data.features.length, 1); A.equal(r.desenho.abertas, 2);
+  // símbolo repetido em grade: um ponto em cada lugar
+  r = await leDXF(arquivo(insere("ABRIGOS", "S", 0, 0, par(70, 2, 71, 2, 44, 100, 45, 100)), bloco("S", par(0, "CIRCLE", 8, 0, 10, 0, 20, 0, 40, 1))), "destinations");
+  A.equal(r.data.features.length, 4); A.ok(Math.abs(E.distance(r.data.features[0].geometry.coordinates, r.data.features[3].geometry.coordinates) - 100 * Math.SQRT2) < 0.5);
   // símbolo com atributos é um ponto só; limite do município vale pelo meio do mapa
   r = await leDXF(arquivo(insere("ABRIGOS", "S", 0, 0, par(66, 1, 0, "ATTRIB", 8, 0, 1, "Ginásio", 2, "NOME", 0, "ATTRIB", 8, 0, 1, "300", 2, "CAPACIDADE", 0, "SEQEND")) + par(0, "POINT", 8, "POSTES", 10, 406950, 20, 6740700), bloco("S", par(0, "CIRCLE", 8, 0, 10, 0, 20, 0, 40, 1))), "destinations");
   A.deepEqual(r.data.features.map((f) => [f.geometry.type, f.properties.nome, Number(f.properties.capacidade)]), [["Point", "Ginásio", 300]]);
@@ -582,6 +585,10 @@ test("listas soltas: sem títulos, graus em colunas e WKT puro", async () => {
   await A.rejects(abre(`${Y},${X}`, { caixa: null }), /não tem títulos/); await A.rejects(abre("-10.1,-40.2"), /área marcada/); await A.rejects(abre("1,1001,2002\n2,1002,2003"), /coluna latitude/);
   // sem sinal: o lado vem da coluna N/S ou da área marcada
   for (const t of ["nome,lat_g,lat_m,lat_s,lon_g,lon_m,lon_s\nA,-29,27,36,-51,57,36", "nome;Grau Lat;Min Lat;Seg Lat;Grau Long;Min Long;Seg Long\nA;29;27;36,0;51;57;36,0", "nome,lat_deg,lat_min,lat_sec,lat_dir,lon_deg,lon_min,lon_sec,lon_dir\nA,29,27,36,S,51,57,36,W"]) certo(await abre(t), "A");
+  // lado escrito só em algumas linhas: as outras seguem a área; sem área, ficam sem coordenada; em coluna com sinal, sem sinal é positivo
+  const misto = "nome;lat_g;lat_m;lat_s;lat_dir;lon_g;lon_m;lon_s;lon_dir\nA;29;27;36;S;51;57;36;W\nB;29;27;36;;51;57;36;";
+  for (const f of await abre(misto)) perto(f.geometry.coordinates, [X, Y], 0.5); A.equal((await abre(misto)).length, 2); A.equal((await abre(misto, { caixa: null })).length, 1);
+  A.deepEqual((await abre("nome;lat_g;lat_m;lon_g;lon_m\nA;-0;30;-51;30\nB;1;30;-51;30", { caixa: null })).map((f) => f.geometry.coordinates), [[-51.5, -0.5], [-51.5, 1.5]]);
   // no nordeste do mundo, o "N" e o "E" da linha de dados não são os títulos Norte e Este
   perto((await abre("nome,lat_g,lat_m,lat_s,lat_dir,lon_g,lon_m,lon_s,lon_dir\nA,65,42,11,N,11,52,32,E", { caixa: [11.8, 65.6, 11.9, 65.8] }))[0].geometry.coordinates, [11.875556, 65.703056], 0.5);
   await A.rejects(abre("nome,lat_g,lat_m,lon_g,lon_m\nA,29,27.6,51,57.6", { caixa: null }), /Norte ou Sul/);
@@ -599,6 +606,7 @@ test("relevo em pés vira metros só quando o arquivo declara a unidade; Porto A
   for (const [u, pe] of [["ft", 0.3048], ["US survey foot", 1200 / 3937], ["us-ft", 1200 / 3937], [9002, 0.3048], [9003, 1200 / 3937], ["m", null], [9001, null], ["yard", null]]) A.equal(O.peEmMetros(u), pe, String(u));
   // o GDAL grava só o código da referência de altitude (6360 e 8228 são em pés): lidas como metros, as cotas ficariam 3,28 vezes maiores
   for (const [k, pe] of [[{}, 1], [{ VerticalCSTypeGeoKey: 5703 }, 1], [{ VerticalCSTypeGeoKey: 6360 }, 1200 / 3937], [{ VerticalCSTypeGeoKey: 8228 }, 0.3048], [{ VerticalUnitsGeoKey: 9001 }, 1], [{ VerticalUnitsGeoKey: 9030 }, null], [{ VerticalCitationGeoKey: "NAVD88 height - Geoid18 (ftUS)|" }, 1200 / 3937], [{ GTCitationGeoKey: "NAD83 / UTM zone 18N + NAVD88 height (ft)" }, 0.3048], [{ GTCitationGeoKey: "NAD83 / Florida East (ftUS)" }, 1]]) A.equal(O.unidadeDaCota(k), pe, JSON.stringify(k));
+  for (const [k, m] of [[{}, false], [{ VerticalCSTypeGeoKey: 5703 }, true], [{ VerticalCSTypeGeoKey: 3855 }, true], [{ VerticalCSTypeGeoKey: 6360 }, false], [{ VerticalCSTypeGeoKey: 5103 }, false], [{ VerticalCSTypeGeoKey: 32767 }, false], [{ VerticalUnitsGeoKey: 9001 }, true], [{ VerticalUnitsGeoKey: 9002, VerticalCSTypeGeoKey: 5703 }, false]]) A.equal(O.cotaEmMetros(k), m, JSON.stringify(k));
   for (const k of [{ VerticalCSTypeGeoKey: 5715 }, { VerticalCSTypeGeoKey: 6357, VerticalUnitsGeoKey: 9001 }, { VerticalCitationGeoKey: "MSL depth" }]) A.throws(() => O.unidadeDaCota(k), /profundidade/);
   A.throws(() => O.dePRJ(`COMPD_CS["c",${geo},VERT_CS["h",VERT_DATUM["d",2005],UNIT["metre",1],AXIS["Depth",DOWN]]]`), /profundidade/);
   // conferido com o PROJ

@@ -3118,7 +3118,7 @@
     }, bandUnit = String(band.UNITTYPE || "").trim().toLowerCase(), emMetros = ["m","meter","meters","metre","metres"].includes(bandUnit),
       unidade = O.peEmMetros(bandUnit) || cota, sampleScale = coefficient("SCALE",1)*unidade, sampleOffset = coefficient("OFFSET",0)*unidade;
     // as duas declarações do arquivo precisam dizer a mesma coisa
-    if (bandUnit && (emMetros ? cota !== 1 : !O.peEmMetros(bandUnit) || keys.VerticalUnitsGeoKey === 9001))
+    if (bandUnit && (emMetros ? cota !== 1 : !O.peEmMetros(bandUnit) || O.cotaEmMetros(keys)))
       throw Error("A unidade vertical declarada na banda do GeoTIFF não é reconhecida como metro. Converta as cotas para metros antes de importar.");
     if (matrix && (matrix[1] !== 0 || matrix[4] !== 0 || !Number.isFinite(matrix[0]) || !matrix[0] ||
       !Number.isFinite(matrix[5]) || !matrix[5] ||
