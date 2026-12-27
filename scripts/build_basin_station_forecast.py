@@ -655,9 +655,39 @@ def _decorate_level_snapshot(
     if observed_at is not None:
         age_minutes = round(max(0.0, (now - observed_at).total_seconds() / 60.0), 1)
 
+    _expire_level_forecasts(level, now=now)
     _level_series_diagnostics(level)
     level["observed_age_minutes"] = age_minutes
     return level
+
+
+def _expire_level_forecasts(level: dict[str, Any], *, now: datetime) -> None:
+    """Remove forecasts whose target time is already in the past.
+
+    ``_level_record`` only compares targets with the last reading. When a live
+    feed stops, that reading stops too, and old targets would stay published as
+    if they were still ahead.
+    """
+
+    def ahead(value: Any) -> bool:
+        target = parse_iso(value, default_timezone=UTC)
+        return target is not None and target > now
+
+    if isinstance(level.get("forecasts"), list):
+        level["forecasts"] = [
+            item for item in level["forecasts"]
+            if isinstance(item, dict) and ahead(item.get("time"))
+        ]
+    if level.get("forecast_at_utc") is not None and not ahead(level["forecast_at_utc"]):
+        level["forecast_cm"] = level["forecast_at_utc"] = None
+    if (
+        level.get("forecast_status") == "available"
+        and level.get("forecast_cm") is None
+        and not level.get("forecasts")
+    ):
+        level["forecast_status"] = (
+            "unavailable" if level.get("forecast_applicable") else "not_applicable"
+        )
 
 
 def _level_series_diagnostics(level: dict[str, Any]) -> None:
@@ -812,16 +842,14 @@ def load_level_snapshots(paths: tuple[Path, ...] = LIVE_FEEDS) -> dict[str, dict
             code = station_code(item.get("estacao"))
             if not code:
                 continue
-            observed_at = parse_iso(
-                item.get("ultima_leitura_bruta")
-                or item.get("ultima_hora_modelo"),
-                default_timezone=BRT,
-            )
-            level = finite(
-                item.get("ultima_leitura_bruta_nivel_cm")
-                or item.get("ultima_hora_modelo_nivel_cm")
-            )
-            if level is None:
+            # Nível 0 é leitura válida: só a falta de valor passa para a última
+            # hora do modelo, e o horário acompanha o valor escolhido.
+            for prefix in ("ultima_leitura_bruta", "ultima_hora_modelo"):
+                level = finite(item.get(prefix + "_nivel_cm"))
+                if level is not None:
+                    observed_at = parse_iso(item.get(prefix), default_timezone=BRT)
+                    break
+            else:
                 continue
             result.setdefault(
                 code,

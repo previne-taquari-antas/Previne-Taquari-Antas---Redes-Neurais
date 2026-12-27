@@ -564,3 +564,12 @@ test("grade do relevo presa aos pixels: áreas deslocadas leem os mesmos pixels"
   );
   assert(g.x1 - g.x0 + 1 >= 1 && g.y1 - g.y0 + 1 >= 1);
 });
+
+test("contorno com building=no não é prédio: não vira casa e a praça continua sendo rua", () => {
+  const anel = [[0, 0], [0, 1e-3], [1e-3, 1e-3], [1e-3, 0], [0, 0]].map(([lat, lon]) => ({ lat, lon })), via = (id, tags) => ({ type: "way", id, tags, geometry: anel, nodes: [1, 2, 3, 4, 1] });
+  const osm = { elements: [via(1, { building: "yes" }), via(2, { building: "no", amenity: "police" }), via(3, { building: "no", highway: "pedestrian" }), { type: "relation", id: 4, tags: { building: "No" }, center: { lat: 0, lon: 0 } }] };
+  const r = O.converte(osm);
+  assert.deepEqual(r.buildings.features.map((f) => f.id), ["way/1"]);
+  assert.deepEqual(r.roads.features.map((f) => f.id), ["way/3"]);
+  assert.equal(osm.elements[1].tags.building, "no");
+});

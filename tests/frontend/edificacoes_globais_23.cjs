@@ -53,6 +53,14 @@ const checks=[],errors=[];let browser,p;
   await p.evaluate(row=>window.flatgeobuf={deserialize:async function*(url){if(url.includes('country_iso=BRA/'))yield row;}},raw(2,.002));
   A.match(await step('globalBuildingsDownload'),/1 contornos adicionados/);const recovered=JSON.parse(await download('save','cobertura-recuperada.json'));A.equal(recovered.layers.buildings.features.length,2);A(!recovered.sources.buildings.includes('Sem contornos globais utilizáveis'));
  });
+ await check('País fora da base global: a busca terminou, não falhou, e não é repetida',async()=>{
+  // Nova Caledônia
+  const muda=o=>JSON.parse(JSON.stringify(o),(k,v)=>Array.isArray(v)&&v.length===2&&v.every(n=>typeof n==='number')?[v[0]-x+166.4,v[1]-y-22.3]:v),a=muda(scene);delete a.layers.roads;delete a.layers.buildings;delete a.sources.buildings;await load(a);
+  let pedidos=0;const q=r=>{pedidos++;return r.fulfill({json:{elements:[{type:'way',id:5,nodes:[1,2],tags:{highway:'residential'},geometry:[{lon:166.4,lat:-22.3},{lon:166.406,lat:-22.3}]},{type:'way',id:9,tags:{building:'house'},geometry:ring(166.401,-22.30005,166.4011,-22.29995).map(([lon,lat])=>({lon,lat}))}]}});};
+  await p.unroute('**/interpreter');await p.route('**/interpreter',q);await p.evaluate(()=>window.flatgeobuf={deserialize:async function*(){throw Error('Não há base para consultar');}});
+  for(let i=0;i<2;i++){A.match(await step('autoAll'),/Cenário calculado/);A.match(await p.locator('#buildingCoverageInfo').innerText(),/não trouxe contornos utilizáveis/);A.equal(pedidos,1);}
+  A.match(JSON.parse(await download('save','sem-cobertura.json')).sources.buildings,/^OpenStreetMap \(ODbL\).* · Sem contornos globais utilizáveis no recorte$/);
+ });
  await check('Nenhuma exceção JavaScript durante os fluxos',()=>A.deepEqual(errors,[]));
  const report={origin,method:'Actual browser/worker; synthetic footprints and controlled reader; base map tiles disabled',checks,pageErrors:errors,passed:checks.filter(c=>c.pass).length,failed:checks.filter(c=>!c.pass).length};fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify({passed:report.passed,failed:report.failed}));if(report.failed)process.exitCode=1;
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();server.close();});

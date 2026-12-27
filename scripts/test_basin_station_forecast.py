@@ -673,6 +673,63 @@ class BasinStationForecastTests(unittest.TestCase):
         self.assertEqual(result["trend_cm_per_hour"], 10.0)
         self.assertEqual(result["trend_label"], "subindo")
 
+    def test_forecasts_already_past_are_not_published_when_the_feed_stops(self):
+        # Última leitura às 12Z com alvos às 14Z e 20Z; o feed parou.
+        raw = {
+            "telemetria_ultima_em_utc": "2026-09-20T12:00:00Z",
+            "telemetria_ultima_nivel_cm": 350,
+            "nivel_previsto_cm": 360,
+            "hora_alvo_utc": "2026-09-20T14:00:00Z",
+            "horizontes": {
+                "2h": {"horizonte_h": 2, "hora_alvo_utc": "2026-09-20T14:00:00Z", "nivel_previsto_cm": 360},
+                "8h": {"horizonte_h": 8, "hora_alvo_utc": "2026-09-20T20:00:00Z", "nivel_previsto_cm": 390},
+            },
+        }
+
+        def snapshot(hour):
+            return feed.normalize_level_measurement(
+                feed._decorate_level_snapshot(
+                    feed._level_record(raw, "86472600"),
+                    now=datetime(2026, 9, 20, hour, tzinfo=timezone.utc),
+                )
+            )
+
+        fresh = snapshot(13)
+        self.assertEqual([row["horizon_h"] for row in fresh["forecasts"]], [2.0, 8.0])
+        self.assertEqual(fresh["forecast_cm"], 360.0)
+        partial = snapshot(15)
+        self.assertEqual([row["horizon_h"] for row in partial["forecasts"]], [8.0])
+        self.assertIsNone(partial["forecast_cm"])
+        self.assertIsNone(partial["forecast_at_utc"])
+        self.assertEqual(partial["forecast_status"], "available")
+        stopped = snapshot(21)
+        self.assertEqual(stopped["forecasts"], [])
+        self.assertEqual(stopped["forecast_status"], "unavailable")
+        self.assertEqual(stopped["current_cm"], 350.0)
+        self.assertEqual(stopped["observed_age_minutes"], 540.0)
+
+    def test_zero_level_reading_is_kept(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "live.json"
+            rows = [
+                {"estacao": "86472000", "ultima_leitura_bruta": "2026-09-20T09:00",
+                 "ultima_leitura_bruta_nivel_cm": 0, "ultima_hora_modelo": "2026-09-20T08:00",
+                 "ultima_hora_modelo_nivel_cm": 12},
+                {"estacao": "86306000", "ultima_leitura_bruta": "2026-09-20T09:00",
+                 "ultima_leitura_bruta_nivel_cm": None, "ultima_hora_modelo": "2026-09-20T08:00",
+                 "ultima_hora_modelo_nivel_cm": 41},
+                {"estacao": "86125130", "ultima_leitura_bruta": None, "ultima_leitura_bruta_nivel_cm": None,
+                 "ultima_hora_modelo": None, "ultima_hora_modelo_nivel_cm": None},
+            ]
+            path.write_text(json.dumps({"estacoes_status": rows}), encoding="utf-8")
+            levels = feed.load_level_snapshots((path,))
+        self.assertEqual(levels["86472000"]["current_cm"], 0.0)
+        self.assertEqual(levels["86472000"]["observed_at_utc"], "2026-09-20T12:00Z")
+        # Sem leitura bruta, o valor e o horário vêm juntos da hora do modelo.
+        self.assertEqual(levels["86306000"]["current_cm"], 41.0)
+        self.assertEqual(levels["86306000"]["observed_at_utc"], "2026-09-20T11:00Z")
+        self.assertNotIn("86125130", levels)
+
     def test_missing_level_is_explicitly_unavailable(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

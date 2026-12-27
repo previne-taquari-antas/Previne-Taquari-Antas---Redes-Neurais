@@ -12,7 +12,13 @@ test("SIRGAS 2000 e UTM viram longitude e latitude", async () => {
   perto(O.conversorCRS("EPSG:32633")([500000, 0]), [15, 0]); perto(O.conversorCRS("EPSG:32722")([500000, 10000000]), [-51, 0]);
   perto(O.conversorCRS("EPSG:3857")([20037508.342789244 / 2, 0]), [90, 0]);
   const r = await le({ ...area, ...crs("urn:ogc:def:crs:EPSG::4674") }, "a.geojson"); A.deepEqual(r.data.features[0].geometry.coordinates, [anel()]);
-  for (const n of ["EPSG:29192", "EPSG:4230", "EPSG:31986"]) await A.rejects(le({ ...area, ...crs(n) }, "a.geojson"), /referência incompatível/);
+  for (const n of ["EPSG:29192", "EPSG:4230", "EPSG:31986"]) await A.rejects(le({ ...area, ...crs(n) }, "a.geojson"), /não converte com segurança a referência/);
+  // referência nacional: o ponto vai para a biblioteca de projeções com a definição da tabela, e os 7 fusos da Argentina saem de uma conta
+  for (const [cod, def] of [[2154, /^\+proj=lcc .*\+lon_0=3 .*\+towgs84=0,0,0 /], [27700, /^\+proj=tmerc .*\+ellps=airy \+towgs84=446\.448,/], [5347, /^\+proj=tmerc \+lat_0=-90 \+lon_0=-60 \+x_0=5500000 /], [22172, /\+lon_0=-69 \+x_0=2500000 /]]) {
+    let prj = null; const c = { ...fc([feat("Point", [700000, 6600000])]), ...crs("urn:ogc:def:crs:EPSG::" + cod) };
+    const r = await O.leArquivo(new File([JSON.stringify(c)], "a.geojson"), "buildings", { E, lerShape: async (u) => { prj = new TextDecoder().decode(u).match(/\+proj=[^\0]*?\+no_defs/)[0]; return fc([feat("MultiPoint", [[X, Y]])]); } });
+    A.match(prj, def); A.deepEqual([r.data.features[0].geometry.coordinates, r.data.crs], [[X, Y], undefined]);
+  }
 });
 
 test("defeitos de exportação são arrumados e o que sobra é contado", async () => {
@@ -49,6 +55,32 @@ test("formato errado explica o que fazer, nas três línguas", async () => {
     let msg = ""; await le(c, n, k).catch((e) => (msg = e.message)); A.match(msg, re);
     for (const l of ["en", "es"]) A.doesNotMatch(I.tr(msg, l), /arquivo|não|planilha|coordenadas parecem/i, l + ": " + I.tr(msg, l));
   }
+});
+
+test("arquivo danificado recebe recado que a pessoa entende, nas três línguas", async () => {
+  const rua = [[X, Y], [X + 0.01, Y]], boa = feat("LineString", rua), aviso = console.warn; let msg;
+  const recusa = async (p, re) => { msg = ""; await p.catch((e) => (msg = e.message)); A.match(msg, re); for (const l of ["en", "es"]) A.doesNotMatch(I.tr(msg, l), /arquivo |item do|estrutura|danificado|memória/i, l + ": " + I.tr(msg, l)); };
+  await recusa(le(fc([boa, feat("LineString", [[X, Y], [X, null]])]), "r.json", "roads"), /^O item 2 do arquivo tem coordenada que não é longitude e latitude em graus \(WGS84\)\. Corrija/);
+  await recusa(le(fc([feat("LineString", [[X, Y], [X, 1e5]])]), "r.json", "roads"), /^O item 1 do arquivo tem coordenada/);
+  await recusa(le(fc([area.features[0], feat("Polygon", [null])]), "m.json", "flood"), /item 2 do arquivo/);
+  // o leitor de Shapefile falha com erro do programa: a pessoa recebe o recado e o original fica no console
+  const vistos = []; console.warn = (e) => vistos.push(e.message);
+  try {
+    for (const [erro, re] of [[new RangeError("Offset is outside the bounds of the DataView"), /^O arquivo está incompleto ou danificado\. Baixe ou exporte de novo/], [new RangeError("Array buffer allocation failed"), /^Faltou memória para abrir este arquivo/]])
+      await recusa(O.leArquivo(new File([zip([["ruas.shp", Buffer.alloc(120)], ["ruas.dbf", Buffer.alloc(40)], ["ruas.prj", "x"]])], "ruas.zip"), "roads", { E, lerShape: () => { throw erro; } }), re);
+  } finally { console.warn = aviso; }
+  A.ok(vistos.length === 2, JSON.stringify(vistos));
+  // Shapefile ou tabela cortados no meio: o cabeçalho diz o tamanho, e a página recusa em vez de ler só um pedaço
+  const shp = Buffer.alloc(156); shp.writeInt32BE(9994, 0); shp.writeInt32BE(78, 24);
+  const dbf = Buffer.alloc(33 + 32 + 2 * 11, 32); dbf.fill(0, 0, 65); dbf[0] = 3; dbf.writeUInt32LE(2, 4); dbf.writeUInt16LE(65, 8); dbf.writeUInt16LE(11, 10); dbf.write("NOME", 32); dbf[43] = 67; dbf[48] = 10; dbf[64] = 13;
+  const manda = (a, b) => O.leArquivo(new File([zip([["casas.shp", a], ["casas.dbf", b], ["casas.prj", "x"]])], "casas.zip"), "buildings", { E, lerShape: async () => fc([feat("Point", [X, Y]), feat("Point", [X, Y + 0.001])]) });
+  A.equal((await manda(shp, dbf)).data.features.length, 2);
+  const parte = Buffer.from(dbf); parte.writeUInt32LE(362007, 4); A.equal((await manda(shp, parte)).data.features.length, 2); // portal de Paris: exporta uma parte e escreve o total da cidade
+  const volume = Buffer.from(shp); volume.writeInt32LE(31, 32); await recusa(manda(volume, dbf), /^Este Shapefile guarda volumes em 3D/);
+  // arquivo que mudou no disco ou que está só na nuvem: o navegador recusa a leitura
+  const sumiu = { name: "a.geojson", size: 9, arrayBuffer: async () => { throw new DOMException("The requested file could not be read", "NotReadableError"); } };
+  await recusa(O.leArquivo(sumiu, "roads", { E }), /^O navegador não conseguiu abrir o arquivo/); await recusa(O.umArquivo([{ ...sumiu, name: "a.shp" }, { ...sumiu, name: "a.dbf" }, { ...sumiu, name: "a.prj" }]), /^O navegador não conseguiu abrir o arquivo/);
+  for (const [x, y] of [[shp.subarray(0, 130), dbf], [shp, dbf.subarray(0, 80)], [shp.subarray(0, 60), dbf]]) await recusa(manda(x, y), /^O arquivo está incompleto ou danificado/);
 });
 
 test("prédios com muitos pátios e mancha com muitas ilhas não esgotam o limite da camada", () => {
@@ -157,4 +189,119 @@ test("referência que a página não converte é recusada; camadas com outro nom
   A.deepEqual(ilha.data.features[0].geometry.coordinates.map((p) => p.length), [2, 2]);
   const linha = (y) => [[X, y], [X + 0.01, y]], topo = { type: "Topology", arcs: [linha(Y), linha(Y + 0.001)], objects: { ruas: { type: "LineString", arcs: [0] }, rios: { type: "LineString", arcs: [1] } } };
   const t = await le(topo, "a.topojson", "roads"); A.equal(t.data.features.length, 1); A.deepEqual(t.camadas, { lidas: ["ruas"], deixadas: ["rios"] });
+});
+
+// ZIP sem compressão, com os nomes e conteúdos dados
+const zip = (arqs) => {
+  const l = [], d = []; let at = 0;
+  for (const [nome, t] of arqs) {
+    const n = Buffer.from(nome), c = Buffer.from(typeof t === "string" || Buffer.isBuffer(t) ? t : JSON.stringify(t)), h = Buffer.alloc(30), k = Buffer.alloc(46);
+    h.writeUInt32LE(0x04034b50); h.writeUInt16LE(20, 4); h.writeUInt32LE(c.length, 18); h.writeUInt32LE(c.length, 22); h.writeUInt16LE(n.length, 26);
+    k.writeUInt32LE(0x02014b50); h.copy(k, 6, 4, 30); k.writeUInt32LE(at, 42); l.push(h, n, c); d.push(k, n); at += 30 + n.length + c.length;
+  }
+  const z = Buffer.concat(d), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50); e.writeUInt16LE(arqs.length, 8); e.writeUInt16LE(arqs.length, 10); e.writeUInt32LE(z.length, 12); e.writeUInt32LE(at, 16);
+  return new Uint8Array(Buffer.concat([...l, z, e]));
+};
+const um = async (props, kind = "buildings", g = ["Point", [X, Y]]) => (await le(fc([feat(...g, props)]), "a.geojson", kind)).data.features[0].properties;
+
+test("cadastro de edificações: moradores, domicílios e andares com o nome de coluna de cada base", async () => {
+  for (const [p, q] of [[{ N_MORADORES: "4" }, { pessoas: 4 }], [{ "Nº de moradores": 7 }, { pessoas: 7 }], [{ "Qtde. Pessoas": 2 }, { pessoas: 2 }], [{ Pessoas: "", "População": 5 }, { pessoas: 5 }], [{ TOTAL_DOMICILIOS: 3 }, { moradias: 3 }],
+    [{ NUM_PAV: "8" }, { "building:levels": 8 }], [{ NB_LOGTS: 12, NB_ETAGES: 3 }, { moradias: 12, "building:levels": 3 }], [{ numberOfDwellings: 2, numberOfFloorsAboveGround: 5 }, { moradias: 2, "building:levels": 5 }],
+    [{ stories: "2", no_stories: "0" }, { "building:levels": 2 }], [{ "building:l": "6" }, { "building:levels": 6 }]]) {
+    const r = await um(p); for (const c in q) A.equal(Number(r[c]), q[c], JSON.stringify([p, r]));
+  }
+  // o que não é contagem fica como está, e a coluna já certa vale mais que a outra
+  for (const p of [{ N_MORADORES: "sim" }, { moradores: -1 }, { pavimentos: 0 }, { andares: 900 }]) { const r = await um(p); A.deepEqual([r.pessoas, r.moradias, r["building:levels"]], [undefined, undefined, undefined], JSON.stringify(p)); }
+  A.equal((await um({ pessoas: 3, moradores: 9 })).pessoas, 3);
+});
+
+test("nome da rua nas bases oficiais do Brasil, da França, dos Estados Unidos e do Canadá", async () => {
+  const L = ["LineString", [[X, Y], [X + 0.001, Y]]];
+  for (const [p, nome] of [[{ NM_TIP_LOG: "RUA", NM_TIT_LOG: "", NM_LOG: "SAO JOSE" }, "RUA SAO JOSE"], [{ CDIDECAT: "AV", NMIDEPRE: "", NMIDELOG: "OSVALDO ARANHA" }, "AV OSVALDO ARANHA"], [{ pre_dir: "S", street_nam: "YALE", street_typ: "AVE", suf_dir: "", streetname: "1782" }, "S YALE AVE"],
+    [{ street_name: "N", full_street_name: "AVE N" }, "AVE N"], [{ l_voie: "SINGES", l_longmin: "Passage des Singes" }, "Passage des Singes"], [{ LINEAR_NAME_FULL: "Stadium Rd" }, "Stadium Rd"], [{ name: "Já tem", rua: "outra" }, "Já tem"], [{ streetname: "1782" }, undefined]])
+    A.equal((await um(p, "roads", L)).name, nome, JSON.stringify(p));
+});
+
+test("planilha com uma coluna só de coordenadas, ou com o desenho em GeoJSON", async () => {
+  for (const v of [`"${Y}, ${X}"`, `"(${Y}, ${X})"`, `"29°27'36.0""S 51°57'36.0""W"`]) for (const c of ["Coordenadas", "geo_point_2d", "Lat/Lng"]) {
+    const r = await le(`nome,${c}\nEscola,${v}\nSem lugar,`, "p.csv", "destinations"); A.equal(r.semCoordenada, 1, c); perto(r.data.features[0].geometry.coordinates, [X, Y]); A.equal(r.data.features[0].properties.nome, "Escola");
+  }
+  const g = JSON.stringify({ type: "LineString", coordinates: [[X, Y], [X + 0.01, Y]] }).replace(/"/g, '""'), r = await le(`street;geo_shape;geo_point_2d\nMain St;"${g}";"${Y}, ${X}"`, "ruas.csv", "roads");
+  A.equal(r.data.features[0].geometry.type, "LineString"); A.equal(r.data.features[0].properties.name, "Main St");
+});
+
+test("arquivo compactado: .gz, planilha dentro do ZIP e muitos mapas de um estado", async () => {
+  A.equal((await le(new Uint8Array(require("node:zlib").gzipSync(JSON.stringify(area))), "area.json.gz")).data.features.length, 1);
+  A.equal((await le(new Uint8Array(require("node:zlib").gzipSync(JSON.stringify(area))), "area.geojson")).data.features.length, 1); // o portal compacta e não muda o nome
+  await A.rejects(le(new Uint8Array(require("node:zlib").gzipSync(JSON.stringify(area)).subarray(0, 40)), "area.json.gz"), /incompleto|não lê/);
+  const p = await le(zip([["leia.txt", "x"], ["dados/pontos.csv", `nome;latitude;longitude\nA;${Y};${X}`]]), "p.zip", "destinations"); A.equal(p.data.features[0].properties.nome, "A");
+  // com um mapa junto, a planilha é só o dicionário das colunas
+  const m = await le(zip([["dicionario.csv", "coluna;descricao\na;b"], ["ruas.geojson", fc([feat("LineString", [[X, Y], [X + 0.01, Y]])])]]), "p.zip", "roads"); A.equal(m.data.features.length, 1);
+  await A.rejects(le(zip([["leia.txt", "x"]]), "p.zip", "roads"), /não tem um mapa/);
+});
+
+test("cadastro de endereços do Censo: só o domicílio tem morador", async () => {
+  const linha = (e, extra = {}) => ({ COD_UNICO_ENDERECO: "1", COD_SETOR: "431260905000001", COD_ESPECIE: String(e), NOM_TIPO_SEGLOGR: "RUA", NOM_SEGLOGR: "DAS FLORES", NUM_ENDERECO: "10", LATITUDE: String(Y), LONGITUDE: String(X), ...extra });
+  const linhas = [linha(1), linha(2), linha(6, { DSC_ESTABELECIMENTO: "PADARIA" }), linha(4), linha(7)], cab = [...new Set(linhas.flatMap(Object.keys))];
+  const csv = [cab.join(";"), ...linhas.map((l) => cab.map((c) => l[c] ?? "").join(";"))].join("\n"), r = await le(csv, "4312609_MUCUM.csv", "buildings");
+  A.deepEqual(r.censo, { domicilios: 2, outros: 3 }); A.equal(r.data.features[0].properties.endereco, "RUA DAS FLORES 10");
+  const p = E.plan({ roads: fc([feat("LineString", [[X - 0.001, Y], [X + 0.02, Y]], { highway: "residential" })]), buildings: r.data, flood: fc([feat("Polygon", [anel(X - 0.002, Y - 0.002, 0.004)])]) }, { minutes: 60, speed: 1, peoplePerBuilding: 3, roadTypes: "residential", margin: 0, mode: "automatico" });
+  A.equal(p.summary.people, 6); A.equal(r.data.features[2].properties.nome, "PADARIA");
+  A.equal((await le("nome;latitude;longitude\nA;-29,46;-51,96", "x.csv", "buildings")).censo, null);
+});
+
+test("contorno de quadra não é rede de ruas: a página avisa", async () => {
+  const quadra = (i, j) => feat("LineString", anel(X + i * 0.0012, Y + j * 0.0012, 0.001)), rua = (i, h) => feat("LineString", h ? [[X, Y + i * 0.0012], [X + 0.005, Y + i * 0.0012]] : [[X + i * 0.0012, Y], [X + i * 0.0012, Y + 0.005]]);
+  const lista = [0, 1, 2, 3], s = (await le(fc(lista.flatMap((i) => lista.map((j) => quadra(i, j)))), "faces.geojson", "roads")).soltas; A.equal(s.pedacos, 16); A.ok(s.maior < 0.1);
+  A.equal((await le(fc(lista.flatMap((i) => [rua(i, true), rua(i, false)])), "eixos.geojson", "roads")).soltas, null);
+});
+
+test("limites do estado inteiro: entra o município escrito na etapa 1 ou o do meio do mapa", async () => {
+  const mun = (i, nome) => feat("Polygon", [anel(X + i * 0.2, Y, 0.1)], { CD_MUN: "43" + i, NM_MUN: nome, NM_UF: "Rio Grande do Sul" }), estado = fc([mun(0, "Muçum"), mun(1, "Encantado"), mun(2, "Roca Sales")]);
+  const pega = (centro, lugar) => O.leArquivo(new File([JSON.stringify(estado)], "mun.geojson"), "aoi", { E, lerShape: null, centro, lugar });
+  const a = await pega([X + 0.45, Y + 0.05], "Mucum, RS"); A.deepEqual(a.escolhida, { total: 3, nome: "Muçum" }); A.equal(a.data.features[0].properties.CD_MUN, "430");
+  A.equal((await pega([X + 0.45, Y + 0.05], "")).escolhida.nome, "Roca Sales"); A.equal((await pega([X + 0.25, Y + 0.05], "Lugar qualquer")).escolhida.nome, "Encantado");
+  await A.rejects(pega([0, 0], ""), /3 áreas.*Procure o município no mapa/);
+  // área pequena com várias partes continua inteira
+  const p = await O.leArquivo(new File([JSON.stringify(fc([feat("Polygon", [anel()]), feat("Polygon", [anel(X + 0.02)])]))], "a.geojson"), "aoi", { E, centro: [X, Y] }); A.equal(p.data.features.length, 2); A.equal(p.escolhida, null);
+});
+
+test("avisos da leitura têm inglês e espanhol", () => {
+  for (const t of ["O arquivo tem 499 áreas. Entrou só a deste lugar: Muçum. Para trocar, procure o outro lugar no mapa e envie o arquivo de novo.", "O arquivo tem 1.499 áreas. Entrou só a que está no meio do mapa. Para trocar, procure o outro lugar no mapa e envie o arquivo de novo.",
+    "O arquivo tem 499 áreas, que juntas passam do limite de 300 km². Procure o município no mapa e envie o arquivo de novo: entra a área que estiver no meio do mapa.", "1 camada de outro lugar ficou de fora.", "494 camadas de outros lugares ficaram de fora.",
+    "É o cadastro de endereços do Censo (IBGE): 2.273 domicílios e 751 endereços de outros usos, como escola, comércio e obra, que entraram sem morador.",
+    "As ruas deste arquivo não se ligam umas às outras: são 101 pedaços, e o maior tem 9% da extensão. Assim, o cálculo não acha caminho para muita gente. O arquivo precisa trazer o eixo das ruas; o contorno das quadras, como as faces de logradouros do IBGE, não serve. Se não houver outro, use Baixar ruas e edificações do OpenStreetMap.",
+    "As edificações vieram do arquivo enviado. A casa que não está nele não entra na conta.", "Baixado do OpenStreetMap: 214 ruas e 0 edificações. A base global não trouxe contornos utilizáveis para este recorte. Nenhuma edificação mapeada nessa área: importe as edificações do município."])
+    for (const l of ["en", "es"]) A.doesNotMatch(I.tr(t, l), /Entrou|arquivo|ficou|ficaram|domicílios|pedaços|ruas|não|vieram|trouxe|município(?!’)/, l + ": " + I.tr(t, l));
+});
+
+test("relevo como os portais entregam: SRTM em .hgt e GeoTIFF dentro de ZIP", async () => {
+  const z = require("node:zlib"), n = 1201, hgt = Buffer.alloc(n * n * 2), cota = (r, c) => (r * 7 + c * 3) % 900 - 20;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) hgt.writeInt16BE(r === 600 && c === 610 ? -32768 : cota(r, c), 2 * (r * n + c));
+  const abre = (b, nome, o = {}) => { let g = null; return O.arquivoDeRelevo(new File([b], nome), { escreve: x => { g = x; return new Uint8Array([0x49, 0x49, 42, 0]); }, ...o }).then(f => ({ f, g })); };
+  // inteiro: a amostra fica no canto do grau, então a célula passa meio passo para cada lado
+  const t = (await abre(hgt, "S30W052.hgt")).g, d = 1 / 1200;
+  A.deepEqual([t.width, t.height], [n, n]); [-52 - d / 2, -30 - d / 2, -51 + d / 2, -29 + d / 2].forEach((x, i) => A.ok(Math.abs(t.bbox[i] - x) < 1e-9, t.bbox + ""));
+  A.equal(t.values[5 * n + 9], cota(5, 9)); A.ok(Number.isNaN(t.values[600 * n + 610]));
+  // com a área: só o recorte dela, com as mesmas cotas no mesmo lugar, venha solto, em .gz ou em .zip (até com dois quadros)
+  const caixa = [-51.5, -29.52, -51.48, -29.49], outro = Buffer.alloc(n * n * 2);
+  for (const [b, nome] of [[hgt, "S30W052.hgt"], [z.gzipSync(hgt), "S30W052.hgt.gz"], [zip([["S30W052.hgt", hgt]]), "S30W052.SRTMGL3.hgt.zip"], [zip([["N10E010.hgt", outro], ["pasta/s30w052.hgt", hgt]]), "varios.zip"]]) {
+    const { f, g } = await abre(b, nome, { caixa, cobre: async () => true });
+    A.ok(g.width < 40 && g.height < 60, nome); A.match(f.name, /^s30w052\.hgt$/i);
+    const c0 = Math.round((g.bbox[0] + 52) / d + .5), r0 = Math.round((-29 - g.bbox[3]) / d + .5);
+    for (const [r, c] of [[0, 0], [3, 7], [g.height - 1, g.width - 1]]) A.equal(g.values[r * g.width + c], cota(r + r0, c + c0), nome);
+    A.ok(g.bbox[0] <= caixa[0] && g.bbox[1] <= caixa[1] && g.bbox[2] >= caixa[2] && g.bbox[3] >= caixa[3]);
+  }
+  const tif = (k) => Buffer.from([0x49, 0x49, 42, 0, k]), byte = async (f) => new Uint8Array(await f.arrayBuffer())[4];
+  A.equal(await byte((await abre(tif(1), "a.tif")).f), 1); A.equal(await byte((await abre(zip([["29S525ZN.tif", tif(2)], ["leia.txt", "x"]]), "29S525ZN.zip")).f), 2); A.equal(await byte((await abre(z.gzipSync(tif(3)), "a.tif.gz")).f), 3);
+  // máscara e contagem não são cota; entre vários quadros entra o que cobre a área
+  A.equal(await byte((await abre(zip([["AW3D30_MSK.tif", tif(4)], ["AW3D30_STK.tif", tif(5)], ["AW3D30_DSM.tif", tif(6)]]), "alos.zip")).f), 6);
+  const dois = zip([["a.tif", tif(7)], ["b.tif", tif(8)]]), cobre = (k) => async (f) => await byte(f) === k;
+  A.equal(await byte((await abre(dois, "q.zip", { cobre: cobre(8) })).f), 8);
+  A.equal((await abre("qualquer coisa", "a.tif")).f, null);
+  for (const [b, nome, erro, o] of [[dois, "q.zip", /O ZIP tem 2 quadros de relevo/], [dois, "q.zip", /Nenhum dos 2 quadros/, { cobre: cobre(9) }], [zip([["leia.txt", "x"]]), "a.zip", /não tem um relevo/], [hgt, "relevo.hgt", /diz onde ele fica/],
+    [hgt.subarray(0, 5000), "S30W052.hgt", /incompleto/], [tif(1), "29S525SN.tif", /não é de altitude/], [z.gzipSync(hgt).subarray(0, 900), "S30W052.hgt.gz", /corrompido|incompleto/]]) {
+    const e = await abre(b, nome, o).then(() => null, (x) => x); A.ok(e && erro.test(e.message), nome + ": " + e?.message);
+    for (const l of ["en", "es"]) A.doesNotMatch(I.tr(e.message, l), /quadros|arquivo|relevo|\bnão\b|incompleto\. Baixe/, l + ": " + I.tr(e.message, l));
+  }
 });

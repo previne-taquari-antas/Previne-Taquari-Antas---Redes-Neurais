@@ -69,8 +69,8 @@ test("mensagem da mancha sem rios lidos: traduzida frase a frase", () => {
 });
 test("terreno principal, premissas e popups ficam no idioma escolhido", () => {
   assert.equal(
-    I.tr("Importar meu MDT / modelo de elevação (GeoTIFF)", "en"),
-    "Import my DTM / elevation model (GeoTIFF)",
+    I.tr("Importar meu MDT / modelo de elevação (GeoTIFF, ZIP ou SRTM .hgt)", "en"),
+    "Import my DTM / elevation model (GeoTIFF, ZIP or SRTM .hgt)",
   );
   assert.equal(
     I.tr("Nenhum terreno carregado.", "es"),
@@ -156,4 +156,19 @@ test("avisos de área sem casas mapeadas, arquivos e confirmações não mistura
     "r.tif · MDT selecionado. Defina uma área de interesse e calcule para ler o recorte na resolução original."])
     for (const lang of ["en", "es"])
       assert.doesNotMatch(I.tr(t, lang), /não|nenhum|importe as|foi conclu|entraram com[^o]*ponto|ficaram|atual|desenho|defina uma|selecionado/i, lang + ": " + I.tr(t, lang));
+});
+
+test("aviso de várias frases é traduzido também quando vem emendado com outros", () => {
+  const avisos = [
+    "As ruas deste arquivo não se ligam umas às outras: são 24 pedaços, e o maior tem 4% da extensão. Assim, o cálculo não acha caminho para muita gente. O arquivo precisa trazer o eixo das ruas; o contorno das quadras, como as faces de logradouros do IBGE, não serve. Se não houver outro, use Baixar ruas e edificações do OpenStreetMap.",
+    "O arquivo tem 497 áreas. Entrou só a deste lugar: Muçum. Para trocar, procure o outro lugar no mapa e envie o arquivo de novo.",
+    "O item 12 do arquivo tem coordenada que não é longitude e latitude em graus (WGS84). Corrija esse item e envie de novo.",
+    "90% das pessoas atendidas chegam em até 12 min. Maior caminhada: 20 min.",
+  ];
+  for (const lang of ["en", "es"]) for (const a of avisos) {
+    const so = I.tr(a, lang), antes = "Camada importada: Vias.", depois = "12 itens de longe ficaram de fora.";
+    assert.notEqual(so, a);
+    assert.equal(I.tr([antes, a, depois].join(" "), lang), [I.tr(antes, lang), so, I.tr(depois, lang)].join(" "));
+  }
+  assert.equal(I.tr("Texto que a tabela não conhece. Outro igual. Camada importada: Vias.", "en"), "Texto que a tabela não conhece. Outro igual. Layer imported: roads.");
 });

@@ -20,7 +20,7 @@ on:
       - 'scripts/*weather_feed.py'
       - 'scripts/*robo_reserva_bacia.py'
       - 'scripts/consultas/**'
-      - 'scripts/ecmwf_direct.py'
+      - 'scripts/*ecmwf_direct.py'
       - 'scripts/test_rain_observation_provenance.py'
   push:
     branches: [main]
@@ -43,7 +43,8 @@ jobs:
       - name: Testes sem rede
         run: >-
           python -B -m unittest scripts.test_robo_reserva_bacia scripts.test_basin_station_forecast
-          scripts.test_basin_station_catalog scripts.test_santa_weather_feed scripts.test_rain_observation_provenance
+          scripts.test_basin_station_catalog scripts.test_santa_weather_feed scripts.test_ecmwf_direct
+          scripts.test_rain_observation_provenance
       - run: python -m pip install --disable-pip-version-check eccodes==2.42.0
       - name: Coleta de verdade, sem publicar
         run: python -B scripts/robo_reserva_bacia.py --forcar --sem-publicar

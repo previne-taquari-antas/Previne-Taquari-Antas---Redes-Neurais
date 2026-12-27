@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DADOS = "assets/data/"
 CSV = DADOS + "chuvas_horarias.csv"
 META = CSV + ".provenance.json"
+PARADO_MIN = 360  # a partir daqui o robô avisa que o dado parou
 # grupo: arquivo que traz a hora da rodada, saídas publicadas juntas e comandos (obrigatório?, comando)
 GRUPOS = {
     "mapa de estações e chuva": {
@@ -66,6 +67,31 @@ def par_da_chuva_integro(root: Path) -> bool:
         return False
 
 
+def idade_da_chuva_min(root: Path, agora: datetime | None = None) -> float:
+    """Minutos desde a última chuva lida de verdade.
+
+    O coletor termina sem erro mesmo quando nenhuma fonte responde, e o mapa
+    sai com hora nova e chuva antiga. Só o registro de origem mostra isso.
+    """
+    try:
+        celulas = json.loads((root / META).read_text(encoding="utf-8"))["cells"]
+        ultima = max(hora for coluna in celulas.values() for hora in coluna.values())
+        lida = datetime.fromisoformat(ultima.replace("Z", "+00:00"))
+        return ((agora or datetime.now(timezone.utc)) - lida).total_seconds() / 60
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return float("inf")
+
+
+def tem_chuva_prevista(root: Path, relogio: str) -> bool:
+    """A meteorologia só serve se trouxer a chuva das próximas 24 h."""
+    try:
+        dado = json.loads((root / relogio).read_text(encoding="utf-8"))
+        chuva = {linha["hours"]: linha["rain_point_mm"] for linha in dado["horizons"]}[24]
+        return dado["current_forecast_state"] == "available" and float(chuva) >= 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def estacoes(root: Path) -> int:
     try:
         return len(json.loads((root / GRUPOS["mapa de estações e chuva"]["relogio"])
@@ -91,6 +117,8 @@ def coletar(root: Path, grupo: dict) -> str | None:
             return f"{script} não concluiu ({codigo})"
     if idade_min(root, grupo["relogio"]) > 15:
         return "a rodada não gerou dado novo"
+    if grupo["relogio"].startswith(DADOS + "research_weather_") and not tem_chuva_prevista(root, grupo["relogio"]):
+        return "a previsão veio sem a chuva das próximas 24 h"
     if CSV in grupo["saidas"]:
         if not par_da_chuva_integro(root):
             return "a planilha de chuva não confere com o registro de origem"
@@ -145,10 +173,15 @@ def main() -> int:
         motivo = coletar(ROOT, grupo)
         if motivo:
             problemas.append(nome)
-            muito_velho |= idade > 360
+            muito_velho |= idade > PARADO_MIN
             print(f"::warning::{nome}: {motivo}. O dado anterior foi mantido.")
         else:
             prontos[nome] = {c: (ROOT / c).read_bytes() for c in grupo["saidas"]}
+    chuva = idade_da_chuva_min(ROOT)
+    if chuva > PARADO_MIN:
+        muito_velho = True
+        quando = "não deu para saber quando foi" if chuva == float("inf") else f"foi há {chuva / 60:.0f} h"
+        print(f"::warning::chuva observada: a última leitura {quando}. O mapa continua saindo, com a chuva antiga.")
     if prontos and not args.sem_publicar and not publicar(ROOT, prontos, args.limite, args.forcar):
         print("::error::Não consegui gravar os dados depois de 5 tentativas.")
         return 1

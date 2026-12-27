@@ -203,10 +203,11 @@ test('N03 a completely pruned closest lane does not hide a clear ten metre acces
  d.blocks.features.push(rect(-1000,4,1000,6));
  A.equal(E.plan(d,o).summary.served,0,'a blocked alternative connector cannot be used');
 });
-test('N03 fallback preserves known five metre subpaths and does not attach upper floors to ground roads',()=>{
+test('N03 fallback preserves known five metre subpaths and a building recorded with a level leaves by the ground road',()=>{
  const d=data([road([xy(0),xy(200)]),road([xy(0,10),xy(200,10)])],xy(105),xy(110));
  const classes=Array(200).fill(1);classes[100]=0;
  d.flood={...fc([]),coverage:{version:1,width:200,height:1,bbox:[0,m(-20),m(200),m(20)],classes}};
  const r=E.plan(d,{...options,minutes:10/60});A.equal(r.summary.served,1);A(Math.abs(r.buildings[0].seconds-5)<1e-6);
- d.buildings.features[0].properties.level=1;A.equal(E.plan(d,options).summary.served,0);
+ // layer/level em edificação é ordem de desenho, camada do CAD ou número de andares: a porta continua na rua
+ for(const nivel of [{level:1},{layer:1},{layer:'EDIF'},{bridge:'N'}]){d.buildings.features[0].properties=nivel;A.equal(E.plan(d,options).summary.served,1);}
 });

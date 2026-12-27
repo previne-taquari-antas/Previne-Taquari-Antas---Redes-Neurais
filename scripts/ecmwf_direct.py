@@ -20,6 +20,7 @@ ROOT = "https://data.ecmwf.int/forecasts"
 LATITUDE = -29.1672
 LONGITUDE = -51.8686
 HORIZONS = (24, 48, 72, 120, 168)
+STEP_HOURS = 3
 USER_AGENT = "PREVINE-Mucum-research/1.0 (+ECMWF Open Data audit)"
 
 
@@ -56,29 +57,51 @@ def _cycle_candidates(now: datetime) -> list[datetime]:
     return sorted(cycles, reverse=True)
 
 
+def _iso(value: datetime) -> str:
+    return value.isoformat().replace("+00:00", "Z")
+
+
 def _cycle_prefix(cycle: datetime) -> str:
     return f"{ROOT}/{cycle:%Y%m%d}/{cycle:%Hz}/ifs/0p25/oper"
 
 
+def _step_name(cycle: datetime, step: int) -> str:
+    return f"{cycle:%Y%m%d%H}0000-{step}h-oper-fc.grib2"
+
+
+def _window_start(cycle: datetime, now: datetime) -> int:
+    """Model step (multiple of 3 h) closest to ``now``."""
+    elapsed = max(0.0, (now - cycle).total_seconds() / 3600.0)
+    return int(elapsed / STEP_HOURS + 0.5) * STEP_HOURS
+
+
 def _find_cycle(now: datetime) -> tuple[datetime, str, dict[str, str]]:
+    """Latest cycle with +24 to +120 h counted from the start of the cycle."""
+    cycle, prefix, names, _ = _find_listing(now, rolling=False)
+    requested = {str(hours): _step_name(cycle, hours) for hours in HORIZONS}
+    return cycle, prefix, {h: name for h, name in requested.items() if name in names}
+
+
+def _find_listing(now: datetime, *, rolling: bool) -> tuple[datetime, str, set[str], int]:
+    """Latest usable cycle, its file names and the step where the window starts.
+
+    ``rolling`` asks for the files that cover +24 to +120 h counted from
+    ``now``; otherwise the horizons are counted from the start of the cycle.
+    """
     errors: list[str] = []
     for cycle in _cycle_candidates(now):
         prefix = _cycle_prefix(cycle)
         try:
             listing = json.loads(_request(prefix + "/", accept="application/json").decode("utf-8"))
-            names = {str(item.get("name")): item for item in listing if item.get("name")}
-            requested = {
-                str(hours): f"{cycle:%Y%m%d%H}0000-{hours}h-oper-fc.grib2"
-                for hours in HORIZONS
-            }
+            names = {str(item.get("name")) for item in listing if item.get("name")}
+            start = _window_start(cycle, now) if rolling else 0
             # Para selecionar a rodada mais recente usada pelo HEC, exigimos
             # apenas os horizontes até +120 h. Rodadas 06Z/18Z podem não
             # disponibilizar +168 h; exigir esse arquivo fazia o auditor
             # rejeitar uma 06Z válida e cair indevidamente para 00Z/12Z.
-            required = ("24", "48", "72", "120")
-            if all(requested[h] in names for h in required):
-                files = {h: name for h, name in requested.items() if name in names}
-                return cycle, prefix, files
+            required = [start + hours for hours in (24, 48, 72, 120)] + ([start] if start else [])
+            if all(_step_name(cycle, step) in names for step in required):
+                return cycle, prefix, names, start
             errors.append(f"{cycle:%Y-%m-%d %Hz}: horizontes 24–120 h incompletos")
         except (HTTPError, URLError, OSError, ValueError, TypeError, RuntimeError) as exc:
             errors.append(f"{cycle:%Y-%m-%d %Hz}: {exc}")
@@ -176,29 +199,64 @@ def fetch_ecmwf_direct(
 ) -> dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     try:
-        cycle, prefix, files = _find_cycle(now)
-        horizons: list[dict[str, Any]] = []
-        for hours in HORIZONS:
-            filename = files.get(str(hours))
-            if not filename:
-                continue
+        cycle, prefix, names, start = _find_listing(now, rolling=True)
+        read: dict[int, dict[str, Any]] = {}
+
+        def accumulated(step: int) -> dict[str, Any] | None:
+            """Rain (mm) from the start of the cycle to ``step``."""
+            if step in read:
+                return read[step]
+            filename = _step_name(cycle, step)
+            if filename not in names:
+                return None
             file_url = f"{prefix}/{filename}"
             index_url = file_url.replace(".grib2", ".index")
-            entry = _find_tp_entry(_request(index_url).decode("utf-8"), hours)
+            entry = _find_tp_entry(_request(index_url).decode("utf-8"), step)
             offset = int(entry["_offset"])
             length = int(entry["_length"])
             payload = _request(file_url, byte_range=(offset, offset + length - 1))
             point = _decode_point(payload, latitude=latitude, longitude=longitude)
+            read[step] = {
+                "rain_mm": point["rain_mm"],
+                "grid_latitude": point["grid_latitude"],
+                "grid_longitude": point["grid_longitude"],
+                "source_file": filename,
+                "source_index": index_url,
+                "source_offset": offset,
+                "source_length": length,
+            }
+            return read[step]
+
+        # O arquivo traz a chuva somada desde o início da rodada, que já tem
+        # horas quando chega. A chuva de "+24 h" é a diferença entre dois
+        # acumulados; sem ela, entravam horas que já passaram e faltavam as
+        # últimas da janela.
+        before = 0.0 if start == 0 else accumulated(start)["rain_mm"]
+        horizons: list[dict[str, Any]] = []
+        for hours in HORIZONS:
+            end = start + hours
+            last = accumulated(end)
+            total = last["rain_mm"] if last else None
+            if last is None and end % (2 * STEP_HOURS):
+                # Depois de +144 h os passos são de 6 h: meio do caminho entre
+                # os dois vizinhos.
+                low, high = accumulated(end - STEP_HOURS), accumulated(end + STEP_HOURS)
+                if low and high:
+                    last = high
+                    if low["rain_mm"] is not None and high["rain_mm"] is not None:
+                        total = (low["rain_mm"] + high["rain_mm"]) / 2.0
+            if last is None:
+                continue
             horizons.append(
                 {
                     "hours": hours,
-                    "rain_point_mm": point["rain_mm"],
-                    "grid_latitude": point["grid_latitude"],
-                    "grid_longitude": point["grid_longitude"],
-                    "source_file": filename,
-                    "source_index": index_url,
-                    "source_offset": offset,
-                    "source_length": length,
+                    "rain_point_mm": round(max(0.0, total - before), 2)
+                    if total is not None and before is not None
+                    else None,
+                    "window_start_utc": _iso(cycle + timedelta(hours=start)),
+                    "window_end_utc": _iso(cycle + timedelta(hours=end)),
+                    "rain_since_cycle_start_mm": round(total, 2) if total is not None else None,
+                    **{key: value for key, value in last.items() if key != "rain_mm"},
                 }
             )
         return {
@@ -206,13 +264,14 @@ def fetch_ecmwf_direct(
             "provider": "ECMWF Open Data",
             "model": "IFS",
             "resolution": "0.25°",
-            "cycle_time_utc": cycle.isoformat().replace("+00:00", "Z"),
+            "cycle_time_utc": _iso(cycle),
             "source_root": ROOT,
             "parameter": "tp",
             "unit": "mm",
             "target": {"name": target_name, "latitude": latitude, "longitude": longitude},
             "horizons": horizons,
-            "message": "Saída direta do IFS; usada como fonte de auditoria do ponto.",
+            "message": "Saída direta do IFS; usada como fonte de auditoria do ponto. "
+            "Cada horizonte soma a chuva a partir do passo do modelo mais próximo de agora.",
         }
     except Exception as exc:
         return {

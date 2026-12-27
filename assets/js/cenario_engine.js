@@ -5,14 +5,17 @@
     rad = Math.PI / 180;
   // Municipal DBF/GeoJSON field names frequently arrive in upper case. Normalize
   // only supported fields, keeping arbitrary attributes and human-readable text.
-  const FIELD_NAMES = new Set(["id", "nome", "name", "tipo", "pessoas", "population", "ocupantes",
+  const FIELD_NAMES = new Set(["id", "nome", "name", "tipo", "pessoas", "population", "ocupantes", "moradias",
     "capacidade", "capacity", "ocupacao", "occupancy", "highway", "access", "foot", "barrier",
-    "locked", "layer", "level", "bridge", "tunnel", "building", "building:levels",
+    "locked", "layer", "level", "bridge", "tunnel", "building", "building:levels", "building:flats",
     "oneway:foot", "foot:forward", "foot:backward",
     "node_ids", "osm_node_ids", "osm_node_tags", "modelo"]);
   const TOKEN_FIELDS = new Set(["tipo", "highway", "access", "foot", "barrier", "locked",
     "bridge", "tunnel", "building", "oneway:foot", "foot:forward", "foot:backward"]);
-  const CAPACITY_FIELDS = new Set(["capacity", "capacidade", "occupancy", "ocupacao"]);
+  // Número em branco é "não informado", não é zero nem erro.
+  const CAPACITY_FIELDS = new Set(["capacity", "capacidade", "occupancy", "ocupacao", "pessoas", "population", "ocupantes", "moradias"]);
+  // Jeitos de dizer "não é ponte" nas bases municipais e da Geofabrik (F de falso).
+  const NOT_STRUCTURE = new Set(["", "f", "false", "0", "n", "nao", "não", "none", "null"]);
   function canonicalProperties(input = {}) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return input || {};
     const fields = new Map(); let changed = false;
@@ -22,6 +25,7 @@
       let value = typeof raw === "string" && CAPACITY_FIELDS.has(name) && !raw.trim() ? null
         : typeof raw === "string" && TOKEN_FIELDS.has(name) ? raw.trim().toLowerCase()
         : typeof raw === "string" && ["layer", "level"].includes(name) ? raw.trim() : raw;
+      if ((name === "bridge" || name === "tunnel") && NOT_STRUCTURE.has(String(value))) value = "no";
       if (name === "osm_node_tags" && Array.isArray(raw)) {
         const normalizeTags = list => {
           let modified = false;
@@ -33,7 +37,9 @@
         };
         value = normalizeTags(raw);
       }
-      if (fields.has(name) && JSON.stringify(fields.get(name)) !== JSON.stringify(value))
+      // Entre duas colunas do mesmo dado, a em branco não contradiz a preenchida.
+      if (fields.has(name) && CAPACITY_FIELDS.has(name) && (fields.get(name) == null || value == null)) value = fields.get(name) ?? value;
+      else if (fields.has(name) && JSON.stringify(fields.get(name)) !== JSON.stringify(value))
         throw Error("Campos equivalentes com valores diferentes: " + name + ". Revise a base antes de importar.");
       fields.set(name, value);
       changed ||= key !== name || value !== raw;
@@ -74,8 +80,60 @@
     const q = lerp(a, b, t);
     return { q, t, d: distance(p, q) };
   }
+  // Linhas longas (um mapa oficial de inundação tem anéis com dezenas de milhares de vértices) ganham uma
+  // quadrícula dos seus trechos na primeira consulta. ring(), near(), hit() e geometryIntersects() olham só
+  // os trechos perto do ponto, com o mesmo resultado de percorrer a linha inteira.
+  const LONG_LINE = 200, segmentGrids = new WeakMap();
+  function segmentGrid(l) {
+    let g = segmentGrids.get(l);
+    if (g && g.length === l.length && g.last === l[l.length - 1]) return g;
+    const box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, y] of l) {
+      if (x < box[0]) box[0] = x;
+      if (y < box[1]) box[1] = y;
+      if (x > box[2]) box[2] = x;
+      if (y > box[3]) box[3] = y;
+    }
+    const side = Math.ceil(Math.sqrt(l.length)), dx = (box[2] - box[0]) / side || 1, dy = (box[3] - box[1]) / side || 1,
+      col = x => Math.max(0, Math.min(side, Math.floor((x - box[0]) / dx))),
+      row = y => Math.max(0, Math.min(side, Math.floor((y - box[1]) / dy))),
+      cells = new Map(), rows = Array.from({ length: side + 1 }, () => []);
+    for (let i = 1; i < l.length; i++) {
+      const a = l[i - 1], b = l[i], x1 = col(Math.max(a[0], b[0])), y1 = row(Math.max(a[1], b[1]));
+      for (let y = row(Math.min(a[1], b[1])); y <= y1; y++) {
+        rows[y].push(i);
+        for (let x = col(Math.min(a[0], b[0])); x <= x1; x++) {
+          const k = x * (side + 1) + y, list = cells.get(k);
+          if (list) list.push(i); else cells.set(k, [i]);
+        }
+      }
+    }
+    g = { length: l.length, last: l[l.length - 1], box, side, col, row, cells, rows };
+    segmentGrids.set(l, g);
+    return g;
+  }
+  // Trechos (índice do vértice final) cujas células tocam a caixa [w, s, e, n].
+  function segmentsAt(l, w, s, e, n) {
+    const g = segmentGrid(l), out = new Set();
+    if (w > g.box[2] || e < g.box[0] || s > g.box[3] || n < g.box[1]) return out;
+    for (let x = g.col(w), x1 = g.col(e), y1 = g.row(n); x <= x1; x++)
+      for (let y = g.row(s); y <= y1; y++) for (const i of g.cells.get(x * (g.side + 1) + y) || []) out.add(i);
+    return out;
+  }
+  const someOf = (set, test) => { for (const i of set) if (test(i)) return true; return false; };
   function ring(p, r) {
     let yes = false;
+    if (r.length > LONG_LINE) {
+      const x = grausLon(0.01, p[1]), y = grausLat(0.01), g = segmentGrid(r);
+      if (someOf(segmentsAt(r, p[0] - x, p[1] - y, p[0] + x, p[1] + y), i => project(p, r[i - 1], r[i]).d < 0.01)) return true;
+      if (p[1] < g.box[1] || p[1] > g.box[3]) return false;
+      for (const i of g.rows[g.row(p[1])]) {
+        const a = r[i], b = r[i - 1];
+        if (a[1] > p[1] !== b[1] > p[1] &&
+          p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) yes = !yes;
+      }
+      return yes;
+    }
     for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
       const a = r[i],
         b = r[j];
@@ -124,9 +182,11 @@
         (f.geometry.type === "Point" &&
           distance(p, f.geometry.coordinates) <= margin) ||
         inside(p, f.geometry) ||
-        lines(f.geometry).some((l) =>
-          l.some((q, i) => i && project(p, l[i - 1], q).d < margin),
-        ),
+        lines(f.geometry).some((l) => {
+          if (l.length <= LONG_LINE) return l.some((q, i) => i && project(p, l[i - 1], q).d < margin);
+          const x = grausLon(margin, Math.abs(p[1]) + grausLat(margin)), y = grausLat(margin);
+          return someOf(segmentsAt(l, p[0] - x, p[1] - y, p[0] + x, p[1] + y), i => project(p, l[i - 1], l[i]).d < margin);
+        }),
     );
   }
   // Caixa [oeste, sul, leste, norte] de uma geometria.
@@ -188,17 +248,18 @@
         return project(g.coordinates, a, b).d <= pointRadius;
       if (inside(a, g) || inside(b, g) || inside(lerp(a, b, 0.5), g))
         return true;
-      return lines(g).some((l) =>
-        l.some(
-          (q, i) =>
-            i &&
-            (intersects(a, b, l[i - 1], q) ||
-              project(a, l[i - 1], q).d < 0.01 ||
-              project(b, l[i - 1], q).d < 0.01 ||
-              project(l[i - 1], a, b).d < 0.01 ||
-              project(q, a, b).d < 0.01),
-        ),
-      );
+      return lines(g).some((l) => {
+        const touches = (i) =>
+          i &&
+          (intersects(a, b, l[i - 1], l[i]) ||
+            project(a, l[i - 1], l[i]).d < 0.01 ||
+            project(b, l[i - 1], l[i]).d < 0.01 ||
+            project(l[i - 1], a, b).d < 0.01 ||
+            project(l[i], a, b).d < 0.01);
+        if (l.length <= LONG_LINE) return l.some((_, i) => touches(i));
+        const x = grausLon(0.01, Math.max(Math.abs(a[1]), Math.abs(b[1]))), y = grausLat(0.01);
+        return someOf(segmentsAt(l, Math.min(a[0], b[0]) - x, Math.min(a[1], b[1]) - y, Math.max(a[0], b[0]) + x, Math.max(a[1], b[1]) + y), touches);
+      });
     });
   }
   // Exact footprint membership, without the safety distance used for destinations.
@@ -212,32 +273,55 @@
     const raw = props.pessoas ?? props.population ?? props.ocupantes;
     return raw === 0 || typeof raw === "string" && raw.trim() !== "" && Number(raw) === 0;
   }
+  // Número de domicílios do cadastro (coluna moradias). Fora de 0 a 5.000 não é uma contagem.
+  function dwellingsOf(props) {
+    const n = props.moradias == null || props.moradias === "" ? NaN : Number(props.moradias);
+    return Number.isInteger(n) && n >= 0 && n <= 5000 ? n : null;
+  }
   function notDwelling(props = {}) {
     // A municipal register may explicitly record a vacant building. It has
     // known zero demand, even when its footprint intersects the flood.
     if (zeroPopulation(props)) return true;
     if ((props.pessoas ?? props.population ?? props.ocupantes) != null) return false;
+    if (dwellingsOf(props) != null) return dwellingsOf(props) === 0;
     return NOT_DWELLING.has(String(props.building || "").toLowerCase());
   }
-  // Prédio de apartamentos com andares no mapa: uma moradia a cada 100 m² de cada andar (no máximo
-  // 400); o resto conta uma moradia, com o número de pessoas por edificação das opções.
+  // Prédio de apartamentos: uma moradia a cada 100 m² de cada andar (no máximo 400). Sem os andares, conta 3:
+  // em 980 cidades do mundo, dois terços estão sem esse dado, e os que têm ficam em 3 (primeiro quarto) e 4 (metade).
+  // O resto conta uma moradia, com o número de pessoas por edificação das opções.
+  const ASSUMED_FLOORS = 3, SHARED_BUILDING = new Set(["apartments", "dormitory"]);
+  function flatsOf(props) {
+    // building:flats é a contagem do próprio mapa; zero ali costuma ser dado que falta, não prédio vazio.
+    const n = props["building:flats"] == null || props["building:flats"] === "" ? NaN : Number(props["building:flats"]);
+    return Number.isInteger(n) && n > 0 && n <= 5000 ? n : null;
+  }
+  function assumesFloors(f) {
+    const props = f.properties || {};
+    return SHARED_BUILDING.has(String(props.building || "").toLowerCase()) && /Polygon$/.test(f.geometry?.type || "") &&
+      !(Number.parseFloat(props["building:levels"]) >= 1) && dwellingsOf(props) == null && flatsOf(props) == null;
+  }
   function householdsIn(f) {
-    const props = f.properties || {}, type = String(props.building || "").toLowerCase(),
-      levels = Number.parseFloat(props["building:levels"]);
-    if (!Number.isFinite(levels) || levels < 2 || f.geometry?.type !== "Polygon") return 1;
-    if (!["apartments", "residential", "dormitory"].includes(type) && !(type === "yes" && levels >= 4)) return 1;
-    const ring = f.geometry.coordinates[0], lat0 = ring[0][1] * rad, kx = 111320 * Math.cos(lat0), ky = 110540;
-    let a = 0;
-    for (let i = 1; i < ring.length; i++)
-      a += ((ring[i - 1][0] - ring[0][0]) * kx) * ((ring[i][1] - ring[0][1]) * ky) -
-        ((ring[i][0] - ring[0][0]) * kx) * ((ring[i - 1][1] - ring[0][1]) * ky);
-    const floorM2 = Math.abs(a) / 2;
+    const props = f.properties || {}, type = String(props.building || "").toLowerCase(), shared = SHARED_BUILDING.has(type),
+      levels = assumesFloors(f) ? ASSUMED_FLOORS : Number.parseFloat(props["building:levels"]), dwellings = dwellingsOf(props) ?? flatsOf(props);
+    if (dwellings != null) return Math.max(1, dwellings);
+    if (!(levels >= (shared ? 1 : 2)) || !/Polygon$/.test(f.geometry?.type || "")) return 1;
+    if (!["apartments", "residential", "dormitory"].includes(type) && !(["yes", ""].includes(type) && levels >= 4)) return 1;
+    // Pátio interno (anel de dentro) não é andar; prédio em várias partes soma todas.
+    let floorM2 = 0;
+    for (const poly of polygons(f.geometry)) poly.forEach((ring, r) => {
+      const kx = 111320 * Math.cos(ring[0][1] * rad), ky = 110540;
+      let a = 0;
+      for (let i = 1; i < ring.length; i++)
+        a += ((ring[i - 1][0] - ring[0][0]) * kx) * ((ring[i][1] - ring[0][1]) * ky) -
+          ((ring[i][0] - ring[0][0]) * kx) * ((ring[i - 1][1] - ring[0][1]) * ky);
+      floorM2 += (r ? -1 : 1) * Math.abs(a) / 2;
+    });
     return Math.max(1, Math.min(400, Math.round(Math.min(levels, 60) * floorM2 / 100)));
   }
   function geometryBounds(g) {
     if (g.type === "Point") return [...g.coordinates, ...g.coordinates];
     const b = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const line of lines(g)) for (const [x,y] of line) {
+    for (const line of lines(g)) for (const [x,y] of line.length > LONG_LINE ? [segmentGrid(line).box.slice(0,2),segmentGrid(line).box.slice(2)] : line) {
       b[0]=Math.min(b[0],x); b[1]=Math.min(b[1],y);
       b[2]=Math.max(b[2],x); b[3]=Math.max(b[3],y);
     }
@@ -250,25 +334,42 @@
       on=(p,x,y)=>Math.abs(cross(x,y,p))<=eps*Math.max(eps,Math.abs(y[0]-x[0]),Math.abs(y[1]-x[1])) &&
         p[0]>=Math.min(x[0],y[0])-eps&&p[0]<=Math.max(x[0],y[0])+eps&&p[1]>=Math.min(x[1],y[1])-eps&&p[1]<=Math.max(x[1],y[1])+eps;
     if (!overlap(boxA,boxB)) return false;
+    const folga=1e-9, around=(l,p,q)=>l.length>LONG_LINE
+      ? segmentsAt(l,Math.min(p[0],q[0])-folga,Math.min(p[1],q[1])-folga,Math.max(p[0],q[0])+folga,Math.max(p[1],q[1])+folga) : null;
     const inRing=(p,r)=>{
       let yes=false;
+      if(r.length>LONG_LINE) {
+        const g=segmentGrid(r);
+        if(p[1]>=g.box[1]&&p[1]<=g.box[3])for(const i of g.rows[g.row(p[1])])if((r[i][1]>p[1])!==(r[i-1][1]>p[1]) &&
+          p[0]<(r[i-1][0]-r[i][0])*(p[1]-r[i][1])/(r[i-1][1]-r[i][1])+r[i][0])yes=!yes;
+        return yes;
+      }
       for(let i=0,j=r.length-1;i<r.length;j=i++)if((r[i][1]>p[1])!==(r[j][1]>p[1]) &&
         p[0]<(r[j][0]-r[i][0])*(p[1]-r[i][1])/(r[j][1]-r[i][1])+r[i][0])yes=!yes;
       return yes;
     };
     const contains=(p,g)=>{
       if(g.type==='Point')return Math.abs(p[0]-g.coordinates[0])<=eps&&Math.abs(p[1]-g.coordinates[1])<=eps;
-      for(const line of lines(g))for(let i=1;i<line.length;i++)if(on(p,line[i-1],line[i]))return true;
+      for(const line of lines(g)) {
+        const near=around(line,p,p);
+        if(near){if(someOf(near,i=>on(p,line[i-1],line[i])))return true;}
+        else for(let i=1;i<line.length;i++)if(on(p,line[i-1],line[i]))return true;
+      }
       return polygons(g).some(poly=>inRing(p,poly[0])&&!poly.slice(1).some(r=>inRing(p,r)));
     };
     if(a.type==='Point')return contains(a.coordinates,b);
     if(b.type==='Point')return contains(b.coordinates,a);
     const aa=lines(a),bb=lines(b);
     if(aa.some(l=>contains(l[0],b))||bb.some(l=>contains(l[0],a)))return true;
-    for(const x of aa)for(let i=1;i<x.length;i++)for(const y of bb)for(let j=1;j<y.length;j++) {
-      const p=x[i-1],q=x[i],r=y[j-1],s=y[j];
-      if(on(p,r,s)||on(q,r,s)||on(r,p,q)||on(s,p,q)||
-        cross(p,q,r)*cross(p,q,s)<0&&cross(r,s,p)*cross(r,s,q)<0)return true;
+    const meet=(p,q,r,s)=>on(p,r,s)||on(q,r,s)||on(r,p,q)||on(s,p,q)||
+      cross(p,q,r)*cross(p,q,s)<0&&cross(r,s,p)*cross(r,s,q)<0;
+    for(const x of aa)for(const y of bb) {
+      const [few,many]=x.length>y.length?[y,x]:[x,y];
+      for(let i=1;i<few.length;i++) {
+        const near=around(many,few[i-1],few[i]);
+        if(near){if(someOf(near,j=>meet(few[i-1],few[i],many[j-1],many[j])))return true;}
+        else for(let j=1;j<many.length;j++)if(meet(few[i-1],few[i],many[j-1],many[j]))return true;
+      }
     }
     return false;
   }
@@ -385,11 +486,28 @@
         throw Error("Linha ou anel incompleto.");
       return c.map(position);
     }
+    // Cada anel guarda seus trechos numa quadrícula: só os vizinhos são comparados, e um mapa
+    // oficial com dezenas de milhares de vértices é conferido em segundos.
+    const grades = new Map(), LADO = 1048576;
+    function cells(a, b, g) {
+      const at = (v, from) => Math.min(g.n, Math.max(0, Math.floor((v - from) / g.cell))), out = [],
+        y0 = at(Math.min(a[1], b[1]), g.south), y1 = at(Math.max(a[1], b[1]), g.south),
+        x1 = at(Math.max(a[0], b[0]), g.west);
+      for (let x = at(Math.min(a[0], b[0]), g.west); x <= x1; x++)
+        for (let y = y0; y <= y1; y++) {
+          if (++work > 3000000)
+            throw Error("Polígono muito complexo. Simplifique e valide a camada antes de importar.");
+          out.push(x * LADO + y);
+        }
+      return out;
+    }
+    const boxesApart = (a, b, c, d) =>
+      Math.max(a[0], b[0]) + 1e-7 < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) + 1e-7 < Math.min(a[0], b[0]) ||
+      Math.max(a[1], b[1]) + 1e-7 < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) + 1e-7 < Math.min(a[1], b[1]);
     function simpleRing(r) {
       if (r[0][0] !== r.at(-1)[0] || r[0][1] !== r.at(-1)[1])
         throw Error("Polígono deve ter anéis fechados.");
       const seen = new Set(),
-        segs = [],
         grid = new Map();
       let area = 0;
       const xs = r.map((p) => p[0]),
@@ -400,8 +518,10 @@
           xs.reduce((a, b) => Math.max(a, b), -Infinity) - west,
           ys.reduce((a, b) => Math.max(a, b), -Infinity) - south,
         ),
-        cell = span / Math.max(1, Math.ceil(Math.sqrt(r.length)));
+        side = Math.max(1, Math.ceil(Math.sqrt(r.length))),
+        cell = span / side;
       if (!cell) throw Error("Anel sem área.");
+      const grade = { grid, west, south, cell, n: side };
       for (let i = 0; i < r.length - 1; i++) {
         const a = r[i],
           b = r[i + 1],
@@ -413,28 +533,12 @@
           (a[0] - r[0][0]) * (b[1] - r[0][1]) -
           (b[0] - r[0][0]) * (a[1] - r[0][1]);
         const candidates = new Set(),
-          cells = [];
-        for (
-          let x = Math.floor((Math.min(a[0], b[0]) - west) / cell);
-          x <= Math.floor((Math.max(a[0], b[0]) - west) / cell);
-          x++
-        )
-          for (
-            let y = Math.floor((Math.min(a[1], b[1]) - south) / cell);
-            y <= Math.floor((Math.max(a[1], b[1]) - south) / cell);
-            y++
-          ) {
-            if (++work > 3000000)
-              throw Error(
-                "Polígono muito complexo. Simplifique e valide a camada antes de importar.",
-              );
-            const k = x + "," + y;
-            cells.push(k);
-            for (const j of grid.get(k) || []) candidates.add(j);
-          }
+          mine = cells(a, b, grade);
+        for (const k of mine) for (const j of grid.get(k) || []) candidates.add(j);
         for (const j of candidates) {
           if (j === i - 1 || (j === 0 && i === r.length - 2)) continue;
-          const [c, d] = segs[j];
+          const c = r[j], d = r[j + 1];
+          if (boxesApart(a, b, c, d)) continue;
           if (
             intersects(a, b, c, d) ||
             project(a, c, d).d < 0.001 ||
@@ -446,14 +550,14 @@
               "Polígono com auto-interseção. Corrija a geometria antes de importar.",
             );
         }
-        segs.push([a, b]);
-        for (const k of cells) {
+        for (const k of mine) {
           if (!grid.has(k)) grid.set(k, []);
           grid.get(k).push(i);
         }
       }
       if (Math.abs(area) < 1e-16)
         throw Error("Anel sem área ou com auto-interseção.");
+      grades.set(r, grade);
       return r;
     }
     function polygon(c) {
@@ -488,15 +592,15 @@
       // A hole may touch its shell at one isolated point (valid OGC geometry).
       function relation(a, b) {
         let invalid = false;
-        const contacts = new Set(), near = segmentsNear(b, a);
-        for (const i of segmentsNear(a, b))
+        const contacts = new Set(), g = grades.get(b);
+        for (const i of segmentsNear(a, b)) {
+          const p = a[i - 1], q = a[i], near = new Set();
+          for (const k of cells(p, q, g)) for (const j of g.grid.get(k) || []) near.add(j);
           for (const j of near) {
             if (++work > 3000000)
               throw Error("Polígono muito complexo. Simplifique a camada.");
-            const p = a[i - 1],
-              q = a[i],
-              r = b[j - 1],
-              t = b[j];
+            const r = b[j],
+              t = b[j + 1];
             if (
               Math.max(p[0], q[0]) < Math.min(r[0], t[0]) ||
               Math.max(r[0], t[0]) < Math.min(p[0], q[0]) ||
@@ -539,41 +643,41 @@
                 );
             }
           }
+        }
         return invalid || contacts.size > 1;
       }
-      function samples(a, b) {
-        const out = a.slice(0, -1), near = segmentsNear(b, a);
-        for (let i = 1; i < a.length; i++) {
-          const ts = [0, 1];
-          for (const j of near) {
-            if (++work > 3000000)
-              throw Error("Polígono muito complexo. Simplifique a camada.");
-            const cross = intersects(a[i - 1], a[i], b[j - 1], b[j]);
-            if (cross) ts.push(cross.t);
-          }
-          ts.sort((x, y) => x - y);
-          for (let j = 1; j < ts.length; j++)
-            if (ts[j] > ts[j - 1])
-              out.push(lerp(a[i - 1], a[i], (ts[j] + ts[j - 1]) / 2));
+      // Anéis que não se cruzam estão inteiros de um lado só: basta situar um ponto que não encoste no outro.
+      const bands = new Map();
+      function band(r, y) {
+        const g = grades.get(r), at = v => Math.floor((v - g.south) / g.cell);
+        if (!bands.has(r)) {
+          const rows = Array.from({ length: g.n + 2 }, () => []);
+          for (let i = 1; i < r.length; i++)
+            for (let k = at(Math.min(r[i - 1][1], r[i][1])), last = at(Math.max(r[i - 1][1], r[i][1])); k <= last; k++) rows[k]?.push(i);
+          bands.set(r, rows);
         }
-        return out;
+        return [bands.get(r), at(y)];
       }
-      const strictlyInside = (p, r) =>
-        ring(p, r) && !r.some((q, i) => i && project(p, r[i - 1], q).d < 0.001);
+      function inside(a, b) {
+        for (let i = 1; i < a.length; i++) for (const p of [a[i - 1], lerp(a[i - 1], a[i], 0.5)]) {
+          const [rows, k] = band(b, p[1]), touches = [k - 1, k, k + 1].some(y => (rows[y] || []).some(j =>
+            !boxesApart(p, p, b[j - 1], b[j]) && project(p, b[j - 1], b[j]).d < 0.001));
+          if (touches) continue;
+          let yes = false;
+          for (const j of rows[k] || []) {
+            const c = b[j - 1], d = b[j];
+            if (c[1] > p[1] !== d[1] > p[1] && p[0] < (d[0] - c[0]) * (p[1] - c[1]) / (d[1] - c[1]) + c[0]) yes = !yes;
+          }
+          return yes;
+        }
+        return null;
+      }
       for (let i = 1; i < rings.length; i++) {
-        if (
-          relation(rings[i], rings[0]) ||
-          samples(rings[i], rings[0]).some((p) => !ring(p, rings[0]))
-        )
+        if (relation(rings[i], rings[0]) || inside(rings[i], rings[0]) === false)
           throw Error("Furo fora do anel exterior ou cruzando seu limite.");
         for (let j = 1; j < i; j++)
-          if (
-            !apart(rings[i], rings[j]) && (relation(rings[i], rings[j]) ||
-            samples(rings[i], rings[j]).some((p) =>
-              strictlyInside(p, rings[j]),
-            ) ||
-            samples(rings[j], rings[i]).some((p) => strictlyInside(p, rings[i])))
-          )
+          if (!apart(rings[i], rings[j]) &&
+            (relation(rings[i], rings[j]) || inside(rings[i], rings[j]) || inside(rings[j], rings[i])))
             throw Error("Furos sobrepostos ou aninhados no polígono.");
       }
       return rings;
@@ -952,6 +1056,8 @@
       // Não se presume que toda ciclovia permita circulação de pedestres.
       const explicitFoot = value => ["yes","designated","permissive","official"].includes(value);
       if (type === "cycleway" && ![p.foot,p["foot:forward"],p["foot:backward"]].some(explicitFoot)) continue;
+      // Via só para veículos, mesmo quando a classe dela entra na rede.
+      if (p.motorroad === "yes" && !explicitFoot(p.foot)) continue;
       const directions = pedestrianDirections(p, options);
       if (type === "cycleway") {
         directions.forward &&= explicitFoot(p["foot:forward"] || p.foot);
@@ -972,9 +1078,8 @@
         (!Array.isArray(nodeLists) || nodeLists.length !== geometryLines.length)
       )
         throw Error("node_ids deve acompanhar as coordenadas das vias.");
-      const layer = Number.isFinite(Number(p.layer ?? 0))
-        ? String(Number(p.layer ?? 0))
-        : String(p.layer);
+      // Texto em "layer" é o nome da camada do desenho (CAD), não uma altura.
+      const layer = String(Number(p.layer ?? 0) || 0);
       const floor = String(p.level ?? "0"), grade = layer + "|" + floor,
         bridge = p.bridge && p.bridge !== "no", tunnel = p.tunnel && p.tunnel !== "no",
         ground = layer === "0" && floor === "0" && !bridge && !tunnel;
@@ -1575,6 +1680,9 @@
         !hazardUnknown(p, q) && (!o.excludeFlood ||
           !(cruzaMancha(p,q) || floodSegmentWet(floodLayer,p,q)));
     }
+    // Edificação com nível no cadastro (ordem de desenho do OpenStreetMap, camada do CAD, número de andares):
+    // se não há via nesse nível por perto, a saída é pela rua, no chão.
+    const temNivel = props => [props.layer, props.level, props.bridge, props.tunnel].some(v => v != null), comViaNoNivel = new Set();
     function prepareSnap(p, props = {}, accepts = null) {
       const key = requestKey(p, props);
       if (snapResults.has(key)) return;
@@ -1595,7 +1703,7 @@
       for (const edge of [...candidates].sort((a, b) => a - b)) {
         if (accepts && !accepts(edge)) continue;
         const [a, b] = g.edges[edge], meta = g.edgeMeta[edge],
-          hasExplicitGrade = props.layer != null || props.level != null,
+          hasExplicitGrade = props.layer != null && Number.isFinite(Number(props.layer)) || props.level != null,
           explicitGrade = hasExplicitGrade &&
             String(Number(props.layer ?? 0)) === meta.layer && String(props.level ?? 0) === meta.level,
           requestedBridge = !!props.bridge && props.bridge !== "no",
@@ -1604,6 +1712,7 @@
           sameSurface = compatibleStructure && (hasExplicitGrade ? explicitGrade : meta.layer === "0" && meta.level === "0");
         if (sameSurface) {
           const projection = project(p, g.nodes[a], g.nodes[b]);
+          if (temNivel(props) && distance(p, projection.q) <= snapMax + 1e-6) comViaNoNivel.add(key);
           consider(edge, projection.t, projection.q, meta);
         } else if (!hasExplicitGrade && !requestedBridge && !requestedTunnel) {
           if (g.nodeMeta[a].ground) consider(edge, 0, g.nodes[a], meta);
@@ -1635,9 +1744,9 @@
       }
       snapResults.set(key, best);
     }
-    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required).map(f => [f, false]),
+    const snapRequests = [...data.buildings.features.filter((_,i)=>demandInfo[i].required).flatMap(f => temNivel(f.properties || {}) ? [[f, false], [f, false, {}]] : [[f, false]]),
       ...(o.mode !== "automatico" ? data.destinations?.features || [] : []).map(f => [f, true])]
-      .map(([f, destination]) => ({ p: representative(f.geometry), props: f.properties || {}, destination }))
+      .map(([f, destination, props = f.properties || {}]) => ({ p: representative(f.geometry), props, destination }))
       .map(request => ({ ...request, key: requestKey(request.p, request.props) }))
       .sort((a,b) => a.p[0]-b.p[0] || a.p[1]-b.p[1] || (a.key<b.key?-1:a.key>b.key?1:0));
     for (const request of snapRequests) prepareSnap(request.p, request.props);
@@ -1817,6 +1926,10 @@
       const result=snapResults.get(requestKey(p,props));
       return result && result.node>=0 && incidence[result.node].length ? result : {node:-1,d:Infinity,accessCost:Infinity};
     }
+    function snapBuilding(p, props) {
+      const s = snap(p, props);
+      return s.node < 0 && temNivel(props) && !comViaNoNivel.has(requestKey(p, props)) ? snap(p, {}) : s;
+    }
     const buildings = data.buildings.features.map((f, i) => {
       const {p,...demand} = demandInfo[i],
         props = f.properties || {},
@@ -1831,9 +1944,10 @@
         people: Math.ceil(n),
         elevation: heightAt(p),
         estimated: raw == null,
+        assumedFloors: raw == null && assumesFloors(f),
         floodClass: hazardClass(p),
         ...demand,
-        ...(demand.required ? snap(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
+        ...(demand.required ? snapBuilding(p, props) : {node:-1,d:Infinity,accessCost:Infinity}),
       };
     });
     const hasDemand=buildings.some(b=>b.required);
@@ -2650,6 +2764,7 @@
         people: required.reduce((s, b) => s + b.people, 0),
         served: assigned.reduce((s, b) => s + b.people, 0),
         estimated: required.filter((b) => b.estimated).length,
+        assumedFloors: required.filter((b) => b.assumedFloors).length,
         capacityVerified: selected.every((d) => d.capacity !== null && d.occupancy !== null),
       },
       options: Object.fromEntries(Object.entries(o).filter(([key]) => key !== "terrain")),
