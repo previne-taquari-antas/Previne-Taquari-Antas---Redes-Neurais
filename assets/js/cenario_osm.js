@@ -435,11 +435,11 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
-  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GML, KML ou KMZ (Google Earth), GPX, DXF (CAD) ou planilha (Excel ou CSV) com latitude e longitude.";
+  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GML, KML ou KMZ (Google Earth), GPX, DXF (CAD), geodatabase (ZIP), MIF (MapInfo) ou planilha (Excel ou CSV) com latitude e longitude.";
   // enganos comuns: o projeto do QGIS ou do ArcGIS no lugar do mapa, e formatos que o navegador não abre
-  const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(tab|mif|gdb|geoparquet|parquet|mbtiles|pmtiles|e00)$/i,
+  const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(tab|gdb|geoparquet|parquet|mbtiles|pmtiles|e00|mdb)$/i,
     ERRO_PROJETO = "O arquivo é o projeto ou o estilo do programa de mapas, que só aponta para a camada. No QGIS, clique na camada com o botão direito, escolha Exportar e envie em GeoPackage ou GeoJSON.",
-    ERRO_OUTRO_SIG = "A página não lê este formato (geodatabase, MapInfo, GeoParquet, CityJSON ou mosaico de mapa). Abra no QGIS, exporte a camada em GeoPackage ou GeoJSON e envie o arquivo novo.";
+    ERRO_OUTRO_SIG = "A página não lê este formato (MapInfo em .tab, geodatabase antigo em .mdb, GeoParquet, CityJSON ou mosaico de mapa). Abra no QGIS, exporte a camada em GeoPackage ou GeoJSON e envie o arquivo novo.";
   const XML_LOCAL = (no, nome) => [...no.children].filter(x => x.localName === nome);
   // UTF-8 (com ou sem marca), UTF-16 com marca e, se não for UTF-8 válido, a codificação antiga do Windows.
   function textoDe(bytes) {
@@ -470,6 +470,7 @@
   // Referência de um GeoTIFF: {graus:true}, {codigo, ida, volta} para as projeções conhecidas, ou null se a página não converte.
   function referenciaRaster(chaves) {
     const p = chaves.ProjectedCSTypeGeoKey, c = COM_ALTITUDE[p] || p, g = chaves.GeographicTypeGeoKey;
+    if (!c && defineAntiga(g)) return {codigo:g,...projeta("+proj="+defineAntiga(g))};
     if (!c) return g === 4326 || GRAUS_ATUAIS.has(g) ? {graus:true} : null;
     if (c === 3857) return {codigo:c,volta:conversorCRS("EPSG:3857"),ida:([lon,lat]) => [lon*Math.PI/180*6378137,Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*6378137]};
     const utm = utmDe(c);
@@ -505,30 +506,35 @@
   function dePRJ(prj, comPes = false) {
     const RUIM = "A página não reconhece a referência do arquivo .prj deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.";
     const datum = () => { try { return shapeDatum(prj); } catch (_) { throw Error(RUIM); } }, nome = /\bPROJECTION\s*\[\s*"([^"]+)"/i.exec(prj)?.[1]?.toLowerCase(),
-      perto = (a,b,d) => Math.abs((a || 0)-(b || 0)) < d, unidade = t => /\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(t)?.[1], troca = /TOWGS84\s*\[([^\]]*)\]/i.exec(prj)?.[1].replace(/\s/g,""),
+      perto = (a,b,d) => Math.abs((a || 0)-(b || 0)) < d, unidade = t => /\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(t)?.[1], declarada = /TOWGS84\s*\[([^\]]*)\]/i.exec(prj)?.[1].replace(/\s/g,""), nomeDatum = (/\bDATUM\s*\[\s*"([^"]*)"/i.exec(prj)?.[1] || "").toLowerCase().replace(/^d_/,"").replace(/[^a-z0-9]/g,""),
+      antiga = !declarada && Object.values(ANTIGAS).find(a => a.datum.test(nomeDatum)), troca = antiga ? antiga.troca : declarada, elipse = /\bSPHEROID\s*\[\s*"[^"]*"\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(prj),
       greenwich = !+(/\bPRIMEM\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(prj)?.[1] || 0), altura = /\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i.exec(prj)?.[0];
     if (altura && /AXIS\s*\[[^\]]*\bDOWN\b|"Direction"\s*,\s*-1/i.test(altura)) throw Error(FUNDO);
     if (altura && !perto(unidade(altura) ?? 1,1,1e-9) && !(comPes && PES.includes(unidadeVertical(prj)))) throw Error("O .prj deste relevo diz que as cotas não estão em metros. Converta as cotas para metros antes de importar.");
     if (!nome) { 
       // em graus, só o que já é WGS84 na prática: a página não desloca datum antigo nem conta de outro meridiano
       if (!/^\s*(?:COMPD_CS\s*\[\s*"[^"]*"\s*,\s*)?GEOG(CS|CRS)\b/i.test(prj) || !greenwich || !perto(unidade(prj),Math.PI/180,1e-6)) throw Error(RUIM);
-      datum(); if (troca?.split(",").some(x => +x)) throw Error(RUIM); return ""; }
+      if (!antiga) datum(); if (!troca?.split(",").some(x => +x)) return "";
+      if (!elipse) throw Error(RUIM); return `+proj=longlat +a=${elipse[1]} +rf=${elipse[2]} +towgs84=${troca}`; }
     const v = {}, chave = {latitude_of_origin:"lat_0",latitude_of_center:"lat_0",central_meridian:"lon_0",longitude_of_center:"lon_0",longitude_of_origin:"lon_0",standard_parallel_1:"lat_1",standard_parallel_2:"lat_2",scale_factor:"k",false_easting:"x_0",false_northing:"y_0"};
     for (const m of prj.matchAll(/\bPARAMETER\s*\[\s*"([^"]+)"\s*,\s*([-+.\deE]+)/gi)) { const k = chave[m[1].toLowerCase()]; if (k) v[k] = +m[2]; }
-    const proj = /^(transverse_mercator|gauss_kruger)$/.test(nome) ? "tmerc" : /^lambert_conformal_conic/.test(nome) ? "lcc" : /^albers/.test(nome) ? "aea" : nome === "lambert_azimuthal_equal_area" ? "laea" : /^(oblique|double)_stereographic$/.test(nome) ? "sterea" : /^hotine_oblique_mercator/.test(nome) ? "somerc" : nome === "polyconic" ? "poly" : nome,
-      elipse = /\bSPHEROID\s*\[\s*"[^"]*"\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(prj);
-    if (!elipse || !greenwich || !perto(unidade(prj.slice(prj.search(/\bPROJECTION\s*\[/i))),1,1e-9)) throw Error(RUIM);
+    const proj = /^(transverse_mercator|gauss_kruger)$/.test(nome) ? "tmerc" : /^lambert_conformal_conic/.test(nome) ? "lcc" : /^albers/.test(nome) ? "aea" : nome === "lambert_azimuthal_equal_area" ? "laea" : /^(oblique|double)_stereographic$/.test(nome) ? "sterea" : /^hotine_oblique_mercator/.test(nome) ? "somerc" : nome === "polyconic" ? "poly" : nome;
+    if (!elipse || !greenwich) throw Error(RUIM);
+    const u = +(unidade(prj.slice(prj.search(/\bPROJECTION\s*\[/i)).replace(/\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i,"")) ?? NaN), metro = perto(u,1,1e-9) ? 1 : PES.find(p => perto(p,u,5e-8)); // metro ou pé: nos EUA o relevo costuma vir em pés
+    if (!metro) throw Error(RUIM);
+    for (const k of ["x_0","y_0"]) if (k in v) v[k] *= metro;
     const paralelos = o => [+(o.lat_1 ?? o.lat_0 ?? 0),+(o.lat_2 ?? o.lat_1 ?? o.lat_0 ?? 0)].sort((a,b) => a-b), pais = (/\bDATUM\s*\[\s*"([^"]*)"/i.exec(prj)?.[1] || "").toLowerCase().replace(/[^a-z0-9]/g,""),
       oficial = Object.entries(NACIONAIS).find(([c,d]) => {
         const [p,...r] = d.split(/\s+/), o = Object.fromEntries(r.map(x => x.slice(1).split("="))), [a,rf] = ELIPSES[o.ellps], cone = p === "lcc" || p === "aea";
         return p === proj && ["lat_0","lon_0"].every(k => perto(o[k],v[k],1e-5)) && perto(o.x_0,v.x_0,.01) && perto(o.y_0,v.y_0,.01) && perto(o.k ?? o.k_0 ?? 1,v.k ?? 1,1e-8)
           && (!cone || paralelos(o).every((x,i) => perto(x,paralelos(v)[i],1e-5))) && perto(a,elipse[1],.01) && perto(rf,elipse[2],1e-4) && (!DATUM_DO_PAIS[c] || DATUM_DO_PAIS[c].test(pais));
       })?.[1];
-    if (troca) datum(); // confere os números da troca de datum
-    if (oficial) return "+proj="+(troca ? oficial.replace(/ \+towgs84=\S+/,"")+" +towgs84="+troca : oficial);
-    datum();
+    if (declarada) datum(); // confere os números da troca de datum
+    const pe = metro === 1 ? "" : " +to_meter="+metro;
+    if (oficial) return "+proj="+(troca ? oficial.replace(/ \+towgs84=\S+/,"")+" +towgs84="+troca : oficial)+pe;
+    if (!antiga) datum();
     if (!["tmerc","lcc","aea","laea","sterea","poly"].includes(proj)) throw Error(RUIM);
-    return `+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +a=${elipse[1]} +rf=${elipse[2]}`+(troca ? " +towgs84="+troca : "");
+    return `+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +a=${elipse[1]} +rf=${elipse[2]}`+pe+(troca ? " +towgs84="+troca : "");
   }
   // Grade de texto: ESRI/QGIS (.asc, .txt), Surfer (.grd) e pontos x y z em grade regular (.xyz, .csv). Lê byte a byte, sem
   // montar o texto inteiro. Devolve {width, height, values, bbox} nas unidades do arquivo, ou null se não for uma grade.
@@ -668,19 +674,29 @@
     2326:"tmerc +lat_0=22.3121333333333 +lon_0=114.178555555556 +x_0=836694.05 +y_0=819069.8 +ellps=intl +towgs84=-162.619,-276.959,-161.764,0.067753,-2.243649,-1.158827,-1.094246", // Hong Kong
     7755:"lcc +lat_0=24 +lon_0=80 +lat_1=12.472955 +lat_2=35.1728044444444 +x_0=4000000 +y_0=4000000 +ellps=WGS84", // Índia
   };
+  // Referências antigas do Brasil, ainda comuns em prefeituras: vão para SIRGAS 2000 com os números do IBGE (EPSG, 5 m). O Córrego
+  // Alegre de 1961 não tem números próprios e continua recusado.
+  const ANTIGAS = {"SAD 69":{troca:"-67.35,3.88,-38.22",elipse:"aust_SA",datum:/^(?:southamerican(?:datum)?|sad)(?:19)?69(?:96)?$/},"Córrego Alegre":{troca:"-206.05,168.28,-3.82",elipse:"intl",datum:/^corregoalegre(?:197072)?$/}},
+    antigaDe = d => Object.keys(ANTIGAS).find(k => String(d).includes("+towgs84="+ANTIGAS[k].troca)) || null;
+  function defineAntiga(c) {
+    const sad = {5527:0,4618:0,5530:1,29101:1,5531:21,5533:23,5534:24,5535:25,5858:22,5875:18,5876:19,5877:20}[c] ?? (c >= 29187 && c <= 29195 ? c-29170 : c >= 29168 && c <= 29172 ? 29150-c : null),
+      z = sad ?? (c === 4225 ? 0 : c >= 22521 && c <= 22525 ? c-22500 : null); if (z === null) return null;
+    const a = ANTIGAS[sad === null ? "Córrego Alegre" : "SAD 69"], n = Math.abs(z);
+    return (z === 0 ? "longlat" : z === 1 ? "poly +lat_0=0 +lon_0=-54 +x_0=5000000 +y_0=10000000" : `tmerc +lat_0=0 +lon_0=${6*n-183} +k=0.9996 +x_0=500000 +y_0=${z < 0 ? 0 : 1e7}`)+` +ellps=${a.elipse} +towgs84=${a.troca}`;
+  }
   function defineNacional(nome) {
     const c = Number(/EPSG(?::[\d.]*)?[:/](?:0\/)?(\d+)$/i.exec(String(nome || "").trim())?.[1]),
       faixa = [5342,22170,22180].map(b => c-b).find(n => n >= 1 && n <= 7), // Argentina: 7 faixas de 3 graus
-      d = faixa ? `tmerc +lat_0=-90 +lon_0=${3*faixa-75} +x_0=${faixa*1e6+5e5} +y_0=0 +ellps=WGS84` : NACIONAIS[c];
+      d = faixa ? `tmerc +lat_0=-90 +lon_0=${3*faixa-75} +x_0=${faixa*1e6+5e5} +y_0=0 +ellps=WGS84` : NACIONAIS[c] || defineAntiga(c);
     return d ? "+proj="+d+(/towgs84/.test(d) ? "" : " +towgs84=0,0,0")+" +units=m +no_defs" : null;
   }
   // Projeções nacionais nos dois sentidos, para ler relevo: um GeoTIFF tem milhões de células e o leitor de Shapefile só volta.
   // Fórmulas de Snyder e da EPSG, conferidas com o PROJ. Devolve {ida, volta} entre longitude/latitude WGS84 e metros, ou null.
-  const ELIPSES = {GRS80:[6378137,298.257222101],WGS84:[6378137,298.257223563],airy:[6377563.396,299.3249646],bessel:[6377397.155,299.1528128],intl:[6378388,297],GRS67:[6378160,298.247167427],krass:[6378245,298.3]};
+  const ELIPSES = {GRS80:[6378137,298.257222101],WGS84:[6378137,298.257223563],airy:[6377563.396,299.3249646],bessel:[6377397.155,299.1528128],intl:[6378388,297],GRS67:[6378160,298.247167427],aust_SA:[6378160,298.25],krass:[6378245,298.3]};
   function projeta(definicao) {
     const q = {}; String(definicao).split(/\s+/).forEach(x => { const m = /^\+?([\w]+)=(.+)$/.exec(x); if (m) q[m[1]] = m[2]; });
     const R = Math.PI/180, n = (k,d = 0) => k in q ? +q[k] : d, [a,rf] = q.a ? [+q.a,+q.rf] : ELIPSES[q.ellps] || [], f = 1/rf, e2 = 2*f-f*f, e = Math.sqrt(e2),
-      l0 = n("lon_0")*R, p0 = n("lat_0")*R, k0 = n("k",n("k_0",1)), x0 = n("x_0"), y0 = n("y_0"), {sin,cos,tan,atan,atan2,asin,sqrt,hypot,exp,log,PI} = Math;
+      l0 = n("lon_0")*R, p0 = n("lat_0")*R, k0 = n("k",n("k_0",1)), x0 = n("x_0"), y0 = n("y_0"), um = n("to_meter",1), {sin,cos,tan,atan,atan2,asin,sqrt,hypot,exp,log,PI} = Math;
     if (!a) return null;
     const ts = p => tan(PI/4-p/2)/((1-e*sin(p))/(1+e*sin(p)))**(e/2), ms = p => cos(p)/sqrt(1-e2*sin(p)**2),
       deTs = t => { let p = PI/2-2*atan(t); for (let i=0;i<8;i++) p = PI/2-2*atan(t*((1-e*sin(p))/(1+e*sin(p)))**(e/2)); return p; },
@@ -690,7 +706,8 @@
       gauss = (p1,C) => { const g = p => tan(p/2+PI/4)**C*((1-e*sin(p))/(1+e*sin(p)))**(C*e/2), b0 = asin(sin(p1)/C), K = tan(b0/2+PI/4)/g(p1);
         return {b0,ida:p => 2*atan(K*g(p))-PI/2,volta:b => { const t = (tan(b/2+PI/4)/K)**(1/C); let p = b; for (let i=0;i<12;i++) p = 2*atan(t*((1+e*sin(p))/(1-e*sin(p)))**(e/2))-PI/2; return p; }}; };
     let ida, volta; // [longitude menos a central, latitude] em radianos <-> metros antes do deslocamento
-    if (q.proj === "tmerc") {
+    if (q.proj === "longlat") { ida = ([l,p]) => [l/R,p/R]; volta = ([x,y]) => [x*R,y*R]; }
+    else if (q.proj === "tmerc") {
       const T = tmerc(a,f,k0), base = T.ida([0,p0])[1];
       ida = v => { const r = T.ida(v); return [r[0],r[1]-base]; }; volta = ([x,y]) => T.volta([x,y+base]);
     } else if (q.proj === "lcc") {
@@ -732,8 +749,8 @@
       W = [6378137,.0066943799901413165],
       paraW = v => { const [X,Y,Z] = xyz(v,a,e2); return geo([h[0]+S*(X-rz*Y+ry*Z),h[1]+S*(rz*X+Y-rx*Z),h[2]+S*(-ry*X+rx*Y+Z)],...W); },
       deW = v => { const c = xyz(v,...W), [X,Y,Z] = c.map((u,i) => (u-h[i])/S); return geo([X+rz*Y-ry*Z,-rz*X+Y+rx*Z,ry*X-rx*Y+Z],a,e2); };
-    return {ida:([lon,lat]) => { let v = [lon*R,lat*R]; if (muda) v = deW(v); let l = v[0]-l0; if (l > PI) l -= 2*PI; else if (l < -PI) l += 2*PI; const r = ida([l,v[1]]); return [r[0]+x0,r[1]+y0]; },
-      volta:([x,y]) => { let v = volta([x-x0,y-y0]); v = [v[0]+l0,v[1]]; if (muda) v = paraW(v); return [((v[0]/R+540)%360+360)%360-180,v[1]/R]; }};
+    return {ida:([lon,lat]) => { let v = [lon*R,lat*R]; if (muda) v = deW(v); let l = v[0]-l0; if (l > PI) l -= 2*PI; else if (l < -PI) l += 2*PI; const r = ida([l,v[1]]); return [(r[0]+x0)/um,(r[1]+y0)/um]; },
+      volta:([x,y]) => { let v = volta([x*um-x0,y*um-y0]); v = [v[0]+l0,v[1]]; if (muda) v = paraW(v); return [((v[0]/R+540)%360+360)%360-180,v[1]/R]; }};
   }
   // Mercator transversa de Krüger (erro abaixo de 1 mm dentro do fuso): longitude contada do meridiano central, em radianos.
   function tmerc(a, f, k0) {
@@ -863,7 +880,7 @@
     if (/CRS84$/i.test(n)) return {codigo:4326,troca:false};
     if (/JGD ?20|jgd20/.test(n)) return {codigo:4326,troca:/B, ?L|\.bl/i.test(n)};
     const m = /EPSG[^,]*?[:\/#](\d{4,5})([,+&]|$)/i.exec(n), c = Number(m?.[1]), codigo = COM_ALTITUDE[c] || c;
-    return codigo ? {codigo,tres:!!(m[2] || COM_ALTITUDE[c]),troca:estrita && (GRAUS_ATUAIS.has(codigo) || NORTE_LESTE.has(codigo) || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
+    return codigo ? {codigo,tres:!!(m[2] || COM_ALTITUDE[c]),troca:estrita && (GRAUS_ATUAIS.has(codigo) || [4618,5527,4225].includes(codigo) || NORTE_LESTE.has(codigo) || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
   }
   function deGML(doc) {
     const raiz = doc.documentElement, filho = (no,...nomes) => [...no.children].filter(x => nomes.includes(x.localName)), doGML = no => /opengis\.net\/gml/.test(no.namespaceURI || "") || no.prefix === "gml";
@@ -1470,7 +1487,7 @@
       if (peso([...shp.keys()]) > ZIP_MAX) throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
       longe.clear();
     }
-    const ficam = [...shp.keys()].filter(k => !longe.has(k)), tabelas = new Map(), partes = [], indice = []; let at = 0;
+    const ficam = [...shp.keys()].filter(k => !longe.has(k)), tabelas = new Map(), partes = [], indice = []; let at = 0, antiga = null;
     if (peso(ficam) > ZIP_MAX) throw Error(ZIP_GRANDE);
     for (const k of ficam) {
       // o cabeçalho diz o tamanho: arquivo cortado entraria com menos itens, sem ninguém perceber
@@ -1478,14 +1495,17 @@
       if (c.length < 100 || 2*v.getInt32(24) > shp.get(k).tam) throw Error(DANIFICADO);
       if (v.getInt32(32,true) === 31) throw Error("Este Shapefile guarda volumes em 3D (MultiPatch), que a página não lê. No QGIS, exporte a camada em GeoPackage e envie o arquivo novo.");
       if (dbf.has(k)) tabelas.set(k,deDBF(await itemZip(bytes,dbf.get(k),ZIP_MAX),cpg.has(k) ? textoDe(await itemZip(bytes,cpg.get(k),4096)) : ""));
-      for (const i of [shp.get(k),prj.get(k)]) if (i) {
-        const corpo = bytes.subarray(i.local,i.ini+i.comp), r = i.registro.slice();
+      // Reino Unido, Holanda, Suíça, Tchéquia: o .prj não traz a troca de datum, mas a projeção oficial do país é conhecida
+      let zipPRJ = null; const texto = prj.has(k) ? textoDe(await itemZip(bytes,prj.get(k),65536)) : "";
+      if (texto) try { shapeDatum(texto); } catch (_) { try { const d = dePRJ(texto); if (/towgs84/.test(d)) { antiga ||= antigaDe(d); zipPRJ = fazZip([[prj.get(k).nome,new TextEncoder().encode(d+" +no_defs")]]); } } catch (_) { /* a conferência do leitor explica */ } }
+      for (const i of [shp.get(k),zipPRJ ? indiceZip(zipPRJ)[0] : prj.get(k)]) if (i) {
+        const corpo = (i !== shp.get(k) && zipPRJ || bytes).subarray(i.local,i.ini+i.comp), r = i.registro.slice();
         new DataView(r.buffer).setUint32(42,at,true); partes.push(corpo); indice.push(r); at += corpo.length;
       }
     }
     const fim = new Uint8Array(22), f = new DataView(fim.buffer), tam = indice.reduce((n,r) => n+r.length,0);
     f.setUint32(0,0x06054b50,true); f.setUint16(8,indice.length,true); f.setUint16(10,indice.length,true); f.setUint32(12,tam,true); f.setUint32(16,at,true);
-    return {bytes:new Uint8Array(await new Blob([...partes,...indice,fim]).arrayBuffer()),longe:longe.size,tabela:nome => tabelas.get(String(nome ?? "").toLowerCase()) || (ficam.length === 1 ? tabelas.get(ficam[0]) : null)};
+    return {bytes:new Uint8Array(await new Blob([...partes,...indice,fim]).arrayBuffer()),antiga,longe:longe.size,tabela:nome => tabelas.get(String(nome ?? "").toLowerCase()) || (ficam.length === 1 ? tabelas.get(ficam[0]) : null)};
   }
   // Planilha do Excel (.xlsx) ou do LibreOffice (.ods): a primeira aba com colunas latitude e longitude, mesmo
   // que haja título ou linhas vazias antes do cabeçalho (até a 30ª linha).
@@ -1877,6 +1897,207 @@
     }
     return geo();
   }
+  // ---- Geodatabase de arquivo do ArcGIS (pasta .gdb dentro de um ZIP) ----
+  // Cada tabela é um par .gdbtable (linhas) e .gdbtablx (onde começa cada linha). A primeira, a00000001, dá o nome das outras.
+  const RUIM_GDB = "O geodatabase está incompleto ou usa um formato que a página não lê. No QGIS, exporte a camada em GeoPackage e envie o arquivo novo.";
+  function campoGDB(b) {
+    const v = new DataView(b.buffer,b.byteOffset,b.byteLength);
+    if (v.getInt32(0,true) !== 3) throw Error(RUIM_GDB); // a versão 4 (identificador de 64 bits) guarda as linhas de outro jeito
+    let p = Number(v.getBigInt64(32,true))+8; const sinais = v.getUint32(p,true), n = v.getUint16(p+4,true), campos = [], u16 = new TextDecoder("utf-16le");
+    const texto = k => { if (p+k > b.length) throw RangeError(); const s = u16.decode(b.subarray(p,p+k)); p += k; return s; }, f64 = () => { p += 8; return v.getFloat64(p-8,true); };
+    p += 6;
+    const padrao = () => { let k = 0, m = 1, c; do { c = v.getUint8(p++); k += (c&127)*m; m *= 128; } while (c & 128); return k; };
+    for (let i=0;i<n;i++) {
+      const nome = texto(2*v.getUint8(p++)); texto(2*v.getUint8(p++));
+      const c = {nome,tipo:v.getUint8(p++),nulo:false};
+      if (c.tipo === 6) p += 2;
+      else if (c.tipo === 7) {
+        p++; c.nulo = !!(v.getUint8(p++) & 1); const k = v.getInt16(p,true); p += 2; c.ref = texto(k);
+        const m = v.getUint8(p++); c.x0 = f64(); c.y0 = f64(); c.escala = f64(); p += (m & 2 ? 16 : 0)+(m & 4 ? 16 : 0)+8+(m & 2 ? 8 : 0)+(m & 4 ? 8 : 0)+32; // M, Z, tolerâncias e caixa
+        while (!(v.getUint8(p) === 0 && v.getUint32(p+1,true) >= 1 && v.getUint32(p+1,true) <= 3)) p += 8;
+        p += 5+8*v.getUint32(p+1,true);
+      } else if (c.tipo === 9) throw Error(RUIM_GDB); // imagem dentro do banco
+      else {
+        if (c.tipo === 4) p += 4; else p++;
+        const s = v.getUint8(p++); c.nulo = !!(s & 1);
+        if (c.tipo === 4) { const k = padrao(); if (s & 4) p += k; } else if (![8,10,11,12].includes(c.tipo)) { const k = v.getUint8(p++); if (s & 4) p += k; }
+      }
+      campos.push(c);
+    }
+    return {campos,forma:sinais & 255,dec:new TextDecoder(sinais & 256 ? "utf-8" : "utf-16le")};
+  }
+  // Percorre as linhas. quer(caixa nas unidades da camada) diz se o desenho interessa; os atributos só são lidos quando sim.
+  function* linhasGDB(b, x, quer = () => true) {
+    const {campos,dec} = campoGDB(b), v = new DataView(b.buffer,b.byteOffset,b.byteLength), w = new DataView(x.buffer,x.byteOffset,x.byteLength), nulos = campos.filter(c => c.nulo).length;
+    const blocos = w.getInt32(4,true), total = w.getInt32(8,true), k = w.getInt32(12,true); let p = 0;
+    if (w.getInt32(0,true) !== 3 || k < 4 || k > 6 && blocos) throw Error(RUIM_GDB);
+    const uso = 16+k*1024*blocos, mapa = blocos && w.getUint32(uso,true) ? uso+16 : 0, // sem mapa, os blocos de 1.024 linhas estão todos lá
+      varia = () => { let r = 0, m = 1, c; do { c = v.getUint8(p++); r += (c&127)*m; m *= 128; } while (c & 128); return r; },
+      sinal = () => { let c = v.getUint8(p++), r = c&63, m = 64; const s = c & 64 ? -1 : 1; while (c & 128) { c = v.getUint8(p++); r += (c&127)*m; m *= 128; } return s*r; };
+    const desenho = (c, fim) => {
+      const X = z => z/c.escala+c.x0, Y = z => z/c.escala+c.y0, bruto = varia(), t = bruto%256, temArco = t >= 50 && t <= 54 && Math.floor(bruto/0x20000000)%2 === 1;
+      if ([1,9,11,21,52].includes(t)) { const a = varia(), d = varia(); if (!a || !d) return null; const q = [X(a-1),Y(d-1)]; return quer([...q,...q]) ? {points:[q],um:true} : false; }
+      const multi = [8,18,20,28,53].includes(t), area = [5,15,19,25,51].includes(t);
+      if (!multi && !area && ![3,10,13,23,50].includes(t)) throw Error("Esta camada guarda volumes em 3D (MultiPatch), que a página não lê. No QGIS, exporte a camada em GeoPackage e envie o arquivo novo.");
+      const n = varia(); if (!n) return null; if (n > 2*b.length) throw RangeError();
+      const partes = multi ? 1 : varia(), arcos = temArco ? varia() : 0, a = varia(), d = varia(), e = varia(), f = varia();
+      if (!quer([X(a),Y(d),X(a+e),Y(d+f)])) return false;
+      const tam = []; let resto = n; for (let i=1;i<partes;i++) { const m = varia(); tam.push(m); resto -= m; } tam.push(resto); if (resto < 0) throw RangeError();
+      let s = 0, u = 0; const pts = []; for (let i=0;i<n;i++) { s += sinal(); u += sinal(); pts.push([X(s),Y(u)]); }
+      if (multi) return {points:pts};
+      const curva = new Map();
+      if (arcos) {
+        // alturas e medidas vêm antes dos arcos; medida vazia é um byte só, 66
+        if (Math.floor(bruto/0x80000000)%2) for (let i=0;i<n;i++) sinal();
+        if (Math.floor(bruto/0x40000000)%2) { if (v.getUint8(p) === 66) p++; else for (let i=0;i<n;i++) sinal(); }
+        for (let i=0;i<arcos && p < fim;i++) {
+          const de = varia(), tipo = varia(), num = q => v.getFloat64(p+8*q,true);
+          if (tipo === 1) { curva.set(de,{arco:[num(0),num(1)],bits:v.getUint32(p+16,true)}); p += 20; }
+          else if (tipo === 4) { curva.set(de,{bezier:[[num(0),num(1)],[num(2),num(3)]]}); p += 32; }
+          else if (tipo === 5) p += 44; // arco de elipse: fica a corda
+          else throw Error(RUIM_GDB);
+        }
+      }
+      let i0 = 0;
+      const linhas = tam.map(m => { const l = []; for (let i=i0;i<i0+m;i++) { l.push(pts[i]); const c = curva.get(i); if (c && i+1 < i0+m) l.push(...entortaGDB(pts[i],pts[i+1],c)); } i0 += m; return l; }).filter(l => l.length > 1);
+      return linhas.length ? area ? {rings:linhas} : {paths:linhas} : null;
+    };
+    let lidas = 0;
+    for (let i=0,j=0;i<total;i++) {
+      const bloco = i>>10; if (mapa && !(w.getUint8(mapa+(bloco>>3))>>(bloco&7)&1)) { i |= 1023; continue; }
+      if (!mapa) j = bloco; else if (!(i&1023)) j = lidas++;
+      let q = 16+k*(1024*j+(i&1023)), o = w.getUint32(q,true); for (let g=4,m=2**32;g<k;g++,m*=256) o += w.getUint8(q+g)*m;
+      if (!o) continue; // linha apagada
+      const fim = o+4+v.getInt32(o,true); if (fim > b.length) throw RangeError();
+      p = o+4; const vazio = p; p += Math.ceil(nulos/8);
+      const linha = {}; let nn = 0, geo = null, fora = false;
+      for (const c of campos) {
+        if (c.tipo === 6) { linha[c.nome] = i+1; continue; }
+        if (c.nulo) { const y = nn++; if (v.getUint8(vazio+(y>>3))>>(y&7)&1) continue; }
+        const z = c.tipo;
+        if (z === 0) { linha[c.nome] = v.getInt16(p,true); p += 2; } else if (z === 1) { linha[c.nome] = v.getInt32(p,true); p += 4; }
+        else if (z === 2) { linha[c.nome] = +v.getFloat32(p,true).toPrecision(7); p += 4; } else if (z === 3) { linha[c.nome] = v.getFloat64(p,true); p += 8; }
+        else if (z === 13) { linha[c.nome] = Number(v.getBigInt64(p,true)); p += 8; } else if (z === 5 || z === 14 || z === 15) p += 8; else if (z === 16) p += 10; else if (z === 10 || z === 11) p += 16;
+        else {
+          const m = varia(), ate = p+m; if (ate > b.length) throw RangeError();
+          if (z === 4) linha[c.nome] = dec.decode(b.subarray(p,ate));
+          else if (z === 7) { geo = m ? desenho(c,ate) : null; if (geo === false) { fora = true; break; } }
+          else if (z !== 8 && z !== 12) throw Error(RUIM_GDB);
+          p = ate;
+        }
+      }
+      yield {id:i+1,linha,geo,fora};
+    }
+  }
+  // Trecho curvo entre dois vértices: arco de círculo (centro, ou ponto do meio) ou Bézier, em pedaços de até 10 graus.
+  function entortaGDB(a, b, c) {
+    if (c.bezier) { const [q,r] = c.bezier; return [1,2,3,4,5,6,7].map(i => { const t = i/8, u = 1-t; return [0,1].map(k => u*u*u*a[k]+3*u*u*t*q[k]+3*u*t*t*r[k]+t*t*t*b[k]); }); }
+    const {arco,bits} = c, volta = 2*Math.PI; if (bits & 1 || bits & 32) return []; // vazio ou linha reta
+    let m = arco, sentido;
+    if (bits & 128) { // definido por um ponto do arco
+      const [x1,y1,x2,y2] = [arco[0]-a[0],arco[1]-a[1],b[0]-a[0],b[1]-a[1]], d = 2*(x1*y2-y1*x2); if (Math.abs(d) < 1e-9*(x2*x2+y2*y2)) return [];
+      m = [a[0]+(y2*(x1*x1+y1*y1)-y1*(x2*x2+y2*y2))/d,a[1]+(x1*(x2*x2+y2*y2)-x2*(x1*x1+y1*y1))/d]; sentido = d > 0 ? 1 : -1;
+    } else sentido = bits & 8 ? 1 : -1;
+    const r = Math.hypot(a[0]-m[0],a[1]-m[1]), i = Math.atan2(a[1]-m[1],a[0]-m[0]); let g = Math.atan2(b[1]-m[1],b[0]-m[0])-i;
+    if (!(r > 0) || !Number.isFinite(g)) return [];
+    if (sentido > 0) while (g <= 1e-9) g += volta; else while (g >= -1e-9) g -= volta;
+    const n = Math.ceil(Math.abs(g)/(Math.PI/18)), l = []; for (let k=1;k<n;k++) l.push([m[0]+r*Math.cos(i+g*k/n),m[1]+r*Math.sin(i+g*k/n)]);
+    return l;
+  }
+  async function deGDB(bytes, kind, caixa, lerShape) {
+    try {
+      const itens = indiceZip(bytes), por = new Map(itens.map(i => [i.nome.toLowerCase(),i])), pastas = itens.filter(i => /(^|\/)a00000001\.gdbtable$/i.test(i.nome)).map(i => i.nome.slice(0,-18).toLowerCase()), todas = [];
+      const abre = async (n,basta) => { const i = por.get(n); if (!i) throw Error(RUIM_GDB); return itemZip(bytes,i,ZIP_MAX,basta); }, FORMA = [,"Point","MultiPoint","LineString","Polygon"];
+      if (!pastas.length) throw Error(RUIM_GDB);
+      for (const d of pastas) for (const {id,linha} of linhasGDB(await abre(d+"a00000001.gdbtable"),await abre(d+"a00000001.gdbtablx"))) {
+        const nome = String(linha.Name || ""), base = d+"a"+id.toString(16).padStart(8,"0"); if (!nome || /^GDB_/i.test(nome) || !por.has(base+".gdbtable")) continue;
+        // a descrição da tabela costuma vir logo no começo; quando não, abre a tabela inteira
+        let c; try { c = campoGDB(await abre(base+".gdbtable",131072)); } catch (e) { if (!(e instanceof RangeError)) { if (e.message === RUIM_GDB) continue; throw e; } try { c = campoGDB(await abre(base+".gdbtable")); } catch (e) { if (e.message === RUIM_GDB || e instanceof RangeError) continue; throw e; } }
+        if (c.campos.some(x => x.tipo === 7)) todas.push({nome,base,forma:FORMA[c.forma],ref:c.campos.find(x => x.tipo === 7).ref});
+      }
+      if (!todas.length) throw Error("Este arquivo não tem camada de mapa com desenhos. No QGIS, exporte a camada em GeoPackage ou GeoJSON e envie outra vez.");
+      const aceitos = SO_AREA.has(kind) ? ["Polygon"] : TIPOS[kind] || [], serve = c => aceitos.includes(c.forma) || c.forma === "MultiPoint" && aceitos.includes("Point"),
+        boas = todas.some(serve) ? todas.filter(serve) : todas, escolhidas = escolheCamadas(boas,kind), features = []; let longe = 0;
+      for (const c of escolhidas) {
+        const ref = /^\s*\{/.test(c.ref) ? "" : c.ref.replace(/,?\s*VERTCS\s*\[[\s\S]*$/i,""), fs = []; let perto = () => true, conta = null;
+        if (ref) try { const d = dePRJ(ref); lerShape.avisa?.(d); conta = d ? projeta(d) : {ida:p => p,volta:p => p}; const q = caixa && envolve(caixa,conta.ida); if (q?.every(Number.isFinite)) perto = b => b[0] <= q[2] && b[2] >= q[0] && b[1] <= q[3] && b[3] >= q[1]; } catch (_) { conta = null; } // sem conta própria: vai para o leitor de Shapefile
+        for (const {linha,geo,fora} of linhasGDB(await abre(c.base+".gdbtable"),await abre(c.base+".gdbtablx"),perto)) if (fora) longe++; else fs.push({type:"Feature",properties:linha,geometry:geo ? geo.um ? {type:"Point",coordinates:geo.points[0]} : daEsri(geo) : null});
+        if (conta) { for (const x of fs) if (x.geometry) x.geometry = mapeiaGeo(x.geometry,conta.volta); } else if (fs.some(x => x.geometry)) await reprojeta(fs,ref,lerShape);
+        for (const x of fs) features.push(x);
+      }
+      return {data:{type:"FeatureCollection",features},camadas:soNomes(escolhidas,boas),longe};
+    } catch (e) { throw e instanceof RangeError || e instanceof TypeError ? Error(RUIM_GDB) : e; }
+  }
+  // ---- MapInfo em texto: .mif (desenho) e .mid (tabela, uma linha por desenho) ----
+  // Só as referências atuais e as que o próprio arquivo converte (999 e 9999). O QGIS escreve 104 (WGS 84) também quando não
+  // sabe o número: por isso a projeção nacional reconhecida pelos parâmetros vale mais, e o Gauss-Krüger de zona, que é de datum antigo, é recusado.
+  const DATUM_MAPINFO = {33:"GRS80",74:"GRS80",104:"WGS84",115:"GRS80",116:"GRS80",117:"GRS80",150:"WGS84",157:"WGS84",1028:"GRS80"}, DATUM_ANTIGO_MAPINFO = {92:"SAD 69",24:"Córrego Alegre"}, ELIPSE_MAPINFO = {0:"GRS80",28:"WGS84",10:"bessel",4:"intl",3:"krass",13:"airy"},
+    UNIDADE_MAPINFO = {m:1,km:1000,cm:.01,mm:.001,ft:.3048,"survey ft":1200/3937,yd:.9144,in:.0254,mi:1609.344};
+  function refMIF(t, avisa) {
+    const ruim = () => Error(SEM_CONVERSAO); if (!t) return null;
+    if (/\bAffine\b/i.test(t) || !/^\s*Earth\b/i.test(t)) throw ruim();
+    const l = /Projection\s+([\s\S]*?)(?:\bBounds\b|$)/i.exec(t)?.[1]; if (!l) return null;
+    const q = l.split(",").map(x => x.trim().replace(/^"|"$/g,"")), tipo = +q[0]%1000, datum = +q[1]; let i = 2, elipse = DATUM_MAPINFO[datum], troca = ""; const antiga = ANTIGAS[DATUM_ANTIGO_MAPINFO[datum]]; if (antiga) { elipse = antiga.elipse; troca = antiga.troca; avisa?.("+towgs84="+troca); }
+    if (datum === 999 || datum === 9999) { elipse = ELIPSE_MAPINFO[+q[2]]; const h = q.slice(3,datum === 999 ? 6 : 10).map(Number); if (datum === 9999 && +q[10]) throw ruim(); if (h.some(x => x)) troca = h.map((x,k) => k > 2 && k < 6 ? -x : x).join(); i = datum === 999 ? 6 : 11; if (!elipse || h.some(x => !Number.isFinite(x))) throw ruim(); }
+    if (tipo === 1) { if (!elipse) throw ruim(); return troca ? projeta(`+proj=longlat +ellps=${elipse} +towgs84=${troca}`).volta : null; }
+    const u = UNIDADE_MAPINFO[(q[i] || "").toLowerCase()], a = q.slice(i+1).filter(x => x !== "").map(Number); if (!u || a.some(x => !Number.isFinite(x))) throw ruim();
+    if (tipo === 10 && datum === 157 && !a[0]) return conversorCRS("EPSG:3857");
+    const [proj,nomes] = {3:["lcc","lon_0 lat_0 lat_1 lat_2 x_0 y_0"],8:["tmerc","lon_0 lat_0 k x_0 y_0"],9:["aea","lon_0 lat_0 lat_1 lat_2 x_0 y_0"],20:["sterea","lon_0 lat_0 k x_0 y_0"],31:["sterea","lon_0 lat_0 k x_0 y_0"],25:["somerc","lon_0 lat_0 x_0 y_0"],27:["poly","lon_0 lat_0 x_0 y_0"]}[tipo] || [];
+    if (!proj) throw ruim();
+    const v = Object.fromEntries(nomes.split(" ").map((k,n) => [k,(a[n] || 0)*(k === "x_0" || k === "y_0" ? u : 1)])), par = o => [+(o.lat_1 ?? 0),+(o.lat_2 ?? 0)].sort((x,y) => x-y),
+      igual = (o,d = 1e-5) => ["lat_0","lon_0"].every(k => Math.abs((+o[k] || 0)-v[k]) < d) && ["x_0","y_0"].every(k => Math.abs((+o[k] || 0)-v[k]) < .01) && Math.abs((+(o.k ?? o.k_0 ?? 1))-(v.k ?? 1)) < 1e-8 && par(o).every((x,n) => Math.abs(x-par(v)[n]) < d),
+      nacional = !troca && Object.keys(NACIONAIS).find(c => { const [p,...r] = NACIONAIS[c].split(/\s+/); return p === proj && igual(Object.fromEntries(r.map(x => x.slice(1).split("=")))); });
+    if (nacional) return projeta(defineNacional("EPSG:"+nacional)).volta;
+    if (!elipse || !troca && proj !== "tmerc" && proj !== "lcc" && proj !== "aea" && proj !== "poly" || datum === 104 && proj === "tmerc" && v.k === 1 && v.x_0 > 1e6 && v.x_0%1e6 === 5e5) throw ruim();
+    return projeta(`+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +ellps=${elipse} +to_meter=${u}`+(troca ? " +towgs84="+troca : "")).volta;
+  }
+  function deMIF(mif, mid, avisa) {
+    const cab = new TextDecoder("latin1").decode(mif.subarray(0,4000)), nome = (/^\s*Charset\s+"([^"]*)"/im.exec(cab)?.[1] || "").toLowerCase(), pag = /^windows(latin1|latin2|cyrillic|greek|turkish|hebrew|arabic|baltic\w*)/.exec(nome)?.[1];
+    const dec = /^utf-?8/.test(nome) ? "utf-8" : pag ? "windows-"+{latin1:1252,latin2:1250,cyrillic:1251,greek:1253,turkish:1254,hebrew:1255,arabic:1256}[pag] : {windowsjapanese:"shift_jis",windowskorean:"euc-kr",windowssimpchinese:"gbk",windowstradchinese:"big5"}[nome], le = b => { try { return dec && !/undefined/.test(dec) ? new TextDecoder(dec).decode(b) : textoDe(b); } catch (_) { return textoDe(b); } };
+    const l = le(mif).split(/\r\n|\r|\n/), falha = () => Error("O arquivo do MapInfo está incompleto ou com erro. Exporte de novo e envie outra vez."); let i = 0, sep = "\t", ref = null, muda = [1,1,0,0]; const colunas = [];
+    for (;i<l.length && !/^\s*Data\s*$/i.test(l[i]);i++) {
+      const m = /^\s*(\w+)\s*(.*)$/.exec(l[i]), k = m?.[1].toLowerCase();
+      if (k === "delimiter") sep = /"([^"]*)"/.exec(m[2])?.[1] || sep; else if (k === "transform") muda = m[2].split(",").map((x,n) => +x || (n < 2 ? 1 : 0));
+      else if (k === "coordsys") { ref = m[2]; while (/,\s*$/.test(ref) && i+1 < l.length) ref += l[++i]; }
+      else if (k === "columns") for (let n=+m[2];n>0 && i+1<l.length;n--) { const c = /^\s*(\S+)\s+(\w+)/.exec(l[++i]); if (!c) throw falha(); colunas.push({nome:c[1],num:/^(integer|smallint|largeint|decimal|float)$/i.test(c[2])}); }
+    }
+    if (i >= l.length) throw falha();
+    const volta = refMIF(ref,avisa), ponto = (x,y) => { const p = [+x*muda[0]+muda[2],+y*muda[1]+muda[3]]; if (!p.every(Number.isFinite)) throw falha(); return volta ? volta(p) : p; }, nums = s => s.trim().split(/[\s,]+/), fs = []; i++;
+    const lista = n => { if (!(n >= 0) || i+n > l.length) throw falha(); const r = []; for (;n>0;n--) { const q = nums(l[i++]); r.push(ponto(q[0],q[1])); } return r; }, proxima = () => { while (i < l.length && !l[i].trim()) i++; if (i >= l.length) throw falha(); return +l[i++].trim(); };
+    const CEDO = /^(none|point|line|pline|region|arc|text|rect|roundrect|ellipse|multipoint|collection)$/;
+    const objeto = (k,resto) => {
+      const q = nums(resto);
+      if (k === "point") return {type:"Point",coordinates:ponto(q[0],q[1])};
+      if (k === "line") return {type:"LineString",coordinates:[ponto(q[0],q[1]),ponto(q[2],q[3])]};
+      if (k === "multipoint") return {type:"MultiPoint",coordinates:lista(q[0] ? +q[0] : proxima())};
+      if (k === "pline") { const n = /^multiple$/i.test(q[0]) ? +q[1] : 0, ls = n ? Array.from({length:n},() => lista(proxima())) : [lista(q[0] ? +q[0] : proxima())]; return ls.length > 1 ? {type:"MultiLineString",coordinates:ls} : {type:"LineString",coordinates:ls[0]}; }
+      if (k === "region") { const n = +q[0]; if (!(n >= 0 && n < l.length)) throw falha(); return aneisEmAreas(Array.from({length:n},() => lista(proxima()))); }
+      if (k === "rect" || k === "roundrect") { const [a,b,c,d] = q; return {type:"Polygon",coordinates:[[ponto(a,b),ponto(c,b),ponto(c,d),ponto(a,d),ponto(a,b)]]}; }
+      if (k === "ellipse") { const [a,b,c,d] = q.map(Number), r = Array.from({length:37},(_,n) => ponto((a+c)/2+(c-a)/2*Math.cos(n%36*Math.PI/18),(b+d)/2+(d-b)/2*Math.sin(n%36*Math.PI/18))); return {type:"Polygon",coordinates:[r]}; }
+      if (k === "arc") { const [a,b,c,d] = q.map(Number); let [g,h] = nums(l[i++] || "").map(Number); if (![g,h].every(Number.isFinite)) throw falha(); if (h <= g) h += 360; const n = Math.max(2,Math.ceil((h-g)/10)); return {type:"LineString",coordinates:Array.from({length:n+1},(_,m) => { const w = (g+(h-g)*m/n)*Math.PI/180; return ponto((a+c)/2+(c-a)/2*Math.cos(w),(b+d)/2+(d-b)/2*Math.sin(w)); })}; }
+      if (k === "text") { while (i < l.length && !/^\s*[-+.\d]+\s+[-+.\d]+\s+[-+.\d]+\s+[-+.\d]+\s*$/.test(l[i])) i++; i++; }
+      return null;
+    };
+    while (i < l.length) {
+      const m = /^\s*([a-z]+)\s*(.*)$/i.exec(l[i++]), k = m?.[1].toLowerCase(); if (!m || !CEDO.test(k)) continue; // cor, traço, preenchimento
+      if (k !== "collection") { fs.push(objeto(k,m[2])); continue; }
+      const gs = []; for (let n=+m[2];n>0 && i<l.length;) { const c = /^\s*([a-z]+)\s*(.*)$/i.exec(l[i++]), z = c?.[1].toLowerCase(); if (c && CEDO.test(z)) { const g = objeto(z,c[2]); if (g) gs.push(g); n--; } }
+      fs.push(gs.length ? {type:"GeometryCollection",geometries:gs} : null);
+    }
+    const linhas = mid ? linhasCSV(le(mid),sep).filter(x => x.length > 1 || x[0]?.trim() || colunas.length === 1) : [];
+    if (mid && linhas.length < fs.length) throw falha();
+    return {type:"FeatureCollection",features:fs.map((geometry,n) => ({type:"Feature",geometry,properties:Object.fromEntries((linhas[n] ? colunas : []).map((c,j) => { const s = String(linhas[n][j] ?? "").trim(); return [c.nome,c.num ? s === "" || !Number.isFinite(+s) ? null : +s : s]; }))}))};
+  }
+  // Anéis soltos, sem dizer qual é contorno e qual é buraco: vale quantos outros anéis contêm cada um.
+  function aneisEmAreas(aneis) {
+    const area = r => Math.abs(r.reduce((s,p,i) => { const q = r[(i+1)%r.length]; return s+(q[0]-r[0][0])*(p[1]-r[0][1])-(p[0]-r[0][0])*(q[1]-r[0][1]); },0)),
+      lado = (r,[x,y]) => { let d = false; for (let i=0,k=r.length-1;i<r.length;k=i++) { const [a,b] = r[i], [c,e] = r[k]; if (Math.abs((c-a)*(y-b)-(e-b)*(x-a)) <= 1e-12*(Math.abs(c-a)+Math.abs(e-b)) && x >= Math.min(a,c) && x <= Math.max(a,c) && y >= Math.min(b,e) && y <= Math.max(b,e)) return null; if (b > y !== e > y && x < (c-a)*(y-b)/(e-b)+a) d = !d; } return d; },
+      dentro = (r,f) => { for (const p of r) { const x = lado(f,p); if (x !== null) return x; } return false; }; // vértice em cima da divisa não decide
+    const bons = aneis.filter(r => r.length > 2).map(r => { const u = r.at(-1); return {r:igual(r[0],u) ? r : [...r,r[0]],a:area(r)}; }).map(x => ({...x,c:x.r.reduce((s,p) => [Math.min(s[0],p[0]),Math.min(s[1],p[1]),Math.max(s[2],p[0]),Math.max(s[3],p[1])],[Infinity,Infinity,-Infinity,-Infinity])})).sort((x,y) => y.a-x.a), saida = [];
+    bons.forEach((x,i) => { const pais = []; for (let k=0;k<i;k++) { const y = bons[k]; if (y.c[0] <= x.c[0] && y.c[1] <= x.c[1] && y.c[2] >= x.c[2] && y.c[3] >= x.c[3] && dentro(x.r,y.r)) pais.push(y); }
+      if (pais.length%2) (pais.at(-1).area ||= []).push(x.r); else { x.area = [x.r]; saida.push(x); } });
+    return !saida.length ? null : saida.length > 1 ? {type:"MultiPolygon",coordinates:saida.map(x => x.area)} : {type:"Polygon",coordinates:saida[0].area};
+  }
   // Várias camadas no mesmo arquivo: sai a que pelo nome é outra coisa (rio não vira rua). Se todas saírem, ficam todas.
   const SEM_CONVERSAO = "A página não converte com segurança a referência de coordenadas desta camada. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.";
   const NOMES_CAMADA = {roads:"rua|via|viari|rodov|estrad|lograd|eixo|trecho|arruament|road|street|highway|calle|camino|carret|vial",
@@ -2106,6 +2327,8 @@
   // Referência que a página não conhece de cor: os vértices vão para o leitor de Shapefile, com as mesmas conferências do .prj.
   async function reprojeta(fs, definicao, lerShape) {
     if (!definicao || /^undefined$/i.test(definicao)) throw Error("A camada não diz a referência das coordenadas. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.");
+    if (!/^\s*\+proj/.test(definicao)) try { shapeDatum(definicao); } catch (_) { try { const d = dePRJ(definicao); if (/towgs84/.test(d)) definicao = d+" +no_defs"; } catch (_) { /* recusado abaixo */ } }
+    lerShape.avisa?.(definicao);
     const pontos = []; const junta = p => { pontos.push(p); return p; };
     for (const f of fs) if (f.geometry) mapeiaGeo(f.geometry,junta);
     if (!pontos.length) return; // sem desenho não há o que converter; quem chama avisa que a camada está vazia
@@ -2139,12 +2362,12 @@
   async function juntaPartes(lista) {
     const fs = [...lista];
     if (fs.length < 2) return fs[0];
-    const shps = fs.filter(f => /\.shp$/i.test(f.name));
-    if (!shps.length || !fs.every(f => /\.(shp|shx|dbf|prj|cpg|qpj|qmd|qix|sbn|sbx|shp\.xml)$/i.test(f.name)))
+    const shps = fs.filter(f => /\.(shp|mif)$/i.test(f.name)), mif = fs.length === 2 && fs.some(f => /\.mid$/i.test(f.name)) && /\.mif$/i.test(shps[0]?.name);
+    if (!mif && (!shps.length || !fs.every(f => /\.(shp|shx|dbf|prj|cpg|qpj|qmd|qix|sbn|sbx|shp\.xml)$/i.test(f.name))))
       throw Error("Escolha um arquivo por vez. Só as partes de um Shapefile (.shp, .dbf e .prj) podem ir juntas.");
     if (fs.reduce((s,f) => s+f.size,0) > ZIP_MAX) throw Error("O conteúdo descompactado do ZIP excede 128 MiB. Divida os dados em setores ou importe GeoJSON menor.");
     const partes = [];
-    for (const f of fs) if (/\.(shp|dbf|prj|cpg)$/i.test(f.name)) partes.push([f.name.slice(0,-4)+f.name.slice(-4).toLowerCase(),new Uint8Array(await f.arrayBuffer())]);
+    for (const f of fs) if (/\.(shp|dbf|prj|cpg|mif|mid)$/i.test(f.name)) partes.push([f.name.slice(0,-4)+f.name.slice(-4).toLowerCase(),new Uint8Array(await f.arrayBuffer())]);
     const z = fazZip(partes);
     return {name:shps[0].name.slice(0,-4)+".zip",rotulo:shps[0].name,size:z.length,arrayBuffer:async () => z.buffer};
   }
@@ -2192,10 +2415,9 @@
       feicao = g => ({type:"Feature",properties:g.properties || {},geometry:geo(g)});
     return {type:"FeatureCollection",features:Object.values(t.objects).flatMap(o => o.type === "GeometryCollection" ? o.geometries.map(feicao) : [feicao(o)])};
   }
-  function deArcGIS(j) {
+  function daEsri(g) {
     const area = r => r.reduce((s,p,i) => { const q = r[(i+1)%r.length]; return s+(q[0]-p[0])*(q[1]+p[1]); },0),
-      dentro = ([x,y],r) => { let d = false; for (let i=0,k=r.length-1;i<r.length;k=i++) if (r[i][1] > y !== r[k][1] > y && x < (r[k][0]-r[i][0])*(y-r[i][1])/(r[k][1]-r[i][1])+r[i][0]) d = !d; return d; },
-      geo = g => {
+      dentro = ([x,y],r) => { let d = false; for (let i=0,k=r.length-1;i<r.length;k=i++) if (r[i][1] > y !== r[k][1] > y && x < (r[k][0]-r[i][0])*(y-r[i][1])/(r[k][1]-r[i][1])+r[i][0]) d = !d; return d; };
         if (!g) return null;
         if (g.points) return {type:"MultiPoint",coordinates:g.points};
         if (g.paths) return g.paths.length > 1 ? {type:"MultiLineString",coordinates:g.paths} : g.paths.length ? {type:"LineString",coordinates:g.paths[0]} : null;
@@ -2206,8 +2428,10 @@
           return fora.length > 1 ? {type:"MultiPolygon",coordinates:fora} : fora.length ? {type:"Polygon",coordinates:fora[0]} : null;
         }
         return Number.isFinite(g.x) ? {type:"Point",coordinates:[g.x,g.y]} : null;
-      }, ref = j.spatialReference || {}, c = ref.latestWkid || ref.wkid;
-    return {type:"FeatureCollection",features:j.features.map(f => ({type:"Feature",properties:f.attributes || {},geometry:geo(f.geometry)})),
+  }
+  function deArcGIS(j) {
+    const ref = j.spatialReference || {}, c = ref.latestWkid || ref.wkid;
+    return {type:"FeatureCollection",features:j.features.map(f => ({type:"Feature",properties:f.attributes || {},geometry:daEsri(f.geometry)})),
       ...(c && c !== 4326 ? {crs:{type:"name",properties:{name:"EPSG:"+(c === 102100 ? 3857 : c)}}} : {})};
   }
   const outrosJSON = j => { try { return j?.type === "Topology" && j.objects && Array.isArray(j.arcs) ? deTopoJSON(j) : Array.isArray(j?.features) && j.type !== "FeatureCollection" && (/^esriGeometry/.test(j.geometryType) || j.features.some(f => f?.attributes || f?.geometry?.rings || f?.geometry?.paths)) ? deArcGIS(j) : j; }
@@ -2248,7 +2472,8 @@
     let bytes = new Uint8Array(await file.arrayBuffer()); const nome = file.name.toLowerCase().replace(/\.gz$/,"");
     if (!bytes.length) throw Error("O arquivo está vazio.");
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await itemZip(bytes,{sinais:0,metodo:"gzip",ini:0,comp:bytes.length},ZIP_MAX); // .json.gz do cadastro francês
-    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null, desenho = null;
+    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null, desenho = null, antiga = null;
+    const leitor = lerShape; lerShape = (...a) => leitor(...a); lerShape.avisa = d => { antiga ||= antigaDe(d); };
     const soPontos = () => { if (kind !== "destinations" && kind !== "buildings" && kind !== "blocks") throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
     const porNome = (todas) => { const ficam = escolheCamadas(todas,kind); if (ficam.length < todas.length) camadas = soNomes(ficam,todas); return ficam; };
     const doCAD = b => { const [x,y] = centro || [], d = deDXF(b,kind,kind === "aoi" ? centro && [x-.4,y-.3,x+.4,y+.3] : caixa); camadas = d.camadas; desenho = d.desenho; return d.data; };
@@ -2287,18 +2512,22 @@
         const nome = a.nome.replace(/^.*\//,"").replace(/\.\w+$/,"");
         try {
           if (/\.fgb$/i.test(a.nome)) lidos.push({nome,d:await deFlatGeobuf(a.bytes,lerShape)});
+          else if (/\.mif$/i.test(a.nome)) lidos.push({nome,d:deMIF(a.bytes,a.mid,lerShape.avisa)});
           else if (/\.dxf$/i.test(a.nome)) lidos.push({nome,d:doCAD(a.bytes)});
           else if (/\.gpkg$/i.test(a.nome)) { const g = await deGeoPackage(a.bytes,kind,lerShape); camadas = g.camadas; lidos.push({nome,d:g.data}); }
           else if (tabelas.test(a.nome)) lidos.push({nome,d:daTabela(a.bytes[0] === 0x50 && a.bytes[1] === 0x4b ? await dePlanilha(a.bytes,caixa) : deCSV(textoDaTabela(a.bytes),caixa))});
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
-      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg|dxf)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
+      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
       if (zip.nomes.some(n => /^(xl\/workbook|content)\.xml$/i.test(n))) {
         data = daTabela(await dePlanilha(bytes,caixa));
+      } else if (zip.nomes.some(n => /(^|\/)a00000001\.gdbtable$/i.test(n))) {
+        const g = await deGDB(bytes,kind,SO_AREA.has(kind) ? null : caixa,lerShape); data = g.data; camadas = g.camadas; longe += g.longe;
+        if (!data.features.length && longe) throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
       } else if (zip.nomes.some(n => /\.shp$/i.test(n))) {
         const z = await abreShapes(bytes,caixa); let varias = false;
         const comTabela = (nome,features) => {
@@ -2310,7 +2539,7 @@
           if (caixa) { const perto = soDaArea({features:fs},kind,caixa,file.size > SEM_RECORTE); fs = perto.data.features; longe += perto.longe; }
           return fs.flatMap(({f,i}) => { const properties = linha(i); return properties ? [{...f,properties}] : []; });
         };
-        camadasLonge = z.longe;
+        camadasLonge = z.longe; antiga = z.antiga;
         data = await lerShape(z.bytes.buffer,partes => {
           varias = true;
           const ficam = escolheCamadas(partes,kind); camadas = soNomes(ficam,partes); return ficam.map(x => ({...x,features:comTabela(x.nome,x.features)}));
@@ -2318,9 +2547,11 @@
         if (!varias) data = {...data,features:comTabela(data.fileName,data.features)};
       } else {
         // a planilha que acompanha um mapa costuma ser só a descrição das colunas
+        const tronco = a => a.nome.replace(/\.\w+$/,"").toLowerCase(), dupla = new Map(zip.arquivos.filter(a => /\.mid$/i.test(a.nome)).map(a => [tronco(a),a.bytes])); zip.arquivos = zip.arquivos.filter(a => !/\.mid$/i.test(a.nome));
+        for (const a of zip.arquivos) if (/\.mif$/i.test(a.nome)) a.mid = dupla.get(tronco(a));
         const mapas = zip.arquivos.filter(a => !tabelas.test(a.nome));
         if (!zip.arquivos.length && !lidos.length) throw Error(longe ? "Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município."
-          : zip.nomes.some(n => PROJETO.test(n)) ? ERRO_PROJETO : zip.nomes.some(n => /\.gdbtable$/i.test(n) || OUTRO_SIG.test(n)) ? ERRO_OUTRO_SIG
+          : zip.nomes.some(n => PROJETO.test(n)) ? ERRO_PROJETO : zip.nomes.some(n => OUTRO_SIG.test(n)) ? ERRO_OUTRO_SIG
           : "O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, GeoPackage, GML, KML ou GeoJSON).");
         for (const a of mapas.length ? mapas : zip.arquivos) await guarda(a);
         const partes = (lidos.length > 1 ? porNome(lidos) : lidos).map(x => x.d);
@@ -2332,6 +2563,9 @@
     else if (/^SQLi/.test(String.fromCharCode(...bytes.subarray(0,4)))) ({data,camadas} = await deGeoPackage(bytes,kind,lerShape));
     else if (/^AC10/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(dwg|dgn)$/.test(nome)) throw Error("Desenho de CAD em DWG ou DGN: a página não lê este formato. No programa de CAD, salve como DXF e envie o arquivo novo.");
     else if (/\.dxf$/.test(nome)) data = doCAD(bytes);
+    else if (/\.mif$/.test(nome)) data = deMIF(bytes,null,lerShape.avisa);
+    else if (/\.mid$/.test(nome)) throw Error("Este arquivo é só a tabela do MapInfo. Na janela de escolher arquivo, selecione juntos o .mif e o .mid.");
+    else if (/\.(gdbtablx?|gdbtable|gdbindexes|freelist|atx|spx)$/.test(nome)) throw Error("O geodatabase é uma pasta com vários arquivos. Compacte a pasta .gdb inteira em um ZIP e envie o ZIP.");
     else if (/\.xls[xm]?$/.test(nome)) throw Error("Planilha do Excel antiga ou com senha: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.");
     else if (/\.pbf$/.test(nome)) throw Error("Recorte do OpenStreetMap em .pbf: a página não lê este formato. Use Baixar ruas e edificações do OpenStreetMap ou, no QGIS, exporte a camada em GeoPackage.");
     else if (PROJETO.test(nome)) throw Error(ERRO_PROJETO);
@@ -2354,7 +2588,7 @@
     }
     const colunas = kind === "destinations" ? doPonto(corte.data.features) : null, c = confere(corte.data,kind,E); // a capacidade lida de outra coluna também é conferida
     if (kind === "roads" || kind === "destinations") semAltura(c.data.features,kind);
-    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,desenho,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
+    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,desenho,antiga,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
       soltas:kind === "roads" && E?.graph ? ruasSoltas(caixa ? soDaArea(c.data,kind,caixa,true).data.features : c.data.features,E) : null};
   }
 
@@ -3130,6 +3364,8 @@
 
   const api = {
     shapeDatum,
+    fazZip,
+    entortaGDB,
     referenciaRaster,
     defineNacional,
     projeta,

@@ -1078,6 +1078,7 @@
     if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
     if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
     if (lido.utm) saida.push(`Planilha em UTM: lida no fuso ${lido.utm.fuso} ${lido.utm.sul ? "Sul" : "Norte"}. Confira os pontos no mapa: se ela usa uma referência antiga, como SAD 69, eles ficam dezenas de metros fora do lugar.`);
+    if (lido.antiga) saida.push(`O arquivo está em ${lido.antiga}, uma referência antiga. A página converteu com os números do IBGE, que valem para o Brasil: pode sobrar diferença de uns 5 metros. Confira no mapa.`);
     if (lido.desenho?.fuso) saida.push(`Desenho de CAD em UTM: lido no fuso ${lido.desenho.fuso} ${lido.desenho.sul ? "Sul" : "Norte"}. Confira no mapa: se ele usa uma referência antiga, como SAD 69, fica dezenas de metros fora do lugar.`);
     if (lido.desenho?.epsg) saida.push(`Desenho de CAD lido na referência nacional EPSG:${lido.desenho.epsg}. Confira no mapa se ele ficou no lugar certo.`);
     if (lido.desenho?.abertas) saida.push(itens(lido.desenho.abertas, "linha que não fecha uma área ficou de fora.", "linhas que não fecham uma área ficaram de fora."));
