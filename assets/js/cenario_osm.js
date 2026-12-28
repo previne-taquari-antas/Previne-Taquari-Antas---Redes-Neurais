@@ -1848,7 +1848,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Com "cada", um ZIP grande (os mapas de todos os municípios do estado) é lido arquivo por arquivo, sem juntar tudo na memória.
   async function abreZip(bytes, quer, cada = null) {
     try {
-      const itens = indiceZip(bytes), saida = [], usa = itens.filter(i => quer.test(i.nome)), aosPoucos = cada && usa.length > 1 && usa.every(i => /json$/i.test(i.nome)) && usa.reduce((n,i) => n+i.tam,0) > ZIP_MAX;
+      const itens = indiceZip(bytes), saida = [], usa = itens.filter(i => quer.test(i.nome) && !/(^|\/)(eh)?thumbs[^/]*\.db$/i.test(i.nome)), aosPoucos = cada && usa.length > 1 && usa.every(i => /json$/i.test(i.nome)) && usa.reduce((n,i) => n+i.tam,0) > ZIP_MAX;
       let total = 0;
       for (const item of usa) {
         const b = await itemZip(bytes,item,aosPoucos ? ZIP_MAX : ZIP_MAX-total);
@@ -3373,7 +3373,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
-      zip.arquivos = zip.arquivos.filter(a => !/\.db$/i.test(a.nome) || /^SQLi/.test(String.fromCharCode(...a.bytes.subarray(0,4)))); // Thumbs.db do Windows não é mapa
+      zip.arquivos = zip.arquivos.filter(a => !/\.db$/i.test(a.nome) || /^SQLi/.test(String.fromCharCode(...a.bytes.subarray(0,4)))); // .db que não é SQLite não é mapa
       if (zip.nomes.some(n => /^(xl\/workbook|content)\.xml$/i.test(n))) {
         data = daTabela(await dePlanilha(bytes,caixa));
       } else if (zip.nomes.some(n => /(^|\/)a00000001\.gdbtable$/i.test(n))) {
