@@ -2413,7 +2413,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           else faz(c[1],et,() => { const m = c[9] ? soma(lista(d,c[9],zz)) : [], tp = c[10] ? lista(d,c[10]) : [], r = c[8] ? lista(d,c[8]) : []; return m.map((ref,i) => ({type:["node","way","relation"][tp[i]],ref,role:s(r[i])})); },T); }
       });
       x.tem = tem; } };
-    const f = caixa && [caixa[0]-.01,caixa[1]-.01,caixa[2]+.01,caixa[3]+.01], perto = new Set(), tocam = new Set(), linhas = new Map(), nos = new Map(), rels = []; let vistas = 0;
+    const f = caixa && [caixa[0]-.05,caixa[1]-.05,caixa[2]+.05,caixa[3]+.05], perto = new Set(), tocam = new Set(), linhas = new Map(), nos = new Map(), rels = []; let vistas = 0;
     if (f) await volta(1,(id,la,lo) => { if (lo >= f[0] && lo <= f[2] && la >= f[1] && la <= f[3]) perto.add(id); });
     await volta(2,(id,et,refs,T) => { if (et) vistas++; if (f && !(et || etiqueta === "building")) return; if (!f && !et) return; const r = refs(); if (f && !r.some(x => perto.has(x))) return; if (et) linhas.set(id,{type:"way",id,nodes:r,tags:T()}); else tocam.add(id); });
     // prédio com pátio é uma relação: o contorno e o buraco são linhas sem etiqueta
@@ -2424,7 +2424,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (!linhas.size) throw Error(vistas ? "Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município." : etiqueta === "building" ? "Este recorte do OpenStreetMap não tem edificações." : "Este recorte do OpenStreetMap não tem ruas.");
     const quer = new Set(); for (const l of linhas.values()) for (const x of l.nodes) quer.add(x);
     await volta(1,(id,lat,lon,T) => { if (quer.has(id)) { const tags = T(); nos.set(id,{type:"node",id,lat,lon,...(tags ? {tags} : {})}); } });
-    return {elements:[...nos.values(),...linhas.values(),...rels]};
+    return {elements:[...nos.values(),...linhas.values(),...rels],longe:Math.max(0,vistas-rels.length-[...linhas.values()].filter(l => l.tags[etiqueta]).length)};
   }
   // ---- GeoParquet (Overture, cadastros e bases abertas): lê as colunas simples e a geometria em WKB ----
   async function deParquet(b, caixa, kind, lerShape) {
@@ -2505,7 +2505,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         const gs = await coluna(g,cg,true); let fs = [];
         for (let i=0;i<n;i++) { const geometry = gs[i]?.length ? deWKB(gs[i]) : null; if (geometry) delete geometry.srid; const properties = {}; for (const [k,c] of cols) if (c[i] != null) properties[k] = c[i]; fs.push({type:"Feature",properties,geometry}); }
         if (ref) fs = (await paraGraus({type:"FeatureCollection",features:fs,crs:ref},lerShape)).features;
-        if (caixa) { const vazias = fs.filter(f => !f.geometry), p = soDaArea({features:fs.filter(f => f.geometry)},kind,caixa,true); longe += p.longe; fs = [...p.data.features,...vazias]; }
+        if (caixa && meta[3] > 60000) { const vazias = fs.filter(f => !f.geometry), p = soDaArea({features:fs.filter(f => f.geometry)},kind,caixa,true); longe += p.longe; fs = [...p.data.features,...vazias]; }
         for (const f of fs) features.push(f);
       }
       return cg ? {data:{type:"FeatureCollection",features},longe} : {nomes:outras.map(nome),linhas:tabela};
@@ -3307,7 +3307,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     };
     const doPBF = async b => {
       if (!ETIQUETA[kind]) return doOpenStreetMap(null);
-      return doOpenStreetMap(await dePBF(b,ETIQUETA[kind],caixa));
+      // recorte pequeno entra inteiro, como os outros arquivos; o grande, só a parte da área, e a página avisa
+      const x = await dePBF(b,ETIQUETA[kind],b.length > 2e6 ? caixa : null); longe += x.longe; return doOpenStreetMap(x);
     };
     const doParquet = async b => {
       const p = await deParquet(b,caixa,kind,lerShape); if (!p.data) return daTabela(deLinhas(p.nomes,p.linhas,caixa));

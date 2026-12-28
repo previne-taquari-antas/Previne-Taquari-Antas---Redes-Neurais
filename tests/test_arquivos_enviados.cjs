@@ -804,6 +804,8 @@ test("recorte .osm.pbf, GeoParquet, SpatiaLite, .geojsons e Zstandard: o mesmo d
   const casas = await le(arq["ruas.osm.pbf"], "ruas.osm.pbf", "buildings"), ruas = await le(arq["ruas.osm.pbf"], "ruas.osm.pbf", "roads");
   A.equal(casas.data.features.length, 7); A.equal(casas.data.features[0].properties.name, "Hall des Arts, Loisirs et Sports"); A.equal(ruas.data.features.length, 2); A.equal(ruas.data.features[0].properties.highway, "service");
   A.deepEqual((await le(O.fazZip([["r.osm.pbf", arq["ruas.osm.pbf"]]]), "r.zip", "roads")).data.features, ruas.data.features);
+  // arquivo pequeno entra inteiro mesmo com a área marcada em outro canto, como nos outros formatos
+  for (const [n, k, c, q] of [["ruas.osm.pbf", "roads", [2.4, 6.3, 2.401, 6.301], 2], ["snappy.parquet", "buildings", [-51.87, -29.17, -51.8699, -29.1699], 39]]) { const r = await O.leArquivo(new File([arq[n]], n), k, { E, caixa: c, lerShape: async () => {} }); A.deepEqual([r.data.features.length, r.longe], [q, 0], n); }
   await A.rejects(le(arq["ruas.osm.pbf"].slice(0, -40), "r.osm.pbf", "roads"), /\.pbf do OpenStreetMap está incompleto/);
   await A.rejects(le(arq["ruas.osm.pbf"], "r.osm.pbf", "destinations"), /serve para as ruas e as edificações/);
   await A.rejects(le(arq["m.mbtiles"], "m.mbtiles", "roads"), /mosaico de mapa/);
