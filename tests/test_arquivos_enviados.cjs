@@ -86,7 +86,7 @@ test("planilha CSV com vírgula decimal, aspas, graus e colunas em outra língua
 
 test("formato errado explica o que fazer, nas três línguas", async () => {
   const utm = fc([feat("Polygon", [[[406922, 6740509], [407922, 6740509], [407922, 6741509], [406922, 6740509]]])]), japao = fc([feat("Point", [35.6, 139.7])]);
-  for (const [c, n, k, re] of [["", "a.json", "aoi", /vazio/], ["{\"type\":", "a.geojson", "aoi", /incompleto/], ["oi", "a.json", "aoi", /Não reconheci/], ["Rar!", "a.rar", "aoi", /não RAR nem 7z/], ["<qgis/>", "projeto.qgs", "aoi", /projeto ou o estilo/], ["!table", "ruas.tab", "roads", /MapInfo/], ["PAR1xxxxPAR1", "casas.parquet", "buildings", /GeoParquet/],
+  for (const [c, n, k, re] of [["", "a.json", "aoi", /vazio/], ["{\"type\":", "a.geojson", "aoi", /incompleto/], ["oi", "a.json", "aoi", /Não reconheci/], ["Rar!", "a.rar", "aoi", /não RAR nem 7z/], ["<qgis/>", "projeto.qgs", "aoi", /projeto ou o estilo/], ["!table", "ruas.tab", "roads", /MapInfo/], ["PAR1xxxxPAR1", "casas.parquet", "buildings", /arquivo Parquet está incompleto/],
     ["x", "a.shp", "aoi", /vários arquivos/], ["SQLite format 3\0", "a.gpkg", "aoi", /GeoPackage/], ["AC1032", "a.dwg", "aoi", /CAD/], ["  0\nSECTION", "a.dxf", "aoi", /CAD não diz/], ["AutoCAD Binary DXF\r\n\x1a\0", "a.dxf", "aoi", /tipo binário/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xls", "destinations", /Excel/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.xlsx", "aoi", /compactado está incompleto/], [new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]), "a.xlsx", "destinations", /com senha/], [new Uint8Array([0x50, 0x4b, 3, 4]), "a.kmz", "aoi", /compactado está incompleto/],
     [utm, "a.json", "aoi", /metros \(UTM\)/], [japao, "a.json", "destinations", /trocadas/], [japao, "a.json", "roads", /não tem linhas/]]) {
     let msg = ""; await le(c, n, k).catch((e) => (msg = e.message)); A.match(msg, re);
@@ -447,7 +447,7 @@ test("lista JSON dos portais de dados abertos, resposta do Overpass e páginas s
   const casa = (id, extra) => ({ type: "way", id, tags: { building: "yes" }, ...extra }), q = anel(X, Y, 0.0002);
   for (const elements of [[casa(9, { geometry: q.map(([lon, lat]) => ({ lat, lon })) })], [...q.slice(0, 4).map(([lon, lat], i) => ({ type: "node", id: i + 1, lat, lon })), casa(9, { nodes: [1, 2, 3, 4, 1] })]])
     A.deepEqual((await le({ version: 0.6, elements }, "raw.json", "buildings")).data.features[0].geometry.coordinates, [q]);
-  for (const [t, nome, erro] of [[[{ nome: "sem lugar" }], "a.json", /lista de dados sem coordenadas/], ["<!DOCTYPE html><html><body>Access Denied</body></html>", "escolas.csv", /página da internet/], [{ type: "CityJSON", CityObjects: {}, vertices: [] }, "a.city.json", /não lê este formato/], ["\0\0\0\rosm", "rs.osm.pbf", /em \.pbf/]]) {
+  for (const [t, nome, erro] of [[[{ nome: "sem lugar" }], "a.json", /lista de dados sem coordenadas/], ["<!DOCTYPE html><html><body>Access Denied</body></html>", "escolas.csv", /página da internet/], [{ type: "CityJSON", CityObjects: {}, vertices: [] }, "a.city.json", /não lê este formato/], ["\0\0\0\rosm", "rs.osm.pbf", /serve para as ruas/]]) {
     const e = await le(t, nome, "destinations").then(() => null, (x) => x); A.ok(e && erro.test(e.message), nome + ": " + e?.message);
     for (const l of ["en", "es"]) A.doesNotMatch(I.tr(e.message, l), /arquivo|\bnão\b/, l + ": " + I.tr(e.message, l));
   }
@@ -789,9 +789,34 @@ test("MapInfo nativo (.tab, .map, .dat e .id): camada certa, buraco, partes, ace
   await A.rejects(le(poly.slice(0, -5), "area.poly"), /\.poly está incompleto/);
 });
 
+test("recorte .osm.pbf, GeoParquet, SpatiaLite, .geojsons e Zstandard: o mesmo desenho do arquivo de origem", async () => {
+  const zlib = require("node:zlib"), z = require("node:fs").readFileSync(require("node:path").join(__dirname, "fixtures/formatos.zip")), arq = {};
+  for (let i = z.readUInt32LE(z.length - 6); z.readUInt32LE(i) === 0x02014b50;) { const n = z.readUInt16LE(i + 28), o = z.readUInt32LE(i + 42), de = o + 30 + z.readUInt16LE(o + 26) + z.readUInt16LE(o + 28); arq[z.toString("utf8", i + 46, i + 46 + n)] = new Uint8Array(zlib.inflateRawSync(z.subarray(de, de + z.readUInt32LE(i + 20)))); i += 46 + n + z.readUInt16LE(i + 30) + z.readUInt16LE(i + 32); }
+  const verdade = JSON.parse(new TextDecoder().decode(arq["verdade.geojson"])).features.filter((f) => f.geometry), plano = (g) => g.coordinates.flat(3);
+  for (const nome of ["snappy.parquet", "zstd.parquet", "lz4.parquet", "delta.parquet", "utm.parquet", "utm.sqlite", "comp.sqlite", "wkb.sqlite"]) {
+    const { data, vazias } = await le(arq[nome], nome, "buildings"); A.equal(data.features.length, 39, nome); A.equal(vazias, 1, nome);
+    data.features.forEach((f, i) => {
+      const v = verdade[i], a = plano(f.geometry), b = plano(v.geometry); A.equal(f.geometry.type, v.geometry.type, nome); A.equal(a.length, b.length, nome); A.ok(a.every((x, k) => Math.abs(x - b[k]) < 2e-8), nome);
+      for (const c of ["nome", "moradores", "altura", "data"]) A.equal(f.properties[c] ?? null, v.properties[c], nome + " " + c);
+    });
+    for (const corte of [0.3, 0.7, 0.98]) await A.rejects(le(arq[nome].slice(0, arq[nome].length * corte), nome, "buildings"), /incompleto/, nome);
+  }
+  const casas = await le(arq["ruas.osm.pbf"], "ruas.osm.pbf", "buildings"), ruas = await le(arq["ruas.osm.pbf"], "ruas.osm.pbf", "roads");
+  A.equal(casas.data.features.length, 7); A.equal(casas.data.features[0].properties.name, "Hall des Arts, Loisirs et Sports"); A.equal(ruas.data.features.length, 2); A.equal(ruas.data.features[0].properties.highway, "service");
+  A.deepEqual((await le(O.fazZip([["r.osm.pbf", arq["ruas.osm.pbf"]]]), "r.zip", "roads")).data.features, ruas.data.features);
+  await A.rejects(le(arq["ruas.osm.pbf"].slice(0, -40), "r.osm.pbf", "roads"), /\.pbf do OpenStreetMap está incompleto/);
+  await A.rejects(le(arq["ruas.osm.pbf"], "r.osm.pbf", "destinations"), /serve para as ruas e as edificações/);
+  await A.rejects(le(arq["m.mbtiles"], "m.mbtiles", "roads"), /mosaico de mapa/);
+  const lista = verdade.map((f) => "\x1e" + JSON.stringify(f) + "\n").join(""); A.equal((await le(lista, "a.geojsons", "buildings")).data.features.length, 39);
+  // GeoTIFF em Zstandard: o mesmo bloco que a biblioteca entrega ao descompactador
+  const t = arq["zstd.tif"], v = new DataView(t.buffer, t.byteOffset), ifd = v.getUint32(4, true), campo = {}; for (let i = 0; i < v.getUint16(ifd, true); i++) { const p = ifd + 2 + 12 * i; campo[v.getUint16(p, true)] = [v.getUint32(p + 4, true), v.getUint16(p + 2, true) === 3 ? v.getUint16(p + 8, true) : v.getUint32(p + 8, true), v.getUint16(p + 2, true)]; }
+  A.equal(campo[259][1], 50000); const um = campo[273][0] === 1, lista32 = (c) => um ? [campo[c][1]] : Array.from({ length: campo[c][0] }, (_, i) => campo[c][2] === 3 ? v.getUint16(campo[c][1] + 2 * i, true) : v.getUint32(campo[c][1] + 4 * i, true));
+  const de = lista32(273), tam = lista32(279); A.equal(de.reduce((s, d, i) => s + O.deZstd(t.subarray(d, d + tam[i])).length, 0), 8000); A.throws(() => O.deZstd(t.subarray(de[0], de[0] + tam[0] - 9)), /incompleto/);
+});
+
 test("textos dos formatos novos existem nas três línguas", () => {
   const osm = require("node:fs").readFileSync(require("node:path").join(__dirname, "../assets/js/cenario_osm.js"), "utf8");
-  for (const c of ["A página não converte a referência de coordenadas deste relevo", "Este relevo é formado por dois ou mais", "Este relevo do ENVI", "Este relevo do ERDAS não diz", "Este relevo do ERDAS guarda", "O mapa do MapInfo em .tab é", "Esta tabela do MapInfo aponta", "Esta tabela do MapInfo não tem", "Este mapa do MapInfo usa", "O arquivo .poly está", "Escolha um arquivo por vez", "Não reconheci este arquivo", "A página não lê este formato", "O ZIP não tem um relevo"]) {
+  for (const c of ["A página não converte a referência de coordenadas deste relevo", "O recorte .pbf do OpenStreetMap", "Este recorte .pbf usa", "Este recorte do OpenStreetMap não tem edificações", "Este recorte do OpenStreetMap não tem ruas", "O arquivo Parquet está", "Este arquivo Parquet usa", "Este GeoParquet guarda", "A página não lê este formato", "Este relevo é formado por dois ou mais", "Este relevo do ENVI", "Este relevo do ERDAS não diz", "Este relevo do ERDAS guarda", "O mapa do MapInfo em .tab é", "Esta tabela do MapInfo aponta", "Esta tabela do MapInfo não tem", "Este mapa do MapInfo usa", "O arquivo .poly está", "Escolha um arquivo por vez", "Não reconheci este arquivo", "A página não lê este formato", "O ZIP não tem um relevo"]) {
     const i = osm.indexOf('"' + c); A.ok(i > 0, c); const frase = JSON.parse(osm.slice(i, osm.indexOf('"', i + 1) + 1)); for (const l of ["en", "es"]) A.notEqual(I.tr(frase, l), frase, l + ": " + frase);
   }
 });
