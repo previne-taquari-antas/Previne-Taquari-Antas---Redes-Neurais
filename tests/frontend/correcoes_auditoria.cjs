@@ -273,7 +273,7 @@ let browser;
   await load(p,partial);await p.locator('#calculate').click();await p.waitForFunction(()=>!document.querySelector('#calculate').disabled);
   assert.match(await p.locator('#status').innerText(),/Demanda não determinada/);
   assert.match(await p.locator('#results h2').innerText(),/Resultado parcial/);
-  assert.match(await p.locator('#results').innerText(),/1 edificações da base estão dentro/);
+  assert.match(await p.locator('#results').innerText(),/1 edificação da base está dentro/);
   assert.match(await p.locator('#results').innerText(),/20% do recorte/);
   assert.doesNotMatch(await p.locator('#results').innerText(),/0 de 0|de 0 pessoas/);
   assert(await p.locator('#csv').isDisabled());

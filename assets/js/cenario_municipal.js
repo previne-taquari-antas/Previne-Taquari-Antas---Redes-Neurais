@@ -618,9 +618,7 @@
           const layerPopup=()=>popupText(kind === "blocks"
             ? "Bloqueio " + (layer.features.indexOf(f) + 1) + " · " + (f.geometry.type === "Point"
               ? "Local interditado · raio de 15 m" : /LineString/.test(f.geometry.type) ? "Barreira em linha" : "Área interditada")
-            : labels[kind] +
-                ": " +
-                (f.properties?.nome || f.properties?.name || f.id || "") +
+            : [labels[kind], f.properties?.nome || f.properties?.name || f.id].filter(Boolean).join(": ") +
                 (kind==="buildings"&&f.properties?.estimated_footprint===true?" · Contorno estimado por imagens (VIDA v2, 2024)":"") +
                 (kind==="buildings" && state.terrain ? " · Cota estimada: "+(E.elevationAt(state.terrain,E.representative(f.geometry))?.toFixed(1) ?? "—")+" m" : "") +
                 (kind==="buildings" && state.result?.buildings[layer.features.indexOf(f)]?.required===false ? " · Fora da demanda deste cenário" : "")
@@ -647,6 +645,7 @@
         }
       });
     }
+    I.aplica([$("layers")], LANG);
     // células sem ligação com a drenagem conhecida: em cinza, para não parecerem secas
     const cobertura = state.layers.flood?.coverage;
     const temDesconhecida = !!cobertura?.classes?.includes(0);
@@ -2156,8 +2155,8 @@
     const drainage = state.layers.flood?.metadata;
     if (!s.required && (s.indeterminateBuildings || s.floodCoveragePartial)) {
       box.append(el("h3", "alerta", "Demanda não determinada"));
-      box.append(el("p", "", `${s.inAreaBuildings} edificações da base estão dentro da área de interesse.`));
-      if(s.indeterminateBuildings)box.append(big(s.indeterminatePeople,`pessoas em ${n0(s.indeterminateBuildings)} edificações com exposição indeterminada`));
+      box.append(el("p", "", `${n0(s.inAreaBuildings)} ${s.inAreaBuildings === 1 ? "edificação da base está" : "edificações da base estão"} dentro da área de interesse.`));
+      if(s.indeterminateBuildings)box.append(big(s.indeterminatePeople,`pessoas em ${n0(s.indeterminateBuildings)} ${s.indeterminateBuildings === 1 ? "edificação" : "edificações"} com exposição indeterminada`));
       if(textoSemDrenagem())box.append(el("p", "alerta", textoSemDrenagem()));
       if(s.floodCoverageLegacy)box.append(el("p","alerta","Esta mancha HAND antiga não preserva a cobertura espacial. Gere novamente a mancha ou importe uma área de inundação validada."));
       box.append(el("p", "notice", "A mancha parcial não permite concluir que não há pessoas expostas. Revise a drenagem, amplie o recorte ou importe uma mancha validada antes de quantificar a demanda."));
@@ -2210,9 +2209,9 @@
       mostraMudancas(r);
     }
     if(s.indeterminateBuildings)
-      box.append(el("p","alerta",`${n0(s.indeterminatePeople)} pessoas em ${n0(s.indeterminateBuildings)} edificações têm exposição indeterminada e não entram no total de demanda conhecida. Confira as áreas em roxo no mapa.`));
+      box.append(el("p","alerta",`${n0(s.indeterminatePeople)} pessoas em ${n0(s.indeterminateBuildings)} ${s.indeterminateBuildings === 1 ? "edificação têm" : "edificações têm"} exposição indeterminada e não entram no total de demanda conhecida. Confira as áreas em roxo no mapa.`));
     if(s.unknownCoverageBuildings && !s.indeterminateBuildings)
-      box.append(el("p","alerta",`${n0(s.unknownCoverageBuildings)} edificações estão em área sem avaliação HAND. A opção de considerar todas as edificações não libera rotas ou destinos nessas áreas.`));
+      box.append(el("p","alerta",`${n0(s.unknownCoverageBuildings)} ${s.unknownCoverageBuildings === 1 ? "edificação está" : "edificações estão"} em área sem avaliação HAND. A opção de considerar todas as edificações não libera rotas ou destinos nessas áreas.`));
     if (s.meanWalkSeconds !== null)
       box.append(big(Math.round(s.meanWalkSeconds/6)/10,"min de caminhada em média por pessoa atendida"));
     if (s.p90WalkSeconds !== null && s.maxWalkSeconds !== null) {
@@ -2284,7 +2283,7 @@
         el(
           "p",
           "notice",
-          `${s.inAreaBuildings} edificações da base estão dentro da área de interesse. Nenhuma edificação foi incluída na demanda deste cenário. Revise a área, a mancha e as lacunas de drenagem antes de concluir que não há pessoas expostas.`,
+          `${n0(s.inAreaBuildings)} ${s.inAreaBuildings === 1 ? "edificação da base está" : "edificações da base estão"} dentro da área de interesse. Nenhuma edificação foi incluída na demanda deste cenário. Revise a área, a mancha e as lacunas de drenagem antes de concluir que não há pessoas expostas.`,
         ),
       );
     if (!r.destinations.length && s.required)
@@ -2407,8 +2406,8 @@
       }
       tbody.append(tr);
       const mk = L.marker([d.p[1], d.p[0]], {
-        title: "Ponto de encontro " + (i + 1),
-        alt: "Ponto de encontro " + (i + 1),
+        title: I.tr("Ponto de encontro " + (i + 1), LANG),
+        alt: I.tr("Ponto de encontro " + (i + 1), LANG),
         zIndexOffset: 500,
         icon: L.divIcon({
           className: "dest-ic"+(d.origin==="algoritmo"&&!d.network.connectedToMain?" isolated":""),
@@ -3664,7 +3663,7 @@
         " m" + (limite !== solicitado ? ` · ajuste automático: ${solicitado} → ${limite} km²` : "");
       $("floodType").value = "hand";
       $("floodEvent").value =
-        "HAND experimental; não calibrado com régua ou evento histórico";
+        I.tr("HAND experimental; não calibrado com régua ou evento histórico", LANG);
       invalidate();
       render();
       status(

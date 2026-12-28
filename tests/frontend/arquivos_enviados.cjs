@@ -182,6 +182,9 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
    await r.route('https://unpkg.com/**',x=>{const n=x.request().url().replace('https://unpkg.com/','');A(/\/images\//.test(n)||pedidos.includes(n),n);return reserva?x.fulfill({path:path.join(__dirname,'node_modules',n.replace(/@[^/]+/,''))}):x.abort();});
    await r.goto('http://127.0.0.1:'+server.address().port+'/cenario_municipal.html');A.equal(await r.evaluate(()=>!!(window.L&&L.Control.Draw&&window.shp&&window.GeoTIFF)),reserva);A.equal(await r.locator('#retryStartup').count(),reserva?0:1);
    if(reserva)A.equal(await r.evaluate(()=>getComputedStyle(document.querySelector('.leaflet-pane')).position),'absolute');A.deepEqual(falhas,[]);await r.close();}
+  // em outra língua, a lista de camadas já sai traduzida depois do envio, sem precisar trocar a língua de novo
+  await p.locator('[data-lang=en]').first().click();await envia('roads','rua.geojson',JSON.stringify(fc([f('LineString',[[X,Y],[X+.01,Y+.01]])])));
+  const camadas=await p.locator('#layers').innerText();A.match(camadas,/Roads: 1/);A.match(camadas,/Area of interest: 1/);A.doesNotMatch(camadas,/Vias|Área|Remover/);A.equal(await p.locator('#drawingHelp').getAttribute('aria-label'),'Drawing in progress');await p.locator('[data-lang=pt]').first().click();A.match(await p.locator('#layers').innerText(),/Vias: 1/);
   // nomes de duas letras existem: 東京 (Tóquio), Ba (Fiji)
   let pedido='';await p.route(/nominatim|photon/,r=>{pedido=decodeURIComponent(r.request().url());return r.fulfill({json:[]});});await p.fill('#placeQuery','東京');await p.click('#placeSearch');await p.waitForFunction(()=>/Nenhum lugar/.test(document.getElementById('status').innerText));A.match(pedido,/東京/);
   A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));A.deepEqual(erros,[]);console.log('arquivos_enviados: OK');
