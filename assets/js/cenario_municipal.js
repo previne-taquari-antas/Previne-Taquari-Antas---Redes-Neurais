@@ -3010,7 +3010,7 @@
     $("terrainInfo").textContent = I.tr(state.terrain
       ? !terrainCovers(state.terrain)
         ? "Terreno fora da área atual. Busque outro relevo ou importe um GeoTIFF que cubra a área."
-        : `${state.terrain.source}${state.terrain.fileBytes ? " · arquivo " + (state.terrain.fileBytes / 1048576).toLocaleString(LOC(), { maximumFractionDigits: 1 }) + " MB" : ""} · ${state.terrain.width} × ${state.terrain.height} pontos sobre a área (com folga em volta).${spacing}`
+        : `${state.terrain.source}${state.terrain.fileBytes ? " · arquivo " + (state.terrain.fileBytes / 1048576).toLocaleString(LOC(), { maximumFractionDigits: 1 }) + " MB" : ""} · ${state.terrain.width} × ${state.terrain.height} pontos sobre a área (com folga em volta).${spacing}${notaCota(state.terrain)}`
       : state.pendingTerrainFile
         ? `${state.pendingTerrainFile.name} · MDT selecionado. Defina uma área de interesse e calcule para ler o recorte na resolução original.`
         : "Nenhum terreno carregado.", LANG);
@@ -3065,6 +3065,15 @@
     const a = areaBox();
     return a[0] >= t.bbox[0] && a[1] >= t.bbox[1] && a[2] <= t.bbox[2] && a[3] <= t.bbox[3];
   }
+  async function resolveUnidade(t) {
+    if (!t?.semUnidade) return t;
+    const u = await O.unidadePelaRegiao(t, quadro).catch(() => null), { semUnidade, ...r } = t;
+    if (u !== "pes") return { ...r, cotas: u ? undefined : "sem unidade" };
+    const { scale, offset, unit } = r.sourceElevationTransform, pe = 0.3048;
+    return { ...r, values: r.values.map((v) => v * pe), cotas: "pes", sourceElevationTransform: { ...r.sourceElevationTransform, scale: scale * pe, offset: offset * pe, unit } };
+  }
+  const notaCota = (t) => t?.cotas === "pes" ? " O arquivo não diz a unidade das alturas. Comparadas com o relevo aberto da região, elas estão em pés, e a página converteu para metros."
+    : t?.cotas ? " O mapa está em pés e o arquivo não diz a unidade das alturas. A página leu as alturas em metros. Se elas estiverem em pés, converta no QGIS antes de usar." : "";
   // wide: caixa maior que se quer junto, se o arquivo tiver. A mancha precisa da volta: um rio que passa
   // logo fora da área inunda dentro dela, e sem ele parte da área ficava sem avaliação.
   // varios: um dos quadros lado a lado; o que só encosta na área, ou não tem cota nela, volta null
@@ -3228,8 +3237,11 @@
       resampling: ref.ida ? "bilinear" : "none",
       sourceElevationTransform: {scale:sampleScale,offset:sampleOffset,unit:bandUnit || null,appliedToValues:true},
       emPes: unidade !== 1,
+      // mapa em pés e nenhuma palavra sobre a unidade das alturas
+      semUnidade: !!ref.um && ref.um !== 1 && unidade === 1 && !bandUnit && !O.cotaEmMetros(keys),
     };
   }
+  // Relevo em pés na horizontal que não diz a unidade das alturas: lido como metro, a área que inunda sairia errada.
   async function materializePendingTerrain() {
     const file = state.pendingTerrainFile;
     if (!file) return;
@@ -3239,7 +3251,7 @@
     status("Lendo o recorte do MDT selecionado na resolução original…");
     const tiff = await GeoTIFF.fromBlob(file);
     let t;
-    try { t = await readTerrain(tiff, areaBox(), O.folga(areaBox())); }
+    try { t = await resolveUnidade(await readTerrain(tiff, areaBox(), O.folga(areaBox()))); }
     finally { await tiff.close(); }
     assertRevision(revision);
     if (operation !== terrainReadOperation) {
@@ -3256,13 +3268,13 @@
   $("terrainFile").onchange = (e) =>
     busy($("generateHand"), async () => {
       try {
-        const enviados = [...e.target.files], enviado = enviados.find((f) => !/\.prj$/i.test(f.name)) || enviados[0];
+        const enviados = [...e.target.files], enviado = enviados.find((f) => !/\.(prj|hdr)$/i.test(f.name)) || enviados[0];
         if (!enviado) return;
         if (!window.GeoTIFF) throw Error("Leitor GeoTIFF indisponível.");
         $("terrainFile").disabled = true;
         const revision = state.revision, operation = ++terrainReadOperation;
         status("Lendo o relevo por partes e preparando o recorte…");
-        const naoTiff = () => Error("Este arquivo não é um relevo que a página consiga ler. Envie GeoTIFF (.tif), SRTM (.hgt) ou grade de texto (.asc ou .xyz), solto ou em ZIP, com alturas em metros."),
+        const naoTiff = () => Error("Este arquivo não é um relevo que a página consiga ler. Envie GeoTIFF (.tif), SRTM (.hgt), DTED (.dt2) ou grade (.asc, .xyz, .grd, .bil ou .flt), solto ou em ZIP, com alturas em metros."),
           abre = (f) => GeoTIFF.fromBlob(f).catch(() => { throw naoTiff(); });
         const area = state.layers.aoi?.features.length ? areaBox() : null, folga = area && O.folga(area);
         const files = await O.arquivosDeRelevo(enviados, {
@@ -3277,7 +3289,7 @@
         });
         if (!files.length) throw naoTiff();
         let emPes = files.some(f => f.emPes);
-        const le = async (f, ...r) => { const tiff = await abre(f); try { const t = await readTerrain(tiff, ...r); emPes ||= !!t?.emPes; return t; } finally { await tiff.close(); } };
+        const le = async (f, ...r) => { const tiff = await abre(f); try { const t = await readTerrain(tiff, ...r); emPes ||= !!t?.emPes; if (t && f.cotaDita) t.semUnidade = false; return t; } finally { await tiff.close(); } };
         let t;
         if (files.length === 1) t = await le(files[0], area, folga);
         else {
@@ -3291,6 +3303,7 @@
           for (const f of files) { const q = await le(f, alvo, null, true); if (q) partes.push(q); }
           t = { ...partes[0], fora: undefined, ...O.juntaQuadros(partes, alvo), quadros: partes.length };
         }
+        t = await resolveUnidade(t);
         if (revision !== state.revision || operation !== terrainReadOperation)
           throw Error(
             "Cenário alterado durante a leitura do terreno. Importe novamente para usar o recorte atual.",
@@ -3305,7 +3318,7 @@
           ? "MDT selecionado sem reduzir a resolução. Defina uma área de interesse e calcule para ler o recorte."
           : t.quadros > 1 ? `Terreno carregado: ${t.quadros} quadros juntos. Revise a área e os parâmetros HAND.`
           : t.sourceFileCRS ? "Terreno carregado e convertido para latitude e longitude. Revise a área e os parâmetros HAND."
-          : "Terreno carregado. Revise a área e os parâmetros HAND.") + (emPes ? " As alturas estavam em pés e foram convertidas para metros." : ""));
+          : "Terreno carregado. Revise a área e os parâmetros HAND.") + (emPes ? " As alturas estavam em pés e foram convertidas para metros." : "") + notaCota(t));
       } finally {
         $("terrainFile").disabled = false;
         e.target.value = "";

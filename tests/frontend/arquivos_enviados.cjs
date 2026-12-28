@@ -186,6 +186,22 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
   await p.locator('[data-lang=en]').first().click();await envia('roads','rua.geojson',JSON.stringify(fc([f('LineString',[[X,Y],[X+.01,Y+.01]])])));
   const camadas=await p.locator('#layers').innerText();A.match(camadas,/Roads: 1/);A.match(camadas,/Area of interest: 1/);A.doesNotMatch(camadas,/Vias|Área|Remover/);A.equal(await p.locator('#drawingHelp').getAttribute('aria-label'),'Drawing in progress');await p.locator('[data-lang=pt]').first().click();A.match(await p.locator('#layers').innerText(),/Vias: 1/);
   // nomes de duas letras existem: 東京 (Tóquio), Ba (Fiji)
+  // relevo em dois arquivos (.flt e .hdr), projeção em pés no .prj novo e alturas sem unidade: a página compara com o relevo aberto da região
+  for(const rede of [true,false]){const r=await b.newPage(),falhas=[];r.on('pageerror',e=>falhas.push(e.message));r.setDefaultTimeout(15000);
+   await r.route('https://cdn.jsdelivr.net/npm/**',x=>x.fulfill({path:path.join(__dirname,'node_modules',x.request().url().replace('https://cdn.jsdelivr.net/npm/','').replace(/@[^/]+/,''))}));await r.route('https://tile.openstreetmap.org/**',x=>x.abort());
+   await r.goto('http://127.0.0.1:'+server.address().port+'/cenario_municipal.html');await r.locator('details').evaluateAll(n=>n.forEach(x=>x.open=true));
+   const quadro=await r.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='rgb(134,164,0)';x.fillRect(0,0,256,256);return c.toDataURL('image/png').split(',')[1];}); // 1.700 m
+   await r.route(/elevation-tiles-prod/,x=>rede?x.fulfill({contentType:'image/png',body:Buffer.from(quadro,'base64'),headers:{'Access-Control-Allow-Origin':'*'}}):x.abort());
+   const g='ANGLEUNIT["degree",0.0174532925199433]',m='LENGTHUNIT["US survey foot",0.304800609601219]',prj=`PROJCRS["NAD83 / Colorado Central (ftUS)",BASEGEOGCRS["NAD83",DATUM["North American Datum 1983",ELLIPSOID["GRS 1980",6378137,298.257222101,LENGTHUNIT["metre",1]]],PRIMEM["Greenwich",0,${g}]],CONVERSION["x",METHOD["Lambert Conic Conformal (2SP)"],PARAMETER["Latitude of false origin",37.8333333333333,${g}],PARAMETER["Longitude of false origin",-105.5,${g}],PARAMETER["Latitude of 1st standard parallel",39.75,${g}],PARAMETER["Latitude of 2nd standard parallel",38.45,${g}],PARAMETER["Easting at false origin",3000000,${m}],PARAMETER["Northing at false origin",1000000,${m}]],CS[Cartesian,2],AXIS["easting (X)",east],AXIS["northing (Y)",north],${m}]`,
+    flt=Buffer.alloc(4*60*60);for(let i=0;i<3600;i++)flt.writeFloatLE(5577,i*4);
+   await r.setInputFiles('#areaUpload',{name:'a.geojson',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fc([f('Polygon',rect(-105.225,39.745,-105.215,39.755))])))});
+   const envia=async(...a)=>{await r.evaluate(()=>{document.getElementById('status').textContent='…';});await r.setInputFiles('#terrainFile',a.map(([name,buffer])=>({name,mimeType:'application/octet-stream',buffer:Buffer.from(buffer)})));await r.waitForFunction(()=>!/^(…|Lendo.*)$/.test(document.getElementById('status').innerText.trim()));return r.locator('#status').innerText();};
+   A.match(await envia(['a.flt',flt]),/selecione juntos o \.hdr/);
+   // 39,75 N 105,22 O fica perto de X 3.078.800 e Y 1.698.200 pés
+   const s=await envia(['a.flt',flt],['a.hdr','ncols 60\nnrows 60\nxllcorner 3072000\nyllcorner 1692000\ncellsize 200\nNODATA_value -9999\nbyteorder LSBFIRST\n'],['a.prj',prj]);
+   A.match(s,/^Terreno carregado/);A.match(s,rede?/elas estão em pés, e a página converteu/:/A página leu as alturas em metros/);const [d]=await Promise.all([r.waitForEvent('download'),r.locator('#downloadTerrain').click()]);
+   const cota=await r.evaluate(async t=>{const g=await(await GeoTIFF.fromArrayBuffer(Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer)).getImage(),v=(await g.readRasters())[0];return v[v.length>>1];},fs.readFileSync(await d.path()).toString('base64'));A(Math.abs(cota-(rede?1699.87:5577))<.2,String(cota));
+   A.deepEqual(falhas,[]);await r.close();}
   let pedido='';await p.route(/nominatim|photon/,r=>{pedido=decodeURIComponent(r.request().url());return r.fulfill({json:[]});});await p.fill('#placeQuery','東京');await p.click('#placeSearch');await p.waitForFunction(()=>/Nenhum lugar/.test(document.getElementById('status').innerText));A.match(pedido,/東京/);
   A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));A.deepEqual(erros,[]);console.log('arquivos_enviados: OK');
   await b.close();server.close();

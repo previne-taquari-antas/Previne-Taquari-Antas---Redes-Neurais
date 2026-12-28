@@ -348,6 +348,9 @@
     "sistemageodesiconacionaldepanama|sgnpmar|momraterrestrial|kingdomofsaudiarabia|kosovoreferencesystem2001",
     "israeligeodeticdatum2005|macao2008|macaogeodetic|autonomousregionsofportugal2008|ptra08|kyrgyz|kazakhstanterrestrial",
     "uzbekistangeodeticdatum2024|georgiageodeticdatum|bhutannational|ugandageodetic|caymanislandsgeodeticdatum2011",
+    "yemen(?:ngn|nationalgeodeticnetwork)1996|reseaudereferencedesantilles|estonia1992|mauritania1999|pitcairn2006|rosssearegion",
+    "fehmarnbelt|tongageodeticdatum2005|sthelena(?:tritan|geodeticdatum2015)|referencesystemdeangola|redgeodesicaparamineria",
+    "mayottegeodetic|liberiareferenceframe|californiaspatialreferencenetwork|sonatrachreferenceframe|st87ouvea|nakhleghanem|bhetrs89",
   ].join("|")+")");
   // Projeções conferidas em 7.800 sistemas da base EPSG/ESRI (diferença até 2 m). Nas demais o leitor de
   // Shapefile pode deslocar o mapa em quilômetros sem avisar.
@@ -469,17 +472,34 @@
   }
   // Referência de um GeoTIFF: {graus:true}, {codigo, ida, volta} para as projeções conhecidas, ou null se a página não converte.
   function referenciaRaster(chaves) {
-    const p = chaves.ProjectedCSTypeGeoKey, c = COM_ALTITUDE[p] || p, g = chaves.GeographicTypeGeoKey;
+    const p = chaves.ProjectedCSTypeGeoKey, c = COM_ALTITUDE[p] || p, g = chaves.GeographicTypeGeoKey, u = PES_CHAVE[chaves.ProjLinearUnitsGeoKey];
+    // o arquivo pode guardar em pés uma projeção cujo código é em metros: vale a unidade escrita nele
+    const naUnidade = r => { const de = r.um || 1; return !u || Math.abs(u-de) < 1e-9 ? r : {...r,um:u,ida:v => r.ida(v).map(x => x*de/u),volta:([x,y]) => r.volta([x*u/de,y*u/de])}; };
     if (!c && defineAntiga(g)) return {codigo:g,...projeta("+proj="+defineAntiga(g))};
     if (!c) return g === 4326 || GRAUS_ATUAIS.has(g) ? {graus:true} : null;
     if (c === 3857) return {codigo:c,volta:conversorCRS("EPSG:3857"),ida:([lon,lat]) => [lon*Math.PI/180*6378137,Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))*6378137]};
     const utm = utmDe(c);
-    if (utm) return {codigo:c,ida:paraUTM(...utm),volta:deUTM(...utm)};
+    if (utm) return naUnidade({codigo:c,ida:paraUTM(...utm),volta:deUTM(...utm)});
     const nacional = defineNacional("EPSG:"+c);
-    if (nacional) return {codigo:c,...projeta(nacional)};
-    // sem código: vale o texto da referência (o ArcGIS escreve ali o .prj inteiro)
+    if (nacional) return naUnidade({codigo:c,...projeta(nacional)});
+    // sem código: vale o texto da referência (o ArcGIS escreve ali o .prj inteiro) ou, sem ele, os números da projeção
     const texto = String(chaves.PCSCitationGeoKey || "")+" "+String(chaves.GTCitationGeoKey || ""), wkt = c === 32767 && /PROJCS\s*\[[\s\S]*/i.exec(texto)?.[0], solta = c === 32767 && /\+proj=[^|\0]*/.exec(texto)?.[0];
-    try { const d = solta || wkt && dePRJ(wkt); return d ? {codigo:null,...projeta(d)} : null; } catch (_) { return null; }
+    try { const d = solta || wkt && dePRJ(wkt) || c === 32767 && !wkt && dasChaves(chaves); return d ? {codigo:null,...projeta(d)} : null; } catch (_) { return null; }
+  }
+  // Projeção descrita número a número no GeoTIFF, como o GDAL e o ArcGIS gravam quando ela não tem código.
+  const PES_CHAVE = {9001:1,9002:.3048,9003:1200/3937};
+  function dasChaves(k) {
+    const g = k.GeographicTypeGeoKey, datum = k.GeogGeodeticDatumGeoKey, tipo = {1:"tmerc",8:"lcc",9:"lcc",10:"laea",11:"aea",15:"stere"}[k.ProjCoordTransGeoKey], u = PES_CHAVE[k.ProjLinearUnitsGeoKey];
+    // só sobre datum atual, medido de Greenwich e em graus
+    if (!tipo || !u || !(g === 4326 || GRAUS_ATUAIS.has(g) || (g === undefined || g === 32767) && [6326,6269,6258,6674].includes(datum))
+      || ![undefined,8901].includes(k.GeogPrimeMeridianGeoKey) || ![undefined,9102].includes(k.GeogAngularUnitsGeoKey)) return null;
+    const n = (...nomes) => nomes.map(x => k[x]).find(Number.isFinite), lat = n("ProjFalseOriginLatGeoKey","ProjNatOriginLatGeoKey","ProjCenterLatGeoKey"), lon = n("ProjFalseOriginLongGeoKey","ProjNatOriginLongGeoKey","ProjCenterLongGeoKey","ProjStraightVertPoleLongGeoKey"),
+      a = n("ProjStdParallel1GeoKey"), b = n("ProjStdParallel2GeoKey"), escala = n("ProjScaleAtNatOriginGeoKey","ProjScaleAtCenterGeoKey");
+    if (![lat,lon].every(Number.isFinite) || tipo === "aea" && !Number.isFinite(a) || k.ProjCoordTransGeoKey === 8 && !Number.isFinite(a)) return null;
+    const x = `+x_0=${(n("ProjFalseEastingGeoKey") || 0)*u} +y_0=${(n("ProjFalseNorthingGeoKey") || 0)*u} +ellps=WGS84 +to_meter=${u}`;
+    if (tipo === "stere") return `+proj=stere +lat_0=${lat < 0 ? -90 : 90} +lon_0=${lon} ${Math.abs(lat) === 90 ? "+k="+(escala ?? 1) : "+lat_ts="+lat} ${x}`;
+    return `+proj=${tipo} +lat_0=${lat} +lon_0=${lon} +x_0=${(n("ProjFalseOriginEastingGeoKey","ProjFalseEastingGeoKey","ProjCenterEastingGeoKey") || 0)*u} +y_0=${(n("ProjFalseOriginNorthingGeoKey","ProjFalseNorthingGeoKey","ProjCenterNorthingGeoKey") || 0)*u}`
+      +(tipo === "tmerc" || k.ProjCoordTransGeoKey === 9 ? ` +k=${escala ?? 1}` : "")+(k.ProjCoordTransGeoKey === 9 ? ` +lat_1=${lat}` : tipo === "lcc" || tipo === "aea" ? ` +lat_1=${a} +lat_2=${b ?? a}` : "")+" +ellps=GRS80 +to_meter="+u;
   }
   // O .prj que acompanha o relevo, como definição de projeção; "" quando está em graus. Referência antiga (Reino Unido, Holanda,
   // Suíça) vale quando projeção, elipse e datum são os oficiais do país, que a tabela NACIONAIS já traz com a troca de datum.
@@ -502,10 +522,52 @@
   // o arquivo diz que as cotas são em metros (e não só deixa de dizer): pela unidade ou pelo código da referência de altitude.
   // De 5001 a 5106 são códigos antigos do GeoTIFF, sem unidade; 32767 é "definida pelo usuário".
   const cotaEmMetros = ({VerticalUnitsGeoKey:u,VerticalCSTypeGeoKey:c}) => u != null ? u === 9001 : c > 1024 && c < 32767 && !(c > 5000 && c < 5200) && !(c in ALTITUDE_PES);
+  // O .prj no formato novo (WKT2, de 2015 e 2019) passa para o antigo, que é o que esta página e o leitor de Shapefile entendem.
+  // Devolve o texto como veio se já é o antigo, ou se traz algo que não tem par no antigo (quem lê explica a recusa).
+  const METODO_WKT = {"transverse mercator":"Transverse_Mercator","lambert conic conformal (2sp)":"Lambert_Conformal_Conic_2SP","lambert conic conformal (1sp)":"Lambert_Conformal_Conic_1SP","lambert conic conformal (2sp belgium)":"Lambert_Conformal_Conic_2SP_Belgium","albers equal area":"Albers_Conic_Equal_Area","lambert azimuthal equal area":"Lambert_Azimuthal_Equal_Area","oblique stereographic":"Oblique_Stereographic","american polyconic":"Polyconic","hotine oblique mercator (variant b)":"Hotine_Oblique_Mercator_Azimuth_Center","popular visualisation pseudo mercator":"Mercator_Auxiliary_Sphere","krovak (north orientated)":"Krovak","polar stereographic (variant a)":"Polar_Stereographic","polar stereographic (variant b)":"Polar_Stereographic","mercator (variant a)":"Mercator_1SP","mercator (variant b)":"Mercator_2SP"},
+    PARAMETRO_WKT = [[/^latitude of (?:natural|false) origin$/,"latitude_of_origin"],[/^longitude of (?:natural|false) origin$/,"central_meridian"],[/^latitude of standard parallel$/,"latitude_of_origin"],[/^latitude of projection centre$/,"latitude_of_center"],[/^longitude of (?:projection centre|origin)$/,"longitude_of_center"],[/^latitude of 1st standard parallel$/,"standard_parallel_1"],[/^latitude of 2nd standard parallel$/,"standard_parallel_2"],[/^scale factor/,"scale_factor"],[/^(?:false easting|easting at)/,"false_easting"],[/^(?:false northing|northing at)/,"false_northing"],[/^(?:azimuth of initial line|azimuth at projection centre|co-latitude of cone axis)$/,"azimuth"],[/^angle from rectified/,"rectified_grid_angle"],[/^latitude of pseudo standard parallel$/,"pseudo_standard_parallel_1"]];
+  function wkt1(texto) {
+    if (!/^\s*(?:PROJ|GEOG|GEOD|COMPOUND|BOUND)(?:ETIC|RAPHIC|ECTED)?CRS\s*\[/i.test(String(texto || ""))) return texto;
+    let i = 0; const no = () => {
+      const m = /^\s*([A-Za-z_]\w*)\s*\[/.exec(texto.slice(i,i+80)); if (!m) return null; i += m[0].length; const r = {n:m[1].toUpperCase(),v:[],f:[]};
+      for (;;) {
+        while (/[\s,]/.test(texto[i] || "")) i++;
+        if (i >= texto.length) throw Error(); if (texto[i] === "]") { i++; return r; }
+        if (texto[i] === '"') { let s = ""; for (i++;i < texto.length;i++) { if (texto[i] === '"') { if (texto[i+1] !== '"') break; i++; } s += texto[i]; } i++; r.v.push(s); continue; }
+        const x = no(); if (x) { r.f.push(x); continue; }
+        const v = /^[^\],\s[]+/.exec(texto.slice(i,i+80)); if (!v) throw Error(); i += v[0].length; r.v.push(v[0]);
+      }
+    }, acha = (x,...ns) => x?.f.find(y => ns.includes(y.n)), nome = s => '"'+String(s).replace(/"/g,"").replace(/ ensemble$/i,"").replace(/[^\w.+-]+/g,"_").replace(/_$/,"")+'"', junta = (n,...l) => `${n}[${l.filter(x => x != null).join(",")}]`,
+      unidade = x => { const u = acha(x,"LENGTHUNIT","UNIT") || x.f.filter(y => y.n === "AXIS").map(y => acha(y,"LENGTHUNIT","UNIT")).find(Boolean); return u ? [u.v[0],+u.v[1]] : ["metre",1]; };
+    const geo = (x,troca) => {
+      const d = acha(x,"DATUM","ENSEMBLE","GEODETICDATUM","TRF"), e = acha(d,"ELLIPSOID","SPHEROID"), m = acha(x,"PRIMEM"); if (!e || +(acha(e,"LENGTHUNIT")?.v[1] ?? 1) !== 1) throw Error();
+      return junta("GEOGCS",nome(x.v[0]),junta("DATUM",nome(d.v[0]),junta("SPHEROID",nome(e.v[0]),e.v[1],e.v[2]),troca && `TOWGS84[${troca}]`),`PRIMEM["${m ? m.v[0] : "Greenwich"}",${m?.v[1] || 0}]`,'UNIT["degree",0.0174532925199433]');
+    }, plana = (x,troca) => {
+      const base = acha(x,"BASEGEOGCRS","BASEGEODCRS"), c = acha(x,"CONVERSION"), metodo = METODO_WKT[acha(c,"METHOD","PROJECTION").v[0].toLowerCase()], [nu,u] = unidade(x); if (!metodo) throw Error();
+      return junta("PROJCS",nome(x.v[0]),geo(base,troca),`PROJECTION["${metodo}"]`,...c.f.filter(p => p.n === "PARAMETER").map(p => {
+        const k = PARAMETRO_WKT.find(([r]) => r.test(p.v[0].toLowerCase()))?.[1].replace(/^longitude_of_center$/,x => metodo === "Polar_Stereographic" ? "central_meridian" : x), ang = acha(p,"ANGLEUNIT"), un = acha(p,"LENGTHUNIT"); if (!k) throw Error();
+        return `PARAMETER["${k}",${ang ? +(p.v[1]*ang.v[1]*180/Math.PI).toFixed(12) : un && +un.v[1] !== u ? p.v[1]*un.v[1]/u : p.v[1]}]`;
+      }),`UNIT["${nu}",${u}]`);
+    }, passa = (x,troca) => {
+      if (/^GEO/.test(x.n)) return geo(x,troca);
+      if (/^PROJ/.test(x.n)) return plana(x,troca);
+      if (x.n === "COMPOUNDCRS") {
+        const [h,v] = x.f, eixo = acha(v,"AXIS"); if (!/^VERT/.test(v?.n)) throw Error(); const [nu,u] = unidade(v);
+        return junta("COMPD_CS",nome(x.v[0]),passa(h,troca),`VERT_CS[${nome(v.v[0])},VERT_DATUM[${nome(v.v[0])},2005],UNIT["${nu}",${u}],AXIS["H",${eixo?.v.some(y => /^down$/i.test(y)) ? "DOWN" : "UP"}]]`);
+      }
+      if (x.n === "BOUNDCRS") {
+        const a = acha(x,"ABRIDGEDTRANSFORMATION"), m = acha(a,"METHOD").v[0], p = a.f.filter(y => y.n === "PARAMETER").map(y => +y.v[1]); if (!/geocentric translations|position vector/i.test(m) || ![3,7].includes(p.length)) throw Error();
+        if (p.length === 7) p[6] = +((p[6]-1)*1e6).toFixed(9); return passa(acha(x,"SOURCECRS").f[0],p.join(","));
+      }
+      throw Error();
+    };
+    try { return passa(no()); } catch (_) { return texto; }
+  }
   // comPes: quem chama converte as cotas em pés; os outros continuam recusando
   function dePRJ(prj, comPes = false) {
+    prj = wkt1(prj);
     const RUIM = "A página não reconhece a referência do arquivo .prj deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.";
-    const datum = () => { try { return shapeDatum(prj); } catch (_) { throw Error(RUIM); } }, nome = /\bPROJECTION\s*\[\s*"([^"]+)"/i.exec(prj)?.[1]?.toLowerCase(),
+    const datum = () => { try { return shapeDatum(prj.replace(/\bPROJECTION\s*\[\s*"[^"]*"/i,'PROJECTION["Transverse_Mercator"')); } catch (_) { throw Error(RUIM); } }, nome = /\bPROJECTION\s*\[\s*"([^"]+)"/i.exec(prj)?.[1]?.toLowerCase(),
       perto = (a,b,d) => Math.abs((a || 0)-(b || 0)) < d, unidade = t => /\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(t)?.[1], declarada = /TOWGS84\s*\[([^\]]*)\]/i.exec(prj)?.[1].replace(/\s/g,""), nomeDatum = (/\bDATUM\s*\[\s*"([^"]*)"/i.exec(prj)?.[1] || "").toLowerCase().replace(/^d_/,"").replace(/[^a-z0-9]/g,""),
       antiga = !declarada && Object.values(ANTIGAS).find(a => a.datum.test(nomeDatum)), troca = antiga ? antiga.troca : declarada, elipse = /\bSPHEROID\s*\[\s*"[^"]*"\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(prj),
       greenwich = !+(/\bPRIMEM\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(prj)?.[1] || 0), altura = /\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i.exec(prj)?.[0];
@@ -518,7 +580,8 @@
       if (!elipse) throw Error(RUIM); return `+proj=longlat +a=${elipse[1]} +rf=${elipse[2]} +towgs84=${troca}`; }
     const v = {}, chave = {latitude_of_origin:"lat_0",latitude_of_center:"lat_0",central_meridian:"lon_0",longitude_of_center:"lon_0",longitude_of_origin:"lon_0",standard_parallel_1:"lat_1",standard_parallel_2:"lat_2",scale_factor:"k",false_easting:"x_0",false_northing:"y_0"};
     for (const m of prj.matchAll(/\bPARAMETER\s*\[\s*"([^"]+)"\s*,\s*([-+.\deE]+)/gi)) { const k = chave[m[1].toLowerCase()]; if (k) v[k] = +m[2]; }
-    const proj = /^(transverse_mercator|gauss_kruger)$/.test(nome) ? "tmerc" : /^lambert_conformal_conic/.test(nome) ? "lcc" : /^albers/.test(nome) ? "aea" : nome === "lambert_azimuthal_equal_area" ? "laea" : /^(oblique|double)_stereographic$/.test(nome) ? "sterea" : /^hotine_oblique_mercator/.test(nome) ? "somerc" : nome === "polyconic" ? "poly" : nome;
+    const proj = /^(transverse_mercator|gauss_kruger)$/.test(nome) ? "tmerc" : /^lambert_conformal_conic/.test(nome) ? "lcc" : /^albers/.test(nome) ? "aea" : nome === "lambert_azimuthal_equal_area" ? "laea" : /^(oblique|double)_stereographic$/.test(nome) ? "sterea" : /^hotine_oblique_mercator/.test(nome) ? "somerc" : nome === "polyconic" ? "poly"
+      : nome === "mercator_auxiliary_sphere" || nome === "mercator_1sp" && /\+a=6378137(?:\.0)? \+b=6378137(?:\.0)?\s/.test(prj) ? "webmerc" : /^mercator(?:_[12]sp)?$/.test(nome) ? "merc" : /^(?:polar_)?stereographic(?:_(?:north|south)_pole)?$/.test(nome) ? "stere" : nome;
     if (!elipse || !greenwich) throw Error(RUIM);
     const u = +(unidade(prj.slice(prj.search(/\bPROJECTION\s*\[/i)).replace(/\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i,"")) ?? NaN), metro = perto(u,1,1e-9) ? 1 : PES.find(p => perto(p,u,5e-8)); // metro ou pé: nos EUA o relevo costuma vir em pés
     if (!metro) throw Error(RUIM);
@@ -533,7 +596,15 @@
     const pe = metro === 1 ? "" : " +to_meter="+metro;
     if (oficial) return "+proj="+(troca ? oficial.replace(/ \+towgs84=\S+/,"")+" +towgs84="+troca : oficial)+pe;
     if (!antiga) datum();
-    if (!["tmerc","lcc","aea","laea","sterea","poly"].includes(proj)) throw Error(RUIM);
+    if (proj === "webmerc" && (v.lat_1 || v.lat_0 || +(/"Auxiliary_Sphere_Type"\s*,\s*([\d.]+)/i.exec(prj)?.[1] || 0))) throw Error(RUIM);
+    if (proj === "merc") { if (v.lat_0) throw Error(RUIM); if (v.lat_1) v.lat_ts = v.lat_1; delete v.lat_1; }
+    if (proj === "stere") {
+      // o ArcGIS diz o polo no nome; o GDAL põe a latitude sem deformação no lugar da origem
+      const sul = /south_pole/.test(nome), certa = /_pole$/.test(nome) ? v.lat_1 : Math.abs(v.lat_0) < 90 && /^polar/.test(nome) ? v.lat_0 : null;
+      if (certa != null && Math.abs(certa) < 90) v.lat_ts = certa; if (/_pole$/.test(nome) || certa != null) v.lat_0 = sul || certa < 0 ? -90 : 90; delete v.lat_1;
+      if (Math.abs(v.lat_0) !== 90) throw Error(RUIM);
+    }
+    if (!["tmerc","lcc","aea","laea","sterea","poly","webmerc","merc","stere"].includes(proj)) throw Error(RUIM);
     return `+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +a=${elipse[1]} +rf=${elipse[2]}`+pe+(troca ? " +towgs84="+troca : "");
   }
   // Grade de texto: ESRI/QGIS (.asc, .txt), Surfer (.grd) e pontos x y z em grade regular (.xyz, .csv). Lê byte a byte, sem
@@ -555,6 +626,7 @@
       const t = new TextDecoder().decode(b.subarray(de,i)).replace(",","."); return /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? Number(t) : NaN;
     };
     const CORTADO = () => Error("O arquivo de relevo está incompleto: faltam cotas no fim. Baixe de novo e envie outra vez."), CABECA = () => Error("O cabeçalho da grade de relevo está incompleto. Exporte de novo e envie outra vez."), GRANDE = () => Error("O relevo tem células demais para o navegador. No QGIS, recorte a sua região e envie o arquivo menor.");
+    if (/^DS[BR]B/.test(inicio)) return gradeSurfer(b);
     if (esri || surfer) {
       let width, height, bbox, nodata = -9999;
       if (surfer) {
@@ -634,7 +706,7 @@
     const utm = utmDe(c);
     if (utm) return deUTM(...utm);
     if (c === 3857) return ([x,y]) => [x/6378137*180/Math.PI,(2*Math.atan(Math.exp(y/6378137))-Math.PI/2)*180/Math.PI];
-    return null;
+    const d = defineModerna(c); return d ? projeta("+proj="+d).volta : null;
   }
   const mapeia = (c, f) => Array.isArray(c?.[0]) ? c.map(x => mapeia(x,f)) : Array.isArray(c) && c.length > 1 && c.every(Number.isFinite) ? f(c) : c;
   // Referências nacionais que o QGIS e os servidores de mapas gravam só pelo código. Conferidas com a base EPSG.
@@ -684,11 +756,192 @@
     const a = ANTIGAS[sad === null ? "Córrego Alegre" : "SAD 69"], n = Math.abs(z);
     return (z === 0 ? "longlat" : z === 1 ? "poly +lat_0=0 +lon_0=-54 +x_0=5000000 +y_0=10000000" : `tmerc +lat_0=0 +lon_0=${6*n-183} +k=0.9996 +x_0=500000 +y_0=${z < 0 ? 0 : 1e7}`)+` +ellps=${a.elipse} +towgs84=${a.troca}`;
   }
+  // Referências modernas do mundo pelo código (base EPSG), coincidentes com WGS84 na precisão deste plano: estados dos EUA, Canadá,
+  // México, Europa, Japão, China, Austrália, Nova Zelândia, Colômbia, Indonésia e outras. Cada trecho é projeção:códigos. A projeção é
+  // U e o fuso UTM (negativo no sul), ou T (Mercator transversa), L (Lambert cônica), A (Albers) ou E (Lambert azimutal), mais u (pé
+  // de agrimensura) ou f (pé internacional), seguida de latitude e longitude de origem em minutos (s: segundos), deslocamentos na
+  // unidade do mapa e escala (vazia: 0,9996) ou os dois paralelos. O n depois do código: na norma, o norte vem primeiro.
+  const MODERNAS = `
+U19:2037,2202,2960,3179,3726,3749,6348,22219,22319,22419,22619,22719,22819,31988|U20:2038,2203,2961,2989,3180,4559,5490,22220,22320,22420,22620,22720,22820,31989|U38:2089,3891,8838,9358,10837n|U39:2090,3307,3892,7374,8839,9295,9359|T-132767s,629151s,400000,800000,0.9999:2105n|
+T-135940s,635278s,400000,800000,1:2106n|T-139048s,640388s,400000,800000,1:2107n|T-142743s,636025s,400000,800000,1:2108n|T-140888s,627220s,400000,800000,1:2109n|T-142244s,632304s,400000,800000,1:2110n|T-144871s,631757s,400000,800000,1:2111n|T-147331s,632330s,400000,800000,1:2112n|
+T-148684s,629195s,400000,800000,1:2113n|T-146573s,621619s,400000,800000,1:2114n|T-148588s,623877s,400000,800000,1:2115n|T-148643s,619592s,400000,800000,1:2116n|T-150518s,617692s,400000,800000,1:2117n|T-152401s,617579s,400000,800000,1:2118n|T-153680s,622836s,400000,800000,1:2119n|
+T-149560s,625687s,400000,800000,1:2120n|T-154390s,615527s,400000,800000,1:2121n|T-155196s,612939s,400000,800000,1:2122n|T-158320s,606982s,400000,800000,1:2123n|T-156926s,621817s,400000,800000,1:2124n|T-157495s,616898s,400000,800000,1:2125n|T-159847s,615806s,400000,800000,1:2126n|
+T-161046s,610083s,400000,800000,1:2127n|T-162478s,606235s,400000,800000,1:2128n|T-164029s,603859s,400000,800000,1:2129n|T-164938s,614262s,400000,800000,1:2130n|T-165101s,613017s,400000,800000,0.99996:2131n|T-2796,606034s,400000,800000,1:2132n|U-58:2133,3164,3170,9875,10316|
+U-59:2134,2156,3171,6738,10317|U-60:2135|T0,-3330,304800,0,0.9999:2139,2944,32180|T0,-3510,304800,0,0.9999:2140,2945,22243,22643,32183|T0,-3690,304800,0,0.9999:2141,2946,22244,22644,32184|T0,-3870,304800,0,0.9999:2142,2947,22245,22645,32185|T0,-4050,304800,0,0.9999:2143,2948,22246,22646,32186|
+T0,-4230,304800,0,0.9999:2144,2949,22247,32187|T0,-4410,304800,0,0.9999:2145,2950,22248,22348,22648,32188|T0,-4590,304800,0,0.9999:2146,2951,22249,22349,22649,32189|T0,-4770,304800,0,0.9999:2147,2952,22250,22350,22650,32190|U21:2148,2962,3181,3313,4467,22221,22321,22421,22621,22721,22821,31990|
+U18:2149,2201,2959,3178,3450,3725,3748,6347,22218,22318,22418,22618,22718,22818,31987|U17:2150,2958,3449,3724,3747,5388,6346,8910,22217,22317,22417,22617,22717,22817,31986|U13:2151,2957,3720,3743,4486,6342,6368,22213,22213,22313,22413,22613,22713,22813|
+U12:2152,2956,3719,3742,4485,6341,6367,22212,22312,22412,22612,22712,22812|U11:2153,2955,3718,3741,4484,6340,6366,22211,22311,22411,22611,22711,22811|T3210,-480,600000,750000,0.99982:2157|U29:2158,3041n,3189,3344,10802,22229|T0,900,5500000,0,0.999923:2176n|T0,1080,6500000,0,0.999923:2177n|
+T0,1260,7500000,0,0.999923:2178n|T0,1440,8500000,0,0.999923:2179n|U-2:2195,6636|T0,570,200000,0,0.99995:2196|T0,720,500000,0,0.99995:2197|T0,900,900000,0,1:2198|L2250,-5055,500000,0,2278,2338:2205,2798,3544,6470|T0,1800,500000,0:2213|Tf1860,-6610,700000,0,0.9999:2222,2867,3481,6407|
+Tf1860,-6715,700000,0,0.9999:2223,2868,3479,6405|Tf1860,-6825,700000,0,0.999933333:2224,2869,3483,6409|Lu2360,-7320,6561666.667,1640416.667,2500,2400:2225,2870,3490,6416,10911|Lu2260,-7320,6561666.667,1640416.667,2390,2300:2226,2871,3492,6418,10912|
+Lu2190,-7230,6561666.667,1640416.667,2306,2224:2227,2872,3494,6420,10913|Lu2120,-7140,6561666.667,1640416.667,2235,2160:2228,2873,3496,6422,10914|Lu2010,-7080,6561666.667,1640416.667,2128,2042:2229,2874,3498,6424,10915|Lu1930,-6975,6561666.667,1640416.667,2033,1967:2230,2875,3500,6426,10916|
+Lu2360,-6330,3000000,1000000,2447,2383:2231,2876,3504,6430|Lu2270,-6330,3000000,1000000,2385,2307:2232,2877,3502,6428|Lu2200,-6330,3000000,1000000,2306,2234:2233,2878,3506,6432|Lu2450,-4365,1000000,500000,2512,2472:2234,2879,3508,6434|Tu2280,-4525,656166.667,0,0.999995:2235,2880,3510,6436|
+Tu1460,-4860,656166.667,0,0.999941177:2236,2881,3512,6438|Tu1460,-4920,656166.667,0,0.999941177:2237,2882,3517,6443|Lu1740,-5070,1968500,0,1845,1775:2238,2883,3515,6441|Tu1800,-4930,656166.667,0,0.9999:2239,2884,3519,6445|Tu1800,-5050,2296583.333,0,0.9999:2240,2885,3521,6447|
+Tu2500,-6730,656166.667,0,0.999947368:2241,2886,3525,6451|Tu2500,-6840,1640416.667,0,0.999947368:2242,2887,3523,6449|Tu2500,-6945,2624666.667,0,0.999933333:2243,2888,3527,6453|Tu2250,-5140,328083.333,818125,0.999966667:2244,2889|Tu2250,-5225,2952750,818125,0.999966667:2245,2890|
+Lu2250,-5055,1640416.667,0,2278,2338:2246,2891,3545,6471|Lu2180,-5145,1640416.667,1640416.667,2276,2204:2247,2892,3549,6475|Lu2260,-4620,1312333.333,0,2367,2298:2248,2893,3582,6488|Lu2460,-4290,656166.667,2460625,2561,2503:2249,2894,3586,6492|Lu2460,-4230,1640416.667,0,2489,2477:2250,2895,3584,6490|
+Lf2687,-5220,26246719.16,0,2825,2729:2251,2896,3590,6496|Lf2599,-5062,19685039.37,0,2742,2651:2252,2897,3588,6494|Lf2490,-5062,13123359.58,0,2620,2526:2253,2898,3593,6499|Tu1770,-5330,984250,0,0.99995:2254,2899,3598,6507|Tu1770,-5420,2296583.333,0,0.99995:2255,2900,3600,6510|
+Lf2655,-6570,1968503.937,0,2940,2700:2256,2901,3605,6515|Tu1860,-6260,541337.5,0,0.999909091:2257,2902,3620,6531|Tu1860,-6375,1640416.667,0,0.9999:2258,2903,3618,6529|Tu1860,-6470,2723091.667,0,0.999916667:2259,2904,3622,6533|Tu2330,-4470,492125,0,0.9999:2260,2905,3424,3432,3616,3626,6527,6537|
+Tu2400,-4595,820208.333,0,0.9999375:2261,2906,3624,6535|Tu2400,-4715,1148291.667,0,0.9999375:2262,2907,3630,6541|Lu2410,-4440,984250,0,2462,2440:2263,2908,3628,6539|Lu2025,-4740,2000000,0,2170,2060:2264,3404,3632,6543|Lf2820,-6030,1968503.937,0,2924,2846:2265,2909,3634,6545|
+Lf2740,-6030,1968503.937,0,2849,2771:2266,2910,3636,6547|Lu2100,-5880,1968500,0,2206,2134:2267,2911,3640,6553|Lu2000,-5880,1968500,0,2114,2036:2268,2912,3642,6555|Lf2620,-7230,8202099.738,0,2760,2660:2269,2913,3646,6559,6885|Lf2500,-7230,4921259.843,0,2640,2540:2270,2914,3648,6561,6887|
+Lu2410,-4665,1968500,0,2517,2453:2271,3363,3650,6563|Lu2360,-4665,1968500,0,2458,2396:2272,3365,3652,6565|Lf1910,-4860,2000000,0,2090,1950:2273,3361,3656,6570|Lu2060,-5160,1968500,0,2185,2115:2274,2915,3662,6576|Lu2040,-6090,656166.667,3280833.333,2171,2079:2275,2916,3668,6582|
+Lu1900,-5910,1968500,6561666.667,2038,1928:2276,2917,3670,6584|Lu1780,-6020,2296583.333,9842500,1913,1807:2277,2918,3664,6578|Lu1670,-5940,1968500,13123333.333,1817,1703:2278,2919,3674,6588|Lu1540,-5910,984250,16404166.667,1670,1570:2279,2920,3672,6586|
+Lu2260,-4710,11482916.667,6561666.667,2352,2282:2283,2924,3686,6593|Lu2180,-4710,11482916.667,3280833.333,2278,2206:2284,2925,3688,6595|Lu2820,-7250,1640416.667,0,2924,2850:2285,2926,3690,6597|Lu2720,-7230,1640416.667,0,2840,2750:2286,2927,3692,6599|
+Lu2710,-5400,1968500,0,2806,2734:2287,2928,3698,6607|Lu2630,-5400,1968500,0,2730,2655:2288,2929,3696,6605|Lu2520,-5400,1968500,0,2644,2564:2289,2930,3700,6609|T0,6960,500000,10000000:2309|T0,7920,500000,10000000:2310|T0,360,500000,0:2311|T1980,7770,0,0,0.9999:2443n,6669n|
+T1980,7860,0,0,0.9999:2444n,6670n|T2160,7930,0,0,0.9999:2445n,6671n|T1980,8010,0,0,0.9999:2446n,6672n|T2160,8060,0,0,0.9999:2447n,6673n|T2160,8160,0,0,0.9999:2448n,6674n|T2160,8230,0,0,0.9999:2449n,6675n|T2160,8310,0,0,0.9999:2450n,6676n|T2160,8390,0,0,0.9999:2451n,6677n|
+T2400,8450,0,0,0.9999:2452n,6678n|T2640,8415,0,0,0.9999:2453n,6679n|T2640,8535,0,0,0.9999:2454n,6680n|T2640,8655,0,0,0.9999:2455n,6681n|T1560,8520,0,0,0.9999:2456n,6682n|T1560,7650,0,0,0.9999:2457n,6683n|T1560,7440,0,0,0.9999:2458n,6684n|T1560,7860,0,0,0.9999:2459n,6685n|
+T1200,8160,0,0,0.9999:2460n,6686n|T1560,9240,0,0,0.9999:2461n,6687n|T0,1440,500000,0,0.9998:2600n,3346n|T1830,-5150,200000,0,0.99996:2759,3465,6355,26929|T1800,-5250,600000,0,0.999933333:2760,3466,6356,26930|T1860,-6610,213360,0,0.9999:2761,3480,6406,26948|
+T1860,-6715,213360,0,0.9999:2762,3478,6404,26949|T1860,-6825,213360,0,0.999933333:2763,3482,6408,26950|L2060,-5520,400000,0,2174,2096:2764,3484,6410,26951|L1960,-5520,400000,400000,2086,1998:2765,3486,6412,26952|L2360,-7320,2000000,500000,2500,2400:2766,3489,6415,10921,26941|
+L2260,-7320,2000000,500000,2390,2300:2767,3491,6417,10922,26942|L2190,-7230,2000000,500000,2306,2224:2768,3493,6419,10923,26943|L2120,-7140,2000000,500000,2235,2160:2769,3495,6421,10924,26944|L2010,-7080,2000000,500000,2128,2042:2770,3497,6423,10925,26945|
+L1930,-6975,2000000,500000,2033,1967:2771,3499,6425,10926,26946|L2360,-6330,914401.8289,304800.6096,2447,2383:2772,3503,6429,26953|L2270,-6330,914401.8289,304800.6096,2385,2307:2773,3501,6427,26954|L2200,-6330,914401.8289,304800.6096,2306,2234:2774,3505,6431,26955|
+L2450,-4365,304800.6096,152400.3048,2512,2472:2775,3507,6433,26956|T2280,-4525,200000,0,0.999995:2776,3509,6435,26957|T1460,-4860,200000,0,0.999941177:2777,3511,6437,26958|T1460,-4920,200000,0,0.999941177:2778,3516,6442,26959|L1740,-5070,600000,0,1845,1775:2779,3514,6440,26960|
+T1800,-4930,200000,0,0.9999:2780,3518,6444,26966|T1800,-5050,700000,0,0.9999:2781,3520,6446,26967|T1130,-9330,500000,0,0.999966667:2782,6628,26961|T1220,-9400,500000,0,0.999966667:2783,6629,26962|T1270,-9480,500000,0,0.99999:2784,6630,26963|T1310,-9570,500000,0,0.99999:2785,6631,26964|
+T1300,-9610,500000,0,1:2786,6632,26965|T2500,-6730,200000,0,0.999947368:2787,3524,6450,26968|T2500,-6840,500000,0,0.999947368:2788,3522,6448,26969|T2500,-6945,800000,0,0.999933333:2789,3526,6452,26970|T2200,-5300,300000,0,0.999975:2790,3528,6454,26971|
+T2200,-5410,700000,0,0.999941177:2791,3530,6456,26972|T2250,-5140,100000,250000,0.999966667:2792,3532,6458,26973|T2250,-5225,900000,250000,0.999966667:2793,3534,6460,26974|L2300,-5880,400000,0,2387,2323:2796,3540,6466,26977|L2200,-5910,400000,400000,2314,2236:2797,3542,6468,26978|
+L2180,-5145,500000,500000,2276,2204:2799,3548,6474,26980|L1830,-5550,1000000,0,1960,1870:2800,3550,6476,26981|L1710,-5480,1000000,0,1842,1758:2801,3552,6478,26982|T2620,-4110,300000,0,0.9999:2802,3557,6483,26814,26825,26836,26983|T2570,-4210,900000,0,0.999966667:2803,3558,6485,26815,26826,26837,26984|
+L2260,-4620,400000,0,2367,2298:2804,3559,6487,26985|L2460,-4290,200000,750000,2561,2503:2805,3585,6491,26986|L2460,-4230,500000,0,2489,2477:2806,3583,6489,26987|L2687,-5220,8000000,0,2825,2729:2807,3589,6495,26988|L2599,-5062,6000000,0,2742,2651:2808,3587,6493,26989|
+L2490,-5062,4000000,0,2620,2526:2809,3592,6498,26990|L2790,-5586,800000,100000,2918,2822:2810,3595,6502,26819,26830,26841,26991|L2700,-5655,800000,100000,2823,2737:2811,3594,6500,26820,26831,26842,26992|L2580,-5640,800000,100000,2713,2627:2812,3596,6504,26821,26832,26843,26993|
+T1770,-5330,300000,0,0.99995:2813,3597,6506,26994|T1770,-5420,700000,0,0.99995:2814,3599,6509,26995|T2150,-5430,250000,0,0.999933333:2815,3602,6512,26996|T2150,-5550,500000,0,0.999933333:2816,3601,6511,26997|T2170,-5670,850000,0,0.999941177:2817,3603,6513,26998|
+L2655,-6570,600000,0,2940,2700:2818,3604,6514,32100|L2390,-6000,500000,0,2580,2400:2819,3606,6516,26822,26833,26844,32104|T2085,-6935,200000,8000000,0.9999:2820,3609,6520,32107|T2085,-7000,500000,6000000,0.9999:2821,3607,6518,32108|T2085,-7115,800000,4000000,0.9999:2822,3611,6522,32109|
+T2550,-4300,300000,0,0.999966667:2823,3613,6524,32110|T2330,-4470,150000,0,0.9999:2824,2828,3615,3625,6526,6536,32111,32115|T1860,-6260,165000,0,0.999909091:2825,3619,6530,32112|T1860,-6375,500000,0,0.9999:2826,3617,6528,32113|T1860,-6470,830000,0,0.999916667:2827,3621,6532,32114|
+T2400,-4595,250000,0,0.9999375:2829,3623,6534,32116|T2400,-4715,350000,0,0.9999375:2830,3629,6540,32117|L2410,-4440,300000,0,2462,2440:2831,3627,6538,32118|L2820,-6030,600000,0,2924,2846:2832,3633,6544,32120|L2740,-6030,600000,0,2849,2771:2833,3635,6546,32121|
+L2380,-4950,600000,0,2502,2426:2834,3637,6548,32122|L2280,-4950,600000,0,2402,2324:2835,3638,6550,32123|L2100,-5880,600000,0,2206,2134:2836,3639,6552,32124|L2000,-5880,600000,0,2114,2036:2837,3641,6554,32125|L2620,-7230,2500000,0,2760,2660:2838,3645,6558,6884,32126|
+L2500,-7230,1500000,0,2640,2540:2839,3647,6560,6886,32127|T2465,-4290,100000,0,0.99999375:2840,3653,6567,32130|L2630,-6000,600000,0,2741,2665:2841,3657,6571,32134|L2540,-6020,600000,0,2664,2570:2842,3659,6573,32135|L2060,-5160,600000,0,2185,2115:2843,3661,6575,32136|
+L2040,-6090,200000,1000000,2171,2079:2844,3667,6581,32137|L1900,-5910,600000,2000000,2038,1928:2845,3669,6583,32138|L1780,-6020,700000,3000000,1913,1807:2846,3663,6577,32139|L1670,-5940,600000,4000000,1817,1703:2847,3673,6587,32140|L1540,-5910,300000,5000000,1670,1570:2848,3671,6585,32141|
+L2420,-6690,500000,1000000,2507,2443:2849,3678,6620,32142|L2300,-6690,500000,2000000,2439,2341:2850,3675,6619,32143|L2200,-6690,500000,3000000,2301,2233:2851,3681,6621,32144|T2550,-4350,500000,0,0.999964286:2852,3684,6589,32145|L2260,-4710,3500000,2000000,2352,2282:2853,3685,6592,32146|
+L2180,-4710,3500000,1000000,2278,2206:2854,3687,6594,32147|L2820,-7250,500000,0,2924,2850:2855,3689,6596,32148|L2720,-7230,500000,0,2840,2750:2856,3691,6598,32149|L2310,-4770,600000,0,2415,2340:2857,3693,6600,32150|L2220,-4860,600000,0,2333,2249:2858,3694,6602,32151|
+L2710,-5400,600000,0,2806,2734:2859,3697,6606,32152|L2630,-5400,600000,0,2730,2655:2860,3695,6604,6879,32153|L2520,-5400,600000,0,2644,2564:2861,3699,6608,32154|T2430,-6310,200000,0,0.9999375:2862,3702,6611,32155|T2430,-6440,400000,100000,0.9999375:2863,3703,6613,32156|
+T2430,-6525,600000,0,0.9999375:2864,3704,6617,32157|T2430,-6605,800000,100000,0.9999375:2865,3705,6615,32158|L1070,-3986,200000,200000,1106,1082:2866,4437,6307,6566,32161|Tu2250,-5140,328083.333,820208.333,0.999966667:2965,2967,3533,6459|Tu2250,-5225,2952750,820208.333,0.999966667:2966,2968,3535,6461|
+U22:2972,3182,3761,22222,22322,22422,22622,22722,22822,31991|U-40:2975,7077|L2505,-7230,400000,0,2580,2730:2991,2993,3643,6556,6867|Lf2505,-7230,1312335.958,0,2580,2730:2992,2994,3644,6557,6868|A2700,-7560,1000000,0,3000,3510:3005,3153|T0,720,150000,0,1:3007n|T0,810,150000,0,1:3008n|
+T0,900,150000,0,1:3009n|T0,990,150000,0,1:3010n|T0,1080,150000,0,1:3011n|T0,855,150000,0,1:3012n|T0,945,150000,0,1:3013n|T0,1035,150000,0,1:3014n|T0,1125,150000,0,1:3015n|T0,1215,150000,0,1:3016n|T0,1305,150000,0,1:3017n|T0,1395,150000,0,1:3018n|L-3000,4200,6000000,6000000,-4110,-4470:3033|
+L3120,600,4000000,2800000,2100,3900:3034n,5632n,5634n,5637n,5639n,9040n|U-36:3036,10794|U-37:3037,7074|U28:3040n,3188,3343,4083,5016,10801|U30:3042n,3345,11012n,11020,22230|U31:3043n,10731,11013n,11021,22231|U32:3044n,3064,6707n,7791,10732,11014n,11022,22232|
+U33:3045n,3065,3767,6708n,7792,8687,10733,11015n,11023|U34:3046n,3768,6709n,7793,7799n,7803,7804,8682,9716,10699,11016n,11024|U35:3047n,4037n,5048n,7800n,9391,10792,11017n,11025|U36:3048n,4038n,7805,8836,9356,10702,10793,11018n,11026|U37:3049n,3890,5836,8837,9357,10836n,11019n,11027|
+L3900,-1140,500000,500000,3855,3945:3057|T0,1440,500000,-6000000:3059n,10306n|T0,-5400,520000,-4480000:3070,3071,3701,6610|T2630,-244350s,700000,0,0.99998:3072,3075,3555,6481|T2580,-248850s,500000,0,0.99998:3073,3076|T2570,-253350s,300000,0,0.99998:3074,3077,3556,6482|
+L1870,-6000,1000000,1000000,1645,2095:3081|L1080,-6000,1500000,5000000,1650,2100:3082,3084,3666,6580|A1080,-6000,1500000,6000000,1650,2100:3083,3085,3665,6579|A1440,-5040,400000,0,1440,1890:3086,3087,3513,6439|L2180,-5145,1500000,1000000,2225,2320:3088,3090,3546,6472|
+Lu2180,-5145,4921250,3280833.333,2225,2320:3089,3091,3547,6473|U51:3097,6688,9481,23871|U52:3098,6689,9482,23872|U53:3099,6690|U54:3100,6691,8692|U55:3101,6692,8693|L-1920,8100,1000000,2000000,-1680,-2160:3107,8059|T2970,-145,47000,50000,0.999997:3108|T177210s,-7686s,40000,70000,0.9999999:3109|
+L-2220,8700,2500000,2500000,-2160,-2280:3111,7899|L0,8040,0,0,-1080,-2160:3112,7845|T-1680,9180,50000,100000,0.99999:3113|T16546.3215s,-288279.0285s,1000000,1000000,1:3114n|T16546.3215s,-277479.0285s,1000000,1000000,1:3115n|T16546.3215s,-266679.0285s,1000000,1000000,1:3116n|
+T16546.3215s,-255879.0285s,1000000,1000000,1:3117n|T16546.3215s,-245079.0285s,1000000,1000000,1:3118n|T0,1140,500000,0,1:3126n|T0,1200,500000,0,1:3127n,6870n|T0,1260,500000,0,1:3128n|T0,1320,500000,0,1:3129n|T0,1380,500000,0,1:3130n|T0,1440,500000,0,1:3131n|T0,1500,500000,0,1:3132n|
+T0,1560,500000,0,1:3133n|T0,1620,500000,0,1:3134n,5253n|T0,1680,500000,0,1:3135n|T0,1740,500000,0,1:3136n|T0,1800,500000,0,1:3137n,5254n|T0,1860,500000,0,1:3138n|T0,65008.044s,100178.1808,-6500614.7836,0.99999425:3152n|U7:3154,3714,6336,22207,22307,22407,22607,22707,22807|
+U8:3155,3715,6337,22208,22308,22408,22608,22708,22808|U9:3156,3716,6338,22209,22309,22409,22609,22709,22809|U10:3157,3717,3740,6339,22210,22310,22410,22610,22710,22810|U14:3158,3721,3744,4487,6343,6369,22214,22314,22414,22614,22714,22814|
+U15:3159,3722,3745,4488,6344,6370,22215,22315,22415,22615,22715,22815|U16:3160,3723,3746,4489,6345,6371,8909,22216,22316,22416,22616,22716,22816|L0,-5100,930000,6430000,2670,3210:3161,3162|L-1290,9960,400000,300000,-1240,-1340:3163|U-57:3169,9874,10315|
+A164048.3172s,-304041.438s,1000000,1000000,151641.9864s,176454.648s:3174|A164048.3172s,-299695.0572s,1000000,1000000,151641.9864s,176454.648s:3175|U23:3183,6210,9709|U24:3184,6211,9712,9713|U25:3185,5014|U26:3186,5015|U27:3187,4082|L-5400,-3960,0,0,-3640,-3800:3204|L-5400,-3240,0,0,-3640,-3800:3205|
+L-5400,-2520,0,0,-3640,-3800:3206|L-5400,-10440,0,0,-3880,-4040:3207|L-5400,-3960,0,0,-3880,-4040:3208|L-5400,-3240,0,0,-3880,-4040:3209|L-5400,2520,0,0,-3880,-4040:3210|L-5400,3240,0,0,-3880,-4040:3211|L-5400,3960,0,0,-3880,-4040:3212|L-5400,4680,0,0,-3880,-4040:3213|L-5400,5400,0,0,-3880,-4040:3214|
+L-5400,6120,0,0,-3880,-4040:3215|L-5400,6840,0,0,-3880,-4040:3216|L-5400,7560,0,0,-3880,-4040:3217|L-5400,8280,0,0,-3880,-4040:3218|L-5400,9000,0,0,-3880,-4040:3219|L-5400,9720,0,0,-3880,-4040:3220|L-5400,-6120,0,0,-4120,-4280:3221|L-5400,-5400,0,0,-4120,-4280:3222|L-5400,-4680,0,0,-4120,-4280:3223|
+L-5400,-3960,0,0,-4120,-4280:3224|L-5400,-1080,0,0,-4120,-4280:3225|L-5400,-360,0,0,-4120,-4280:3226|L-5400,360,0,0,-4120,-4280:3227|L-5400,1080,0,0,-4120,-4280:3228|L-5400,1800,0,0,-4120,-4280:3229|L-5400,2520,0,0,-4120,-4280:3230|L-5400,3240,0,0,-4120,-4280:3231|L-5400,3960,0,0,-4120,-4280:3232|
+L-5400,4680,0,0,-4120,-4280:3233|L-5400,5400,0,0,-4120,-4280:3234|L-5400,6120,0,0,-4120,-4280:3235|L-5400,6840,0,0,-4120,-4280:3236|L-5400,7560,0,0,-4120,-4280:3237|L-5400,8280,0,0,-4120,-4280:3238|L-5400,9000,0,0,-4120,-4280:3239|L-5400,9720,0,0,-4120,-4280:3240|L-5400,10440,0,0,-4120,-4280:3241|
+L-5400,-9180,0,0,-4360,-4520:3242|L-5400,-8100,0,0,-4360,-4520:3243|L-5400,-7020,0,0,-4360,-4520:3244|L-5400,-5940,0,0,-4360,-4520:3245|L-5400,-4860,0,0,-4360,-4520:3246|L-5400,-3780,0,0,-4360,-4520:3247|L-5400,-1620,0,0,-4360,-4520:3248|L-5400,-540,0,0,-4360,-4520:3249|
+L-5400,540,0,0,-4360,-4520:3250|L-5400,1620,0,0,-4360,-4520:3251|L-5400,2700,0,0,-4360,-4520:3252|L-5400,3780,0,0,-4360,-4520:3253|L-5400,4860,0,0,-4360,-4520:3254|L-5400,5940,0,0,-4360,-4520:3255|L-5400,7020,0,0,-4360,-4520:3256|L-5400,8100,0,0,-4360,-4520:3257|L-5400,9180,0,0,-4360,-4520:3258|
+L-5400,10260,0,0,-4360,-4520:3259|L-5400,-10080,0,0,-4600,-4760:3260|L-5400,-8640,0,0,-4600,-4760:3261|L-5400,-7200,0,0,-4600,-4760:3262|L-5400,-5760,0,0,-4600,-4760:3263|L-5400,-4320,0,0,-4600,-4760:3264|L-5400,-2880,0,0,-4600,-4760:3265|L-5400,-1440,0,0,-4600,-4760:3266|
+L-5400,0,0,0,-4600,-4760:3267|L-5400,1440,0,0,-4600,-4760:3268|L-5400,2880,0,0,-4600,-4760:3269|L-5400,4320,0,0,-4600,-4760:3270|L-5400,5760,0,0,-4600,-4760:3271|L-5400,7200,0,0,-4600,-4760:3272|L-5400,8640,0,0,-4600,-4760:3273|L-5400,10080,0,0,-4600,-4760:3274|L-4680,9720,0,0,-4600,-4760:3294|
+U-5:3296|U-6:3297|U-7:3298|U-8:3299|L207063.19415s,1440,500000,6375000,3560,3480:3300n,3301n|L-1995,8820,9300000,4500000,-1845,-2145:3308,8058|A0,-7200,0,-4000000,2040,2430:3310,3311,3488,6414,10917|A3000,-9240,0,0,3300,3900:3338,3467,6393|L228206.43s,-5512,6200000,3000000,2940,4620:3348|
+L2025,-4740,609601.22,0,2170,2060:3358,3631,6542,32119|Lf2025,-4740,2000004,0,2170,2060:3359|L1910,-4860,609600,0,2090,1950:3360,3655,6569,32133|L2410,-4665,600000,0,2517,2453:3362,3649,6562,32128|L2360,-4665,600000,0,2458,2396:3364,3651,6564,32129|U59:3372,3706,6328|U60:3373,3707,6329|
+T0,-6900,500000,0,0.9992:3400,3402|T0,-6900,0,0,0.9992:3401,3403|L2850,800,400000,400000,2940,2760:3416n|Lu2300,-5880,1312333.3333,0,2387,2323:3419,3427,3541,6467|Lu2200,-5910,1312333.3333,1312333.3333,2314,2236:3420,3428,3543,6469|Tu2085,-6935,656166.6667,26246666.6667,0.9999:3421,3429,3610,6521|
+Tu2085,-7000,1640416.6667,19685000,0.9999:3422,3430,3608,6519|Tu2085,-7115,2624666.6667,13123333.3333,0.9999:3423,3431,3612,6523|Lu2060,-5520,1312333.3333,0,2174,2096:3433,3441,3485,6411|Lu1960,-5520,1312333.3333,1312333.3333,2086,1998:3434,3442,3487,6413|
+Tu2200,-5300,984250,0,0.999975:3435,3443,3529,6455|Tu2200,-5410,2296583.3333,0,0.999941177:3436,3444,3531,6457|Tu2550,-4300,984250,0,0.999966667:3437,3445,3614,6525|Tu2465,-4290,328083.3333,0,0.99999375:3438,3446,3654,6568|L182872.134s,15693.177s,150328,166262,2990,3070:3447|
+L1080,-4620,750000,650000,1080,1080:3448|Lu1830,-5550,3280833.3333,0,1960,1870:3451,3456,3551,6477|Lu1710,-5480,3280833.3333,0,1842,1758:3452,3457,3553,6479|Lu1530,-5480,3280833.3333,0,1670,1570:3453|Lu2540,-6020,1968500,0,2664,2570:3454,3455,3459,3660,6574|
+Lu2630,-6000,1968500,0,2741,2665:3458,3658,4457,6572|T2610,-248850s,500000,0,0.99998:3463,3464,3554,6480|T3240,-8520,500000,0,0.9999:3469,6395,26932|T3240,-8760,500000,0,0.9999:3470,6396,26933|T3240,-9000,500000,0,0.9999:3471,6397,26934|T3240,-9240,500000,0,0.9999:3472,6398,26935|
+T3240,-9480,500000,0,0.9999:3473,6399,26936|T3240,-9720,500000,0,0.9999:3474,6400,26937|T3240,-9960,500000,0,0.9999:3475,6401,26938|T3240,-10200,500000,0,0.9999:3476,6402,26939|L3060,-10560,1000000,0,3230,3110:3477,6403,26940|Lu2420,-6690,1640416.6667,3280833.3333,2507,2443:3560,3568,3680,6626|
+Lu2300,-6690,1640416.6667,6561666.6667,2439,2341:3566,3569,3677,6625|Lu2200,-6690,1640416.6667,9842500,2301,2233:3567,3570,3683,6627|E5400,10800,0,0:3571|E5400,-9000,0,0:3572|E5400,-6000,0,0:3573|E5400,-2400,0,0:3574|E5400,600,0,0:3575|E5400,5400,0,0:3576|A0,7920,0,0,-1080,-2160:3577,9473|
+A3540,-7950,500000,500000,3700,4080:3578,3579|L0,-6720,0,0,3720,4200:3580,3581|U1:3708,6330|U2:3709,6331|U3:3710,6332|U4:3711,3750,6333,6634|U5:3712,3751,6334,6635|U6:3713,6335|Lu2380,-4950,1968500,0,2502,2426:3728,3734,3753,6549|Lu2280,-4950,1968500,0,2402,2324:3729,3735,3754,6551|
+Tu2430,-6310,656166.6667,0,0.9999375:3730,3736,3755,6612|Tu2430,-6440,1312333.3333,328083.3333,0.9999375:3731,3737,3756,6614|Tu2430,-6525,1968500,0,0.9999375:3732,3738,3757,6618|Tu2430,-6605,2624666.6667,328083.3333,0.9999375:3733,3739,3758,6616|Tu1270,-9480,1640416.6667,0,0.99999:3759,3760,6633|
+L-3300,-2220,0,0,-3240,-3285:3762|T-2640,-10590,400000,800000,1:3764n|L0,990,0,0,2755,2585:3766|T1920,-3885,550000,100000,1:3770|T0,-6660,0,0,0.9999:3775,3779,22262,22462,22762|T0,-6840,0,0,0.9999:3776,3780,22263,22463,22763|T0,-7020,0,0,0.9999:3777,3781,22264,22464,22764|
+T0,-7200,0,0,0.9999:3778,3782,3801,3802,22265,22465,22765|T-90246.7894s,-468406.6816s,14200,15500,1:3783|T0,9960,3500000,10000000,1:3788n|T0,10140,3500000,10000000,1:3789n|T0,10740,3500000,10000000,1:3790n|T0,-10680,3500000,10000000,1:3791n|T0,-10590,3500000,10000000,1:3793n|
+L2640,-4200,800000,0,3000,2760:3798,3799|T1950,-5385,500000,1300000,0.9998335:3814,3815,3816,6508|T0,7140,250000,0,0.9999:3825|T0,40702.5s,1500025.141,-667.282,1.000006:3845n|T0,48802.56s,1500044.695,-667.13,1.0000058:3846n|T0,56902.624306s,1500064.274,-667.711,1.00000561024:3847n|
+T0,65002.68s,1500083.521,-668.844,1.0000054:3848n|T0,73102.74s,1500102.765,-670.706,1.0000052:3849n|T0,81202.8s,1500121.846,-672.557,1.0000049:3850n|L-2460,10380,3000000,7000000,-2250,-2670:3851n|L-5400,9420,500000,0,-4600,-4760:3852n|T0,1140,19500000,0,1:3873n|T0,1200,20500000,0,1:3874n|
+T0,1260,21500000,0,1:3875n|T0,1320,22500000,0,1:3876n|T0,1380,23500000,0,1:3877n|T0,1440,24500000,0,1:3878n|T0,1500,25500000,0,1:3879n|T0,1560,26500000,0,1:3880n|T0,1620,27500000,0,1:3881n|T0,1680,28500000,0,1:3882n|T0,1740,29500000,0,1:3883n|T0,1800,30500000,0,1:3884n|T0,1860,31500000,0,1:3885n|
+L2520,180,1700000,1200000,2475,2565:3942,9822,9842|L2580,180,1700000,2200000,2535,2625:3943,9823,9843|L2640,180,1700000,3200000,2595,2685:3944,9824,9844|L2700,180,1700000,4200000,2655,2745:3945,9825,9845|L2760,180,1700000,5200000,2715,2805:3946,9826,9846|
+L2820,180,1700000,6200000,2775,2865:3947,9827,9847|L2880,180,1700000,7200000,2835,2925:3948,9828,9848|L2940,180,1700000,8200000,2895,2985:3949,9829,9849|L3000,180,1700000,9200000,2955,3045:3950,9830,9850|L2160,-4770,0,0,2220,2370:3968,3969,3970,6591|E5400,0,0,0:6931|E-5400,0,0,0:6932n|
+L2940,-5700,0,0,2940,4620:3979|T0,3320,500000,0,1:3997|T0,1704,200000,-5000000,0.99994:4026n|T0,720,500000,10000000,0.9999:4048|T0,840,500000,10000000,0.9999:4049|T0,960,500000,10000000,0.9999:4050|T0,1080,500000,10000000,0.9999:4051|T0,1200,500000,10000000,0.9999:4056|
+T0,1320,500000,10000000,0.9999:4057|T0,1440,500000,10000000,0.9999:4058|T0,1560,500000,10000000,0.9999:4059|T0,1680,500000,10000000,0.9999:4060|U-33:4061,9157|U-34:4062,9158|U-35:4063,10795|T0,540,200000,-5000000,0.99998:4093|T0,600,400000,-5000000,0.99998:4094|T0,705,600000,-5000000,0.99998:4095|
+T0,900,800000,-5000000,1:4096|T810,8685,100000,200000,1:4414,6637|L-1620,7920,0,0,-1080,-2160:4462|U-38:4471,5629,7075,10674|T0,4500,13500000,0,1:4491n,10947|T0,4860,14500000,0,1:4492n,10948|T0,5220,15500000,0,1:4493n,10949|T0,5580,16500000,0,1:4494n|T0,5940,17500000,0,1:4495n|
+T0,6300,18500000,0,1:4496n|T0,6660,19500000,0,1:4497n|T0,7020,20500000,0,1:4498n|T0,7380,21500000,0,1:4499n|T0,7740,22500000,0,1:4500n|T0,8100,23500000,0,1:4501n|T0,4500,500000,0,1:4502n,4534n|T0,4860,500000,0,1:4503n,4536n|T0,5220,500000,0,1:4504n,4538n|T0,5580,500000,0,1:4505n,4540n|
+T0,5940,500000,0,1:4506n,4542n|T0,6300,500000,0,1:4507n,4544n|T0,6660,500000,0,1:4508n,4546n|T0,7020,500000,0,1:4509n,4548n|T0,7380,500000,0,1:4510n,4550n|T0,7740,500000,0,1:4511n,4552n|T0,8100,500000,0,1:4512n,4554n|T0,4500,25500000,0,1:4513n|T0,4680,26500000,0,1:4514n|T0,4860,27500000,0,1:4515n|
+T0,5040,28500000,0,1:4516n|T0,5220,29500000,0,1:4517n|T0,5400,30500000,0,1:4518n|T0,5580,31500000,0,1:4519n|T0,5760,32500000,0,1:4520n|T0,5940,33500000,0,1:4521n|T0,6120,34500000,0,1:4522n|T0,6300,35500000,0,1:4523n|T0,6480,36500000,0,1:4524n|T0,6660,37500000,0,1:4525n|T0,6840,38500000,0,1:4526n|
+T0,7020,39500000,0,1:4527n|T0,7200,40500000,0,1:4528n|T0,7380,41500000,0,1:4529n|T0,7560,42500000,0,1:4530n|T0,7740,43500000,0,1:4531n|T0,7920,44500000,0,1:4532n|T0,8100,45500000,0,1:4533n|T0,4680,500000,0,1:4535n|T0,5040,500000,0,1:4537n|T0,5400,500000,0,1:4539n|T0,5760,500000,0,1:4541n|
+T0,6120,500000,0,1:4543n|T0,6480,500000,0,1:4545n|T0,6840,500000,0,1:4547n|T0,7200,500000,0,1:4549n|T0,7560,500000,0,1:4551n|T0,7920,500000,0,1:4553n|T0,540,32500000,0:4647,5652n,10288n,10289|L950,-1440,161587.83,128511.202,900,1000:4826|L3060,630,0,0,2920,3220:4839n,5243|
+T0,330,100000,1000000,1:4855n|T0,390,100000,1000000,1:4856n|T0,450,100000,1000000,1:4857n|T0,510,100000,1000000,1:4858n|T0,570,100000,1000000,1:4859n|T0,630,100000,1000000,1:4860n|T0,690,100000,1000000,1:4861n|T0,750,100000,1000000,1:4862n|T0,810,100000,1000000,1:4863n|T0,870,100000,1000000,1:4864n|
+T0,930,100000,1000000,1:4865n|T0,990,100000,1000000,1:4866n|T0,1050,100000,1000000,1:4867n|T0,1110,100000,1000000,1:4868n|T0,1170,100000,1000000,1:4869n|T0,1230,100000,1000000,1:4870n|T0,1290,100000,1000000,1:4871n|T0,1350,100000,1000000,1:4872n|T0,1410,100000,1000000,1:4873n|
+T0,1470,100000,1000000,1:4874n|T0,1530,100000,1000000,1:4875n|T0,1590,100000,1000000,1:4876n|T0,1650,100000,1000000,1:4877n|T0,1710,100000,1000000,1:4878n|T0,1770,100000,1000000,1:4879n|T0,1830,100000,1000000,1:4880n|A1380,-5760,0,0,1770,2730:5070,5071,5072,6350|T3480,330,100000,1000000,1:5105n|
+T3480,390,100000,1000000,1:5106n|T3480,450,100000,1000000,1:5107n|T3480,510,100000,1000000,1:5108n|T3480,570,100000,1000000,1:5109n|T3480,630,100000,1000000,1:5110n|T3480,690,100000,1000000,1:5111n|T3480,750,100000,1000000,1:5112n|T3480,810,100000,1000000,1:5113n|T3480,870,100000,1000000,1:5114n|
+T3480,930,100000,1000000,1:5115n|T3480,990,100000,1000000,1:5116n|T3480,1050,100000,1000000,1:5117n|T3480,1110,100000,1000000,1:5118n|T3480,1170,100000,1000000,1:5119n|T3480,1230,100000,1000000,1:5120n|T3480,1290,100000,1000000,1:5121n|T3480,1350,100000,1000000,1:5122n|
+T3480,1410,100000,1000000,1:5123n|T3480,1470,100000,1000000,1:5124n|T3480,1530,100000,1000000,1:5125n|T3480,1590,100000,1000000,1:5126n|T3480,1650,100000,1000000,1:5127n|T3480,1710,100000,1000000,1:5128n|T3480,1770,100000,1000000,1:5129n|T3480,1830,100000,1000000,1:5130n|
+T2280,7500,200000,500000,1:5180n|T2280,7620,200000,500000,1:5181n|T2280,7620,200000,550000,1:5182n|T2280,7740,200000,500000,1:5183n|T2280,7860,200000,500000,1:5184n|T2280,7500,200000,600000,1:5185n|T2280,7740,200000,600000,1:5187n|T2280,7860,200000,600000,1:5188n|T0,720,500000,500000:5223|
+T0,1980,500000,0,1:5255n|T0,2160,500000,0,1:5256n|T0,2340,500000,0,1:5257n|T0,2520,500000,0,1:5258n|T0,2700,500000,0,1:5259n|T0,1620,9500000,0,1:5269n|T0,1800,10500000,0,1:5270n|T0,1980,11500000,0,1:5271n|T0,2160,12500000,0,1:5272n|T0,2340,13500000,0,1:5273n|T0,2520,14500000,0,1:5274n|
+T0,2700,15500000,0,1:5275n|T0,-420,200000,-6000000,0.999997:5316|L0,-5040,1000000,0,2670,3270:5320,5321|L3900,-1140,1700000,300000,3855,3945:5325|U-20:5355,31995|U-19:5356,5361,5389,8951,9150,9155,9265,9699,20049,31994|U-21:5357,5382,31996|U-18:5362,5387,8950,9149,9154,9698,20048,31993|
+T0,-5040,500000,0,0.9999:5367n,8908|U-22:5383,31997|U-26:5396|L-4680,9780,7000000,5000000,-4600,-4760:5479n|L-4470,9900,5000000,3000000,-4420,-4520:5480n|L-4290,9960,3000000,1000000,-4240,-4340:5481n|T0,690,1500000,5500000:5523|U-54:5550,8456,9494,23884|U-55:5551|U-56:5552|T0,680,1000000,0,1:5596|
+E3120,600,4321000,3210000:5633n,5635n,5636n,5638n,9039n|U-39:5644,7076|Tu2550,-4350,1640416.6667,0,0.999964286:5646,5654,5655,6590|T0,180,31500000,0:5649,5651n,10286n,10287|T0,900,33500000,0:5650,5653n,10290n,10291|U-1:5700,8903|U40:5837,7375,8840,9296,9360|U-17:5839,31992|
+T0,720,500000,10000000:5842,9159|T0,1800,500000,10000000,0.9999:5844|T0,-10620,1500000,5000000:5887|L292742.0136s,-6660,0,0,5100,4620:5921|L292742.0136s,-2340,0,0,5100,4620:5922|L292742.0136s,1980,0,0,5100,4620:5923|L292742.0136s,6300,0,0,5100,4620:5924|L292742.0136s,10620,0,0,5100,4620:5925|
+L263360.6671s,-6660,0,0,4620,4140:5926|L263360.6671s,-2340,0,0,4620,4140:5927|L263360.6671s,1980,0,0,4620,4140:5928|L263360.6671s,6300,0,0,4620,4140:5929|L263360.6671s,10620,0,0,4620,4140:5930|L234364.5752s,-6660,0,0,4140,3660:5931|L234364.5752s,-2340,0,0,4140,3660:5932|
+L234364.5752s,1980,0,0,4140,3660:5933|L234364.5752s,6300,0,0,4140,3660:5934|L234364.5752s,10620,0,0,4140,3660:5935|L307573.626s,-1800,25500000,1500000,5220,5020:6050|L295410.3296s,-3120,18500000,2500000,5020,4820:6051|L295410.3296s,-720,20500000,2500000,5020,4820:6052|
+L283346.4151s,-4140,29500000,3500000,4820,4620:6053,6103|L283346.4151s,-2340,31500000,3500000,4820,4620:6054|L283346.4151s,-600,33500000,3500000,4820,4620:6055|L271311.8519s,-3840,20500000,4500000,4620,4420:6056|L271311.8519s,-2340,22500000,4500000,4620,4420:6057|
+L271311.8519s,-840,24500000,4500000,4620,4420:6058|L259290.0331s,-3720,41500000,5500000,4420,4220:6059|L259290.0331s,-2520,43500000,5500000,4420,4220:6060|L259290.0331s,-1320,45500000,5500000,4420,4220:6061|L247274.912s,-3360,26500000,6500000,4220,4020:6062|
+L247274.912s,-2280,28500000,6500000,4220,4020:6063|L247274.912s,-1200,30500000,6500000,4220,4020:6064|L235263.7415s,-3060,11500000,7500000,4020,3820:6065|L235263.7415s,-2040,13500000,7500000,4020,3820:6066|L223255.1048s,-3120,20500000,8500000,3820,3620:6067|
+L223255.1048s,-2220,22500000,8500000,3820,3620:6068|L295410.3296s,960,22500000,2500000,5020,4820:6069|L283346.4151s,1260,11500000,3500000,4820,4620:6070|L271311.8519s,600,26500000,4500000,4620,4420:6071|L271311.8519s,2040,28500000,4500000,4620,4420:6072|
+L259290.0331s,840,11500000,5500000,4420,4220:6073|L259290.0331s,2040,13500000,5500000,4420,4220:6074|L295410.3296s,3180,24500000,2500000,5020,4820:6075|L295410.3296s,5580,26500000,2500000,5020,4820:6076|L283346.4151s,3120,13500000,3500000,4820,4620:6077|
+L283346.4151s,4980,15500000,3500000,4820,4620:6078|L283346.4151s,6840,17500000,3500000,4820,4620:6079|L283346.4151s,8700,19500000,3500000,4820,4620:6080|L271311.8519s,3480,30500000,4500000,4620,4420:6081|L271311.8519s,4920,32500000,4500000,4620,4420:6082|
+L271311.8519s,6360,34500000,4500000,4620,4420:6083|L271311.8519s,7800,36500000,4500000,4620,4420:6084|L271311.8519s,9240,38500000,4500000,4620,4420:6085|L271311.8519s,10740,40500000,4500000,4620,4420:6086|L259290.0331s,3240,15500000,5500000,4420,4220:6087|
+L259290.0331s,4440,17500000,5500000,4420,4220:6088|L259290.0331s,5700,19500000,5500000,4420,4220:6089|L259290.0331s,6960,21500000,5500000,4420,4220:6090|L259290.0331s,8220,23500000,5500000,4420,4220:6091|L259290.0331s,9480,25500000,5500000,4420,4220:6092|
+L259290.0331s,10740,27500000,5500000,4420,4220:6093|L259290.0331s,-9780,29500000,5500000,4420,4220:6094,6351|L259290.0331s,-8820,31500000,5500000,4420,4220:6095,6352|L247274.912s,-9900,14500000,6500000,4220,4020:6096,6353|L247274.912s,-8820,16500000,6500000,4220,4020:6097,6354|
+L307573.626s,-5400,23500000,1500000,5220,5020:6098|L295410.3296s,-6900,14500000,2500000,5020,4820:6099|L295410.3296s,-4500,16500000,2500000,5020,4820:6100|L283346.4151s,-7740,25500000,3500000,4820,4620:6101|L283346.4151s,-5940,27500000,3500000,4820,4620:6102|
+L271311.8519s,-7740,14500000,4500000,4620,4420:6104|L271311.8519s,-6240,16500000,4500000,4620,4420:6105|L271311.8519s,-4740,18500000,4500000,4620,4420:6106|L259290.0331s,-7860,33500000,5500000,4420,4220:6107|L259290.0331s,-6660,35500000,5500000,4420,4220:6108|
+L259290.0331s,-5460,37500000,5500000,4420,4220:6109|L259290.0331s,-4260,39500000,5500000,4420,4220:6110|L247274.912s,-7920,18500000,6500000,4220,4020:6111|L247274.912s,-6780,20500000,6500000,4220,4020:6112|L247274.912s,-5640,22500000,6500000,4220,4020:6113|
+L247274.912s,-4500,24500000,6500000,4220,4020:6114|L307573.626s,1800,27500000,1500000,5220,5020:6115|L307573.626s,5400,29500000,1500000,5220,5020:6116|L307573.626s,9000,31500000,1500000,5220,5020:6117|L307573.626s,-9000,21500000,1500000,5220,5020:6118|
+L295410.3296s,7980,28500000,2500000,5020,4820:6119|L295410.3296s,9960,10500000,2500000,5020,4820:6120|L295410.3296s,-9240,12500000,2500000,5020,4820:6121|L283346.4151s,10560,21500000,3500000,4820,4620:6122|L283346.4151s,-9180,23500000,3500000,4820,4620:6123|
+L271311.8519s,-9300,12500000,4500000,4620,4420:6124|L259290.0331s,-300,47500000,5500000,4420,4220:6125|Lf1160,4834,2950000,1900000,1160,1182:6141|L720,-6120,2500000,0,1050,1770:6362n|Lf1160,-4834,2950000,1900000,1160,1182:6391|Tu2620,-4110,984250,0,0.9999:6484,26847,26855,26863|
+Tu2570,-4210,2952750,0,0.999966667:6486,26848,26856,26864|Lu2700,-5655,2624666.6667,328083.3333,2823,2737:6501,26850,26858,26866|Lu2790,-5586,2624666.6667,328083.3333,2918,2822:6503,26849,26857,26865|Lu2580,-5640,2624666.6667,328083.3333,2713,2627:6505,26851,26859,26867|
+Lu2390,-6000,1640416.6667,0,2580,2400:6517,6880,26852,26860,26868|Lu2310,-4770,1968500,0,2415,2340:6601,26853,26861,26869|Lu2220,-4860,1968500,0,2333,2249:6603,26854,26862,26870|L2640,-4110,0,0,3600,2760:6622,32198|A2640,-4110,0,0,3600,2760:6623,6624|T0,-3600,500000,10000000:6703|
+T0,380250s,50000,1300000,1.000024:6720|T0,380250s,50000,1300000,1.00002514:6721|T0,348750s,50000,1400000,1:6722|T0,348750s,50000,1500000,0.99999387:6723|U-41:6732,7078|U-42:6733,7079|U-43:6734,7080|U-44:6735,7081|U-46:6736|U-47:6737,9487,23877|T0,720,7000000,0,0.9985:6875n,7794|
+T0,720,3000000,0,1:6876n,7795|L2160,-5895,400000,0,2370,2250:6922,6924|Lu2160,-5895,1312333.3333,0,2370,2250:6923,6925|L2460,1200,0,0,2340,2580:6962n|U41:7376,9297|T0,4111,1300000,14743.5,1:7692|T0,4291,2300000,14743.5,1:7693|T0,4471,3300000,14743.5,1:7694|T0,4651,4300000,14743.5,1:7695|
+T0,4831,5300000,14743.5,1:7696|L58519.558728s,291150s,1000000,1000000,825,1125:7756|L100805.684292s,5670,1000000,1000000,1620,1740:7757|L93609.277308s,5565,1000000,1000000,1480,1640:7758|L93158.108892s,309150s,1000000,1000000,88650s,97650s:7759|
+L103050.364536s,4620,1000000,1000000,102150s,103950s:7760|L80561.056356s,256950s,1000000,1000000,74850s,86250s:7761|L105308.145576s,4560,1000000,1000000,1685,1825:7762|L114306.605892s,278550s,1000000,1000000,1845,1965:7763|L125120.551464s,4590,1000000,1000000,1985,2185:7764|
+L85055.496552s,308250s,1000000,1000000,81150s,88950s:7765|L86419.073556s,282150s,1000000,1000000,1320,1560:7766|L67968.567864s,4605,1000000,1000000,59850s,76050s:7767|L89102.192796s,5640,1000000,1000000,1445,1525:7768|L92250.890892s,328950s,1000000,1000000,90750s,93750s:7769|
+L94052.951064s,339750s,1000000,1000000,91350s,96750s:7770|L92284.27686s,5610,1000000,1000000,82950s,101550s:7771|L72910.986264s,303750s,1000000,1000000,1115,1315:7772|L111606.416136s,271350s,1000000,1000000,1800,1920:7773|L96786.199656s,265950s,1000000,1000000,87450s,106050s:7774|
+L97677.749628s,291150s,1000000,1000000,89550s,105750s:7775|L108006.16752s,285750s,1000000,1000000,1740,1860:7776|T615,5595,1000000,1000000,0.9999428:7777|T1260,4935,1000000,1000000,0.9998332:7778|T55350s,4440,1000000,1000000,0.9999913:7779|T54450s,274950s,1000000,1000000,0.9998012:7780|
+T630,4560,1000000,1000000,0.9999177:7781|T600,263250s,1000000,1000000,0.9999536:7782|T83250s,5565,1000000,1000000,0.9999821:7783|T99450s,5310,1000000,1000000,0.9999926:7784|T39150s,282150s,1000000,1000000,0.9997942:7785|T1425,5505,1000000,1000000,0.9999822:7786|
+T87750s,316350s,1000000,1000000,0.9998584:7787|L153604.35246s,1530,500000,4725824.3591,2520,2600:7801n|T-958,-343,299483.737,2000527.879,1:7882|U-30:7883,7887|T0,7073,50000,4100000,1.0000044:8013|T0,6915,60000,2700000,1.0000022:8014|T0,7340,50000,2300000,1.00000298:8015|
+T0,6926,50000,4000000,0.99999592:8016|T0,6820,50000,3050000,0.99999796:8017|T0,380250s,50000,1400000,1.00002514:8018|T0,348750s,50000,1600000,0.99999387:8019|T0,6956,40000,4100000,1.000019:8020|T0,7313,50000,4050000,1.0000055:8021|T0,6844,50000,2750000,1.00000236:8022|
+T0,6875,50000,3450000,1.00000628:8023|T0,7290,60000,3800000,1.00004949:8024|T0,6899,50000,3650000,1.00000314:8025|T0,411535s,55000,3700000,1.000014:8026|T0,7016,50000,2550000,0.9999989:8027|T0,7725,50000,2100000,1.0000165:8028|T0,6922,50000,3750000,1.00000157:8029|T0,6910,50000,4050000,1.0000055:8030|
+T0,6949,50000,3900000,0.99999906:8031|T0,7116,50000,2500000,1.00000135:8032|Tu0,-3780,1640416.667,0:8035|Tu0,-3420,1640416.667,0:8036|Tf1875,-6730,1800000,1000000,1.00009:8066|Tf1890,-6790,600000,0,1.000055:8067|T0,-3690,24500000,0,0.9999:8082|T0,-3870,25500000,0,0.9999:8083|
+L3900,-1140,2700000,300000,3855,3945:8088|L2770,-7230,100000,140000,2770,2770:8327|Lf2770,-7230,328083.9895,459317.5853,2770,2770:8328|T2175,-6898,100000,200000,1.0001:8379,8383|Tu2175,-6898,328083.3333,656166.6667,1.0001:8380,8384|T2175,-6898,300000,400000,1.000135:8381,8385|
+Tu2175,-6898,984250,1312333.3333,1.000135:8382,8387|T0,8460,300000,2000000,0.999929:8391|T0,540,500000,0,1:8395|U-53:8455,9493,23883|T2520,-6840,2500000,1200000:8826|T0,1260,7500000,0,0.9999:9141|U-32:9156|A-2400,10500,0,0,-1800,-3000:9191|A-1800,1500,1400000,1300000,-1320,-2280:9221n|
+A-2520,2640,1200000,1300000,-2040,-3000:9222n|U46:9476,23866|U47:9477,23867|U48:9478,23868|U49:9479,23869|U50:9480,23870|U-48:9488,23878|U-49:9489,23879|U-50:9490,23880|U-51:9491,23881|U-52:9492,23882|T-124665.36s,-210467.91s,20000,70000,1:9498n|A2040,-7200,600000,0,2580,2880:9674|
+T0,5400,500000,0:9680|U-12:9697,20042|Tu1830,-5150,656166.667,0,0.99996:9748|Tu1800,-5250,1968500,0,0.999933333:9749|L2790,180,700000,6600000,2940,2640:9793,9794|E3900,-1140,1700000,1300000:9947|T0,540,3500000,0,1:10285|L-1290,9960,2400000,2300000,-1240,-1340:10314|T0,1080,500000,0,0.9999:10329n|
+T0,7073,50000,4000000,1.0000044:10448|T0,6915,60000,2600000,1.0000022:10449|T0,7340,50000,2200000,1.00000298:10450|T0,6926,50000,3900000,0.99999592:10451|T0,6820,50000,2950000,0.99999796:10452|T0,6956,40000,4000000,1.000019:10453|T0,7313,50000,3950000,1.0000055:10454|
+T0,6844,50000,2650000,1.00000236:10455|T0,6875,50000,3350000,1.00000628:10456|T0,7290,60000,3700000,1.00004949:10457|T0,6899,50000,3550000,1.00000314:10458|T0,411535s,55000,3600000,1.000014:10459|T0,7016,50000,2450000,0.9999989:10460|T0,7725,50000,2000000,1.0000165:10461|
+T0,6922,50000,3650000,1.00000157:10462|T0,6910,50000,3950000,1.0000055:10463|T0,6949,50000,3800000,0.99999906:10464|T0,7116,50000,2400000,1.00000135:10465|T169130.7947s,41502.5775s,20000,100000,1.000121:10477|A1875,-6000,1500000,6000000,1650,2100:10480|Au1875,-6000,4921250,19685000,1650,2100:10481|
+E300,1200,0,0:10592|E2700,6000,0,0:10594|E3300,1200,0,0:10596|E3000,-6000,0,0:10598|E-900,8100,0,0:10601|E-900,-3600,0,0:10603|T2400,3420,350000,0,0.9999984965:10726|T2220,3780,350000,0,0.99999730738:10727|T2160,4140,350000,0,0.9999962402:10728|T2340,4500,350000,0,0.999995546:10729|
+A2400,-5760,0,0,2715,3375:10788|A2400,-5760,0,0,2685,3345:10820|L2550,2610,1300000,400000,2500,2560:10833n|A-720,-3240,5000000,10000000,-120,-1320:10857|T0,2700,8500000,0,1:10942|T0,3060,9500000,0,1:10943|T0,3420,10500000,0,1:10944|T0,3780,11500000,0,1:10945|T0,4140,12500000,0,1:10946|
+Tf0,-5940,1640525,-528.75,0.999584:10984|Tf0,-5580,1640461.25,-548.75,0.9995867:10985|Tf0,-5220,1640403.75,-585,0.9995904:10986|Tf0,-4860,1640355,-676.25,0.9995987:10987|T16546.3316s,-288279.02797s,1000000,1000000,1:11114n|T16546.3316s,-277479.02797s,1000000,1000000,1:11115n|
+T16546.3316s,-266679.02797s,1000000,1000000,1:11116n|T16546.3316s,-255879.02797s,1000000,1000000,1:11117n|T16546.3316s,-245079.02797s,1000000,1000000,1:11118n|T-1680,9180,150000,200000,0.99999:20047|T0,-3870,15500000,0,0.9999:22337|T0,-3690,14500000,0,0.9999:22338|
+T0,-4950,304800,0,0.9999:22351,22651,26891,32191|T0,-4860,304800,0,0.9999:22352,22652,26892,32192|T0,-5040,304800,0,0.9999:22353,22653,26893,32193|T0,-5220,304800,0,0.9999:22354,22654,26894,32194|T0,-5400,304800,0,0.9999:22355,22655,26895,32195|T0,-5580,304800,0,0.9999:22356,22656,26896,32196|
+T0,-5760,304800,0,0.9999:22357,22657,26897,32197|T0,-3180,304800,0,0.9999:22641,26898,32181|T0,-3360,304800,0,0.9999:22642,26899,32182|Tu2475,-5355,2822000,492000,1.000029:23302n|Tu2475,-5310,3773000,492000,1.00003:23303n|Tu2475,-5268,4757000,492000,1.000023:23304n|
+Tu2433,-5280,8694000,492000,1.000022:23308n|Tu2412,-5451,9678000,492000,1.000024:23309n|Tu2235,-5406,230000,492000,1.000023:23310n|Tu2244,-5379,1378000,622000,1.000023:23311n|Tu2247,-5358,2756000,427000,1.000025:23312n|Tu2205,-5475,6726000,492000,1.000023:23316n|
+Tu2208,-5436,7710000,492000,1.000024:23317n|Tu2178,-5328,9678000,492000,1.000024:23319n|Tu1971,-5430,4757000,492000,1.000019:23324n|Tu1989,-5364,6726000,492000,1.000023:23326n|Tu1941,-5400,9678000,492000,1.000016:23329n|T0,5670,200000,1500000,0.9999:23830|T0,5850,200000,1500000,0.9999:23831|
+T0,6030,200000,1500000,0.9999:23832|T0,6210,200000,1500000,0.9999:23833|T0,6390,200000,1500000,0.9999:23834|T0,6570,200000,1500000,0.9999:23835|T0,6750,200000,1500000,0.9999:23836|T0,6930,200000,1500000,0.9999:23837|T0,7110,200000,1500000,0.9999:23838|T0,7290,200000,1500000,0.9999:23839|
+T0,7470,200000,1500000,0.9999:23840|T0,7650,200000,1500000,0.9999:23841|T0,7830,200000,1500000,0.9999:23842|T0,8010,200000,1500000,0.9999:23843|T0,8190,200000,1500000,0.9999:23844|T0,8370,200000,1500000,0.9999:23845|T0,1440,500000,0:25884n|L2310,-4770,1968500,0,2415,2340:26823,26834,26845|
+L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278:26979|U-23:31998|U-24:31999|U-25:32000|L2460,-6450,500000,200000,2460,2700:32159|L1530,-5480,1000000,0,1670,1570:32199|T0,2160,500000,10000000:32766`;
+  let modernas = null;
+  function moderna(c) {
+    if (!modernas) {
+      modernas = new Map();
+      for (const x of MODERNAS.replace(/\n/g,"").split("|")) { const [d,cs] = x.split(":"); for (const k of cs.split(",")) modernas.set(parseInt(k,10),{d,norte:k.endsWith("n")}); }
+    }
+    return modernas.get(c) || null;
+  }
+  // Relevo do Ártico e da Antártida (ArcticDEM, IBCAO, REMA) e Mercator de verdade, sobre WGS 84
+  const POLARES = {3413:"stere +lat_0=90 +lat_ts=70 +lon_0=-45",3995:"stere +lat_0=90 +lat_ts=71 +lon_0=0",3996:"stere +lat_0=90 +lat_ts=75 +lon_0=0",3031:"stere +lat_0=-90 +lat_ts=-71 +lon_0=0",3976:"stere +lat_0=-90 +lat_ts=-70 +lon_0=0",3395:"merc +lon_0=0",3832:"merc +lon_0=150"};
+  [-150,-100,-33,18,105].forEach((l,i) => POLARES[5936+i] = `stere +lat_0=90 +lon_0=${l} +k=0.994 +x_0=2000000 +y_0=2000000`);
+  function defineModerna(c) {
+    if (POLARES[c]) return POLARES[c]+(/x_0/.test(POLARES[c]) ? "" : " +x_0=0 +y_0=0")+" +ellps=WGS84";
+    const m = moderna(c); if (!m) return null;
+    if (m.d[0] === "U") { const z = +m.d.slice(1); return `tmerc +lat_0=0 +lon_0=${6*Math.abs(z)-183} +k=0.9996 +x_0=500000 +y_0=${z < 0 ? 1e7 : 0} +ellps=GRS80`; }
+    const [,tipo,pe,resto] = /^([TLAE])([uf]?)(.*)$/.exec(m.d), v = resto.split(","), g = x => parseFloat(x || 0)/(/s$/.test(x || "") ? 3600 : 60), um = pe ? PES[pe === "u" ? 1 : 0] : 1;
+    return `${{T:"tmerc",L:"lcc",A:"aea",E:"laea"}[tipo]} +lat_0=${g(v[0])} +lon_0=${g(v[1])} +x_0=${(v[2] || 0)*um} +y_0=${(v[3] || 0)*um}`
+      +(tipo === "T" ? ` +k=${v[4] || .9996}` : tipo === "E" ? "" : ` +lat_1=${g(v[4])} +lat_2=${g(v[5])}`)+" +ellps=GRS80"+(pe ? " +to_meter="+um : "");
+  }
   function defineNacional(nome) {
     const c = Number(/EPSG(?::[\d.]*)?[:/](?:0\/)?(\d+)$/i.exec(String(nome || "").trim())?.[1]),
       faixa = [5342,22170,22180].map(b => c-b).find(n => n >= 1 && n <= 7), // Argentina: 7 faixas de 3 graus
-      d = faixa ? `tmerc +lat_0=-90 +lon_0=${3*faixa-75} +x_0=${faixa*1e6+5e5} +y_0=0 +ellps=WGS84` : NACIONAIS[c] || defineAntiga(c);
-    return d ? "+proj="+d+(/towgs84/.test(d) ? "" : " +towgs84=0,0,0")+" +units=m +no_defs" : null;
+      d = faixa ? `tmerc +lat_0=-90 +lon_0=${3*faixa-75} +x_0=${faixa*1e6+5e5} +y_0=0 +ellps=WGS84` : NACIONAIS[c] || defineAntiga(c) || defineModerna(c);
+    return d ? "+proj="+d+(/towgs84/.test(d) ? "" : " +towgs84=0,0,0")+(/to_meter/.test(d) ? "" : " +units=m")+" +no_defs" : null;
   }
   // Projeções nacionais nos dois sentidos, para ler relevo: um GeoTIFF tem milhões de células e o leitor de Shapefile só volta.
   // Fórmulas de Snyder e da EPSG, conferidas com o PROJ. Devolve {ida, volta} entre longitude/latitude WGS84 e metros, ou null.
@@ -705,6 +958,7 @@
       // esfera de Gauss, comum à Suíça, Holanda, Romênia, Hungria e Tchéquia
       gauss = (p1,C) => { const g = p => tan(p/2+PI/4)**C*((1-e*sin(p))/(1+e*sin(p)))**(C*e/2), b0 = asin(sin(p1)/C), K = tan(b0/2+PI/4)/g(p1);
         return {b0,ida:p => 2*atan(K*g(p))-PI/2,volta:b => { const t = (tan(b/2+PI/4)/K)**(1/C); let p = b; for (let i=0;i<12;i++) p = 2*atan(t*((1+e*sin(p))/(1-e*sin(p)))**(e/2))-PI/2; return p; }}; };
+    const polo = Math.sign(p0) || 1, kPolo = "lat_ts" in q ? ms(polo*n("lat_ts")*R)/ts(polo*n("lat_ts")*R) : 2/sqrt((1+e)**(1+e)*(1-e)**(1-e)), kMerc = "lat_ts" in q ? ms(n("lat_ts")*R) : 1;
     let ida, volta; // [longitude menos a central, latitude] em radianos <-> metros antes do deslocamento
     if (q.proj === "longlat") { ida = ([l,p]) => [l/R,p/R]; volta = ([x,y]) => [x*R,y*R]; }
     else if (q.proj === "tmerc") {
@@ -718,6 +972,18 @@
       const p1 = n("lat_1")*R, p2 = n("lat_2")*R, N = Math.abs(p1-p2) > 1e-10 ? (ms(p1)**2-ms(p2)**2)/(qs(p2)-qs(p1)) : sin(p1), C = ms(p1)**2+N*qs(p1), r = p => a*sqrt(Math.max(0,C-N*qs(p)))/N, r0 = r(p0);
       ida = ([l,p]) => [r(p)*sin(N*l),r0-r(p)*cos(N*l)];
       volta = ([x,y]) => { const s = Math.sign(N); return [atan2(s*x,s*(r0-y))/N,deQs((C-(hypot(x,r0-y)*N/a)**2)/N)]; };
+    } else if (q.proj === "stere") { // só a centrada no polo
+      if (Math.abs(p0) < PI/2-1e-9) return null;
+      ida = ([l,p]) => { const r = a*k0*kPolo*Math.max(0,ts(polo*p)); return [r*sin(l),-polo*r*cos(l)]; };
+      volta = ([x,y]) => [atan2(x,-polo*y),polo*deTs(hypot(x,y)/(a*k0*kPolo))];
+    } else if (q.proj === "merc") {
+      ida = ([l,p]) => [a*k0*kMerc*l,-a*k0*kMerc*log(ts(p))]; volta = ([x,y]) => [x/(a*k0*kMerc),deTs(exp(-y/(a*k0*kMerc)))];
+    } else if (q.proj === "webmerc") {
+      ida = ([l,p]) => [a*l,a*log(tan(PI/4+p/2))]; volta = ([x,y]) => [x/a,2*atan(exp(y/a))-PI/2];
+    } else if (q.proj === "laea" && Math.abs(p0) > PI/2-1e-9) { // centrada no polo
+      const s = Math.sign(p0), qp = qs(PI/2);
+      ida = ([l,p]) => { const r = a*sqrt(Math.max(0,qp-s*qs(p))); return [r*sin(l),-s*r*cos(l)]; };
+      volta = ([x,y]) => [atan2(x,-s*y),s*deQs(qp-(hypot(x,y)/a)**2)];
     } else if (q.proj === "laea") {
       const qp = qs(PI/2), b = p => asin(Math.max(-1,Math.min(1,qs(p)/qp))), b1 = b(p0), Rq = a*sqrt(qp/2), D = a*ms(p0)/(Rq*cos(b1));
       ida = ([l,p]) => { const y = b(p), B = Rq*sqrt(2/(1+sin(b1)*sin(y)+cos(b1)*cos(y)*cos(l))); return [B*D*cos(y)*sin(l),B/D*(cos(b1)*sin(y)-sin(b1)*cos(y)*cos(l))]; };
@@ -749,7 +1015,7 @@
       W = [6378137,.0066943799901413165],
       paraW = v => { const [X,Y,Z] = xyz(v,a,e2); return geo([h[0]+S*(X-rz*Y+ry*Z),h[1]+S*(rz*X+Y-rx*Z),h[2]+S*(-ry*X+rx*Y+Z)],...W); },
       deW = v => { const c = xyz(v,...W), [X,Y,Z] = c.map((u,i) => (u-h[i])/S); return geo([X+rz*Y-ry*Z,-rz*X+Y+rx*Z,ry*X-rx*Y+Z],a,e2); };
-    return {ida:([lon,lat]) => { let v = [lon*R,lat*R]; if (muda) v = deW(v); let l = v[0]-l0; if (l > PI) l -= 2*PI; else if (l < -PI) l += 2*PI; const r = ida([l,v[1]]); return [(r[0]+x0)/um,(r[1]+y0)/um]; },
+    return {um,ida:([lon,lat]) => { let v = [lon*R,lat*R]; if (muda) v = deW(v); let l = v[0]-l0; if (l > PI) l -= 2*PI; else if (l < -PI) l += 2*PI; const r = ida([l,v[1]]); return [(r[0]+x0)/um,(r[1]+y0)/um]; },
       volta:([x,y]) => { let v = volta([x*um-x0,y*um-y0]); v = [v[0]+l0,v[1]]; if (muda) v = paraW(v); return [((v[0]/R+540)%360+360)%360-180,v[1]/R]; }};
   }
   // Mercator transversa de Krüger (erro abaixo de 1 mm dentro do fuso): longitude contada do meridiano central, em radianos.
@@ -880,7 +1146,7 @@
     if (/CRS84$/i.test(n)) return {codigo:4326,troca:false};
     if (/JGD ?20|jgd20/.test(n)) return {codigo:4326,troca:/B, ?L|\.bl/i.test(n)};
     const m = /EPSG[^,]*?[:\/#](\d{4,5})([,+&]|$)/i.exec(n), c = Number(m?.[1]), codigo = COM_ALTITUDE[c] || c;
-    return codigo ? {codigo,tres:!!(m[2] || COM_ALTITUDE[c]),troca:estrita && (GRAUS_ATUAIS.has(codigo) || [4618,5527,4225].includes(codigo) || NORTE_LESTE.has(codigo) || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
+    return codigo ? {codigo,tres:!!(m[2] || COM_ALTITUDE[c]),troca:estrita && (GRAUS_ATUAIS.has(codigo) || [4618,5527,4225].includes(codigo) || NORTE_LESTE.has(codigo) || moderna(codigo)?.norte || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
   }
   function deGML(doc) {
     const raiz = doc.documentElement, filho = (no,...nomes) => [...no.children].filter(x => nomes.includes(x.localName)), doGML = no => /opengis\.net\/gml/.test(no.namespaceURI || "") || no.prefix === "gml";
@@ -1279,11 +1545,12 @@
   // Devolve os GeoTIFF que tocam a caixa, um por quadro, ou lista vazia se não for relevo. escreve(grade) grava em GeoTIFF;
   // quadro(arquivo) devolve a caixa dele em graus, ou null se não der para saber.
   const RELEVO_MAX = 4*ZIP_MAX, FORA_DA_COTA = /(?:^|[^a-z])(?:stk|msk|mask|edm|wbm|hem|flm|fil|num|sou)(?:[^a-z]|$)/i, // máscaras que vêm ao lado das cotas
-    GRADE_TEXTO = /\.(asc|xyz|grd|txt|csv)$/i, QUADROS_MAX = 64;
+    GRADE_TEXTO = /\.(asc|xyz|grd|txt|csv)$/i, GRADE_BINARIA = /\.(bil|bsq|flt|dem|dt[012])$/i, QUADROS_MAX = 64;
   const arquivosDeRelevo = (files, opcoes) => leRelevo(files,opcoes).catch(e => { throw semTecnico(e); });
   async function leRelevo(files, {escreve, quadro = null, caixa = null, area = null}) {
     const abre = (b,item) => itemZip(b,item,RELEVO_MAX).catch(e => { throw e.message === ZIP_GRANDE ? Error("O relevo descompactado passa de 512 MB. No QGIS, recorte a sua região e envie o arquivo menor.") : e; }),
-      base = n => n.replace(/^.*\//,""), tronco = n => base(n).replace(/\.[^.]+$/,"").toLowerCase(), prjs = new Map(), itens = [];
+      base = n => n.replace(/^.*\//,""), tronco = n => base(n).replace(/\.[^.]+$/,"").toLowerCase(), prjs = new Map(), hdrs = new Map(), itens = [],
+      tipoDe = n => /\.hgt$/i.test(n) ? "hgt" : GRADE_BINARIA.test(n) ? "bin" : GRADE_TEXTO.test(n) ? "txt" : "tif";
     // cada item: {nome, bytes()}; os bytes só saem do ZIP quando o quadro é lido
     const entra = async (nome, bytes, fundo = 0) => {
       const [a,b] = bytes, tiff = a === 0x49 && b === 0x49 || a === 0x4d && b === 0x4d;
@@ -1293,13 +1560,12 @@
         if (fundo > 1) return;
         for (const i of indiceZip(bytes)) {
           if (/\.zip$/i.test(i.nome)) await entra(i.nome,await abre(bytes,i),fundo+1);
-          else if (/\.prj$/i.test(i.nome)) prjs.set(tronco(i.nome),textoDe(await itemZip(bytes,i,65536)));
-          else if (/\.(tiff?|hgt)$/i.test(i.nome) || GRADE_TEXTO.test(i.nome) && !/meta|readme|leia|licen/i.test(i.nome)) itens.push({nome:i.nome,tipo:/\.hgt$/i.test(i.nome) ? "hgt" : GRADE_TEXTO.test(i.nome) ? "txt" : "tif",le:() => abre(bytes,i),
+          else if (/\.(prj|hdr)$/i.test(i.nome)) (/\.hdr$/i.test(i.nome) ? hdrs : prjs).set(tronco(i.nome),wkt1(textoDe(await itemZip(bytes,i,65536))));
+          else if (/\.(tiff?|hgt)$/i.test(i.nome) || GRADE_BINARIA.test(i.nome) || GRADE_TEXTO.test(i.nome) && !/meta|readme|leia|licen/i.test(i.nome)) itens.push({nome:i.nome,tipo:tipoDe(i.nome),le:() => abre(bytes,i),
             comeco:() => itemZip(bytes,i,RELEVO_MAX,600).catch(() => new Uint8Array(0))});
         }
-      } else if (/\.prj$/i.test(nome)) prjs.set(tronco(nome),textoDe(bytes));
-      else if (/\.hgt$/i.test(nome)) itens.push({nome,tipo:"hgt",le:async () => bytes});
-      else if (GRADE_TEXTO.test(nome)) itens.push({nome,tipo:"txt",le:async () => bytes});
+      } else if (/\.(prj|hdr)$/i.test(nome)) (/\.hdr$/i.test(nome) ? hdrs : prjs).set(tronco(nome),wkt1(textoDe(bytes)));
+      else if (tipoDe(nome) !== "tif") itens.push({nome,tipo:tipoDe(nome),le:async () => bytes});
     };
     const zipado = [];
     for (const f of files) {
@@ -1308,23 +1574,24 @@
       if (a === 0x50 && b === 0x4b) zipado.push(f);
       // GeoTIFF solto fica no disco: a página lê só o recorte
       if (a === 0x49 && b === 0x49 || a === 0x4d && b === 0x4d) itens.push({nome:f.name,tipo:"tif",arquivo:f});
-      else if (a === 0x50 && b === 0x4b || a === 0x1f && b === 0x8b || /\.(hgt|prj)$/i.test(f.name) || GRADE_TEXTO.test(f.name)) await entra(f.name,new Uint8Array(await f.arrayBuffer()));
+      else if (GRADE_BINARIA.test(f.name) && f.size > RELEVO_MAX) throw Error("O relevo passa de 512 MB. No QGIS, recorte a sua região e envie o arquivo menor.");
+      else if (a === 0x50 && b === 0x4b || a === 0x1f && b === 0x8b || /\.(hgt|prj|hdr)$/i.test(f.name) || GRADE_BINARIA.test(f.name) || GRADE_TEXTO.test(f.name)) await entra(f.name,new Uint8Array(await f.arrayBuffer()));
     }
     let usa = itens; if (usa.some(i => !FORA_DA_COTA.test(base(i.nome)))) usa = usa.filter(i => !FORA_DA_COTA.test(base(i.nome)));
     // .txt e .csv ao lado do relevo costumam ser a descrição; e o mesmo quadro em dois formatos entra uma vez só
     const certo = i => i.tipo !== "txt" || /\.(asc|xyz|grd)$/i.test(i.nome), binarios = new Set(usa.filter(i => i.tipo !== "txt").map(i => tronco(i.nome)));
     if (usa.some(certo)) usa = usa.filter(i => certo(i) && !(i.tipo === "txt" && binarios.has(tronco(i.nome))));
-    if (!usa.length) { if (zipado.length) throw Error("O ZIP não tem um relevo que a página leia. Ele precisa trazer um GeoTIFF (.tif), um SRTM (.hgt) ou uma grade de texto (.asc ou .xyz)."); return []; }
+    if (!usa.length) { if (zipado.length) throw Error("O ZIP não tem um relevo que a página leia. Ele precisa trazer um GeoTIFF (.tif), um SRTM (.hgt), um DTED (.dt2) ou uma grade (.asc, .xyz, .grd, .bil ou .flt)."); if (hdrs.size) throw Error(SO_HDR); return []; }
     if (usa.length > 1 && !caixa) throw Error(`${zipado.length === 1 && files.length === 1 ? "O ZIP tem" : "São"} ${usa.length} quadros de relevo. Marque primeiro a área de interesse: com ela, a página escolhe os quadros certos.`);
     const toca = (q,c) => q[0] < c[2] && q[2] > c[0] && q[1] < c[3] && q[3] > c[1], achadas = new Map(); let saida = [], semPrj = false, cobre = false;
     for (const i of usa) {
       const nome = base(i.nome); let f = i.arquivo, q = null, adivinhada = null;
       if (i.tipo === "hgt") { const c = cantoHGT(nome); if (c) q = [c[0],c[1],c[0]+1,c[1]+1]; if (usa.length > 1 && q && !toca(q,caixa)) continue; f = new File([deHGT(await i.le(),nome,caixa,escreve)],nome); }
-      else if (i.tipo === "txt") {
-        const prj = prjs.get(tronco(nome)) ?? (prjs.size === 1 ? [...prjs.values()][0] : null), ref = prj == null ? null : dePRJ(prj,true), pes = prj == null ? 1 : unidadeVertical(prj);
+      else if (i.tipo === "txt" || i.tipo === "bin") {
+        const prj = prjs.get(tronco(nome)) ?? (prjs.size === 1 ? [...prjs.values()][0] : null), ref = prj == null ? null : dePRJ(prj,true), pes = prj == null ? 1 : unidadeVertical(prj), dita = /\bVERT(?:_CS|CS|CRS)\s*\[/i.test(prj || "");
         // num ZIP com o país inteiro, o cabeçalho já diz se o quadro interessa
         if (usa.length > 1 && i.comeco && ref != null) { const c = cabecaESRI(new TextDecoder().decode(await i.comeco())); if (c && !toca(ref ? envolve(c,projeta(ref).volta) : c,caixa)) continue; }
-        const g = gradeDeTexto(await i.le());
+        const g = i.tipo === "bin" ? gradeBinaria(await i.le(),nome,hdrs.get(tronco(nome)) ?? (hdrs.size === 1 && usa.length === 1 ? [...hdrs.values()][0] : null)) : gradeDeTexto(await i.le());
         if (!g) { if (usa.length === 1) throw Error("O arquivo de texto não é uma grade de relevo. Envie .asc (ESRI ou QGIS), .grd do Surfer ou .xyz com x, y e altitude em grade regular."); continue; }
         const graus = g.bbox[0] >= -180.01 && g.bbox[2] <= 360.01 && g.bbox[1] >= -90.01 && g.bbox[3] <= 90.01;
         let d = ref ?? (graus ? "" : null);
@@ -1336,9 +1603,10 @@
         if (!d && g.bbox[0] >= 180) { g.bbox[0] -= 360; g.bbox[2] -= 360; }
         q = d ? envolve(g.bbox,projeta(d).volta) : g.bbox; if (usa.length > 1 && !toca(q,caixa)) continue;
         const corte = caixa ? recortaGrade(g,d ? envolve(caixa,projeta(d).ida) : caixa) : g;
+        if (corte.le) corte.values = corte.width*corte.height > 1.6e7 ? [] : corte.le(0,0,corte.width,corte.height);
         if (corte.width*corte.height > 1.6e7) throw Error("O relevo tem células demais para o navegador. No QGIS, recorte a sua região e envie o arquivo menor.");
         if (pes !== 1) corte.values = corte.values.map(v => v*pes);
-        f = new File([escreve({...corte,...(d ? {definicao:d} : {})})],nome); f.emPes = pes !== 1;
+        f = new File([escreve({...corte,...(d ? {definicao:d} : {})})],nome); f.emPes = pes !== 1; f.cotaDita = dita;
       } else { f ||= new File([await i.le()],nome); if (usa.length > 1) { q = quadro && await quadro(f); if (!q || !toca(q,caixa)) continue; } }
       if (area && q && toca(q,area)) cobre = true;
       saida.push(f); if (adivinhada) achadas.set(f,adivinhada);
@@ -1356,8 +1624,67 @@
   function recortaGrade(g, c) {
     const [w,s,e,n] = g.bbox, dx = (e-w)/g.width, dy = (n-s)/g.height, c0 = Math.max(0,Math.floor((c[0]-w)/dx)-3), r0 = Math.max(0,Math.floor((n-c[3])/dy)-3), c1 = Math.min(g.width,Math.ceil((c[2]-w)/dx)+3), r1 = Math.min(g.height,Math.ceil((n-c[1])/dy)+3), W = c1-c0, H = r1-r0;
     if (W < 2 || H < 2 || W === g.width && H === g.height) return g;
-    const values = new Float32Array(W*H); for (let r=0;r<H;r++) values.set(g.values.subarray((r+r0)*g.width+c0,(r+r0)*g.width+c1),r*W);
+    if (g.le && W*H > 1.6e7) return {width:W,height:H,values:[]}; // grande demais: quem chamou recusa
+    const values = g.le ? g.le(c0,r0,W,H) : new Float32Array(W*H); if (!g.le) for (let r=0;r<H;r++) values.set(g.values.subarray((r+r0)*g.width+c0,(r+r0)*g.width+c1),r*W);
     return {width:W,height:H,values,bbox:[w+c0*dx,n-r1*dy,w+c1*dx,n-r0*dy]};
+  }
+  // Relevo em binário: .bil, .bsq, .flt e .dem com o .hdr ao lado (ESRI e USGS) e DTED (.dt0 a .dt2). Devolve o tamanho, a caixa e
+  // le(coluna, linha, largura, altura), que só converte o recorte pedido.
+  const SO_HDR = "O relevo em .bil ou .flt é formado por dois arquivos. Na janela de escolher arquivo, selecione juntos o .hdr e o .bil ou .flt (e o .prj, se houver), ou envie um ZIP com eles.";
+  function gradeBinaria(b, nome, hdr) {
+    const v = new DataView(b.buffer,b.byteOffset,b.byteLength), CORTADO = () => Error("O arquivo de relevo está incompleto: faltam cotas no fim. Baixe de novo e envie outra vez."), CABECA = () => Error("O cabeçalho da grade de relevo está incompleto. Exporte de novo e envie outra vez."),
+      fim = (width,height,bbox,cota) => { if (!(width > 1 && height > 1 && Number.isInteger(width) && Number.isInteger(height)) || !bbox.every(Number.isFinite) || bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) throw CABECA();
+        return {width,height,bbox,le:(c0,r0,W,H) => { const s = new Float32Array(W*H); for (let r=0;r<H;r++) for (let c=0;c<W;c++) s[r*W+c] = cota(c+c0,r+r0); return s; }}; };
+    if (/\.dt[012]$/i.test(nome)) {
+      const t = new TextDecoder("latin1").decode(b.subarray(0,80)), graus = (s,k) => { const m = new RegExp(`^(\\d{${k}})(\\d\\d)(\\d\\d)([NSEW])$`).exec(s); return m ? (/[SW]/.test(m[4]) ? -1 : 1)*(+m[1]+m[2]/60+m[3]/3600) : NaN; };
+      if (!t.startsWith("UHL1")) throw CABECA();
+      const w = graus(t.slice(4,12),3), s = graus(t.slice(12,20).replace(/^0(?=\d{6}[NS])/,""),2), dx = t.slice(20,24)/36000, dy = t.slice(24,28)/36000, nc = +t.slice(47,51), nl = +t.slice(51,55), passo = 12+2*nl;
+      if (b.length < 3428+passo*nc) throw CORTADO();
+      // uma coluna por registro, do sul para o norte; o sinal fica no primeiro bit
+      return fim(nc,nl,[w-dx/2,s-dy/2,w+(nc-.5)*dx,s+(nl-.5)*dy],(c,r) => { const x = v.getUint16(3428+c*passo+8+2*(nl-1-r)), z = x & 32768 ? -(x & 32767) : x; return z === -32767 ? NaN : z; });
+    }
+    if (hdr == null) throw Error(SO_HDR);
+    const q = {}; for (const m of hdr.matchAll(/^[ \t]*([a-z_]+)[ \t]+(\S+)/gim)) q[m[1].toLowerCase()] = m[2];
+    const n = k => k in q ? Number(q[k]) : undefined, nc = n("ncols"), nl = n("nrows"), flt = /\.flt$/i.test(nome), bits = n("nbits") ?? (flt ? 32 : 16), real = flt || /float/i.test(q.pixeltype || ""), semSinal = /^unsigned/i.test(q.pixeltype || "") || bits === 8 && !/^signed/i.test(q.pixeltype || ""), pouco = !/^m/i.test(q.byteorder || "L");
+    if ((n("nbands") ?? 1) !== 1) throw Error("Este relevo tem várias bandas. No QGIS, exporte só a banda das alturas em GeoTIFF e envie o arquivo novo.");
+    const le = {"32r":"Float32","64r":"Float64","8s":"Int8","8u":"Uint8","16s":"Int16","16u":"Uint16","32s":"Int32","32u":"Uint32"}[bits+(real ? "r" : semSinal ? "u" : "s")]; if (!le || !(nc > 1 && nl > 1)) throw CABECA();
+    const linha = n("totalrowbytes") ?? n("bandrowbytes") ?? nc*bits/8, ini = n("skipbytes") ?? 0, vazio = n("nodata") ?? n("nodata_value") ?? -9999, dx = n("xdim") ?? n("cellsize"), dy = n("ydim") ?? n("cellsize"),
+      w = q.ulxmap ? n("ulxmap")-dx/2 : n("xllcorner") ?? n("xllcenter")-dx/2, s = q.ulymap ? n("ulymap")+dy/2-nl*dy : n("yllcorner") ?? n("yllcenter")-dy/2;
+    if (b.length < ini+linha*(nl-1)+nc*bits/8) throw CORTADO();
+    const cota = v["get"+le].bind(v), B = bits/8, falta = real ? Math.fround(vazio) : vazio;
+    return fim(nc,nl,[w,s,w+nc*dx,s+nl*dy],(c,r) => { const z = cota(ini+r*linha+c*B,pouco); return z === falta || z === vazio || real && z < -1e30 ? NaN : z; });
+  }
+  // Surfer binário: versão 6 (DSBB) e versão 7 em diante (DSRB). As linhas vêm do sul para o norte.
+  function gradeSurfer(b) {
+    const v = new DataView(b.buffer,b.byteOffset,b.byteLength), CORTADO = () => Error("O arquivo de relevo está incompleto: faltam cotas no fim. Baixe de novo e envie outra vez."); let nc, nl, x0, y0, dx, dy, vazio = 1.70141e38, ini, passo;
+    try {
+      if (b[2] === 66) { nc = v.getInt16(4,true); nl = v.getInt16(6,true); const f = i => v.getFloat64(8+8*i,true); x0 = f(0); y0 = f(2); dx = (f(1)-x0)/(nc-1); dy = (f(3)-y0)/(nl-1); ini = 56; passo = 4; }
+      else for (let i=0;i+8<=b.length;) {
+        const nome = String.fromCharCode(...b.subarray(i,i+4)), tam = v.getInt32(i+4,true), a = i+8; if (tam < 0) throw CORTADO();
+        if (nome === "GRID") { nl = v.getInt32(a,true); nc = v.getInt32(a+4,true); const f = k => v.getFloat64(a+8+8*k,true); [x0,y0,dx,dy] = [0,1,2,3].map(f); vazio = f(7); if (f(6)) throw Error("Este relevo do Surfer está girado. Exporte de novo sem rotação e envie outra vez."); }
+        if (nome === "DATA") { ini = a; passo = 8; break; }
+        i = a+tam;
+      }
+    } catch (e) { throw e instanceof RangeError ? CORTADO() : e; }
+    if (!(nc > 1 && nl > 1 && dx > 0 && dy > 0) || ini === undefined || b.length < ini+nc*nl*passo) throw CORTADO();
+    if (nc*nl > 6e7) throw Error("O relevo tem células demais para o navegador. No QGIS, recorte a sua região e envie o arquivo menor.");
+    const values = new Float32Array(nc*nl); for (let r=0;r<nl;r++) for (let c=0;c<nc;c++) { const k = ini+((nl-1-r)*nc+c)*passo, z = passo === 4 ? v.getFloat32(k,true) : v.getFloat64(k,true); values[r*nc+c] = z >= vazio*.999 ? NaN : z; }
+    return {width:nc,height:nl,values,bbox:[x0-dx/2,y0-dy/2,x0+(nc-.5)*dx,y0+(nl-.5)*dy]};
+  }
+  // O mapa está em pés e o arquivo não diz a unidade das alturas: compara com o relevo aberto da região (um quadro só).
+  // Devolve "pes", "metros" ou null, se a diferença não deixa claro.
+  async function unidadePelaRegiao(t, quadro, z = 11) {
+    const [w,s,e,n] = t.bbox, lat = (s+n)/2*Math.PI/180, lado = 256*2**z, px = lon => (lon+180)/360*lado, py = l => { const r = l*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*lado; },
+      X = Math.floor(px((w+e)/2)/256), Y = Math.floor(py(lat*180/Math.PI)/256), d = await quadro(z,X,Y), comPes = [], comMetros = [], P = 60;
+    for (let i=0;i<P;i++) for (let j=0;j<P;j++) {
+      const c = Math.floor((i+.5)/P*t.width), r = Math.floor((j+.5)/P*t.height), v = t.values[r*t.width+c], x = Math.floor(px(w+(c+.5)/t.width*(e-w)))-X*256, y = Math.floor(py(n-(r+.5)/t.height*(n-s)))-Y*256;
+      if (!Number.isFinite(v) || x < 0 || y < 0 || x > 255 || y > 255) continue;
+      const k = (y*256+x)*4, g = amostraTerrarium(d[k],d[k+1],d[k+2],d[k+3]); if (!Number.isFinite(g)) continue;
+      comPes.push(Math.abs(v*.3048-g)); comMetros.push(Math.abs(v-g));
+    }
+    if (comPes.length < 20) return null;
+    const meio = l => l.sort((a,b) => a-b)[l.length >> 1], a = meio(comPes), b = meio(comMetros);
+    return Math.max(a,b) < 4 || Math.min(a,b) > .5*Math.max(a,b) ? null : a < b ? "pes" : "metros";
   }
   function cabecaESRI(t) {
     const c = {}; for (const m of t.matchAll(/^[ \t]*(ncols|nrows|xllcorner|yllcorner|xllcenter|yllcenter|cellsize)[ \t]+([-+.,\deE]+)/gim)) c[m[1].toLowerCase()] = +m[2].replace(",",".");
@@ -1472,6 +1799,8 @@
   }
   // ZIP de Shapefile. O cabeçalho do .shp diz que área ele cobre: num ZIP com um Shapefile por município (IBGE), os de
   // longe saem antes de abrir, e o arquivo do estado inteiro cabe no limite. A biblioteca recebe só o desenho e a referência.
+  // o que o leitor de Shapefile não entende pelo .prj, mas a página sabe descrever: datum antigo com a troca, e projeção polar
+  const paraLeitor = prj => { const d = dePRJ(prj); return /towgs84/.test(d) ? d : /=stere /.test(d) ? d+" +towgs84=0,0,0" : null; };
   async function abreShapes(bytes, caixa) {
     const itens = indiceZip(bytes), tronco = i => i.nome.replace(/\.[^./]+$/,"").toLowerCase(), por = t => new Map(itens.filter(i => i.nome.toLowerCase().endsWith("."+t)).map(i => [tronco(i),i])),
       shp = por("shp"), prj = por("prj"), dbf = por("dbf"), cpg = por("cpg"), longe = new Set(), peso = ks => ks.reduce((n,k) => n+shp.get(k).tam+(dbf.get(k)?.tam || 0),0);
@@ -1496,8 +1825,9 @@
       if (v.getInt32(32,true) === 31) throw Error("Este Shapefile guarda volumes em 3D (MultiPatch), que a página não lê. No QGIS, exporte a camada em GeoPackage e envie o arquivo novo.");
       if (dbf.has(k)) tabelas.set(k,deDBF(await itemZip(bytes,dbf.get(k),ZIP_MAX),cpg.has(k) ? textoDe(await itemZip(bytes,cpg.get(k),4096)) : ""));
       // Reino Unido, Holanda, Suíça, Tchéquia: o .prj não traz a troca de datum, mas a projeção oficial do país é conhecida
-      let zipPRJ = null; const texto = prj.has(k) ? textoDe(await itemZip(bytes,prj.get(k),65536)) : "";
-      if (texto) try { shapeDatum(texto); } catch (_) { try { const d = dePRJ(texto); if (/towgs84/.test(d)) { antiga ||= antigaDe(d); zipPRJ = fazZip([[prj.get(k).nome,new TextEncoder().encode(d+" +no_defs")]]); } } catch (_) { /* a conferência do leitor explica */ } }
+      let zipPRJ = null; const cru = prj.has(k) ? textoDe(await itemZip(bytes,prj.get(k),65536)) : "", texto = wkt1(cru), novo = x => fazZip([[prj.get(k).nome,new TextEncoder().encode(x)]]);
+      if (texto !== cru) zipPRJ = novo(texto);
+      if (texto) try { shapeDatum(texto); } catch (_) { try { const d = paraLeitor(texto); if (d) { antiga ||= antigaDe(d); zipPRJ = novo(d+" +no_defs"); } } catch (_) { /* a conferência do leitor explica */ } }
       for (const i of [shp.get(k),zipPRJ ? indiceZip(zipPRJ)[0] : prj.get(k)]) if (i) {
         const corpo = (i !== shp.get(k) && zipPRJ || bytes).subarray(i.local,i.ini+i.comp), r = i.registro.slice();
         new DataView(r.buffer).setUint32(42,at,true); partes.push(corpo); indice.push(r); at += corpo.length;
@@ -2327,7 +2657,8 @@
   // Referência que a página não conhece de cor: os vértices vão para o leitor de Shapefile, com as mesmas conferências do .prj.
   async function reprojeta(fs, definicao, lerShape) {
     if (!definicao || /^undefined$/i.test(definicao)) throw Error("A camada não diz a referência das coordenadas. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.");
-    if (!/^\s*\+proj/.test(definicao)) try { shapeDatum(definicao); } catch (_) { try { const d = dePRJ(definicao); if (/towgs84/.test(d)) definicao = d+" +no_defs"; } catch (_) { /* recusado abaixo */ } }
+    definicao = wkt1(definicao);
+    if (!/^\s*\+proj/.test(definicao)) try { shapeDatum(definicao); } catch (_) { try { const d = paraLeitor(definicao); if (d) definicao = d+" +no_defs"; } catch (_) { /* recusado abaixo */ } }
     lerShape.avisa?.(definicao);
     const pontos = []; const junta = p => { pontos.push(p); return p; };
     for (const f of fs) if (f.geometry) mapeiaGeo(f.geometry,junta);
@@ -2374,7 +2705,7 @@
   // Geometria em texto dentro de planilha: WKT do QGIS e do BigQuery, EWKT e WKB em hexadecimal do PostGIS.
   function porSRID(srid) {
     if (!+srid || +srid === 4326) return null;
-    const f = conversorCRS("EPSG:"+(+srid));
+    const n = "EPSG:"+(+srid), f = conversorCRS(n) || projeta(defineNacional(n) || "")?.volta;
     if (!f) throw Error(SEM_CONVERSAO);
     return f;
   }
@@ -3371,8 +3702,10 @@
     projeta,
     gradeDeTexto,
     dePRJ,
+    wkt1,
     referenciaPelaArea,
     peEmMetros,
+    unidadePelaRegiao,
     unidadeDaCota,
     cotaEmMetros,
     arquivosDeRelevo,
