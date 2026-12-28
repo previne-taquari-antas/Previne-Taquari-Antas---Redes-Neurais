@@ -1178,10 +1178,6 @@
   fieldCaseHelp.after(shapeProjectionHelp);
   // bases abertas para qualquer lugar do mundo (assets/js/cenario_osm.js)
   const O = window.CenarioOSM;
-  // GeoTIFF compactado em Zstandard, comum nos relevos novos: a biblioteca não traz o descompactador
-  window.GeoTIFF?.addDecoder?.([50000], async () => class extends GeoTIFF.BaseDecoder {
-    decodeBlock(bloco) { return O.deZstd(new Uint8Array(bloco)).buffer; }
-  });
   function validaArea(layer, allowDegenerate = false) {
     const b = L.geoJSON(layer).getBounds();
     return O.validaCaixa([b.getWest(),b.getSouth(),b.getEast(),b.getNorth()],{allowDegenerate});

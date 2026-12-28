@@ -439,11 +439,11 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
-  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GeoParquet, GML, KML ou KMZ (Google Earth), GPX, DXF (CAD), geodatabase (ZIP), MapInfo (.tab ou .mif), recorte do OpenStreetMap (.osm ou .osm.pbf) ou planilha (Excel ou CSV) com latitude e longitude.";
+  const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GML, KML ou KMZ (Google Earth), GPX, DXF (CAD), geodatabase (ZIP), MapInfo (.tab ou .mif) ou planilha (Excel ou CSV) com latitude e longitude.";
   // enganos comuns: o projeto do QGIS ou do ArcGIS no lugar do mapa, e formatos que o navegador não abre
-  const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(gdb|mbtiles|pmtiles|e00|mdb)$/i,
+  const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(gdb|geoparquet|parquet|mbtiles|pmtiles|e00|mdb)$/i,
     ERRO_PROJETO = "O arquivo é o projeto ou o estilo do programa de mapas, que só aponta para a camada. No QGIS, clique na camada com o botão direito, escolha Exportar e envie em GeoPackage ou GeoJSON.",
-    ERRO_OUTRO_SIG = "A página não lê este formato (geodatabase antigo em .mdb, CityJSON ou mosaico de mapa). Abra no QGIS, exporte a camada em GeoPackage ou GeoJSON e envie o arquivo novo.";
+    ERRO_OUTRO_SIG = "A página não lê este formato (geodatabase antigo em .mdb, GeoParquet, CityJSON ou mosaico de mapa). Abra no QGIS, exporte a camada em GeoPackage ou GeoJSON e envie o arquivo novo.";
   const XML_LOCAL = (no, nome) => [...no.children].filter(x => x.localName === nome);
   // UTF-8 (com ou sem marca), UTF-16 com marca e, se não for UTF-8 válido, a codificação antiga do Windows.
   function textoDe(bytes) {
@@ -2236,281 +2236,6 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const grande = forca || vertices > (kind === "buildings" ? 2000000 : 500000) || data.features.length > 60000;
     return grande && dentro.length < data.features.length ? {data:{...data,features:dentro},longe:data.features.length-dentro.length} : {data,longe:0};
   }
-  // ---- Descompactadores que o navegador não traz: Zstandard (RFC 8878), Snappy e LZ4 ----
-  const RUIM_ZSTD = () => Error(DANIFICADO), log2 = x => 31-Math.clz32(x);
-  // Tabela FSE a partir das probabilidades: símbolo, bits a ler e base do próximo estado.
-  function tabelaFSE(prob, al) {
-    const n = 1<<al, sim = new Uint8Array(n), bits = new Uint8Array(n), base = new Uint16Array(n), prox = []; let alto = n-1, p = 0;
-    prob.forEach((q,s) => { if (q === -1) { sim[alto--] = s; prox[s] = 1; } else prox[s] = q; });
-    prob.forEach((q,s) => { for (let i=0;i<q;i++) { sim[p] = s; do p = p+(n>>1)+(n>>3)+3 & n-1; while (p > alto); } });
-    if (p) throw RUIM_ZSTD();
-    for (let i=0;i<n;i++) { const x = prox[sim[i]]++; bits[i] = al-log2(x); base[i] = (x<<bits[i])-n; }
-    return {al,sim,bits,base};
-  }
-  const FSE_PADRAO = [ // literais, distâncias e cópias
-    tabelaFSE([4,3,2,2,2,2,2,2,2,2,2,2,2,1,1,1,2,2,2,2,2,2,2,2,2,3,2,1,1,1,1,1,-1,-1,-1,-1],6),
-    tabelaFSE([1,1,1,1,1,1,2,2,2,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,-1,-1,-1,-1,-1],5),
-    tabelaFSE([1,4,3,2,2,2,2,2,2,...Array(37).fill(1),-1,-1,-1,-1,-1,-1,-1],6)],
-    ZL = [[...Array(16).keys(),16,18,20,22,24,28,32,40,48,64,128,256,512,1024,2048,4096,8192,16384,32768,65536],[...Array(16).fill(0),1,1,1,1,2,2,3,3,4,6,7,8,9,10,11,12,13,14,15,16]],
-    ZM = [[...Array(32).keys()].map(x => x+3).concat([35,37,39,41,43,47,51,59,67,83,99,131,259,515,1027,2051,4099,8195,16387,32771,65539]),[...Array(32).fill(0),1,1,1,1,2,2,3,3,4,4,5,7,8,9,10,11,12,13,14,15,16]];
-  function deZstd(b, limite = RELEVO_MAX) {
-    let out = new Uint8Array(Math.min(limite,Math.max(1024,b.length*4))), o = 0, p = 0;
-    const u = (q,n) => { let x = 0; if (q+n > b.length) throw RUIM_ZSTD(); for (let i=n-1;i>=0;i--) x = x*256+b[q+i]; return x; },
-      cabe = n => { if (o+n <= out.length) return; if (o+n > limite) throw Error(ZIP_GRANDE); const m = new Uint8Array(Math.min(limite,Math.max(o+n,out.length*2))); m.set(out); out = m; };
-    // Leitura de trás para a frente: o último bit 1 marca o fim; passar do começo devolve zeros e deixa pos negativa.
-    const deTras = (ini,fim) => {
-      if (fim <= ini || fim > b.length || !b[fim-1]) throw RUIM_ZSTD();
-      const r = {pos:(fim-ini-1)*8+log2(b[fim-1]),le(n) {
-        if (n > 24) { const alto = r.le(n-16); return alto*65536+r.le(16); }
-        r.pos -= n; let q = r.pos, m = n, corta = 0; if (q < 0) { corta = -q; m = n+q; q = 0; if (m <= 0) return 0; }
-        const k = ini+(q>>3), x = (b[k] | (k+1 < fim ? b[k+1]<<8 : 0) | (k+2 < fim ? b[k+2]<<16 : 0) | (k+3 < fim ? b[k+3]<<24 : 0))>>>(q&7);
-        return (x & (1<<m)-1)<<corta;
-      }};
-      return r;
-    };
-    // Descrição de uma tabela FSE no começo de um trecho; devolve a tabela e onde ela acaba.
-    const leFSE = (ini,fim,maxAl,maxSim) => {
-      let bit = ini*8; const olha = n => { const k = bit>>3; return ((k < fim ? b[k] : 0) | (k+1 < fim ? b[k+1]<<8 : 0) | (k+2 < fim ? b[k+2]<<16 : 0))>>>(bit&7) & (1<<n)-1; };
-      const al = olha(4)+5; bit += 4; if (al > maxAl) throw RUIM_ZSTD(); let resta = 1<<al; const prob = [];
-      while (resta > 0) {
-        if (prob.length > maxSim || bit > fim*8) throw RUIM_ZSTD();
-        const n = log2(resta+1)+1, meio = (1<<n-1)-1, curto = (1<<n)-2-resta; let x = olha(n); // (2^n − 1) − (resta + 1)
-        if ((x & meio) < curto) { bit += n-1; x &= meio; } else { bit += n; if (x > meio) x -= curto; }
-        const q = x-1; prob.push(q); resta -= Math.abs(q);
-        if (q === 0) for (let z=3;z === 3;) { z = olha(2); bit += 2; for (let i=0;i<z;i++) prob.push(0); }
-      }
-      if (resta || prob.length > maxSim+1) throw RUIM_ZSTD(); const q = bit+7>>3; if (q > fim) throw RUIM_ZSTD();
-      return [tabelaFSE(prob,al),q];
-    };
-    const leHuffman = (ini,fim) => {
-      const h = u(ini,1), w = []; let q = ini+1;
-      if (h >= 128) { for (let i=0;i<h-127;i++) w.push(i&1 ? u(q+(i>>1),1)&15 : u(q+(i>>1),1)>>4); q += h-126>>1; }
-      else {
-        const ate = q+h; if (ate > fim) throw RUIM_ZSTD(); const [t,d] = leFSE(q,ate,6,255), r = deTras(d,ate); let x = r.le(t.al), y = r.le(t.al);
-        for (;;) {
-          if (w.length > 254) throw RUIM_ZSTD();
-          w.push(t.sim[x]); x = t.base[x]+r.le(t.bits[x]); if (r.pos < 0) { w.push(t.sim[y]); break; }
-          w.push(t.sim[y]); y = t.base[y]+r.le(t.bits[y]); if (r.pos < 0) { w.push(t.sim[x]); break; }
-        }
-        q = ate;
-      }
-      const soma = w.reduce((s,x) => s+(x ? 1<<x-1 : 0),0); if (!soma) throw RUIM_ZSTD();
-      const max = log2(soma)+1, falta = (1<<max)-soma; if (max > 11 || falta & falta-1) throw RUIM_ZSTD(); w.push(log2(falta)+1);
-      const sim = new Uint8Array(1<<max), bits = new Uint8Array(1<<max); let k = 0;
-      for (let g=1;g<=max;g++) w.forEach((x,s) => { if (x === g) { const n = 1<<g-1; sim.fill(s,k,k+n); bits.fill(max+1-g,k,k+n); k += n; } });
-      return [{max,sim,bits},q];
-    };
-    const fluxo = (t,ini,fim,saida,de,ate) => {
-      if (fim <= ini || fim > b.length || !b[fim-1]) throw RUIM_ZSTD();
-      let pos = (fim-ini-1)*8+log2(b[fim-1]); const {max,sim,bits} = t, m = (1<<max)-1;
-      for (let i=de;i<ate;i++) {
-        const q = pos-max; let x;
-        if (q >= 0) { const k = ini+(q>>3); x = (b[k] | b[k+1]<<8 | b[k+2]<<16)>>>(q&7) & m; } // passar do fim do trecho só traz bits que a máscara tira
-        else x = ((b[ini] | (ini+1 < fim ? b[ini+1]<<8 : 0))<<-q) & m;
-        saida[i] = sim[x]; pos -= bits[x]; if (pos < 0) throw RUIM_ZSTD();
-      }
-      if (pos) throw RUIM_ZSTD();
-    };
-    while (p < b.length) {
-      const marca = u(p,4); p += 4;
-      if (marca >= 0x184D2A50 && marca <= 0x184D2A5F) { p += 4+u(p,4); continue; }
-      if (marca !== 0xFD2FB528) throw RUIM_ZSTD();
-      const d = u(p++,1), um = d>>5&1; if (!um) p++; if (d&3) { const n = [0,1,2,4][d&3]; if (u(p,n)) throw RUIM_ZSTD(); p += n; }
-      const nt = [um,2,4,8][d>>6]; if (nt) { const t = u(p,nt)+(nt === 2 ? 256 : 0); p += nt; if (t > limite) throw Error(ZIP_GRANDE); cabe(t); }
-      let huff = null, tab = [null,null,null]; const rep = [1,4,8], inicio = o;
-      for (let fimDoQuadro=false;!fimDoQuadro;) {
-        const h = u(p,3), tipo = h>>1&3, tam = h>>3; p += 3; fimDoQuadro = !!(h&1);
-        if (tipo === 3) throw RUIM_ZSTD();
-        if (tipo === 1) { cabe(tam); out.fill(u(p++,1),o,o+tam); o += tam; continue; }
-        const fim = p+tam; if (fim > b.length) throw RUIM_ZSTD();
-        if (tipo === 0) { cabe(tam); out.set(b.subarray(p,fim),o); o += tam; p = fim; continue; }
-        // literais
-        const l0 = u(p,1), lt = l0&3, sf = l0>>2&3; let lit, q = p;
-        if (lt < 2) {
-          const n = sf === 1 ? 2 : sf === 3 ? 3 : 1, x = u(p,n)>>(n === 1 ? 3 : 4); q += n; if (x > 1<<17) throw RUIM_ZSTD();
-          if (lt) lit = new Uint8Array(x).fill(u(q++,1)); else { lit = b.subarray(q,q+x); q += x; }
-        } else {
-          const n = [3,3,4,5][sf], k = [10,10,14,18][sf], x = u(p,n), grande = 2**k, gera = Math.floor(x/16)%grande, comp = Math.floor(x/16/grande); q += n; const ate = q+comp; if (ate > fim || gera > 1<<17) throw RUIM_ZSTD();
-          if (lt === 2) [huff,q] = leHuffman(q,ate); if (!huff) throw RUIM_ZSTD(); lit = new Uint8Array(gera);
-          if (!sf) fluxo(huff,q,ate,lit,0,gera);
-          else { const parte = gera+3>>2; let a = q+6; for (let i=0;i<4;i++) { const z = i < 3 ? a+u(q+2*i,2) : ate; if (z > ate) throw RUIM_ZSTD(); fluxo(huff,a,z,lit,Math.min(gera,i*parte),i < 3 ? Math.min(gera,(i+1)*parte) : gera); a = z; } }
-          q = ate;
-        }
-        // sequências: quantos literais copiar, de que distância e quanto repetir
-        let ns = u(q++,1); if (ns > 127) ns = ns < 255 ? (ns-128<<8)+u(q++,1) : (q += 2,u(q-2,2)+0x7F00);
-        let il = 0;
-        if (ns) {
-          const modos = u(q++,1);
-          [[6,9,35],[4,8,31],[2,9,52]].forEach(([des,al,max],i) => {
-            const m = modos>>des&3;
-            if (m === 0) tab[i] = FSE_PADRAO[i]; else if (m === 1) { const s = u(q++,1); if (s > max) throw RUIM_ZSTD(); tab[i] = {al:0,sim:[s],bits:[0],base:[0]}; }
-            else if (m === 2) [tab[i],q] = leFSE(q,fim,al,max); else if (!tab[i]) throw RUIM_ZSTD();
-          });
-          const r = deTras(q,fim), [L,O,M] = tab; let l = r.le(L.al), f = r.le(O.al), m = r.le(M.al);
-          for (let i=0;i<ns;i++) {
-            const co = O.sim[f], cm = M.sim[m], cl = L.sim[l]; const val = 2**co+r.le(co), nm = ZM[0][cm]+r.le(ZM[1][cm]), nl = ZL[0][cl]+r.le(ZL[1][cl]);
-            let dist; if (val > 3) { dist = val-3; rep[2] = rep[1]; rep[1] = rep[0]; rep[0] = dist; }
-            else { const k = val-1+(nl ? 0 : 1); dist = k < 3 ? rep[k] : rep[0]-1; if (k > 1) rep[2] = rep[1]; if (k) { rep[1] = rep[0]; rep[0] = dist; } }
-            if (i < ns-1) { l = L.base[l]+r.le(L.bits[l]); m = M.base[m]+r.le(M.bits[m]); f = O.base[f]+r.le(O.bits[f]); }
-            if (r.pos < 0 || il+nl > lit.length || !(dist > 0) || dist > o+nl-inicio) throw RUIM_ZSTD();
-            cabe(nl+nm); for (let k=0;k<nl;k++) out[o++] = lit[il++];
-            if (dist >= nm) { out.copyWithin(o,o-dist,o-dist+nm); o += nm; } else for (let k=0;k<nm;k++,o++) out[o] = out[o-dist];
-          }
-          if (r.pos) throw RUIM_ZSTD();
-        }
-        const resto = lit.length-il; cabe(resto); out.set(lit.subarray(il),o); o += resto; p = fim;
-      }
-      if (d>>2&1) p += 4;
-    }
-    return out.slice(0,o);
-  }
-  function deSnappy(b) {
-    let p = 0, n = 0, m = 1; for (;;) { const x = b[p++]; n += (x&127)*m; m *= 128; if (x < 128) break; if (!(p < 6)) throw RUIM_ZSTD(); }
-    if (n > ZIP_MAX) throw Error(ZIP_GRANDE); const out = new Uint8Array(n); let o = 0;
-    while (p < b.length) {
-      const c = b[p++], t = c&3; let k, d;
-      if (!t) { k = c>>2; if (k > 59) { const q = k-59; k = 0; for (let i=q-1;i>=0;i--) k = k*256+b[p+i]; p += q; } k++; if (p+k > b.length || o+k > n) throw RUIM_ZSTD(); out.set(b.subarray(p,p+k),o); p += k; o += k; continue; }
-      if (t === 1) { k = (c>>2&7)+4; d = (c>>5)*256+b[p++]; } else { k = (c>>2)+1; d = b[p]+b[p+1]*256+(t === 3 ? b[p+2]*65536+b[p+3]*2**24 : 0); p += t === 3 ? 4 : 2; }
-      if (!(d > 0) || d > o || o+k > n) throw RUIM_ZSTD(); for (let i=0;i<k;i++,o++) out[o] = out[o-d];
-    }
-    if (o !== n) throw RUIM_ZSTD(); return out;
-  }
-  function deLZ4(b, n) {
-    const out = new Uint8Array(n); let p = 0, o = 0; const mais = k => { if (k === 15) for (let x=255;x === 255;) { x = b[p++]; if (x === undefined) throw RUIM_ZSTD(); k += x; } return k; };
-    while (p < b.length) {
-      const c = b[p++], l = mais(c>>4); if (p+l > b.length || o+l > n) throw RUIM_ZSTD(); out.set(b.subarray(p,p+l),o); p += l; o += l; if (p >= b.length) break;
-      const d = b[p]+b[p+1]*256; p += 2; const k = mais(c&15)+4; if (!(d > 0) || d > o || o+k > n) throw RUIM_ZSTD(); for (let i=0;i<k;i++,o++) out[o] = out[o-d];
-    }
-    if (o !== n) throw RUIM_ZSTD(); return out;
-  }
-  // ---- Recorte do OpenStreetMap em .pbf (Geofabrik, BBBike, osmium). Devolve os mesmos elementos do .osm, só os da camada e da área. ----
-  async function dePBF(b, etiqueta, caixa) {
-    const RUIM = () => Error("O recorte .pbf do OpenStreetMap está incompleto ou com erro. Baixe de novo e envie outra vez."), texto = new TextDecoder();
-    // percorre os campos de uma mensagem: número do campo e valor (número, ou [começo, fim])
-    let P = 0; const varint = d => { const p = d[P]; if (p < 128) { P++; return p; } let x = 0, m = 1; for (;;) { const c = d[P++]; if (c === undefined || m > 2**70) throw RUIM(); x += (c&127)*m; if (c < 128) return x; m *= 128; } },
-      zz = x => x%2 ? -(x+1)/2 : x/2,
-      campos = (d,ini,fim,f) => { let q = ini; while (q < fim) { P = q; const k = varint(d), t = k&7, n = Math.floor(k/8); let v; if (t === 0) v = varint(d); else if (t === 2) { const z = varint(d); v = [P,P+z]; P += z; } else if (t === 1) P += 8; else if (t === 5) P += 4; else throw RUIM(); if (P > fim) throw RUIM(); q = P; f(n,v); } },
-      lista = (d,[a,z],f = x => x) => { const r = []; P = a; while (P < z) r.push(f(varint(d))); return r; }, soma = r => { for (let i=1;i<r.length;i++) r[i] += r[i-1]; return r; };
-    const blocos = []; for (let p=0;p<b.length;) {
-      if (p+4 > b.length) throw RUIM(); const n = b[p]*2**24+(b[p+1]<<16 | b[p+2]<<8 | b[p+3]); p += 4; let tipo = "", tam = 0; if (n > 65536 || p+n > b.length) throw RUIM();
-      campos(b,p,p+n,(k,v) => { if (k === 1) tipo = texto.decode(b.subarray(...v)); else if (k === 3) tam = v; }); p += n; if (p+tam > b.length) throw RUIM(); if (tipo === "OSMData") blocos.push({ini:p,fim:p+tam,tem:null}); p += tam;
-    }
-    const abre = async x => { let d = null, comp = null, tam = 0; campos(b,x.ini,x.fim,(k,v) => { if (k === 1) d = b.subarray(...v); else if (k === 2) tam = Math.min(v,2**26); else if (k >= 3 && k !== 5 && Array.isArray(v)) comp = [k,v]; });
-      if (d) return d; if (!comp) throw RUIM(); const [k,[a,z]] = comp; if (k === 7) return deZstd(b.subarray(a,z),2**26); if (k === 6) return deLZ4(b.subarray(a,z),tam); if (k !== 3) throw Error("Este recorte .pbf usa uma compactação que a página não lê. Baixe a versão comum, ou use Baixar ruas e edificações do OpenStreetMap.");
-      return itemZip(b,{sinais:0,metodo:8,ini:a+2,comp:z-a-6},2**26).catch(() => { throw RUIM(); }); }; // zlib: 2 bytes de cabeçalho e 4 de conferência
-    // uma volta pelo arquivo, só nos blocos que têm o tipo pedido: 1 pontos, 2 linhas, 3 relações
-    const volta = async (tipo,faz) => { for (const x of blocos) {
-      if (x.tem && !x.tem.has(tipo)) continue; const d = await abre(x), S = [], G = []; let gr = 100, la0 = 0, lo0 = 0; const tem = x.tem || new Set();
-      campos(d,0,d.length,(k,v) => { if (k === 1) campos(d,...v,(_,s) => S.push(s)); else if (k === 2) G.push(v); else if (k === 17) gr = v; else if (k === 19) la0 = v; else if (k === 20) lo0 = v; });
-      const s = i => { const v = S[i]; if (v === undefined) throw RUIM(); return typeof v === "string" ? v : S[i] = texto.decode(d.subarray(...v)); }, tags = (k,v) => k?.length ? Object.fromEntries(k.map((x,i) => [s(x),s(v[i])])) : null, g = (x,x0) => Math.round((x0+gr*x)/100)/1e7;
-      for (const grupo of G) campos(d,...grupo,(k,v) => {
-        const t = k === 1 || k === 2 ? 1 : k-1; if (t > 3) return; tem.add(t); if (t !== tipo) return; const c = {}; campos(d,...v,(n,x) => { c[n] = x; });
-        if (k === 2) { const id = soma(lista(d,c[1],zz)), la = soma(lista(d,c[8],zz)), lo = soma(lista(d,c[9],zz)), kv = c[10] ? lista(d,c[10]) : null; if (la.length !== id.length || lo.length !== id.length) throw RUIM(); let j = 0;
-          for (let i=0;i<id.length;i++) { let de = j; if (kv) { while (kv[j]) j += 2; j++; } const ate = j-1; faz(id[i],g(la[i],la0),g(lo[i],lo0),() => { if (!kv || de >= ate) return null; const r = {}; for (;de<ate;de+=2) r[s(kv[de])] = s(kv[de+1]); return r; }); } }
-        else if (k === 1) faz(zz(c[1]),g(zz(c[8]),la0),g(zz(c[9]),lo0),() => c[2] ? tags(lista(d,c[2]),lista(d,c[3])) : null);
-        else { const ch = c[2] ? lista(d,c[2]) : [], va = c[3] ? lista(d,c[3]) : [], et = ch.some(i => s(i) === etiqueta), T = () => tags(ch,va);
-          if (k === 3) faz(c[1],et,() => c[8] ? soma(lista(d,c[8],zz)) : [],T);
-          else faz(c[1],et,() => { const m = c[9] ? soma(lista(d,c[9],zz)) : [], tp = c[10] ? lista(d,c[10]) : [], r = c[8] ? lista(d,c[8]) : []; return m.map((ref,i) => ({type:["node","way","relation"][tp[i]],ref,role:s(r[i])})); },T); }
-      });
-      x.tem = tem; } };
-    const f = caixa && [caixa[0]-.05,caixa[1]-.05,caixa[2]+.05,caixa[3]+.05], perto = new Set(), tocam = new Set(), linhas = new Map(), nos = new Map(), rels = []; let vistas = 0;
-    if (f) await volta(1,(id,la,lo) => { if (lo >= f[0] && lo <= f[2] && la >= f[1] && la <= f[3]) perto.add(id); });
-    await volta(2,(id,et,refs,T) => { if (et) vistas++; if (f && !(et || etiqueta === "building")) return; if (!f && !et) return; const r = refs(); if (f && !r.some(x => perto.has(x))) return; if (et) linhas.set(id,{type:"way",id,nodes:r,tags:T()}); else tocam.add(id); });
-    // prédio com pátio é uma relação: o contorno e o buraco são linhas sem etiqueta
-    if (etiqueta === "building") {
-      const faltam = new Set(); await volta(3,(id,et,mem,T) => { if (!et) return; vistas++; const m = mem(); if (f && !m.some(x => x.type === "way" && (tocam.has(x.ref) || linhas.has(x.ref)))) return; rels.push({type:"relation",id,members:m,tags:T()}); for (const x of m) if (x.type === "way" && !linhas.has(x.ref)) faltam.add(x.ref); });
-      if (faltam.size) await volta(2,(id,et,refs,T) => { if (faltam.has(id)) linhas.set(id,{type:"way",id,nodes:refs(),tags:T() || {}}); });
-    }
-    if (!linhas.size) throw Error(vistas ? "Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município." : etiqueta === "building" ? "Este recorte do OpenStreetMap não tem edificações." : "Este recorte do OpenStreetMap não tem ruas.");
-    const quer = new Set(); for (const l of linhas.values()) for (const x of l.nodes) quer.add(x);
-    await volta(1,(id,lat,lon,T) => { if (quer.has(id)) { const tags = T(); nos.set(id,{type:"node",id,lat,lon,...(tags ? {tags} : {})}); } });
-    return {elements:[...nos.values(),...linhas.values(),...rels],longe:Math.max(0,vistas-rels.length-[...linhas.values()].filter(l => l.tags[etiqueta]).length)};
-  }
-  // ---- GeoParquet (Overture, cadastros e bases abertas): lê as colunas simples e a geometria em WKB ----
-  async function deParquet(b, caixa, kind, lerShape) {
-    const RUIM = () => Error("O arquivo Parquet está incompleto ou com erro. Baixe ou exporte de novo e envie outra vez."), v = new DataView(b.buffer,b.byteOffset,b.byteLength), texto = new TextDecoder(), fim = b.length-8;
-    if (fim < 4 || String.fromCharCode(...b.subarray(-4)) !== "PAR1") throw RUIM();
-    // cabeçalhos em Thrift compacto: cada estrutura vira {número do campo: valor}
-    const thrift = p => {
-      const vi = () => { let x = 0, m = 1; for (;;) { const c = b[p++]; if (c === undefined || m > 2**70) throw RUIM(); x += (c&127)*m; if (c < 128) return x; m *= 128; } }, zz = () => { const x = vi(); return x%2 ? -(x+1)/2 : x/2; };
-      const val = t => { if (t === 1 || t === 2) return t === 1; if (t === 3) return b[p++]<<24>>24; if (t < 7) return zz(); if (t === 7) { p += 8; return v.getFloat64(p-8,true); } if (t === 8) { const n = vi(); p += n; if (p > b.length) throw RUIM(); return b.subarray(p-n,p); }
-        if (t === 9 || t === 10) { const h = b[p++], n = h>>4 === 15 ? vi() : h>>4, r = []; if (n > b.length) throw RUIM(); for (let i=0;i<n;i++) r.push((h&15) < 3 ? b[p++] === 1 : val(h&15)); return r; }
-        if (t === 11) { const n = vi(), r = []; if (n) { const h = b[p++]; for (let i=0;i<n;i++) r.push([val(h>>4),val(h&15)]); } return r; } if (t === 12) return est(); throw RUIM(); };
-      const est = () => { const r = {}; let id = 0; for (;;) { const h = b[p++]; if (h === undefined) throw RUIM(); if (!h) return r; id = h>>4 ? id+(h>>4) : zz(); r[id] = val(h&15); } };
-      return [est(),() => p];
-    };
-    const [meta] = thrift(fim-v.getUint32(fim,true)), esq = meta[2], folhas = []; let i = 1;
-    (function desce(n,cam,def,rep) { for (;n>0;n--) { const e = esq[i++]; if (!e) throw RUIM(); const c = [...cam,texto.decode(e[4])], d = def+(e[3] ? 1 : 0), r = rep || e[3] === 2; if (e[5]) desce(e[5],c,d,r); else folhas.push({cam:c,def:d,rep:r,e}); } })(esq[0][5],[],0,false);
-    const geo = (() => { const k = (meta[5] || []).find(x => texto.decode(x[1]) === "geo"); try { return k && JSON.parse(texto.decode(k[2])); } catch (_) { return null; } })(),
-      logico = f => f.e[10] || {}, eGeo = f => f.cam.length === 1 && f.e[1] === 6 && (17 in logico(f) || 18 in logico(f)), simples = folhas.filter(f => !f.rep && f.cam[0] !== "bbox"),
-      nomeGeo = geo?.primary_column, cg = simples.find(f => f.cam.length === 1 && f.cam[0] === nomeGeo) || simples.find(eGeo) || simples.find(f => f.cam.length === 1 && f.e[1] === 6 && /^(geometry|geom|wkb|wkb_geometry|the_geom|geometria)$/i.test(f.cam[0]));
-    if (nomeGeo && (!cg || !/^WKB$/i.test(geo.columns?.[nomeGeo]?.encoding || "WKB"))) throw Error("Este GeoParquet guarda os desenhos num arranjo que a página não lê. No QGIS, exporte a camada em GeoPackage e envie o arquivo novo.");
-    const abre = async (cod,d,n) => { if (!cod) return d; if (n > ZIP_MAX) throw Error(ZIP_GRANDE); const r = cod === 1 ? deSnappy(d) : cod === 2 ? await itemZip(d,{sinais:0,metodo:"gzip",ini:0,comp:d.length},ZIP_MAX).catch(() => { throw RUIM(); }) : cod === 6 ? deZstd(d,ZIP_MAX) : cod === 7 ? deLZ4(d,n) : null;
-      if (!r) throw Error("Este arquivo Parquet usa uma compactação que a página não lê. No QGIS, exporte a camada em GeoPackage e envie o arquivo novo."); return r; };
-    // números de poucos bits, em repetições ou em sequência
-    const hibrido = (d,p,ate,larg,n) => { const r = new Uint32Array(n); let k = 0; const by = larg+7>>3;
-      while (k < n) { if (p >= ate) throw RUIM(); let h = 0, m = 1; for (;;) { const c = d[p++]; if (c === undefined) throw RUIM(); h += (c&127)*m; if (c < 128) break; m *= 128; }
-        if (h&1) { const q = Math.min(n-k,(h>>>1)*8); for (let i=0;i<q;i++) { let x = 0; const bit = i*larg; for (let j=0;j<larg;j++) x += (d[p+(bit+j>>3)]>>(bit+j&7)&1)*2**j; r[k++] = x; } p += (h>>>1)*larg; }
-        else { let x = 0; for (let j=0;j<by;j++) x += d[p++]*256**j; const q = Math.min(n-k,h>>>1); r.fill(x,k,k+q); k += q; } }
-      return r; };
-    const delta = (d,p,n) => { // diferenças entre vizinhos; inteiros de 64 bits
-      const vi = () => { let x = 0n, m = 0n; for (;;) { const c = d[p++]; if (c === undefined) throw RUIM(); x |= BigInt(c&127)<<m; if (c < 128) return x; m += 7n; } }, zz = () => { const x = vi(); return x>>1n ^ -(x&1n); };
-      const bl = Number(vi()), mini = Number(vi()), tot = Number(vi()); let x = zz(); const r = tot ? [x] : [], por = bl/mini; if (!(mini > 0) || tot > n+1 && tot > 1e8) throw RUIM();
-      while (r.length < tot) { const min = zz(), ls = d.subarray(p,p+mini); p += mini; for (let j=0;j<mini && r.length<tot;j++) { const L = ls[j]; for (let i=0;i<por;i++) { let y = 0n; const bit = i*L; for (let q=0;q<L;q++) if (d[p+(bit+q>>3)]>>(bit+q&7)&1) y |= 1n<<BigInt(q); if (r.length < tot) r.push(x = BigInt.asIntN(64,x+min+y)); } p += por*L>>3; } }
-      return [r,p]; };
-    const valores = (d,p,n,f,enc) => {
-      const t = f.e[1], w = new DataView(d.buffer,d.byteOffset,d.byteLength), r = Array(n), tl = f.e[2]; if (n > d.length*8+8 && enc !== 5) throw RUIM();
-      if (enc === 0) for (let i=0;i<n;i++) {
-        if (t === 0) r[i] = !!(d[p+(i>>3)]>>(i&7)&1); else if (t === 1) { r[i] = w.getInt32(p,true); p += 4; } else if (t === 2) { r[i] = w.getBigInt64(p,true); p += 8; } else if (t === 3) { r[i] = [w.getBigInt64(p,true),w.getInt32(p+8,true)]; p += 12; }
-        else if (t === 4) { r[i] = w.getFloat32(p,true); p += 4; } else if (t === 5) { r[i] = w.getFloat64(p,true); p += 8; } else { const k = t === 7 ? tl : w.getUint32(p,true); if (t === 6) p += 4; if (p+k > d.length) throw RUIM(); r[i] = d.subarray(p,p+k); p += k; } }
-      else if (enc === 3 && t === 0) { const k = w.getUint32(p,true); return [...hibrido(d,p+4,p+4+k,1,n)].map(Boolean); }
-      else if (enc === 5) return delta(d,p,n)[0].map(x => t === 1 ? Number(x) : x);
-      else if (enc === 6 || enc === 7) { let pre = null; if (enc === 7) [pre,p] = delta(d,p,n); const [tam,q] = delta(d,p,n); let at = q, ant = new Uint8Array(0); for (let i=0;i<n;i++) { const k = Number(tam[i]), m = d.subarray(at,at+k); if (at+k > d.length) throw RUIM(); at += k; if (pre) { const z = Number(pre[i]), y = new Uint8Array(z+k); y.set(ant.subarray(0,z)); y.set(m,z); r[i] = ant = y; } else r[i] = m; } }
-      else if (enc === 9) { const k = [0,4,8,0,4,8,0,tl][t], y = new Uint8Array(n*k), z = new DataView(y.buffer); for (let i=0;i<n;i++) for (let j=0;j<k;j++) y[i*k+j] = d[p+j*n+i]; for (let i=0;i<n;i++) r[i] = t === 1 ? z.getInt32(4*i,true) : t === 2 ? z.getBigInt64(8*i,true) : t === 4 ? z.getFloat32(4*i,true) : t === 5 ? z.getFloat64(8*i,true) : y.subarray(i*k,i*k+k); }
-      else throw RUIM();
-      return r;
-    };
-    const dia = ms => { const d = new Date(ms); return Number.isNaN(+d) ? null : d.toISOString(); };
-    const limpa = f => { const e = f.e, l = logico(f), c = e[6], t = e[1];
-      if (3 === t) return x => dia((x[1]-2440588)*864e5+Number(x[0]/1000000n));
-      if (l[6] || c === 6) return x => dia(x*864e5)?.slice(0,10);
-      if (l[8] || c === 9 || c === 10) { const u = l[8]?.[2], q = u ? u[1] ? 1 : u[2] ? 1e3 : 1e6 : c === 9 ? 1 : 1e3; return x => dia(Number(x)/q); }
-      if (l[5] || c === 5) { const k = 10**(l[5]?.[1] ?? e[7] ?? 0); return x => { if (typeof x === "object") { let y = 0n; for (const z of x) y = y<<8n | BigInt(z); x = BigInt.asIntN(8*x.length,y); } return Number(x)/k; }; }
-      if (t === 2) return Number; if (t === 6) return x => texto.decode(x); if (t === 7) return () => null; return x => x; };
-    const coluna = async (g,f,cru) => {
-      const m = g[1].map(x => x[3]).find(x => x && x[3].length === f.cam.length && x[3].every((y,i) => texto.decode(y) === f.cam[i])); if (!m) throw RUIM();
-      const total = m[5], r = Array(total).fill(null), arruma = cru ? x => x : limpa(f), larg = f.def ? log2(f.def)+1 : 0; let p = m[11] > 0 ? Math.min(m[11],m[9]) : m[9], k = 0, dic = null; if (total > 5e7) throw RUIM();
-      while (k < total) {
-        const [h,onde] = thrift(p); p = onde(); const z = b.subarray(p,p+h[3]); if (z.length !== h[3]) throw RUIM(); p += h[3];
-        if (h[1] === 2) { const d = await abre(m[4],z,h[2]); dic = valores(d,0,h[7][1],f,0).map(arruma); continue; }
-        if (h[1] !== 0 && h[1] !== 3) continue;
-        let d, q = 0, n, enc, niveis = null;
-        if (h[1] === 0) { d = await abre(m[4],z,h[2]); n = h[5][1]; enc = h[5][2]; if (larg) { const y = new DataView(d.buffer,d.byteOffset).getUint32(0,true); niveis = hibrido(d,4,4+y,larg,n); q = 4+y; } }
-        else { const c = h[8], cab = c[5]+c[6]; n = c[1]; enc = c[4]; if (larg) niveis = hibrido(z,c[6],cab,larg,n); d = c[7] === false ? z.subarray(cab) : await abre(m[4],z.subarray(cab),h[2]-cab); }
-        if (k+n > total || !(n > 0)) throw RUIM(); let cheios = n; if (niveis) { cheios = 0; for (const x of niveis) if (x === f.def) cheios++; }
-        let vs; if (!cheios) vs = []; else if (enc === 2 || enc === 8) { if (!dic) throw RUIM(); const L = d[q]; vs = L ? Array.from(hibrido(d,q+1,d.length,L,cheios),x => dic[x]) : Array(cheios).fill(dic[0]); } else vs = valores(d,q,cheios,f,enc).map(arruma);
-        for (let i=0,j=0;i<n;i++) r[k+i] = !niveis || niveis[i] === f.def ? vs[j++] : null; k += n;
-      }
-      return r;
-    };
-    try {
-      // os nomes do Overture vêm em names.primary; as outras colunas compostas ficam com o caminho no nome
-      const nomes = new Set(simples.filter(f => f.cam.length === 1).map(f => f.cam[0])), nome = f => f.cam.join(".") === "names.primary" && !nomes.has("name") ? "name" : f.cam.join("."), outras = simples.filter(f => f !== cg && !(geo?.columns && f.cam.length === 1 && f.cam[0] in geo.columns)), features = [], tabela = []; let longe = 0;
-      const nat = cg && (logico(cg)[17] || logico(cg)[18]), crs = geo ? geo.columns?.[nomeGeo]?.crs : (() => { const t = nat?.[1] && texto.decode(nat[1]); if (!t) return undefined; if (t[0] === "{") try { return JSON.parse(t); } catch (_) { return undefined; } const m = /^(EPSG|srid):(\d+)$/i.exec(t); return m ? {id:{authority:"EPSG",code:+m[2]}} : /CRS84/i.test(t) ? undefined : {}; })(),
-        id = crs?.id, ref = !crs || /^OGC$/i.test(id?.authority || "") || +id?.code === 4326 ? null : /^EPSG$/i.test(id?.authority || "") ? {type:"name",properties:{name:"EPSG:"+id.code}} : false;
-      if (ref === false) throw Error(SEM_CONVERSAO);
-      for (const g of meta[4] || []) {
-        const cols = []; for (const f of outras) cols.push([nome(f),await coluna(g,f)]); const n = g[3];
-        if (!cg) { for (let i=0;i<n;i++) tabela.push(cols.map(([,c]) => c[i] == null ? "" : String(c[i]))); continue; }
-        const gs = await coluna(g,cg,true); let fs = [];
-        for (let i=0;i<n;i++) { const geometry = gs[i]?.length ? deWKB(gs[i]) : null; if (geometry) delete geometry.srid; const properties = {}; for (const [k,c] of cols) if (c[i] != null) properties[k] = c[i]; fs.push({type:"Feature",properties,geometry}); }
-        if (ref) fs = (await paraGraus({type:"FeatureCollection",features:fs,crs:ref},lerShape)).features;
-        if (caixa && meta[3] > 60000) { const vazias = fs.filter(f => !f.geometry), p = soDaArea({features:fs.filter(f => f.geometry)},kind,caixa,true); longe += p.longe; fs = [...p.data.features,...vazias]; }
-        for (const f of fs) features.push(f);
-      }
-      return cg ? {data:{type:"FeatureCollection",features},longe} : {nomes:outras.map(nome),linhas:tabela};
-    } catch (e) { throw e instanceof RangeError || e instanceof TypeError || e instanceof SyntaxError ? RUIM() : e; }
-  }
   // ---- GeoPackage (QGIS): banco SQLite lido direto dos bytes, só as tabelas de camadas vetoriais ----
   const RUIM_GPKG = "O GeoPackage está incompleto ou com erro. Feche o projeto no QGIS, exporte a camada de novo e envie outra vez.";
   function abreSQLite(b) {
@@ -3095,44 +2820,19 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     throw Error(kind === "aoi" ? "O limite desenhado no CAD não cai perto do meio do mapa. Procure o município no mapa e envie o arquivo de novo." : FORA_DO_LUGAR);
   }
-  // SpatiaLite e SQLite do GDAL: o mesmo banco do GeoPackage, com outra lista de camadas e outro jeito de guardar o desenho.
-  function deSpatiaLite(b) {
-    const v = new DataView(b.buffer,b.byteOffset,b.byteLength), pequeno = b[1] >= 128, le = (b[1]&1) === 1; let p = pequeno ? 7 : 39;
-    const u = () => { const x = v.getUint32(p,le); p += 4; if (x > b.length) throw RangeError(); return x; }, xy = () => { const c = [v.getFloat64(p,le),v.getFloat64(p+8,le)]; p += 16; return c; };
-    if (pequeno) return {type:"Point",coordinates:xy()};
-    if (b[38] !== 0x7c) throw RangeError();
-    const NOMES = [,"Point","LineString","Polygon","MultiPoint","MultiLineString","MultiPolygon","GeometryCollection"];
-    function geo() {
-      let t = v.getUint32(p,le); p += 4; const curto = t >= 1000000; t %= 1000000; const jeito = Math.floor(t/1000), z = jeito === 1 || jeito === 3 ? 1 : 0, m = jeito > 1 ? 1 : 0; t %= 1000;
-      const ponto = () => { const c = xy(); p += 8*(z+m); return c; },
-        // vértices do meio podem vir como diferença para o anterior, em 32 bits
-        lista = () => { const n = u(), r = []; for (let i=0;i<n;i++) if (!curto || !i || i === n-1) r.push(ponto()); else { const a = r[i-1]; r.push([a[0]+v.getFloat32(p,le),a[1]+v.getFloat32(p+4,le)]); p += 8+4*z+8*m; } return r; };
-      if (t === 1) return {type:"Point",coordinates:ponto()};
-      if (t === 2) return {type:"LineString",coordinates:lista()};
-      if (t === 3) { const r = []; for (let i=u();i>0;i--) r.push(lista()); return {type:"Polygon",coordinates:r}; }
-      if (!(t > 3 && t < 8)) throw RangeError();
-      const partes = []; for (let i=u();i>0;i--) { if (b[p++] !== 0x69) throw RangeError(); partes.push(geo()); }
-      return t === 7 ? {type:NOMES[t],geometries:partes} : {type:NOMES[t],coordinates:partes.map(x => x.coordinates)};
-    }
-    const g = geo(); return g.type === "Point" || (g.coordinates || g.geometries).length ? g : null;
-  }
   async function deGeoPackage(bytes, kind, lerShape) {
     try {
-      const le = abreSQLite(bytes), geo = new Map([...le("gpkg_geometry_columns")].map(g => [String(g.table_name).toLowerCase(),g])), TIPO = ["GEOMETRY","POINT","LINESTRING","POLYGON","MULTIPOINT","MULTILINESTRING","MULTIPOLYGON","GEOMETRYCOLLECTION"],
-        todas = [...le("gpkg_contents")].filter(c => geo.has(String(c.table_name).toLowerCase())).map(c => ({nome:c.table_name,...geo.get(String(c.table_name).toLowerCase())})), outro = !todas.length;
-      if (outro) for (const g of le("geometry_columns")) todas.push({nome:g.f_table_name,column_name:g.f_geometry_column,srs_id:g.srid,geometry_type_name:typeof g.geometry_type === "number" ? TIPO[g.geometry_type%1000] || "GEOMETRY" : String(g.type || "GEOMETRY").replace(/\s*[ZM]+$/i,"")});
-      if (!todas.length && [...le("metadata")].some(m => m.name === "format" || m.name === "minzoom")) throw Error(ERRO_OUTRO_SIG); // .mbtiles: figuras prontas, sem desenho
+      const le = abreSQLite(bytes), geo = new Map([...le("gpkg_geometry_columns")].map(g => [String(g.table_name).toLowerCase(),g])),
+        todas = [...le("gpkg_contents")].filter(c => geo.has(String(c.table_name).toLowerCase())).map(c => ({nome:c.table_name,...geo.get(String(c.table_name).toLowerCase())}));
       if (!todas.length) throw Error("Este arquivo não tem camada de mapa com desenhos. No QGIS, exporte a camada em GeoPackage ou GeoJSON e envie outra vez.");
       const aceitos = SO_AREA.has(kind) ? ["Polygon","MultiPolygon"] : TIPOS[kind] || [], serve = c => /^(GEOMETRY|GEOMETRYCOLLECTION)$/i.test(c.geometry_type_name) ||
           aceitos.some(t => t.toUpperCase() === String(c.geometry_type_name).toUpperCase().replace("MULTIPOINT","POINT").replace("MULTICURVE","LINESTRING").replace("MULTISURFACE","POLYGON")),
-        boas = todas.some(serve) ? todas.filter(serve) : todas, escolhidas = escolheCamadas(boas,kind), refs = new Map(outro ? [...le("spatial_ref_sys")].map(r => [r.srid,{organization:r.auth_name,organization_coordsys_id:Number(r.auth_srid),definition:r.srtext || r.srs_wkt || r.proj4text}]) : [...le("gpkg_spatial_ref_sys")].map(r => [r.srs_id,r])), features = [];
+        boas = todas.some(serve) ? todas.filter(serve) : todas, escolhidas = escolheCamadas(boas,kind), refs = new Map([...le("gpkg_spatial_ref_sys")].map(r => [r.srs_id,r])), features = [];
       for (const c of escolhidas) {
         const fs = [];
         for (const linha of le(c.nome)) {
-          const dona = c.column_name in linha ? c.column_name : Object.keys(linha).find(k => k.toLowerCase() === String(c.column_name).toLowerCase()), {[dona]:g,...props} = linha; let geometry = null; // o SpatiaLite guarda os nomes em minúsculas
+          const {[c.column_name]:g,...props} = linha; let geometry = null;
           if (g?.length > 8 && g[0] === 0x47 && g[1] === 0x50 && !(g[3] & 16)) geometry = deWKB(g.subarray(8+[0,32,48,48,64][g[3]>>1&7]));
-          else if (outro && typeof g === "string") geometry = deWKT(g);
-          else if (outro && g?.length > 8) geometry = g[0] === 0 && g.at(-1) === 0xfe && (g[1] >= 128 || g[38] === 0x7c) ? deSpatiaLite(g) : deWKB(g);
           for (const k in props) if (props[k] === null || props[k] instanceof Uint8Array) delete props[k];
           fs.push({type:"Feature",properties:props,geometry});
         }
@@ -3305,18 +3005,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       if (!ETIQUETA[kind]) throw Error("O arquivo .osm serve para as ruas e as edificações. Para esta camada, abra no QGIS e exporte só o que interessa em GeoJSON.");
       return converte(x.elements.some(e => e?.geometry || e?.members?.some(m => m.geometry)) ? x : deMapa(x))[kind];
     };
-    const doPBF = async b => {
-      if (!ETIQUETA[kind]) return doOpenStreetMap(null);
-      // recorte pequeno entra inteiro, como os outros arquivos; o grande, só a parte da área, e a página avisa
-      const x = await dePBF(b,ETIQUETA[kind],b.length > 2e6 ? caixa : null); longe += x.longe; return doOpenStreetMap(x);
-    };
-    const doParquet = async b => {
-      const p = await deParquet(b,caixa,kind,lerShape); if (!p.data) return daTabela(deLinhas(p.nomes,p.linhas,caixa));
-      longe += p.longe; if (!p.data.features.length && p.longe) throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
-      return p.data;
-    };
     const doTexto = (b) => {
-      const bruto = textoDe(b), t = /^\uFEFF?\x1e/.test(bruto) ? bruto.replace(/\x1e/g,"") : bruto, c = t.replace(/^\uFEFF/,"").trimStart()[0]; // .geojsons: cada item começa pelo separador 0x1E
+      const t = textoDe(b), c = t.replace(/^\uFEFF/,"").trimStart()[0];
       if (c === undefined) throw Error("O arquivo está vazio.");
       if (c === "{" || c === "[") {
         const j = deJSON(t);
@@ -3347,14 +3037,12 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           if (/\.fgb$/i.test(a.nome)) lidos.push({nome,d:await deFlatGeobuf(a.bytes,lerShape)});
           else if (/\.mif$/i.test(a.nome)) lidos.push({nome,d:deMIF(a.bytes,a.mid,lerShape.avisa)});
           else if (/\.dxf$/i.test(a.nome)) lidos.push({nome,d:doCAD(a.bytes)});
-          else if (/\.pbf$/i.test(a.nome)) lidos.push({nome,d:await doPBF(a.bytes)});
-          else if (/parquet$/i.test(a.nome)) lidos.push({nome,d:await doParquet(a.bytes)});
-          else if (/\.(gpkg|sqlite|db)$/i.test(a.nome)) { const g = await deGeoPackage(a.bytes,kind,lerShape); camadas = g.camadas; lidos.push({nome,d:g.data}); }
+          else if (/\.gpkg$/i.test(a.nome)) { const g = await deGeoPackage(a.bytes,kind,lerShape); camadas = g.camadas; lidos.push({nome,d:g.data}); }
           else if (tabelas.test(a.nome)) lidos.push({nome,d:daTabela(a.bytes[0] === 0x50 && a.bytes[1] === 0x4b ? await dePlanilha(a.bytes,caixa) : deCSV(textoDaTabela(a.bytes),caixa))});
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
-      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg|sqlite|pbf|parquet|geoparquet|geojsonl|geojsons|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
+      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
@@ -3405,13 +3093,12 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     else if (/\.mid$/.test(nome)) throw Error("Este arquivo é só a tabela do MapInfo. Na janela de escolher arquivo, selecione juntos o .mif e o .mid.");
     else if (/\.(gdbtablx?|gdbtable|gdbindexes|freelist|atx|spx)$/.test(nome)) throw Error("O geodatabase é uma pasta com vários arquivos. Compacte a pasta .gdb inteira em um ZIP e envie o ZIP.");
     else if (/\.xls[xm]?$/.test(nome)) throw Error("Planilha do Excel antiga ou com senha: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.");
-    else if (/\.pbf$/.test(nome) || /OSMHeader/.test(String.fromCharCode(...bytes.subarray(0,20)))) data = await doPBF(bytes);
-    else if (/^PAR1/.test(String.fromCharCode(...bytes.subarray(0,4)))) data = await doParquet(bytes);
+    else if (/\.pbf$/.test(nome)) throw Error("Recorte do OpenStreetMap em .pbf: a página não lê este formato. Use Baixar ruas e edificações do OpenStreetMap ou, no QGIS, exporte a camada em GeoPackage.");
     else if (PROJETO.test(nome)) throw Error(ERRO_PROJETO);
     else if (/\.tab$/.test(nome) && /^\s*!table/i.test(textoDe(bytes.subarray(0,400)))) throw Error(SO_TAB);
     else if (/\.(map|id|dat|ind)$/.test(nome) && (bytes.length > 512 && bytes[0x100] === 0xb2 && bytes[0x101] === 0x57 || /\.(id|ind)$/.test(nome))) throw Error(SO_TAB);
     else if (/\.poly$/.test(nome)) data = dePOLY(textoDe(bytes));
-    else if (OUTRO_SIG.test(nome)) throw Error(ERRO_OUTRO_SIG);
+    else if (OUTRO_SIG.test(nome) || /^PAR1/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_OUTRO_SIG);
     else if (/^(Rar!|7z\xbc)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("A página abre ZIP, mas não RAR nem 7z. Descompacte no computador e envie o mapa, ou compacte de novo em ZIP.");
     else if (/^(\x89PNG|\xff\xd8|%PDF|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
     else {
@@ -4255,7 +3942,6 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     amostraTerrarium,
     folga,
     umArquivo,
-    deZstd,
     trechos,
     SERVIDORES,
     AREA_MAX_KM2,
