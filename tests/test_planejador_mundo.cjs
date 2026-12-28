@@ -242,3 +242,15 @@ test("avisos novos têm inglês e espanhol", () => {
     "O tempo médio não diminui: esta opção reduz o trecho de caminhada dentro da área que inunda."])
     for (const l of ["en", "es"]) A.doesNotMatch(I.tr(t, l), /passam|Menos da|Teste|preveja|médio|saírem|Verificando o|mudaria|pessoas|hoje|confira|Nenhum/, l + ": " + I.tr(t, l));
 });
+
+test("frases com o número em separado, singular e rótulos dos pontos saem nas três línguas", () => {
+  for (const [pt, en, es] of [
+    ["pessoas em 1.234 edificações com exposição indeterminada", "people in 1.234 buildings with undetermined exposure", "personas en 1.234 edificaciones con exposición indeterminada"],
+    ["pessoas em 1 edificação com exposição indeterminada", "people in 1 building with undetermined exposure", "personas en 1 edificación con exposición indeterminada"],
+    ["95% das pessoas chegam no tempo", "95% of people arrive in time", "95% de las personas llegan a tiempo"],
+    ["Ponto de encontro 3", "Meeting point 3", "Punto de encuentro 3"], ["Ponto 2 (Sugerido pelo cálculo)", "Point 2 (Suggested by the calculation)", "Punto 2 (Sugerido por el cálculo)"],
+    ["Edificações: Casa azul", "Buildings: Casa azul", "Edificaciones: Casa azul"], ["Edificações: 12", "Buildings: 12", "Edificaciones: 12"], ["Inundação", "Flood", "Inundación"], ["Áreas elegíveis", "Eligible areas", "Áreas elegibles"], ["Destinos", "Destinations", "Destinos"]]) { A.equal(I.tr(pt, "en"), en); A.equal(I.tr(pt, "es"), es); }
+  for (const t of ["3 pessoas em 1 edificação têm exposição indeterminada e não entram no total de demanda conhecida. Confira as áreas em roxo no mapa.", "1 edificação está em área sem avaliação HAND. A opção de considerar todas as edificações não libera rotas ou destinos nessas áreas.",
+    "1 edificação da base está dentro da área de interesse. Nenhuma edificação foi incluída na demanda deste cenário. Revise a área, a mancha e as lacunas de drenagem antes de concluir que não há pessoas expostas."])
+    for (const l of ["en", "es"]) A.doesNotMatch(I.tr(t, l), /edificação|pessoas|não|dentro da|roxo/, l + ": " + I.tr(t, l));
+});

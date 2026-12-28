@@ -1469,6 +1469,20 @@
     [N + " bloqueios registrados\\.", "$1 blockages registered.", "$1 bloqueos registrados."],
     ["de " + N + " pessoas da demanda conhecida chegam a um ponto em até " + N + " min a pé", "of $1 people in the known demand reach a point within $2 min on foot", "de $1 personas de demanda conocida llegan a un punto en hasta $2 min a pie"],
     [N + " pessoas em " + N + " edificações com exposição indeterminada", "$1 people in $2 buildings with undetermined exposure", "$1 personas en $2 edificaciones con exposición indeterminada"],
+    ["pessoas em 1 edificação com exposição indeterminada", "people in 1 building with undetermined exposure", "personas en 1 edificación con exposición indeterminada"],
+    ["pessoas em " + N + " edificações com exposição indeterminada", "people in $1 buildings with undetermined exposure", "personas en $1 edificaciones con exposición indeterminada"],
+    [N + " pessoas em 1 edificação têm exposição indeterminada e não entram no total de demanda conhecida\\. Confira as áreas em roxo no mapa\\.", "$1 people in 1 building have undetermined exposure and are excluded from known demand. Check the purple areas on the map.", "$1 personas en 1 edificación tienen exposición indeterminada y no se incluyen en la demanda conocida. Revise las áreas moradas en el mapa."],
+    ["1 edificação está em área sem avaliação HAND\\. A opção de considerar todas as edificações não libera rotas ou destinos nessas áreas\\.", "1 building is in an area without HAND assessment. Including all buildings does not allow routes or destinations through those areas.", "1 edificación está en un área sin evaluación HAND. Considerar todas las edificaciones no permite rutas ni destinos en esas áreas."],
+    ["1 edificação da base está dentro da área de interesse\\.", "1 building from the dataset is within the area of interest.", "1 edificación de la base está dentro del área de interés."],
+    [N + "% das pessoas chegam no tempo", "$1% of people arrive in time", "$1% de las personas llegan a tiempo"],
+    ["Remover", "Remove", "Eliminar"],
+    ["Inundação", "Flood", "Inundación"],
+    ["Áreas elegíveis", "Eligible areas", "Áreas elegibles"],
+    ["Destinos", "Destinations", "Destinos"],
+    ["Ponto de encontro " + N, "Meeting point $1", "Punto de encuentro $1"],
+    ["Ponto " + N + " \\(Sugerido pelo cálculo\\)", "Point $1 (Suggested by the calculation)", "Punto $1 (Sugerido por el cálculo)"],
+    ["Base de edificações \\+ ([^·]+)", "Building dataset + $1", "Base de edificaciones + $1"],
+    ["HAND experimental; não calibrado com régua ou evento histórico", "Experimental HAND; not calibrated with a gauge or a past event", "HAND experimental; no calibrado con regla ni con un evento histórico"],
     [N + " pessoas em " + N + " edificações têm exposição indeterminada e não entram no total de demanda conhecida\\. Confira as áreas em roxo no mapa\\.", "$1 people in $2 buildings have undetermined exposure and are excluded from known demand. Check the purple areas on the map.", "$1 personas en $2 edificaciones tienen exposición indeterminada y no se incluyen en la demanda conocida. Revise las áreas moradas del mapa."],
     [N + " edificações estão em área sem avaliação HAND\\. A opção de considerar todas as edificações não libera rotas ou destinos nessas áreas\\.", "$1 buildings are in areas without HAND assessment. Including all buildings does not allow routes or destinations through those areas.", "$1 edificaciones están en áreas sin evaluación HAND. Considerar todas las edificaciones no permite rutas ni destinos en esas áreas."],
     ["Inspecionar edificação \\(posição na base, de 1 a " + N + "\\)", "Inspect building (dataset position, 1 to $1)", "Inspeccionar edificación (posición en la base, de 1 a $1)"],
@@ -1564,6 +1578,12 @@
     ["capacidade não informada", "capacity not stated", "capacidad no informada"],
     ["capacidade (.+)", "capacity $1", "capacidad $1"],
     ["não informada", "not stated", "no informada"],
+    ["Área de interesse: ([^·]+)", "Area of interest: $1", "Área de interés: $1"],
+    ["Vias: ([^·]+)", "Roads: $1", "Calles: $1"],
+    ["Edificações: ([^·]+)", "Buildings: $1", "Edificaciones: $1"],
+    ["Inundação: ([^·]+)", "Flood: $1", "Inundación: $1"],
+    ["Áreas elegíveis: ([^·]+)", "Eligible areas: $1", "Áreas elegibles: $1"],
+    ["Destinos: ([^·]+)", "Destinations: $1", "Destinos: $1"],
   ].map(([pt, en, es]) => [new RegExp("^" + pt + "$"), en, es]));
 
   // abre em português; muda pelo endereço (?lang=en) ou pela escolha da pessoa, que fica guardada
@@ -1624,7 +1644,7 @@
           novo = tr(pt, lang);
         n.nodeValue = novo === pt ? pt : " " + novo + " ";
       }
-      for (const el of r.querySelectorAll("[placeholder],[aria-label]"))
+      for (const el of [r, ...r.querySelectorAll("[placeholder],[aria-label]")])
         for (const a of ["placeholder", "aria-label"])
           if (el.hasAttribute(a)) {
             const chave = "data-pt-" + a;
