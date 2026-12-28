@@ -201,6 +201,12 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
    const s=await envia(['a.flt',flt],['a.hdr','ncols 60\nnrows 60\nxllcorner 3072000\nyllcorner 1692000\ncellsize 200\nNODATA_value -9999\nbyteorder LSBFIRST\n'],['a.prj',prj]);
    A.match(s,/^Terreno carregado/);A.match(s,rede?/elas estão em pés, e a página converteu/:/A página leu as alturas em metros/);const [d]=await Promise.all([r.waitForEvent('download'),r.locator('#downloadTerrain').click()]);
    const cota=await r.evaluate(async t=>{const g=await(await GeoTIFF.fromArrayBuffer(Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer)).getImage(),v=(await g.readRasters())[0];return v[v.length>>1];},fs.readFileSync(await d.path()).toString('base64'));A(Math.abs(cota-(rede?1699.87:5577))<.2,String(cota));
+   // dois quadros: um diz que está em metros e o outro, em pés, não diz nada; cada um é decidido antes de juntar
+   if(rede){const metade=v=>{const x=Buffer.alloc(4*60*30);for(let i=0;i<1800;i++)x.writeFloatLE(v,i*4);return x;},cab=x=>`ncols 30\nnrows 60\nxllcorner ${x}\nyllcorner 1692000\ncellsize 200\nNODATA_value -9999\nbyteorder LSBFIRST\n`,altura=`COMPOUNDCRS["c",${prj},VERTCRS["NAVD88 height",VDATUM["v"],CS[vertical,1],AXIS["H",up],LENGTHUNIT["metre",1]]]`;
+    for(const [e,d] of [[['metros',1700],['pes',5577]],[['pes',5577],['metros',1700]]]){
+     const s2=await envia(['a.flt',metade(e[1])],['a.hdr',cab(3072000)],['a.prj',e[0]==='metros'?altura:prj],['b.flt',metade(d[1])],['b.hdr',cab(3078000)],['b.prj',d[0]==='metros'?altura:prj]);A.match(s2,/^Terreno carregado: 2 quadros.*elas estão em pés, e a página converteu/);
+     const [d2]=await Promise.all([r.waitForEvent('download'),r.locator('#downloadTerrain').click()]);
+     const faixa=await r.evaluate(async t=>{const g=await(await GeoTIFF.fromArrayBuffer(Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer)).getImage(),v=(await g.readRasters())[0].filter(x=>x>-9000);return [Math.min(...v),Math.max(...v)];},fs.readFileSync(await d2.path()).toString('base64'));A(faixa[0]>1699&&faixa[1]<1701,String(faixa));}}
    A.deepEqual(falhas,[]);await r.close();}
   let pedido='';await p.route(/nominatim|photon/,r=>{pedido=decodeURIComponent(r.request().url());return r.fulfill({json:[]});});await p.fill('#placeQuery','東京');await p.click('#placeSearch');await p.waitForFunction(()=>/Nenhum lugar/.test(document.getElementById('status').innerText));A.match(pedido,/東京/);
   A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));A.deepEqual(erros,[]);console.log('arquivos_enviados: OK');

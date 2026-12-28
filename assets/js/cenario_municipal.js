@@ -3065,12 +3065,17 @@
     const a = areaBox();
     return a[0] >= t.bbox[0] && a[1] >= t.bbox[1] && a[2] <= t.bbox[2] && a[3] <= t.bbox[3];
   }
-  async function resolveUnidade(t) {
-    if (!t?.semUnidade) return t;
-    const u = await O.unidadePelaRegiao(t, quadro).catch(() => null), { semUnidade, ...r } = t;
-    if (u !== "pes") return { ...r, cotas: u ? undefined : "sem unidade" };
-    const { scale, offset, unit } = r.sourceElevationTransform, pe = 0.3048;
-    return { ...r, values: r.values.map((v) => v * pe), cotas: "pes", sourceElevationTransform: { ...r.sourceElevationTransform, scale: scale * pe, offset: offset * pe, unit } };
+  // Vários quadros: cada um é decidido antes de juntar, porque um pode dizer a unidade e o outro não. O quadro em que a comparação
+  // não deixa claro segue os outros sem unidade do mesmo envio, se eles concordam.
+  async function resolveUnidades(ts) {
+    const us = await Promise.all(ts.map((t) => t.semUnidade && !t.deferred ? O.unidadePelaRegiao(t, quadro).catch(() => null) : "dita")), achadas = [...new Set(us.filter((u) => u && u !== "dita"))];
+    return ts.map((t, i) => {
+      if (us[i] === "dita") return t;
+      const u = us[i] || (achadas.length === 1 ? achadas[0] : null), { semUnidade, ...r } = t;
+      if (u !== "pes") return { ...r, cotas: u ? undefined : "sem unidade" };
+      const { scale, offset } = r.sourceElevationTransform, pe = 0.3048;
+      return { ...r, values: r.values.map((v) => v * pe), cotas: "pes", sourceElevationTransform: { ...r.sourceElevationTransform, scale: scale * pe, offset: offset * pe } };
+    });
   }
   const notaCota = (t) => t?.cotas === "pes" ? " O arquivo não diz a unidade das alturas. Comparadas com o relevo aberto da região, elas estão em pés, e a página converteu para metros."
     : t?.cotas ? " O mapa está em pés e o arquivo não diz a unidade das alturas. A página leu as alturas em metros. Se elas estiverem em pés, converta no QGIS antes de usar." : "";
@@ -3251,7 +3256,7 @@
     status("Lendo o recorte do MDT selecionado na resolução original…");
     const tiff = await GeoTIFF.fromBlob(file);
     let t;
-    try { t = await resolveUnidade(await readTerrain(tiff, areaBox(), O.folga(areaBox()))); }
+    try { t = await readTerrain(tiff, areaBox(), O.folga(areaBox())); if (file.cotaDita) t.semUnidade = false; [t] = await resolveUnidades([t]); }
     finally { await tiff.close(); }
     assertRevision(revision);
     if (operation !== terrainReadOperation) {
@@ -3301,9 +3306,10 @@
             volta = (p) => area.map((v, i) => v + (folga[i] - v) * p + [-2 * dx, -2 * dy, 2 * dx, 2 * dy][i]), alvo = volta([1, 0.6, 0.3, 0.1].find((p) => { const [w, s, e2, n] = volta(p); return (e2 - w) * (n - s) / dx / dy <= 2000000; }) || 0),
             partes = [];
           for (const f of files) { const q = await le(f, alvo, null, true); if (q) partes.push(q); }
-          t = { ...partes[0], fora: undefined, ...O.juntaQuadros(partes, alvo), quadros: partes.length };
+          const certas = await resolveUnidades(partes);
+          t = { ...certas[0], semUnidade: undefined, fora: undefined, ...O.juntaQuadros(certas, alvo), cotas: ["sem unidade", "pes"].find((c) => certas.some((q) => q.cotas === c)), quadros: certas.length };
         }
-        t = await resolveUnidade(t);
+        if (!t.quadros) [t] = await resolveUnidades([t]);
         if (revision !== state.revision || operation !== terrainReadOperation)
           throw Error(
             "Cenário alterado durante a leitura do terreno. Importe novamente para usar o recorte atual.",

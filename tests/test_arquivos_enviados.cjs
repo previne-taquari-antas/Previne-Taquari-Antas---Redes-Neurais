@@ -710,6 +710,9 @@ test("referências modernas do mundo pelo código, a projeção escrita no GeoTI
   igual(O.projeta(O.dePRJ(B))); A.match(O.wkt1(B), /"central_meridian",-45/); // com outro nome, o leitor de Shapefile usaria o meridiano zero sem avisar
   A.match(O.dePRJ(plano("Mercator_Auxiliary_Sphere", ["Central_Meridian", 0], ["Standard_Parallel_1", 0], ["Auxiliary_Sphere_Type", 0])), /^\+proj=webmerc /);
   for (const x of [plano("Mercator_Auxiliary_Sphere", ["Central_Meridian", 0], ["Auxiliary_Sphere_Type", 1]), plano("Stereographic", ["Latitude_Of_Origin", 45], ["Central_Meridian", 10])]) A.throws(() => O.dePRJ(x), /não reconhece a referência/);
+  // coordenadas em grados não viram graus calados, no relevo nem no Shapefile
+  const grados = 'GEOGCRS["g",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],CS[ellipsoidal,2],AXIS["lat",north],AXIS["lon",east],ANGLEUNIT["grad",0.01570796326794897]]';
+  A.throws(() => O.dePRJ(grados), /não reconhece a referência/); A.equal(O.dePRJ(grados.replace('"grad",0.01570796326794897', '"degree",0.0174532925199433')), "");
   // centrada no polo
   const polo = O.projeta("+proj=laea +lat_0=90 +lon_0=-150 +x_0=0 +y_0=0 +ellps=WGS84"); perto(polo.volta(polo.ida([-149, 71])), [-149, 71]);
 });

@@ -355,6 +355,7 @@
   // Projeções conferidas em 7.800 sistemas da base EPSG/ESRI (diferença até 2 m). Nas demais o leitor de
   // Shapefile pode deslocar o mapa em quilômetros sem avisar.
   const PROJECAO_LIDA = /^(?:transverse_mercator|gauss_kruger|lambert_conformal_conic(?:_[12]sp(?:_belgium)?)?|albers(?:_conic_equal_area)?|lambert_azimuthal_equal_area|(?:oblique|double|polar)_stereographic|stereographic_south_pole|hotine_oblique_mercator(?:_azimuth_(?:center|natural_origin))?|polyconic|cassini(?:_soldner)?|mercator(?:_1sp|_auxiliary_sphere)?|krovak)$/i;
+  const PROJECAO_NAO_LIDA = "A página não lê a projeção deste Shapefile. No QGIS, exporte de novo em EPSG:4326 e envie outra vez. A base carregada foi mantida.";
   // Inspect only projection sidecars before the Shapefile reader chooses a
   // built-in datum shift. Historical local datums can have several regional
   // operations; a CRS name alone does not identify the operation used by a SIG.
@@ -362,7 +363,7 @@
     if(typeof prj!=="string"||!prj.trim())throw Error("Shapefile sem referência de coordenadas. Inclua o arquivo .prj ou importe GeoJSON convertido para WGS84 no SIG do município.");
     const projecao=/\bPROJECTION\s*\[\s*["']([^"']+)["']/i.exec(prj)?.[1];
     if(projecao&&!PROJECAO_LIDA.test(projecao))
-      throw Error("A página não lê a projeção deste Shapefile. No QGIS, exporte de novo em EPSG:4326 e envie outra vez. A base carregada foi mantida.");
+      throw Error(PROJECAO_NAO_LIDA);
     const tokens=prj.replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'/g,s=>" ".repeat(s.length)),
       position=tokens.search(/\b(?:DATUM|ENSEMBLE)\s*\[/i),
       wkt=position<0?null:prj.slice(position).match(/(?:DATUM|ENSEMBLE)\s*\[\s*["']([^"']+)["']/i),
@@ -526,8 +527,9 @@
   // Devolve o texto como veio se já é o antigo, ou se traz algo que não tem par no antigo (quem lê explica a recusa).
   const METODO_WKT = {"transverse mercator":"Transverse_Mercator","lambert conic conformal (2sp)":"Lambert_Conformal_Conic_2SP","lambert conic conformal (1sp)":"Lambert_Conformal_Conic_1SP","lambert conic conformal (2sp belgium)":"Lambert_Conformal_Conic_2SP_Belgium","albers equal area":"Albers_Conic_Equal_Area","lambert azimuthal equal area":"Lambert_Azimuthal_Equal_Area","oblique stereographic":"Oblique_Stereographic","american polyconic":"Polyconic","hotine oblique mercator (variant b)":"Hotine_Oblique_Mercator_Azimuth_Center","popular visualisation pseudo mercator":"Mercator_Auxiliary_Sphere","krovak (north orientated)":"Krovak","polar stereographic (variant a)":"Polar_Stereographic","polar stereographic (variant b)":"Polar_Stereographic","mercator (variant a)":"Mercator_1SP","mercator (variant b)":"Mercator_2SP"},
     PARAMETRO_WKT = [[/^latitude of (?:natural|false) origin$/,"latitude_of_origin"],[/^longitude of (?:natural|false) origin$/,"central_meridian"],[/^latitude of standard parallel$/,"latitude_of_origin"],[/^latitude of projection centre$/,"latitude_of_center"],[/^longitude of (?:projection centre|origin)$/,"longitude_of_center"],[/^latitude of 1st standard parallel$/,"standard_parallel_1"],[/^latitude of 2nd standard parallel$/,"standard_parallel_2"],[/^scale factor/,"scale_factor"],[/^(?:false easting|easting at)/,"false_easting"],[/^(?:false northing|northing at)/,"false_northing"],[/^(?:azimuth of initial line|azimuth at projection centre|co-latitude of cone axis)$/,"azimuth"],[/^angle from rectified/,"rectified_grid_angle"],[/^latitude of pseudo standard parallel$/,"pseudo_standard_parallel_1"]];
+  const WKT2 = /^\s*(?:PROJ|GEOG|GEOD|COMPOUND|BOUND)(?:ETIC|RAPHIC|ECTED)?CRS\s*\[/i;
   function wkt1(texto) {
-    if (!/^\s*(?:PROJ|GEOG|GEOD|COMPOUND|BOUND)(?:ETIC|RAPHIC|ECTED)?CRS\s*\[/i.test(String(texto || ""))) return texto;
+    if (!WKT2.test(String(texto || ""))) return texto;
     let i = 0; const no = () => {
       const m = /^\s*([A-Za-z_]\w*)\s*\[/.exec(texto.slice(i,i+80)); if (!m) return null; i += m[0].length; const r = {n:m[1].toUpperCase(),v:[],f:[]};
       for (;;) {
@@ -540,7 +542,9 @@
     }, acha = (x,...ns) => x?.f.find(y => ns.includes(y.n)), nome = s => '"'+String(s).replace(/"/g,"").replace(/ ensemble$/i,"").replace(/[^\w.+-]+/g,"_").replace(/_$/,"")+'"', junta = (n,...l) => `${n}[${l.filter(x => x != null).join(",")}]`,
       unidade = x => { const u = acha(x,"LENGTHUNIT","UNIT") || x.f.filter(y => y.n === "AXIS").map(y => acha(y,"LENGTHUNIT","UNIT")).find(Boolean); return u ? [u.v[0],+u.v[1]] : ["metre",1]; };
     const geo = (x,troca) => {
-      const d = acha(x,"DATUM","ENSEMBLE","GEODETICDATUM","TRF"), e = acha(d,"ELLIPSOID","SPHEROID"), m = acha(x,"PRIMEM"); if (!e || +(acha(e,"LENGTHUNIT")?.v[1] ?? 1) !== 1) throw Error();
+      const d = acha(x,"DATUM","ENSEMBLE","GEODETICDATUM","TRF"), e = acha(d,"ELLIPSOID","SPHEROID"), m = acha(x,"PRIMEM"), g = x.n.startsWith("BASE") ? null : acha(x,"ANGLEUNIT","UNIT") || x.f.filter(y => y.n === "AXIS").map(y => acha(y,"ANGLEUNIT","UNIT")).find(Boolean);
+      if (g && Math.abs(g.v[1]-Math.PI/180) > 1e-9) throw Error(); // grados e radianos não são graus
+      if (!e || +(acha(e,"LENGTHUNIT")?.v[1] ?? 1) !== 1) throw Error();
       return junta("GEOGCS",nome(x.v[0]),junta("DATUM",nome(d.v[0]),junta("SPHEROID",nome(e.v[0]),e.v[1],e.v[2]),troca && `TOWGS84[${troca}]`),`PRIMEM["${m ? m.v[0] : "Greenwich"}",${m?.v[1] || 0}]`,'UNIT["degree",0.0174532925199433]');
     }, plana = (x,troca) => {
       const base = acha(x,"BASEGEOGCRS","BASEGEODCRS"), c = acha(x,"CONVERSION"), metodo = METODO_WKT[acha(c,"METHOD","PROJECTION").v[0].toLowerCase()], [nu,u] = unidade(x); if (!metodo) throw Error();
@@ -1827,6 +1831,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       if (dbf.has(k)) tabelas.set(k,deDBF(await itemZip(bytes,dbf.get(k),ZIP_MAX),cpg.has(k) ? textoDe(await itemZip(bytes,cpg.get(k),4096)) : ""));
       // Reino Unido, Holanda, Suíça, Tchéquia: o .prj não traz a troca de datum, mas a projeção oficial do país é conhecida
       let zipPRJ = null; const cru = prj.has(k) ? textoDe(await itemZip(bytes,prj.get(k),65536)) : "", texto = wkt1(cru), novo = x => fazZip([[prj.get(k).nome,new TextEncoder().encode(x)]]);
+      if (WKT2.test(texto)) throw Error(PROJECAO_NAO_LIDA);
       if (texto !== cru) zipPRJ = novo(texto);
       if (texto) try { shapeDatum(texto); } catch (_) { try { const d = paraLeitor(texto); if (d) { antiga ||= antigaDe(d); zipPRJ = novo(d+" +no_defs"); } } catch (_) { /* a conferência do leitor explica */ } }
       for (const i of [shp.get(k),zipPRJ ? indiceZip(zipPRJ)[0] : prj.get(k)]) if (i) {
@@ -2658,7 +2663,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Referência que a página não conhece de cor: os vértices vão para o leitor de Shapefile, com as mesmas conferências do .prj.
   async function reprojeta(fs, definicao, lerShape) {
     if (!definicao || /^undefined$/i.test(definicao)) throw Error("A camada não diz a referência das coordenadas. No QGIS, exporte de novo em EPSG:4326 e envie outra vez.");
-    definicao = wkt1(definicao);
+    definicao = wkt1(definicao); if (WKT2.test(definicao)) throw Error(SEM_CONVERSAO);
     if (!/^\s*\+proj/.test(definicao)) try { shapeDatum(definicao); } catch (_) { try { const d = paraLeitor(definicao); if (d) definicao = d+" +no_defs"; } catch (_) { /* recusado abaixo */ } }
     lerShape.avisa?.(definicao);
     const pontos = []; const junta = p => { pontos.push(p); return p; };
