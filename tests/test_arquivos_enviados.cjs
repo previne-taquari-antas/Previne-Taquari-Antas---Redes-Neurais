@@ -754,8 +754,15 @@ test("relevo do ERDAS (.img compactado), do ENVI e do SAGA", async () => {
   await A.rejects(le(["r.dat", bruto("Int16")], ["r.hdr", envi("New Zealand Map Grid, 1, 1, 1, 1, 30, 30, WGS-84")]), /não converte a referência/); await A.rejects(le(["r.dat", bruto("Int16")]), /selecione juntos/);
   // um .dat qualquer ao lado do relevo não atrapalha
   await le(["r.zip", O.fazZip([["r.img", img], ["leia.dat", new Uint8Array(40)]])]); certo("ERDAS com .dat solto", true);
-  const saga = "NAME\t= r\nDATAFORMAT\t= FLOAT\nBYTEORDER_BIG\t= FALSE\nPOSITION_XMIN\t= 406015.0\nPOSITION_YMIN\t= 6771475.0\nCELLCOUNT_X\t= 25\nCELLCOUNT_Y\t= 18\nCELLSIZE\t= 30.0\nZ_FACTOR\t= 1.0\nNODATA_VALUE\t= -9999.0\nTOPTOBOTTOM\t= FALSE\n",
-    prj = 'PROJCS["WGS_1984_UTM_Zone_22S",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",10000000.0],PARAMETER["Central_Meridian",-51.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
+  const prj = 'PROJCS["WGS_1984_UTM_Zone_22S",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",10000000.0],PARAMETER["Central_Meridian",-51.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
+  // referência que a página não lê: recusa, a não ser que venha um .prj junto
+  const graus = (datum) => `Geographic Lat/Lon, 1, 1, -51.9, -29.1, 0.0003, 0.0003, ${datum}units=Degrees`; await A.rejects(le(["r.dat", bruto("Int16")], ["r.hdr", envi(graus("North America 1927, "))]), /não converte a referência/);
+  for (const d of ["WGS-84, ", ""]) { await le(["r.dat", bruto("Int16")], ["r.hdr", envi(graus(d))]); A.ok(Math.abs(g.bbox[0] + 51.9) < 1e-9 && !g.definicao, d); }
+  await le(["r.dat", bruto("Int16")], ["r.hdr", envi("New Zealand Map Grid, 1, 1, 406000, 6772000, 30, 30, WGS-84")], ["r.prj", prj]); certo("ENVI com .prj ao lado", true);
+  // GeoTIFF com nome de .img, .dat ou .envi, solto e em ZIP
+  const tif = new Uint8Array(require("../assets/js/cenario_terreno.js").writeGeoTIFF({ width: 4, height: 4, bbox: [-51.9, -29.2, -51.8, -29.1], values: Float32Array.from({ length: 16 }, (_, i) => i) }));
+  for (const e of ["img", "dat", "envi"]) for (const [n, c] of [["r." + e, tif], ["r.zip", O.fazZip([["r." + e, tif]])]]) { const [s] = await O.arquivosDeRelevo([new File([c], n)], { escreve: () => A.fail("não converte") }); A.deepEqual(new Uint8Array(await s.arrayBuffer()), tif, n + e); }
+  const saga = "NAME\t= r\nDATAFORMAT\t= FLOAT\nBYTEORDER_BIG\t= FALSE\nPOSITION_XMIN\t= 406015.0\nPOSITION_YMIN\t= 6771475.0\nCELLCOUNT_X\t= 25\nCELLCOUNT_Y\t= 18\nCELLSIZE\t= 30.0\nZ_FACTOR\t= 1.0\nNODATA_VALUE\t= -9999.0\nTOPTOBOTTOM\t= FALSE\n";
   await le(["r.sdat", bruto("Float32", true)], ["r.sgrd", saga], ["r.prj", prj]); certo("SAGA", true);
   await A.rejects(le(["r.sdat", bruto("Float32", true).slice(0, 900)], ["r.sgrd", saga], ["r.prj", prj]), /faltam cotas/);
 });
@@ -775,7 +782,11 @@ test("MapInfo nativo (.tab, .map, .dat e .id): camada certa, buraco, partes, ace
   // .tab também é o nome de tabela separada por tabulação
   A.equal((await le(`nome\tlatitude\tlongitude\nEscola\t${y0}\t${x0}\n`, "pontos.tab", "destinations")).data.features.length, 1);
   const poly = "area\n1\n   -5.187000E+01 -2.917000E+01\n   -51.86 -29.17\n   -51.86 -29.16\n   -51.87 -29.16\nEND\n!2\n   -51.868 -29.168\n   -51.862 -29.168\n   -51.862 -29.162\nEND\nEND\n", area = await le(poly, "area.poly");
-  A.equal(area.data.features[0].geometry.coordinates.flat(area.data.features[0].geometry.type === "MultiPolygon" ? 1 : 0).length, 2); await A.rejects(le(poly.slice(0, -5), "area.poly"), /\.poly está incompleto/);
+  A.equal(area.data.features[0].geometry.coordinates.flat(area.data.features[0].geometry.type === "MultiPolygon" ? 1 : 0).length, 2); 
+  // o buraco vai para o contorno que o contém, mesmo com outro contorno no meio
+  const q = (n, x, y, l) => `${n}\n ${x} ${y}\n ${x + l} ${y}\n ${x + l} ${y + l}\n ${x} ${y + l}\nEND\n`, dois = await le("dois\n" + q("1", -51.9, -29.2, 0.02) + q("2", -51.8, -29.2, 0.01) + q("!3", -51.895, -29.195, 0.005) + "END\n", "dois.poly"), partes = dois.data.features.flatMap((f) => (f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates]));
+  A.deepEqual(partes.map((p) => [p[0][0][0], p.length]).sort(), [[-51.8, 1], [-51.9, 2]]);
+  await A.rejects(le(poly.slice(0, -5), "area.poly"), /\.poly está incompleto/);
 });
 
 test("textos dos formatos novos existem nas três línguas", () => {

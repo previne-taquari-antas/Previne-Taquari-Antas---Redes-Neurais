@@ -1584,7 +1584,10 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     let usa = itens; if (usa.some(i => !FORA_DA_COTA.test(base(i.nome)))) usa = usa.filter(i => !FORA_DA_COTA.test(base(i.nome)));
     // .dat e .img servem para muita coisa: sem cabeçalho ao lado e sem a marca do ERDAS, saem se houver outro relevo
-    const solto = new Set(); for (const i of usa) if (/\.(dat|img|envi)$/i.test(i.nome) && !hdrs.has(tronco(i.nome)) && !hdrs.has(base(i.nome).toLowerCase()) && !/^EHFA/.test(String.fromCharCode(...(await (i.comeco || i.le)()).subarray(0,4)))) solto.add(i);
+    const solto = new Set(); for (const i of usa) {
+      if (i.tipo !== "bin" || !/\.(dat|img|envi)$/i.test(i.nome) || hdrs.has(tronco(i.nome)) || hdrs.has(base(i.nome).toLowerCase())) continue;
+      const c = String.fromCharCode(...(await (i.comeco || i.le)()).subarray(0,4)); if (/^(II|MM)/.test(c)) i.tipo = "tif"; else if (c !== "EHFA") solto.add(i); // há GeoTIFF com essas terminações
+    }
     if (solto.size < usa.length) usa = usa.filter(i => !solto.has(i));
     // .txt e .csv ao lado do relevo costumam ser a descrição; e o mesmo quadro em dois formatos entra uma vez só
     const certo = i => i.tipo !== "txt" || /\.(asc|xyz|grd)$/i.test(i.nome), binarios = new Set(usa.filter(i => i.tipo !== "txt").map(i => tronco(i.nome)));
@@ -1597,7 +1600,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const nome = base(i.nome); let f = i.arquivo, q = null, adivinhada = null;
       if (i.tipo === "hgt") { const c = cantoHGT(nome); if (c) q = [c[0],c[1],c[0]+1,c[1]+1]; if (usa.length > 1 && q && !toca(q,caixa)) continue; f = new File([deHGT(await i.le(),nome,caixa,escreve)],nome); }
       else if (i.tipo === "txt" || i.tipo === "bin") {
-        const pronta = i.tipo === "bin" && !(usa.length > 1 && i.comeco && prjs.has(tronco(nome))) ? await daBinaria(i,nome) : null, prj = prjs.get(tronco(nome)) ?? pronta?.prj ?? (prjs.size === 1 ? [...prjs.values()][0] : null), ref = prj == null ? null : dePRJ(prj,true), pes = prj == null ? 1 : unidadeVertical(prj), dita = /\bVERT(?:_CS|CS|CRS)\s*\[/i.test(prj || "");
+        const pronta = i.tipo === "bin" && !(usa.length > 1 && i.comeco && prjs.has(tronco(nome))) ? await daBinaria(i,nome) : null, prj = prjs.get(tronco(nome)) ?? (pronta?.prj || (prjs.size === 1 ? [...prjs.values()][0] : null)), ref = prj == null ? null : dePRJ(prj,true), pes = prj == null ? 1 : unidadeVertical(prj), dita = /\bVERT(?:_CS|CS|CRS)\s*\[/i.test(prj || "");
+        if (prj == null && pronta?.prj === false) throw Error(RELEVO_SEM_PROJECAO);
         // num ZIP com o país inteiro, o cabeçalho já diz se o quadro interessa
         if (usa.length > 1 && i.comeco && ref != null) { const c = cabecaESRI(new TextDecoder().decode(await i.comeco())); if (c && !toca(ref ? envolve(c,projeta(ref).volta) : c,caixa)) continue; }
         const g = pronta || (i.tipo === "bin" ? await daBinaria(i,nome) : gradeDeTexto(await i.le()));
@@ -1679,6 +1683,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     return {nc:+q.CELLCOUNT_X,nl:+q.CELLCOUNT_Y,w:q.POSITION_XMIN-lado/2,s:q.POSITION_YMIN-lado/2,dx:lado,dy:lado,ini:+(q.DATAFILE_OFFSET || 0),pouco:!/^true$/i.test(q.BYTEORDER_BIG || ""),sobe:!/^true$/i.test(q.TOPTOBOTTOM || ""),vazio:[+(q.NODATA_VALUE ?? "").split(";")[0]].filter(() => q.NODATA_VALUE),fator:fator || 1,
       le:{BIT:"",BYTE_UNSIGNED:"Uint8",BYTE:"Int8",SHORTINT_UNSIGNED:"Uint16",SHORTINT:"Int16",INTEGER_UNSIGNED:"Uint32",INTEGER:"Int32",FLOAT:"Float32",DOUBLE:"Float64"}[(q.DATAFORMAT || "").toUpperCase()]};
   }
+  // prj sai null se o arquivo não diz a referência, e false se ele diz uma que a página não lê.
   // Cabeçalho do ENVI (.hdr que começa com ENVI). map info: projeção, coluna e linha de referência (1,1 é o canto do primeiro ponto), leste, norte, passos.
   function cabecaENVI(t) {
     const q = {}; for (const m of t.matchAll(/^[ \t]*([a-z][a-z0-9 _]*?)[ \t]*=[ \t]*(\{[^}]*\}|.*)$/gim)) q[m[1].toLowerCase()] = m[2].replace(/^\{\s*|\s*\}$/g,"").trim();
@@ -1687,9 +1692,10 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (m.length < 7 || giro && +giro.split("=")[1]) throw Error("Este relevo do ENVI não diz onde fica no mapa, ou está girado. Abra no QGIS, exporte em GeoTIFF e envie o arquivo novo.");
     const [cx,cy,e,n,dx,dy] = m.slice(1,7).map(Number), un = m.find(y => /^units\s*=/i.test(y))?.split("=")[1].trim() || "", datum = {"WGS-84":["WGS_1984","WGS_1984",6378137,298.257223563],"North America 1983":["North_American_1983","GRS_1980",6378137,298.257222101]}[m.find(y => /^(WGS-84|North America 1983)$/i.test(y)) || ""];
     x.prj = q["coordinate system string"] || null;
-    if (!x.prj && /^geographic/i.test(m[0])) x.prj = datum ? wktDe(datum) : null;
-    else if (!x.prj && /^utm$/i.test(m[0])) { if (!datum || !(+m[7] >= 1 && +m[7] <= 60)) throw Error(RELEVO_SEM_PROJECAO); x.prj = wktDe(datum,["Transverse_Mercator",{Latitude_Of_Origin:0,Central_Meridian:6*m[7]-183,Scale_Factor:.9996,False_Easting:5e5,False_Northing:/^s/i.test(m[8] || "") ? 1e7 : 0}],/survey/i.test(un) ? 1200/3937 : /f(ee|oo)t/i.test(un) ? .3048 : 1); }
-    else if (!x.prj && !/^arbitrary/i.test(m[0])) throw Error(RELEVO_SEM_PROJECAO);
+    const metro = /survey/i.test(un) ? 1200/3937 : /f(ee|oo)t/i.test(un) ? .3048 : 1;
+    if (x.prj || /^arbitrary/i.test(m[0])) ;
+    else if (/^geographic/i.test(m[0])) x.prj = datum ? wktDe(datum) : m[7] && !/=/.test(m[7]) ? false : null;
+    else x.prj = /^utm$/i.test(m[0]) && datum && +m[7] >= 1 && +m[7] <= 60 && wktDe(datum,["Transverse_Mercator",{Latitude_Of_Origin:0,Central_Meridian:6*m[7]-183,Scale_Factor:.9996,False_Easting:5e5,False_Northing:/^s/i.test(m[8] || "") ? 1e7 : 0}],metro);
     return {...x,nc,nl,w:e-(cx-1)*dx,s:n+(cy-1)*dy-nl*dy,dx,dy,ini:+(q["header offset"] || 0),pouco:q["byte order"] !== "1",vazio:"data ignore value" in q ? [+q["data ignore value"]] : [],
       le:{1:"Uint8",2:"Int16",3:"Int32",4:"Float32",5:"Float64",12:"Uint16",13:"Uint32"}[q["data type"]]};
   }
@@ -1738,10 +1744,10 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       let o = x.dado; const tipo = u2(o), numero = i4(o+2); o = texto(o+6).fim; const nome = texto(o); o = nome.fim; const zona = i4(o), n = u4(o+4), P = Array.from({length:Math.min(n,15)},(_,k) => f8(o+12+8*k)); o += 12+8*n;
       const el = texto(o+8), a = f8(el.fim), r = f8(el.fim+8), dat = filhos(x).find(y => y.tipo === "Eprj_Datum"), nd = dat ? texto(dat.dado).t : el.t, datum = [{"WGS84":"WGS_1984","WGS1984":"WGS_1984","NAD83":"North_American_1983","NAD27":"North_American_1927"}[nd.replace(/[\s_]/g,"").toUpperCase()] || nd.trim().replace(/\W+/g,"_"),el.t.replace(/\W+/g,"_"),a,a === r ? 0 : a/(a-r)],
         g = k => (P[k] || 0)*180/Math.PI, metro = /survey/i.test(unidade) || /^feet$/i.test(unidade) && /^North_American/.test(datum[0]) ? 1200/3937 : /f(ee|oo)t/i.test(unidade) ? .3048 : 1, falso = {False_Easting:P[6] || 0,False_Northing:P[7] || 0};
-      if (tipo !== 0) throw Error(RELEVO_SEM_PROJECAO); if (numero === 0) return wktDe(datum);
+      if (tipo !== 0) return false; if (numero === 0) return wktDe(datum);
       const proj = {1:["Transverse_Mercator",{Latitude_Of_Origin:0,Central_Meridian:6*zona-183,Scale_Factor:.9996,False_Easting:5e5,False_Northing:P[3] < 0 ? 1e7 : 0}],3:["Albers",{...falso,Central_Meridian:g(4),Standard_Parallel_1:g(2),Standard_Parallel_2:g(3),Latitude_Of_Origin:g(5)}],
         4:["Lambert_Conformal_Conic",{...falso,Central_Meridian:g(4),Standard_Parallel_1:g(2),Standard_Parallel_2:g(3),Latitude_Of_Origin:g(5)}],9:["Transverse_Mercator",{...falso,Central_Meridian:g(4),Scale_Factor:P[2],Latitude_Of_Origin:g(5)}],11:["Lambert_Azimuthal_Equal_Area",{...falso,Central_Meridian:g(4),Latitude_Of_Origin:g(5)}]}[numero];
-      if (!proj || numero === 1 && !(zona >= 1 && zona <= 60)) throw Error(RELEVO_SEM_PROJECAO); return wktDe(datum,proj,metro);
+      if (!proj || numero === 1 && !(zona >= 1 && zona <= 60)) return false; return wktDe(datum,proj,metro);
     }
   }
   // Surfer binário: versão 6 (DSBB) e versão 7 em diante (DSRB). As linhas vêm do sul para o norte.
@@ -2594,16 +2600,18 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const parte = l[i++]; if (!parte) continue; if (/^END$/i.test(parte)) { acabou = true; break; } const r = [];
       for (;;) { if (i >= l.length) throw RUIM(); const x = l[i++]; if (/^END$/i.test(x)) break; if (!x) continue; const p = x.split(/\s+/).map(Number); if (p.length < 2 || !p.every(Number.isFinite)) throw RUIM(); r.push(p.slice(0,2)); }
       if (r.length < 3) throw RUIM(); if (!igual(r[0],r.at(-1))) r.push(r[0]);
-      if (parte[0] !== "!") areas.push([r]); else if (areas.length) areas.at(-1).push(r); else throw RUIM();
+      // o buraco fica no menor contorno já lido que o contém; entre um e outro pode haver contornos separados
+      if (parte[0] !== "!") areas.push([r]); else if (areas.length) (areas.filter(a => anelDentro(r,a[0])).sort((a,b) => areaAnel(a[0])-areaAnel(b[0]))[0] || areas.at(-1)).push(r); else throw RUIM();
     }
     if (!acabou || !areas.length) throw RUIM();
     return {type:"FeatureCollection",features:[{type:"Feature",properties:{name:nome},geometry:{type:"MultiPolygon",coordinates:areas}}]};
   }
+  const areaAnel = r => Math.abs(r.reduce((s,p,i) => { const q = r[(i+1)%r.length]; return s+(q[0]-r[0][0])*(p[1]-r[0][1])-(p[0]-r[0][0])*(q[1]-r[0][1]); },0)),
+    ladoAnel = (r,[x,y]) => { let d = false; for (let i=0,k=r.length-1;i<r.length;k=i++) { const [a,b] = r[i], [c,e] = r[k]; if (Math.abs((c-a)*(y-b)-(e-b)*(x-a)) <= 1e-12*(Math.abs(c-a)+Math.abs(e-b)) && x >= Math.min(a,c) && x <= Math.max(a,c) && y >= Math.min(b,e) && y <= Math.max(b,e)) return null; if (b > y !== e > y && x < (c-a)*(y-b)/(e-b)+a) d = !d; } return d; },
+    anelDentro = (r,f) => { for (const p of r) { const x = ladoAnel(f,p); if (x !== null) return x; } return false; }; // vértice em cima da divisa não decide
   // Anéis soltos, sem dizer qual é contorno e qual é buraco: vale quantos outros anéis contêm cada um.
   function aneisEmAreas(aneis) {
-    const area = r => Math.abs(r.reduce((s,p,i) => { const q = r[(i+1)%r.length]; return s+(q[0]-r[0][0])*(p[1]-r[0][1])-(p[0]-r[0][0])*(q[1]-r[0][1]); },0)),
-      lado = (r,[x,y]) => { let d = false; for (let i=0,k=r.length-1;i<r.length;k=i++) { const [a,b] = r[i], [c,e] = r[k]; if (Math.abs((c-a)*(y-b)-(e-b)*(x-a)) <= 1e-12*(Math.abs(c-a)+Math.abs(e-b)) && x >= Math.min(a,c) && x <= Math.max(a,c) && y >= Math.min(b,e) && y <= Math.max(b,e)) return null; if (b > y !== e > y && x < (c-a)*(y-b)/(e-b)+a) d = !d; } return d; },
-      dentro = (r,f) => { for (const p of r) { const x = lado(f,p); if (x !== null) return x; } return false; }; // vértice em cima da divisa não decide
+    const area = areaAnel, dentro = anelDentro;
     const bons = aneis.filter(r => r.length > 2).map(r => { const u = r.at(-1); return {r:igual(r[0],u) ? r : [...r,r[0]],a:area(r)}; }).map(x => ({...x,c:x.r.reduce((s,p) => [Math.min(s[0],p[0]),Math.min(s[1],p[1]),Math.max(s[2],p[0]),Math.max(s[3],p[1])],[Infinity,Infinity,-Infinity,-Infinity])})).sort((x,y) => y.a-x.a), saida = [];
     // quem contém um anel também passa pelo quadradinho do canto dele: só esses são comparados
     const [w,s,e,n] = bons.reduce((m,{c}) => [Math.min(m[0],c[0]),Math.min(m[1],c[1]),Math.max(m[2],c[2]),Math.max(m[3],c[3])],[Infinity,Infinity,-Infinity,-Infinity]), N = bons.length > 200 ? 64 : 1, casa = (v,a,z) => z > a ? Math.min(N-1,Math.floor((v-a)/(z-a)*N)) : 0, quadros = Array.from({length:N*N},() => []);
