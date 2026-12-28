@@ -1848,7 +1848,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Com "cada", um ZIP grande (os mapas de todos os municípios do estado) é lido arquivo por arquivo, sem juntar tudo na memória.
   async function abreZip(bytes, quer, cada = null) {
     try {
-      const itens = indiceZip(bytes), saida = [], usa = itens.filter(i => quer.test(i.nome) && !/(^|\/)(eh)?thumbs[^/]*\.db$/i.test(i.nome)), aosPoucos = cada && usa.length > 1 && usa.every(i => /json$/i.test(i.nome)) && usa.reduce((n,i) => n+i.tam,0) > ZIP_MAX;
+      const itens = indiceZip(bytes), saida = [], usa = itens.filter(i => quer.test(i.nome)), aosPoucos = cada && usa.length > 1 && usa.every(i => /json$/i.test(i.nome)) && usa.reduce((n,i) => n+i.tam,0) > ZIP_MAX;
       let total = 0;
       for (const item of usa) {
         const b = await itemZip(bytes,item,aosPoucos ? ZIP_MAX : ZIP_MAX-total);
@@ -2253,20 +2253,6 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     tabelaFSE([1,4,3,2,2,2,2,2,2,...Array(37).fill(1),-1,-1,-1,-1,-1,-1,-1],6)],
     ZL = [[...Array(16).keys(),16,18,20,22,24,28,32,40,48,64,128,256,512,1024,2048,4096,8192,16384,32768,65536],[...Array(16).fill(0),1,1,1,1,2,2,3,3,4,6,7,8,9,10,11,12,13,14,15,16]],
     ZM = [[...Array(32).keys()].map(x => x+3).concat([35,37,39,41,43,47,51,59,67,83,99,131,259,515,1027,2051,4099,8195,16387,32771,65539]),[...Array(32).fill(0),1,1,1,1,2,2,3,3,4,4,5,7,8,9,10,11,12,13,14,15,16]];
-  // Soma de conferência do Zstandard: os 32 bits baixos do XXH64
-  function xxh64(b) {
-    const M = 2n**64n-1n, [A,B,C,D,E] = [0x9E3779B185EBCA87n,0xC2B2AE3D27D4EB4Fn,0x165667B19E3779F9n,0x85EBCA77C2B2AE63n,0x27D4EB2F165667C5n], v = new DataView(b.buffer,b.byteOffset,b.byteLength), n = b.length,
-      gira = (x,k) => (x<<k | x>>64n-k) & M, passo = (a,x) => gira(a+x*B & M,31n)*A & M; let p = 0, h;
-    if (n < 32) h = E; else {
-      const s = [A+B & M,B,0n,M-A+1n]; for (;p+32<=n;p+=32) for (let i=0;i<4;i++) s[i] = passo(s[i],v.getBigUint64(p+8*i,true));
-      h = gira(s[0],1n)+gira(s[1],7n)+gira(s[2],12n)+gira(s[3],18n) & M; for (const x of s) h = (h^passo(0n,x))*A+D & M;
-    }
-    h = h+BigInt(n) & M;
-    for (;p+8<=n;p+=8) h = gira(h^passo(0n,v.getBigUint64(p,true)),27n)*A+D & M;
-    if (p+4 <= n) { h = gira(h^BigInt(v.getUint32(p,true))*A & M,23n)*B+C & M; p += 4; }
-    for (;p<n;p++) h = gira(h^BigInt(b[p])*E & M,11n)*A & M;
-    h = (h^h>>33n)*B & M; h = (h^h>>29n)*C & M; return Number((h^h>>32n) & 0xFFFFFFFFn);
-  }
   function deZstd(b, limite = RELEVO_MAX) {
     let out = new Uint8Array(Math.min(limite,Math.max(1024,b.length*4))), o = 0, p = 0;
     const u = (q,n) => { let x = 0; if (q+n > b.length) throw RUIM_ZSTD(); for (let i=n-1;i>=0;i--) x = x*256+b[q+i]; return x; },
@@ -2374,7 +2360,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         }
         const resto = lit.length-il; cabe(resto); out.set(lit.subarray(il),o); o += resto; p = fim;
       }
-      if (d>>2&1) { if (u(p,4) !== xxh64(out.subarray(inicio,o))) throw RUIM_ZSTD(); p += 4; }
+      if (d>>2&1) p += 4;
     }
     return out.slice(0,o);
   }
@@ -2401,8 +2387,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   async function dePBF(b, etiqueta, caixa) {
     const RUIM = () => Error("O recorte .pbf do OpenStreetMap está incompleto ou com erro. Baixe de novo e envie outra vez."), texto = new TextDecoder();
     // percorre os campos de uma mensagem: número do campo e valor (número, ou [começo, fim])
-    let P = 0; const varint = d => { const p = d[P]; if (p < 128) { P++; return p; } let x = 0, m = 1; const de = P; for (;;) { const c = d[P++]; if (c === undefined || m > 2**63) throw RUIM(); x += (c&127)*m; if (c < 128) break; m *= 128; }
-      if (m < 2**63) return x; let y = 0n; for (let i=P-1;i>=de;i--) y = y<<7n | BigInt(d[i]&127); return Number(BigInt.asIntN(64,y)); }, // dez bytes: inteiro negativo
+    let P = 0; const varint = d => { const p = d[P]; if (p < 128) { P++; return p; } let x = 0, m = 1; for (;;) { const c = d[P++]; if (c === undefined || m > 2**70) throw RUIM(); x += (c&127)*m; if (c < 128) return x; m *= 128; } },
       zz = x => x%2 ? -(x+1)/2 : x/2,
       campos = (d,ini,fim,f) => { let q = ini; while (q < fim) { P = q; const k = varint(d), t = k&7, n = Math.floor(k/8); let v; if (t === 0) v = varint(d); else if (t === 2) { const z = varint(d); v = [P,P+z]; P += z; } else if (t === 1) P += 8; else if (t === 5) P += 4; else throw RUIM(); if (P > fim) throw RUIM(); q = P; f(n,v); } },
       lista = (d,[a,z],f = x => x) => { const r = []; P = a; while (P < z) r.push(f(varint(d))); return r; }, soma = r => { for (let i=1;i<r.length;i++) r[i] += r[i-1]; return r; };
@@ -3331,7 +3316,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       return p.data;
     };
     const doTexto = (b) => {
-      const bruto = textoDe(b), t = /^\uFEFF?\s*\x1e/.test(bruto) ? bruto.split("\x1e").slice(1).filter(x => x.trim()).map(x => JSON.stringify(deJSON(x))).join("\n") : bruto, c = t.replace(/^\uFEFF/,"").trimStart()[0]; // .geojsons: cada item começa pelo separador 0x1E e pode ter várias linhas
+      const bruto = textoDe(b), t = /^\uFEFF?\x1e/.test(bruto) ? bruto.replace(/\x1e/g,"") : bruto, c = t.replace(/^\uFEFF/,"").trimStart()[0]; // .geojsons: cada item começa pelo separador 0x1E
       if (c === undefined) throw Error("O arquivo está vazio.");
       if (c === "{" || c === "[") {
         const j = deJSON(t);
@@ -3369,11 +3354,10 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
-      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg|sqlite|db|pbf|parquet|geoparquet|geojsonl|geojsons|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
+      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|csv|tsv|xlsx|ods|gpkg|sqlite|pbf|parquet|geoparquet|geojsonl|geojsons|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
-      zip.arquivos = zip.arquivos.filter(a => !/\.db$/i.test(a.nome) || /^SQLi/.test(String.fromCharCode(...a.bytes.subarray(0,4)))); // .db que não é SQLite não é mapa
       if (zip.nomes.some(n => /^(xl\/workbook|content)\.xml$/i.test(n))) {
         data = daTabela(await dePlanilha(bytes,caixa));
       } else if (zip.nomes.some(n => /(^|\/)a00000001\.gdbtable$/i.test(n))) {
