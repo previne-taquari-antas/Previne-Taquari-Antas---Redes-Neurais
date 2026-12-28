@@ -810,6 +810,17 @@ test("recorte .osm.pbf, GeoParquet, SpatiaLite, .geojsons e Zstandard: o mesmo d
   await A.rejects(le(arq["ruas.osm.pbf"], "r.osm.pbf", "destinations"), /serve para as ruas e as edificações/);
   await A.rejects(le(arq["m.mbtiles"], "m.mbtiles", "roads"), /mosaico de mapa/);
   const lista = verdade.map((f) => "\x1e" + JSON.stringify(f) + "\n").join(""); A.equal((await le(lista, "a.geojsons", "buildings")).data.features.length, 39);
+  const linhas = verdade.map((f) => "\x1e" + JSON.stringify(f, null, 2) + "\n").join(""); A.equal((await le(linhas, "a.geojsons", "buildings")).data.features.length, 39); await A.rejects(le(linhas.slice(0, -30), "a.geojsons", "buildings"), /incompleto/);
+  A.equal((await le(O.fazZip([["a.db", arq["utm.sqlite"]], ["Thumbs.db", new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3, 4])]]), "a.zip", "buildings")).data.features.length, 39);
+  // soma de conferência do Zstandard: bloco cru de "Taquari", com a soma certa, trocada e faltando
+  const z7 = [0x28, 0xb5, 0x2f, 0xfd, 0x24, 7, 57, 0, 0, ...Buffer.from("Taquari")], soma = [130, 43, 136, 5]; A.equal(Buffer.from(O.deZstd(new Uint8Array([...z7, ...soma]))).toString(), "Taquari");
+  for (const ruim of [[...z7, ...soma.map((x) => x ^ 1)], z7, z7.map((x, i) => (i === 10 ? x ^ 1 : x)).concat(soma)]) A.throws(() => O.deZstd(new Uint8Array(ruim)), /incompleto/);
+  // recorte .pbf com a origem das coordenadas deslocada para um número negativo
+  const vi = (x) => { x = BigInt.asUintN(64, BigInt(x)); const r = []; do { r.push(Number(x & 127n) | (x > 127n ? 128 : 0)); x >>= 7n; } while (x); return r; }, zz = (x) => vi(x < 0 ? -2 * x - 1 : 2 * x), num = (k, x) => [...vi(k * 8), ...vi(x)], msg = (k, d) => [...vi(k * 8 + 2), ...vi(d.length), ...d], dif = (l) => l.flatMap((x, i) => zz(i ? x - l[i - 1] : x));
+  const bloco = (tipo, d) => { const corpo = msg(1, d), cab = [...msg(1, [...Buffer.from(tipo)]), ...num(3, corpo.length)]; return [0, 0, 0, cab.length, ...cab, ...corpo]; };
+  const recorte = (la0, lo0) => { const P = [[-29.46, -51.96], [-29.461, -51.961]], nos = [...msg(1, dif([1, 2])), ...msg(8, dif(P.map((p) => Math.round((p[0] * 1e9 - la0) / 100)))), ...msg(9, dif(P.map((p) => Math.round((p[1] * 1e9 - lo0) / 100))))], via = [...num(1, 9), ...msg(2, [1]), ...msg(3, [2]), ...msg(8, dif([1, 2]))];
+    return new Uint8Array([...bloco("OSMHeader", []), ...bloco("OSMData", [...msg(1, ["", "highway", "residential"].flatMap((s) => msg(1, [...Buffer.from(s)]))), ...msg(2, [...msg(2, nos), ...msg(3, via)]), ...num(19, la0), ...num(20, lo0)])]); };
+  for (const o of [[0, 0], [-30000000000, -51000000123 + 23]]) A.deepEqual((await le(recorte(...o), "r.osm.pbf", "roads")).data.features[0].geometry.coordinates, [[-51.96, -29.46], [-51.961, -29.461]]);
   // GeoTIFF em Zstandard: o mesmo bloco que a biblioteca entrega ao descompactador
   const t = arq["zstd.tif"], v = new DataView(t.buffer, t.byteOffset), ifd = v.getUint32(4, true), campo = {}; for (let i = 0; i < v.getUint16(ifd, true); i++) { const p = ifd + 2 + 12 * i; campo[v.getUint16(p, true)] = [v.getUint32(p + 4, true), v.getUint16(p + 2, true) === 3 ? v.getUint16(p + 8, true) : v.getUint32(p + 8, true), v.getUint16(p + 2, true)]; }
   A.equal(campo[259][1], 50000); const um = campo[273][0] === 1, lista32 = (c) => um ? [campo[c][1]] : Array.from({ length: campo[c][0] }, (_, i) => campo[c][2] === 3 ? v.getUint16(campo[c][1] + 2 * i, true) : v.getUint32(campo[c][1] + 4 * i, true));
