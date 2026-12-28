@@ -813,6 +813,11 @@ test("planilha antiga do Excel, tabela .dbf sozinha, .bz2, .tar e prédios em Ci
   // tabela sozinha
   const t = (await abre(arq["pontos.dbf"], "pontos.dbf")).data.features; A.equal(t.length, 4); A.equal(t[0].properties.nome, "Escola São José"); A.deepEqual(t[0].geometry.coordinates, [-51.8702, -29.1701]);
   await A.rejects(le(arq["pontos.dbf"], "p.dbf", "roads", caixa), /Shapefile é formado por vários arquivos/);
+  { // cortada: recusa; encerrada com menos linhas do que o cabeçalho diz (portal que exporta uma parte): aceita
+    const d = arq["pontos.dbf"], tam = new DataView(d.buffer, d.byteOffset).getUint16(10, true), ini = new DataView(d.buffer, d.byteOffset).getUint16(8, true);
+    for (const n of [tam, tam + 1, 5]) await A.rejects(abre(d.slice(0, d.length - n), "pontos.dbf"), /incompleto/, "corte " + n);
+    A.equal((await abre(new Uint8Array([...d.slice(0, ini + 3 * tam), 0x1a]), "pontos.dbf")).data.features.length, 3);
+  }
   // compactados do Linux
   for (const [n, b] of [["casas.tar.bz2", arq["casas.tar.bz2"]], ["casas.geojson.bz2", arq["dois.bz2"]]]) {
     A.equal((await abre(b, n, "buildings")).data.features.length, 300, n);
@@ -836,6 +841,7 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
     "https://www.openstreetmap.org/?mlat=-29.1701&mlon=-51.8703#map=12/-29/-51", "https://www.openstreetmap.org/#map=15/-29.1701/-51.8703", "https://waze.com/ul?ll=-29.1701%2C-51.8703&navigate=yes", "https://www.bing.com/maps?cp=-29.1701~-51.8703&lvl=15", "geo:-29.1701,-51.8703?z=15"]) {
     const p = O.pontoEscrito(s); A.ok(p, s); perto(p, [lo, la], 2);
   }
+  for (const [s, p] of [["https://www.google.com/maps/place/X/@-29.20,-51.90,13z/data=!3d-29!4d-51.8703", [-51.8703, -29]], ["https://www.openstreetmap.org/#map=15/0/-51.8703", [-51.8703, 0]], ["https://www.google.com/maps/@-29,-51,13z", [-51, -29]]]) A.deepEqual(O.pontoEscrito(s), p, s);
   for (const s of ["", "Muçum", "Rua 7 de Setembro, 1234", "90010 150", "Avenida 9, 25", "Km 12.5 BR-386", "12.5 E 5th St", "Setor O, 12", "95.2, 200.3", "https://maps.app.goo.gl/abc123"]) A.equal(O.pontoEscrito(s), null, s);
   A.ok(O.LINK_CURTO.test("https://maps.app.goo.gl/abc123"));
   const arq = amostras(), tar = (nome, b, marca = true) => {
@@ -844,6 +850,10 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
   };
   const gz = (b) => new Uint8Array(require("node:zlib").gzipSync(b)), pacote = tar("output_SRTMGL1.tif", arq["zstd.tif"]);
   for (const [n, b] of [["dem.tar.gz", gz(pacote)], ["dem.tar", pacote], ["v7.tar", tar("dem.tif", arq["zstd.tif"], false)], ["dem.tif.gz", gz(arq["zstd.tif"])]]) { const [f, ...mais] = await O.arquivosDeRelevo([new File([b], n)], { escreve: () => A.fail() }); A.deepEqual(new Uint8Array(await f.arrayBuffer()), arq["zstd.tif"], n); A.equal(mais.length, 0); }
+  { // tamanho negativo no cabeçalho não pode prender a página
+    const ruim = pacote.slice(); ruim.set(Buffer.from("-1000\0      ".slice(0, 12), "latin1"), 124); ruim.fill(32, 148, 156); let s = 0; for (let i = 0; i < 512; i++) s += ruim[i]; ruim.set(Buffer.from(s.toString(8).padStart(6, "0") + "\0 ", "latin1"), 148);
+    await A.rejects(O.arquivosDeRelevo([new File([ruim], "dem.tar")], { escreve: () => A.fail() }), /incompleto/);
+  }
   await A.rejects(O.arquivosDeRelevo([new File([arq["casas.tar.bz2"]], "casas.tar.bz2")], { escreve: () => A.fail() }), /não tem um relevo/);
 });
 

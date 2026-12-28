@@ -1851,7 +1851,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Com "cada", um ZIP grande (os mapas de todos os municípios do estado) é lido arquivo por arquivo, sem juntar tudo na memória.
   async function abreZip(bytes, quer, cada = null) {
     try {
-      const itens = indiceZip(bytes), saida = [], usa = itens.filter(i => quer.test(i.nome) && !/(^|\/)(eh)?thumbs[^/]*\.db$/i.test(i.nome)), aosPoucos = cada && usa.length > 1 && usa.every(i => /json$/i.test(i.nome)) && usa.reduce((n,i) => n+i.tam,0) > ZIP_MAX;
+      // o .dbf de um Shapefile ou de um MapInfo é lido depois, só com o que cai na área marcada
+      const itens = indiceZip(bytes), saida = [], acompanha = itens.some(i => /\.(shp|tab)$/i.test(i.nome)), usa = itens.filter(i => quer.test(i.nome) && !/(^|\/)(eh)?thumbs[^/]*\.db$/i.test(i.nome) && !(acompanha && /\.dbf$/i.test(i.nome))), aosPoucos = cada && usa.length > 1 && usa.every(i => /json$/i.test(i.nome)) && usa.reduce((n,i) => n+i.tam,0) > ZIP_MAX;
       let total = 0;
       for (const item of usa) {
         const b = await itemZip(bytes,item,aosPoucos ? ZIP_MAX : ZIP_MAX-total);
@@ -2105,7 +2106,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   // Tabela .dbf sozinha, com as coordenadas em colunas (IBGE, DATASUS)
   function deTabelaDBF(b, caixa) {
-    const linha = deDBF(b,""), linhas = []; let nomes = null;
+    const linha = deDBF(b,""), linhas = [], v = new DataView(b.buffer,b.byteOffset), fim = v.getUint16(8,true)+linha.total*v.getUint16(10,true); let nomes = null;
+    // faltam linhas: só vale se o arquivo foi mesmo encerrado ali (0x1A), porque há portal que escreve o total da cidade ao exportar uma parte
+    if (v.getUint32(4,true) > linha.total && !(b.length === fim+1 && b[fim] === 0x1a)) throw Error(DANIFICADO);
     for (let i=0;i<linha.total;i++) { const p = linha(i); if (p) { nomes ||= Object.keys(p); linhas.push(nomes.map(k => p[k] == null ? "" : String(p[k]))); } }
     return nomes && (temCoordenada(nomes.map(coluna)) || temGMS(nomes)) ? deLinhas(nomes,linhas,caixa) : null;
   }
@@ -2172,7 +2175,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   function deTar(b) {
     const arquivos = [], letras = (o,n) => textoDe(b.subarray(o,o+n)).replace(/\0[\s\S]*$/,""); let longo = null;
     for (let o=0;o+512 <= b.length && b[o];) {
-      const tam = parseInt(letras(o+124,12).trim() || "0",8), tipo = String.fromCharCode(b[o+156] || 48), ini = o+512; if (!Number.isFinite(tam) || ini+tam > b.length) throw Error(DANIFICADO);
+      const tam = parseInt(letras(o+124,12).trim() || "0",8), tipo = String.fromCharCode(b[o+156] || 48), ini = o+512; if (!(tam >= 0) || ini+tam > b.length) throw Error(DANIFICADO);
       const corpo = b.subarray(ini,ini+tam), pasta = letras(o+345,155), nome = longo || (pasta && b[o+263] === 48 ? pasta+"/" : "")+letras(o,100);
       if (tipo === "L") longo = textoDe(corpo).replace(/\0[\s\S]*$/,"");
       else if (tipo === "x") longo = /^\d+ path=(.*)$/m.exec(textoDe(corpo))?.[1] || null;
@@ -4184,8 +4187,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       let u = t; try { u = decodeURIComponent(t.replace(/\+/g," ")); } catch (_) { /* endereço cortado no meio de um código */ }
       const sep = "\\s*[,~]\\s*";
       // no Google, 3d e 4d são o lugar escolhido, e @ é o meio da tela
-      for (const r of [new RegExp("!3d"+D+"!4d"+D),new RegExp("[?&](?:q|query|ll|sll|cp|center|destination|daddr|mlat)=(?:loc:|point:)?"+N+"(?:"+sep+"|&mlon=)"+N),new RegExp("^geo:"+N+","+N,"i"),
-        new RegExp("/(?:place|search|dir)/(?:[^@]*/)?"+D+sep+D),new RegExp("@"+D+","+D),new RegExp("#(?:.*&)?map=\\d+(?:\\.\\d+)?/"+D+"/"+D)]) { const m = r.exec(u), p = m && certo(+m[1],+m[2]); if (p) return p; }
+      for (const r of [new RegExp("!3d"+N+"!4d"+N),new RegExp("[?&](?:q|query|ll|sll|cp|center|destination|daddr|mlat)=(?:loc:|point:)?"+N+"(?:"+sep+"|&mlon=)"+N),new RegExp("^geo:"+N+","+N,"i"),
+        new RegExp("/(?:place|search|dir)/(?:[^@]*/)?"+D+sep+D),new RegExp("@"+N+","+N+"(?![\\d.])"),new RegExp("#(?:.*&)?map=\\d+(?:\\.\\d+)?/"+N+"/"+N)]) { const m = r.exec(u), p = m && certo(+m[1],+m[2]); if (p) return p; }
       const gms = /\/(?:place|search)\/([^/@]*[°º][^/@]*)/.exec(u); return gms ? pontoEscrito(gms[1]) : null;
     }
     if (!/\d[.,°º:'"]\d|\d\s*[°ºNSLEOW]|[NS]\s*\d/i.test(t) || /[.,]\d{3}[.,]\d{3}\D/.test(t)) return null; // dois números inteiros podem ser um endereço
