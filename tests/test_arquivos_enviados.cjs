@@ -655,6 +655,12 @@ test("MapInfo em MIF e MID: desenhos, tabela, referência e buracos", async () =
   // Holanda: o QGIS escreve WGS 84 (104), mas a projeção é a oficial do país; SAD 69 é o número 92
   perto((await ponto('CoordSys Earth Projection 31, 104, "m", 5.38763888888889, 52.1561605555556, 0.9999079, 155000, 463000', 155000, 463000)).data.features[0].geometry.coordinates, [5.387206, 52.155174], 1);
   const sad = await ponto('CoordSys Earth Projection 8, 92, "m", -51, 0, 0.9996, 500000, 10000000', 406922, 6740509); A.equal(sad.antiga, "SAD 69"); perto(sad.data.features[0].geometry.coordinates, O.projeta(O.defineNacional("EPSG:29192")).volta([406922, 6740509]));
+  // a projeção oficial da Holanda com as coordenadas em quilômetros
+  perto((await ponto('CoordSys Earth Projection 31, 104, "km", 5.38763888888889, 52.1561605555556, 0.9999079, 155, 463', 155, 463)).data.features[0].geometry.coordinates, [5.387206, 52.155174], 1);
+  // linha sem nenhum atributo continua valendo pelo seu desenho; o alfabeto é o que o arquivo declara
+  const baltico = async (tabela, charset) => O.leArquivo(await O.umArquivo([new File([Buffer.concat([Buffer.from(cab("CoordSys Earth Projection 1, 104\r\n").replace("WindowsLatin1", charset)), Buffer.from(`Point 21 55\r\nPoint 21.1 55\r\n`)])], "b.mif"), new File([tabela], "b.mid")]), "destinations", { E, lerShape: null, caixa: null });
+  const v = await baltico(Buffer.concat([Buffer.from(",\r\n\""), Buffer.from([0xd0]), Buffer.from('ilut'), Buffer.from([0xeb]), Buffer.from('",2\r\n')]), "WindowsBaltic");
+  A.deepEqual(v.data.features.map((x) => [x.properties.nome, x.properties.moradores]), [["", null], ["Šilutė", 2]]);
   // pés, e o Gauss-Krüger alemão com o datum que o QGIS não soube dizer
   perto((await ponto('CoordSys Earth Projection 3, 74, "survey ft", -74, 40.1666666666667, 40.6666666666667, 41.0333333333333, 984250, 0', 1252460.5525647984, 263192.27519998315)).data.features[0].geometry.coordinates, [-73.03, 40.885], 0.1);
   for (const cs of ['CoordSys Earth Projection 8, 104, "m", 9, 0, 1, 3500000, 0', 'CoordSys NonEarth Units "m" Bounds (0, 0) (1, 1)', 'CoordSys Earth Projection 29, 115, "m", 10, 52, 90', 'CoordSys Earth Projection 8, 28, "m", -3, 0, 0.9996, 500000, 0']) await A.rejects(ponto(cs, 3500000, 5000000), /não converte com segurança/, cs);

@@ -1034,7 +1034,7 @@
     } catch (_) { /* não é esta */ }
     return t;
   }
-  function linhasCSV(texto, sep) {
+  function linhasCSV(texto, sep, comVazias = false) {
     const linhas = []; let linha = [], campo = "", aspas = false;
     for (let i=0;i<texto.length;i++) {
       const c = texto[i];
@@ -1045,7 +1045,7 @@
       else campo += c;
     }
     linha.push(campo); linhas.push(linha);
-    const saida = linhas.filter(l => l.some(x => x.trim()));
+    const saida = comVazias ? linhas : linhas.filter(l => l.some(x => x.trim()));
     saida.aberta = aspas; // acabou no meio de um campo entre aspas
     return saida;
   }
@@ -2047,13 +2047,13 @@
     const v = Object.fromEntries(nomes.split(" ").map((k,n) => [k,(a[n] || 0)*(k === "x_0" || k === "y_0" ? u : 1)])), par = o => [+(o.lat_1 ?? 0),+(o.lat_2 ?? 0)].sort((x,y) => x-y),
       igual = (o,d = 1e-5) => ["lat_0","lon_0"].every(k => Math.abs((+o[k] || 0)-v[k]) < d) && ["x_0","y_0"].every(k => Math.abs((+o[k] || 0)-v[k]) < .01) && Math.abs((+(o.k ?? o.k_0 ?? 1))-(v.k ?? 1)) < 1e-8 && par(o).every((x,n) => Math.abs(x-par(v)[n]) < d),
       nacional = !troca && Object.keys(NACIONAIS).find(c => { const [p,...r] = NACIONAIS[c].split(/\s+/); return p === proj && igual(Object.fromEntries(r.map(x => x.slice(1).split("=")))); });
-    if (nacional) return projeta(defineNacional("EPSG:"+nacional)).volta;
+    if (nacional) return projeta(defineNacional("EPSG:"+nacional)+" +to_meter="+u).volta;
     if (!elipse || !troca && proj !== "tmerc" && proj !== "lcc" && proj !== "aea" && proj !== "poly" || datum === 104 && proj === "tmerc" && v.k === 1 && v.x_0 > 1e6 && v.x_0%1e6 === 5e5) throw ruim();
     return projeta(`+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +ellps=${elipse} +to_meter=${u}`+(troca ? " +towgs84="+troca : "")).volta;
   }
   function deMIF(mif, mid, avisa) {
-    const cab = new TextDecoder("latin1").decode(mif.subarray(0,4000)), nome = (/^\s*Charset\s+"([^"]*)"/im.exec(cab)?.[1] || "").toLowerCase(), pag = /^windows(latin1|latin2|cyrillic|greek|turkish|hebrew|arabic|baltic\w*)/.exec(nome)?.[1];
-    const dec = /^utf-?8/.test(nome) ? "utf-8" : pag ? "windows-"+{latin1:1252,latin2:1250,cyrillic:1251,greek:1253,turkish:1254,hebrew:1255,arabic:1256}[pag] : {windowsjapanese:"shift_jis",windowskorean:"euc-kr",windowssimpchinese:"gbk",windowstradchinese:"big5"}[nome], le = b => { try { return dec && !/undefined/.test(dec) ? new TextDecoder(dec).decode(b) : textoDe(b); } catch (_) { return textoDe(b); } };
+    const cab = new TextDecoder("latin1").decode(mif.subarray(0,4000)), nome = (/^\s*Charset\s+"([^"]*)"/im.exec(cab)?.[1] || "").toLowerCase(), pag = /^windows(latin1|latin2|cyrillic|greek|turkish|hebrew|arabic|baltic)/.exec(nome)?.[1];
+    const dec = /^utf-?8/.test(nome) ? "utf-8" : pag ? "windows-"+{latin1:1252,latin2:1250,cyrillic:1251,greek:1253,turkish:1254,hebrew:1255,arabic:1256,baltic:1257}[pag] : {windowsjapanese:"shift_jis",windowskorean:"euc-kr",windowssimpchinese:"gbk",windowstradchinese:"big5"}[nome], le = b => { try { return dec && !/undefined/.test(dec) ? new TextDecoder(dec).decode(b) : textoDe(b); } catch (_) { return textoDe(b); } };
     const l = le(mif).split(/\r\n|\r|\n/), falha = () => Error("O arquivo do MapInfo está incompleto ou com erro. Exporte de novo e envie outra vez."); let i = 0, sep = "\t", ref = null, muda = [1,1,0,0]; const colunas = [];
     for (;i<l.length && !/^\s*Data\s*$/i.test(l[i]);i++) {
       const m = /^\s*(\w+)\s*(.*)$/.exec(l[i]), k = m?.[1].toLowerCase();
@@ -2084,7 +2084,7 @@
       const gs = []; for (let n=+m[2];n>0 && i<l.length;) { const c = /^\s*([a-z]+)\s*(.*)$/i.exec(l[i++]), z = c?.[1].toLowerCase(); if (c && CEDO.test(z)) { const g = objeto(z,c[2]); if (g) gs.push(g); n--; } }
       fs.push(gs.length ? {type:"GeometryCollection",geometries:gs} : null);
     }
-    const linhas = mid ? linhasCSV(le(mid),sep).filter(x => x.length > 1 || x[0]?.trim() || colunas.length === 1) : [];
+    const linhas = mid ? linhasCSV(le(mid),sep,true).filter(x => x.length > 1 || x[0]?.trim() || colunas.length === 1) : [];
     if (mid && linhas.length < fs.length) throw falha();
     return {type:"FeatureCollection",features:fs.map((geometry,n) => ({type:"Feature",geometry,properties:Object.fromEntries((linhas[n] ? colunas : []).map((c,j) => { const s = String(linhas[n][j] ?? "").trim(); return [c.nome,c.num ? s === "" || !Number.isFinite(+s) ? null : +s : s]; }))}))};
   }
