@@ -3273,13 +3273,13 @@
   $("terrainFile").onchange = (e) =>
     busy($("generateHand"), async () => {
       try {
-        const enviados = [...e.target.files], enviado = enviados.find((f) => !/\.(prj|hdr)$/i.test(f.name)) || enviados[0];
+        const enviados = [...e.target.files], enviado = enviados.find((f) => !/\.(prj|hdr|sgrd)$/i.test(f.name)) || enviados[0];
         if (!enviado) return;
         if (!window.GeoTIFF) throw Error("Leitor GeoTIFF indisponível.");
         $("terrainFile").disabled = true;
         const revision = state.revision, operation = ++terrainReadOperation;
         status("Lendo o relevo por partes e preparando o recorte…");
-        const naoTiff = () => Error("Este arquivo não é um relevo que a página consiga ler. Envie GeoTIFF (.tif), SRTM (.hgt), DTED (.dt2) ou grade (.asc, .xyz, .grd, .bil ou .flt), solto ou em ZIP, com alturas em metros."),
+        const naoTiff = () => Error("Este arquivo não é um relevo que a página consiga ler. Envie GeoTIFF (.tif), SRTM (.hgt), DTED (.dt2), ERDAS (.img) ou grade (.asc, .xyz, .grd, .bil ou .flt), solto ou em ZIP, com alturas em metros."),
           abre = (f) => GeoTIFF.fromBlob(f).catch(() => { throw naoTiff(); });
         const area = state.layers.aoi?.features.length ? areaBox() : null, folga = area && O.folga(area);
         const files = await O.arquivosDeRelevo(enviados, {

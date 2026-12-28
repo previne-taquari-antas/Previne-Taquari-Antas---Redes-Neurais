@@ -196,7 +196,7 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
     flt=Buffer.alloc(4*60*60);for(let i=0;i<3600;i++)flt.writeFloatLE(5577,i*4);
    await r.setInputFiles('#areaUpload',{name:'a.geojson',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(fc([f('Polygon',rect(-105.225,39.745,-105.215,39.755))])))});
    const envia=async(...a)=>{await r.evaluate(()=>{document.getElementById('status').textContent='…';});await r.setInputFiles('#terrainFile',a.map(([name,buffer])=>({name,mimeType:'application/octet-stream',buffer:Buffer.from(buffer)})));await r.waitForFunction(()=>!/^(…|Lendo.*)$/.test(document.getElementById('status').innerText.trim()));return r.locator('#status').innerText();};
-   A.match(await envia(['a.flt',flt]),/selecione juntos o \.hdr/);
+   A.match(await envia(['a.flt',flt]),/cabeçalho \(\.hdr ou \.sgrd\)/);
    // 39,75 N 105,22 O fica perto de X 3.078.800 e Y 1.698.200 pés
    const s=await envia(['a.flt',flt],['a.hdr','ncols 60\nnrows 60\nxllcorner 3072000\nyllcorner 1692000\ncellsize 200\nNODATA_value -9999\nbyteorder LSBFIRST\n'],['a.prj',prj]);
    A.match(s,/^Terreno carregado/);A.match(s,rede?/elas estão em pés, e a página converteu/:/A página leu as alturas em metros/);const [d]=await Promise.all([r.waitForEvent('download'),r.locator('#downloadTerrain').click()]);
@@ -208,6 +208,13 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
      const [d2]=await Promise.all([r.waitForEvent('download'),r.locator('#downloadTerrain').click()]);
      const faixa=await r.evaluate(async t=>{const g=await(await GeoTIFF.fromArrayBuffer(Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer)).getImage(),v=(await g.readRasters())[0].filter(x=>x>-9000);return [Math.min(...v),Math.max(...v)];},fs.readFileSync(await d2.path()).toString('base64'));A(faixa[0]>1699&&faixa[1]<1701,String(faixa));}}
    A.deepEqual(falhas,[]);await r.close();}
+  // MapInfo nativo escolhido em partes na janela, e relevo do ERDAS
+  {const r=await b.newPage(),falhas=[];r.on('pageerror',e=>falhas.push(e.message));r.setDefaultTimeout(15000);await r.route('https://cdn.jsdelivr.net/npm/**',x=>x.fulfill({path:path.join(__dirname,'node_modules',x.request().url().replace('https://cdn.jsdelivr.net/npm/','').replace(/@[^/]+/,''))}));await r.route('https://tile.openstreetmap.org/**',x=>x.abort());
+   await r.goto('http://127.0.0.1:'+server.address().port+'/cenario_municipal.html');await r.locator('details').evaluateAll(n=>n.forEach(x=>x.open=true));
+   const z=fs.readFileSync(path.join(__dirname,'../fixtures/mapinfo.zip')),zlib=require('node:zlib'),partes=[];for(let i=z.readUInt32LE(z.length-6);z.readUInt32LE(i)===0x02014b50;){const n=z.readUInt16LE(i+28),o=z.readUInt32LE(i+42),de=o+30+z.readUInt16LE(o+26)+z.readUInt16LE(o+28);partes.push({name:z.toString('utf8',i+46,i+46+n),buffer:zlib.inflateRawSync(z.subarray(de,de+z.readUInt32LE(i+20)))});i+=46+n+z.readUInt16LE(i+30)+z.readUInt16LE(i+32);}
+   const envia=async(onde,l,camada)=>{if(camada)await r.selectOption('#layerKind',camada);await r.evaluate(()=>{document.getElementById('status').textContent='…';});await r.setInputFiles(onde,l.map(x=>({mimeType:'application/octet-stream',...x})));await r.waitForFunction(()=>!/^(…|Lendo.*)$/.test(document.getElementById('status').innerText.trim()));return r.locator('#status').innerText();};
+   A.match(await envia('#upload',partes.filter(x=>/^ruas/.test(x.name)),'roads'),/^Camada importada: Vias\./);A.match(await envia('#upload',partes.filter(x=>/^edificacoes/.test(x.name)),'buildings'),/^Camada importada: Edificações\./);A.match(await envia('#upload',partes.filter(x=>x.name==='ruas.tab'),'roads'),/selecione juntos o \.tab/);
+   A.match(await envia('#terrainFile',[{name:'r.img',buffer:zlib.gunzipSync(fs.readFileSync(path.join(__dirname,'../fixtures/erdas.img.gz')))}]),/^Terreno carregado/);A.match(await r.locator('#layers').innerText(),/Vias: 2/);A.deepEqual(falhas,[]);await r.close();}
   let pedido='';await p.route(/nominatim|photon/,r=>{pedido=decodeURIComponent(r.request().url());return r.fulfill({json:[]});});await p.fill('#placeQuery','東京');await p.click('#placeSearch');await p.waitForFunction(()=>/Nenhum lugar/.test(document.getElementById('status').innerText));A.match(pedido,/東京/);
   A(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));A.deepEqual(erros,[]);console.log('arquivos_enviados: OK');
   await b.close();server.close();

@@ -724,7 +724,7 @@ test("relevo binário: .bil e .flt com .hdr, DTED e Surfer; altura sem unidade c
   await le(["a.flt", flt], ["a.hdr", "ncols 3\nnrows 2\nxllcorner 10\nyllcorner 45\ncellsize 0.1\nNODATA_value -9999\nbyteorder LSBFIRST\n"]); certo(V, caixa);
   // .bil do Motorola, com sobra no fim de cada linha e o canto pelo centro da célula
   await le(["a.bil", dv(16, (b) => [1, 2, 3, 99, 4, -5, -32768, 99].forEach((v, i) => b.setInt16(i * 2, v)))], ["a.hdr", "BYTEORDER M\nLAYOUT BIL\nNROWS 2\nNCOLS 3\nNBANDS 1\nNBITS 16\nBANDROWBYTES 6\nTOTALROWBYTES 8\nPIXELTYPE SIGNEDINT\nULXMAP 10.05\nULYMAP 45.15\nXDIM 0.1\nYDIM 0.1\nNODATA -32768\n"]); certo(V, caixa);
-  await A.rejects(le(["a.flt", flt]), /selecione juntos o \.hdr/); await A.rejects(le(["a.flt", flt.slice(0, 20)], ["a.hdr", "ncols 3\nnrows 2\nxllcorner 10\nyllcorner 45\ncellsize 0.1\n"]), /faltam cotas/);
+  await A.rejects(le(["a.flt", flt]), /cabeçalho \(\.hdr ou \.sgrd\)/); await A.rejects(le(["a.flt", flt.slice(0, 20)], ["a.hdr", "ncols 3\nnrows 2\nxllcorner 10\nyllcorner 45\ncellsize 0.1\n"]), /faltam cotas/);
   await A.rejects(le(["a.bil", flt], ["a.hdr", "NROWS 2\nNCOLS 3\nNBANDS 3\n"]), /várias bandas/);
   // DTED: colunas do sul para o norte, sinal no primeiro bit
   const dt = dv(3428 + 3 * 16, (b) => { [...("UHL10100000E0450000N36003600".padEnd(47) + "000300021")].forEach((c, i) => b.setUint8(i, c.charCodeAt(0))); [[4, 1], [-5, 2], [-32767, 3]].forEach((l, c) => l.forEach((z, r) => b.setUint16(3428 + c * 16 + 8 + 2 * r, z < 0 ? 32768 | -z : z))); });
@@ -737,4 +737,61 @@ test("relevo binário: .bil e .flt com .hdr, DTED e Surfer; altura sem unidade c
   const quadro = async () => { const d = new Uint8ClampedArray(262144); for (let i = 0; i < d.length; i += 4) { d[i] = 134; d[i + 1] = 164; d[i + 3] = 255; } return d; }, t = (v) => ({ width: 100, height: 100, values: new Array(1e4).fill(v), bbox: [-105.24, 39.73, -105.2, 39.77] });
   for (const [v, u] of [[5577, "pes"], [1702, "metros"], [2700, null], [NaN, null]]) A.equal(await O.unidadePelaRegiao(t(v), quadro), u, String(v));
   for (const m of [" O arquivo não diz a unidade das alturas. Comparadas com o relevo aberto da região, elas estão em pés, e a página converteu para metros.", " O mapa está em pés e o arquivo não diz a unidade das alturas. A página leu as alturas em metros. Se elas estiverem em pés, converta no QGIS antes de usar."]) for (const l of ["en", "es"]) A.doesNotMatch(I.tr("Terreno carregado. Revise a área e os parâmetros HAND." + m, l), /arquivo|alturas estão|mapa está em pés|carregado/);
+});
+
+test("relevo do ERDAS (.img compactado), do ENVI e do SAGA", async () => {
+  const fs = require("node:fs"), path = require("node:path"), zlib = require("node:zlib"), img = new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, "fixtures/erdas.img.gz"))));
+  let g = null; const le = async (...fs) => { g = null; await O.arquivosDeRelevo(fs.map(([n, c]) => new File([c], n)), { escreve: (x) => ((g = x), new Uint8Array(4)) }); return g; };
+  const certo = (de, UTM) => { A.equal(g.width, 25); A.equal(g.height, 18); for (let r = 0; r < 18; r++) for (let c = 0; c < 25; c++) { const v = g.values[r * 25 + c]; if (r === 2 && c === 3) A.ok(Number.isNaN(v), de); else A.equal(v, 100 + 10 * r + c, de + " " + r + "," + c); } [406000, 6771460, 406750, 6772000].forEach((x, i) => A.ok(Math.abs(g.bbox[i] - x) < 1e-6, de + " " + g.bbox)); if (UTM) for (const p of ["+proj=tmerc", "+lon_0=-51", "+x_0=500000", "+y_0=10000000"]) A.ok((g.definicao + " ").includes(p + " "), de + ": " + g.definicao); };
+  await le(["r.img", img]); certo("ERDAS", true); await le(["r.zip", O.fazZip([["pasta/r.img", img]])]); certo("ERDAS em ZIP", true);
+  await A.rejects(le(["r.img", img.slice(0, 2500)]), /faltam cotas/); await A.rejects(le(["r.img", img.slice(0, 900)]), /faltam cotas/);
+  const cota = (r, c) => (r === 2 && c === 3 ? -9999 : 100 + 10 * r + c), bruto = (T, inverte, grande) => { const n = T === "Int16" ? 2 : 4, b = new DataView(new ArrayBuffer(18 * 25 * n)); for (let r = 0; r < 18; r++) for (let c = 0; c < 25; c++) b["set" + T](((inverte ? 17 - r : r) * 25 + c) * n, cota(r, c), !grande); return b.buffer; };
+  const envi = (mapa, tipo = 2, ordem = 0, bandas = 1) => `ENVI\ndescription = {\n  relevo}\nsamples = 25\nlines   = 18\nbands   = ${bandas}\nheader offset = 0\ndata type = ${tipo}\ninterleave = bsq\nbyte order = ${ordem}\nmap info = {${mapa}}\ndata ignore value = -9999\n`, utm = "UTM, 1, 1, 406000, 6772000, 30, 30, 22, South, WGS-84, units=Meters";
+  await le(["r.dat", bruto("Int16")], ["r.hdr", envi(utm)]); certo("ENVI", true);
+  await le(["r", bruto("Float32", false, true)], ["r.hdr", envi(utm, 4, 1)]); certo("ENVI sem extensão", true);
+  await le(["r.img", bruto("Int16")], ["r.img.hdr", envi("UTM, 3, 2, 406060, 6771970, 30, 30, 22, South, WGS-84")]); certo("ENVI com outro ponto de referência", true);
+  await A.rejects(le(["r.dat", bruto("Int16")], ["r.hdr", envi("UTM, 1, 1, 406000, 6772000, 30, 30, 22, South, WGS-84, rotation=12")]), /girado/); await A.rejects(le(["r.dat", bruto("Int16")], ["r.hdr", envi(utm, 2, 0, 3)]), /várias bandas/);
+  await A.rejects(le(["r.dat", bruto("Int16")], ["r.hdr", envi("New Zealand Map Grid, 1, 1, 1, 1, 30, 30, WGS-84")]), /não converte a referência/); await A.rejects(le(["r.dat", bruto("Int16")]), /selecione juntos/);
+  // um .dat qualquer ao lado do relevo não atrapalha
+  await le(["r.zip", O.fazZip([["r.img", img], ["leia.dat", new Uint8Array(40)]])]); certo("ERDAS com .dat solto", true);
+  const prj = 'PROJCS["WGS_1984_UTM_Zone_22S",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",10000000.0],PARAMETER["Central_Meridian",-51.0],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]]';
+  // referência que a página não lê: recusa, a não ser que venha um .prj junto
+  const graus = (datum) => `Geographic Lat/Lon, 1, 1, -51.9, -29.1, 0.0003, 0.0003, ${datum}units=Degrees`; await A.rejects(le(["r.dat", bruto("Int16")], ["r.hdr", envi(graus("North America 1927, "))]), /não converte a referência/);
+  for (const d of ["WGS-84, ", ""]) { await le(["r.dat", bruto("Int16")], ["r.hdr", envi(graus(d))]); A.ok(Math.abs(g.bbox[0] + 51.9) < 1e-9 && !g.definicao, d); }
+  await le(["r.dat", bruto("Int16")], ["r.hdr", envi("New Zealand Map Grid, 1, 1, 406000, 6772000, 30, 30, WGS-84")], ["r.prj", prj]); certo("ENVI com .prj ao lado", true);
+  // GeoTIFF com nome de .img, .dat ou .envi, solto e em ZIP
+  const tif = new Uint8Array(require("../assets/js/cenario_terreno.js").writeGeoTIFF({ width: 4, height: 4, bbox: [-51.9, -29.2, -51.8, -29.1], values: Float32Array.from({ length: 16 }, (_, i) => i) }));
+  for (const e of ["img", "dat", "envi"]) for (const [n, c] of [["r." + e, tif], ["r.zip", O.fazZip([["r." + e, tif]])]]) { const [s] = await O.arquivosDeRelevo([new File([c], n)], { escreve: () => A.fail("não converte") }); A.deepEqual(new Uint8Array(await s.arrayBuffer()), tif, n + e); }
+  const saga = "NAME\t= r\nDATAFORMAT\t= FLOAT\nBYTEORDER_BIG\t= FALSE\nPOSITION_XMIN\t= 406015.0\nPOSITION_YMIN\t= 6771475.0\nCELLCOUNT_X\t= 25\nCELLCOUNT_Y\t= 18\nCELLSIZE\t= 30.0\nZ_FACTOR\t= 1.0\nNODATA_VALUE\t= -9999.0\nTOPTOBOTTOM\t= FALSE\n";
+  await le(["r.sdat", bruto("Float32", true)], ["r.sgrd", saga], ["r.prj", prj]); certo("SAGA", true);
+  await A.rejects(le(["r.sdat", bruto("Float32", true).slice(0, 900)], ["r.sgrd", saga], ["r.prj", prj]), /faltam cotas/);
+});
+
+test("MapInfo nativo (.tab, .map, .dat e .id): camada certa, buraco, partes, acento e números; .poly do OpenStreetMap", async () => {
+  const fs = require("node:fs"), path = require("node:path"), zip = new Uint8Array(fs.readFileSync(path.join(__dirname, "fixtures/mapinfo.zip"))), x0 = -51.87, y0 = -29.17;
+  const casas = await le(zip, "mapa.zip", "buildings"); A.deepEqual(casas.camadas, { lidas: ["edificacoes"], deixadas: ["ruas"] }); A.deepEqual(casas.data.features.map((f) => [f.properties.nome, f.properties.moradores, f.properties.altura]), [["Escola São José", 0, 0], ["Galpão", 3, 0.25], ["Duas", 6, 0.5]]);
+  A.deepEqual(casas.data.features.map((f) => f.geometry.type), ["Polygon", "Polygon", "MultiPolygon"]); A.equal(casas.data.features[1].geometry.coordinates.length, 2);
+  A.ok(casas.data.features[0].geometry.coordinates[0].every(([x, y]) => [x0, x0 + 0.0002].some((v) => Math.abs(v - x) < 2e-7) && [y0, y0 + 0.0002].some((v) => Math.abs(v - y) < 2e-7)));
+  const ruas = await le(zip, "mapa.zip", "roads"); A.equal(ruas.data.features.length, 2); A.equal(ruas.data.features[0].properties.nome, "Rua Júlio"); A.deepEqual(ruas.data.features[1].geometry.coordinates.map((l) => l.length), [2, 2]);
+  // escolhidos juntos na janela, e o que a página diz quando falta uma parte
+  const f = (n, t = "x") => new File([t], n);
+  const um = await O.umArquivo([f("Ruas.TAB", "!table\n"), f("Ruas.MAP"), f("Ruas.DAT"), f("Ruas.ID"), f("Ruas.IND")]); A.equal(um.rotulo, "Ruas.TAB"); A.equal(um.name, "Ruas.zip");
+  await A.rejects(O.umArquivo([f("a.tab"), f("b.geojson")]), /ou de um mapa do MapInfo/);
+  await A.rejects(le("!table\n!version 300\n!charset WindowsLatin1\n\nDefinition Table\n  Type NATIVE Charset \"WindowsLatin1\"\n", "a.tab", "roads"), /selecione juntos o \.tab/);
+  await A.rejects(le(O.fazZip([["a.tab", new TextEncoder().encode("!table\nDefinition Table\n  Type ODBC\n")], ["a.dat", new Uint8Array(9)]]), "a.zip", "roads"), /aponta para outra fonte/);
+  // .tab também é o nome de tabela separada por tabulação
+  A.equal((await le(`nome\tlatitude\tlongitude\nEscola\t${y0}\t${x0}\n`, "pontos.tab", "destinations")).data.features.length, 1);
+  const poly = "area\n1\n   -5.187000E+01 -2.917000E+01\n   -51.86 -29.17\n   -51.86 -29.16\n   -51.87 -29.16\nEND\n!2\n   -51.868 -29.168\n   -51.862 -29.168\n   -51.862 -29.162\nEND\nEND\n", area = await le(poly, "area.poly");
+  A.equal(area.data.features[0].geometry.coordinates.flat(area.data.features[0].geometry.type === "MultiPolygon" ? 1 : 0).length, 2); 
+  // o buraco vai para o contorno que o contém, mesmo com outro contorno no meio
+  const q = (n, x, y, l) => `${n}\n ${x} ${y}\n ${x + l} ${y}\n ${x + l} ${y + l}\n ${x} ${y + l}\nEND\n`, dois = await le("dois\n" + q("1", -51.9, -29.2, 0.02) + q("2", -51.8, -29.2, 0.01) + q("!3", -51.895, -29.195, 0.005) + "END\n", "dois.poly"), partes = dois.data.features.flatMap((f) => (f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates]));
+  A.deepEqual(partes.map((p) => [p[0][0][0], p.length]).sort(), [[-51.8, 1], [-51.9, 2]]);
+  await A.rejects(le(poly.slice(0, -5), "area.poly"), /\.poly está incompleto/);
+});
+
+test("textos dos formatos novos existem nas três línguas", () => {
+  const osm = require("node:fs").readFileSync(require("node:path").join(__dirname, "../assets/js/cenario_osm.js"), "utf8");
+  for (const c of ["A página não converte a referência de coordenadas deste relevo", "Este relevo é formado por dois ou mais", "Este relevo do ENVI", "Este relevo do ERDAS não diz", "Este relevo do ERDAS guarda", "O mapa do MapInfo em .tab é", "Esta tabela do MapInfo aponta", "Esta tabela do MapInfo não tem", "Este mapa do MapInfo usa", "O arquivo .poly está", "Escolha um arquivo por vez", "Não reconheci este arquivo", "A página não lê este formato", "O ZIP não tem um relevo"]) {
+    const i = osm.indexOf('"' + c); A.ok(i > 0, c); const frase = JSON.parse(osm.slice(i, osm.indexOf('"', i + 1) + 1)); for (const l of ["en", "es"]) A.notEqual(I.tr(frase, l), frase, l + ": " + frase);
+  }
 });
