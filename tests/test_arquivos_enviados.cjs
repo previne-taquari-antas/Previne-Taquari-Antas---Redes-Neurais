@@ -5,14 +5,14 @@ const X = -51.96, Y = -29.46, anel = (x = X, y = Y, a = 0.01) => [[x, y], [x + a
 const feat = (type, coordinates, properties = {}) => ({ type: "Feature", properties, geometry: { type, coordinates } });
 const fc = (features, extra = {}) => ({ type: "FeatureCollection", ...extra, features }), area = fc([feat("Polygon", [anel()])]);
 const crs = (n) => ({ crs: { type: "name", properties: { name: n } } });
-const le = (conteudo, nome, kind = "aoi") => O.leArquivo(new File([typeof conteudo === "object" && !(conteudo instanceof Uint8Array) ? JSON.stringify(conteudo) : conteudo], nome), kind, { E, lerShape: () => { throw Error("shape"); } });
+const le = (conteudo, nome, kind = "aoi", caixa = null) => O.leArquivo(new File([typeof conteudo === "object" && !(conteudo instanceof Uint8Array) ? JSON.stringify(conteudo) : conteudo], nome), kind, { E, caixa, lerShape: () => { throw Error("shape"); } });
 const perto = (a, b, m = 0.01) => A.ok(E.distance(a, b) < m, JSON.stringify([a, b]));
 
 test("SIRGAS 2000 e UTM viram longitude e latitude", async () => {
   perto(O.conversorCRS("EPSG:32633")([500000, 0]), [15, 0]); perto(O.conversorCRS("EPSG:32722")([500000, 10000000]), [-51, 0]);
   perto(O.conversorCRS("EPSG:3857")([20037508.342789244 / 2, 0]), [90, 0]);
   const r = await le({ ...area, ...crs("urn:ogc:def:crs:EPSG::4674") }, "a.geojson"); A.deepEqual(r.data.features[0].geometry.coordinates, [anel()]);
-  for (const n of ["EPSG:29192", "EPSG:4230", "EPSG:31986"]) await A.rejects(le({ ...area, ...crs(n) }, "a.geojson"), /não converte com segurança a referência/);
+  for (const n of ["EPSG:23030", "EPSG:4230", "EPSG:31986"]) await A.rejects(le({ ...area, ...crs(n) }, "a.geojson"), /não converte com segurança a referência/);
   // referência nacional: o ponto vai para a biblioteca de projeções com a definição da tabela, e os 7 fusos da Argentina saem de uma conta
   for (const [cod, def] of [[2154, /^\+proj=lcc .*\+lon_0=3 .*\+towgs84=0,0,0 /], [27700, /^\+proj=tmerc .*\+ellps=airy \+towgs84=446\.448,/], [5347, /^\+proj=tmerc \+lat_0=-90 \+lon_0=-60 \+x_0=5500000 /], [22172, /\+lon_0=-69 \+x_0=2500000 /]]) {
     let prj = null; const c = { ...fc([feat("Point", [700000, 6600000])]), ...crs("urn:ogc:def:crs:EPSG::" + cod) };
@@ -168,7 +168,7 @@ test("relevo em UTM vira grade em graus no mesmo lugar e com as mesmas cotas", (
     A.ok(tudo.values.some(Number.isNaN)); A.ok(tudo.values.filter(Number.isFinite).length > 0.9 * n * n);
   }
   A.deepEqual(O.referenciaRaster({ GeographicTypeGeoKey: 4674 }), { graus: true });
-  for (const k of [{ ProjectedCSTypeGeoKey: 29192 }, { ProjectedCSTypeGeoKey: 32767 }, { GeographicTypeGeoKey: 4618 }, {}]) A.equal(O.referenciaRaster(k), null);
+  for (const k of [{ ProjectedCSTypeGeoKey: 23030 }, { ProjectedCSTypeGeoKey: 32767 }, { GeographicTypeGeoKey: 4230 }, {}]) A.equal(O.referenciaRaster(k), null);
 });
 
 test("sem casa na mancha e com trecho sem avaliação, a página diz quantas avaliou, nas três línguas", () => {
@@ -409,7 +409,8 @@ test("o .prj do relevo só vira a referência oficial do país quando tudo confe
   const t = ",TOWGS84[375,-111,431,0,0,0,0]", m = longe(ida("OSGB_1936", AIRY, "Transverse_Mercator", uk, t)([-1, 52]), UK.ida([-1, 52])); A.ok(m > 0.5 && m < 30, String(m));
   const grau = (datum, extra = "", meridiano = 0) => `GEOGCS["g",DATUM["${datum}",SPHEROID["e",${GRS}]${extra}],PRIMEM["p",${meridiano}],UNIT["Degree",0.0174532925199433]]`;
   A.equal(O.dePRJ(grau("D_SIRGAS_2000")), ""); A.equal(O.dePRJ(grau("D_SIRGAS_2000", ",TOWGS84[0,0,0,0,0,0,0]")), "");
-  for (const p of [grau("OSGB_1936", ",TOWGS84[446.448,-125.157,542.06,0.15,0.247,0.842,-20.489]"), grau("D_RGF_1993", "", 2.33722917), prj("D_European_1950", "6378388,297", "Transverse_Mercator", { False_Easting: 1500000, Central_Meridian: 9, Scale_Factor: 0.9996 }), prj("D_RGF_1993", GRS, "Lambert_Conformal_Conic", l93, "", 0.3048)]) A.throws(() => O.dePRJ(p), /não reconhece a referência/);
+  A.match(O.dePRJ(grau("OSGB_1936", ",TOWGS84[446.448,-125.157,542.06,0.15,0.247,0.842,-20.489]")), /^\+proj=longlat .*\+towgs84=446\.448,/); // em graus, com a troca de datum escrita
+  for (const p of [grau("D_RGF_1993", "", 2.33722917), prj("D_European_1950", "6378388,297", "Transverse_Mercator", { False_Easting: 1500000, Central_Meridian: 9, Scale_Factor: 0.9996 }), prj("D_RGF_1993", GRS, "Lambert_Conformal_Conic", l93, "", 0.9144)]) A.throws(() => O.dePRJ(p), /não reconhece a referência/);
   A.throws(() => O.dePRJ('COMPD_CS["c",' + prj("D_RGF_1993", GRS, "Lambert_Conformal_Conic", l93) + ',VERT_CS["h",VERT_DATUM["d",2005],UNIT["foot",0.3048]]]'), /cotas não estão em metros/);
 });
 
@@ -615,4 +616,66 @@ test("relevo em pés vira metros só quando o arquivo declara a unidade; Porto A
   A.throws(() => O.dePRJ(`COMPD_CS["c",${geo},VERT_CS["h",VERT_DATUM["d",2005],UNIT["metre",1],AXIS["Depth",DOWN]]]`), /profundidade/);
   // conferido com o PROJ
   for (const [c, p, m] of [[10665, [-51.2, -30.03], [280708.6276, 1676560.7883]], [10773, [-47.81, -21.18], [12230.5388, 27214.361]]]) { const r = O.referenciaRaster({ ProjectedCSTypeGeoKey: c }), q = r.ida(p); A.ok(Math.hypot(q[0] - m[0], q[1] - m[1]) < 1e-3); perto(r.volta(q), p); }
+});
+
+// geodatabase gravado pelo GDAL em SAD 69 / UTM 22S: casas (com buraco, sem desenho e longe daqui) e ruas
+const GDB = "UEsDBBQAAAAIAAQMnF3jC1N+4QAAAFwBAAAYAAAAdi5nZGIvYTAwMDAwMDAxLmdkYnRhYmxlY2ZgYOACYicgZmVAgBhGCG0O5XMDsbuLo4+CsZ6hkZ4JSDkLSByojJmByZPBhYGBjYWJxY8hkSGXIRUouQCsgsuNIZMhByjgxpDPUASUSmQoAWpiYWG4t3bfezGgGkF3F6f44MriktRc58SSxJz8dJCx/CBngWRcnEJK81JBQiIgYbDigsSSzMScoNS0YpA4HxBzgsQ9gUaARYSAmBcmElJZkAoWlQJiUZhoUGoO0JD8vOKMzAKwrBwQS2KThesXBtkFUhGUWpCTmZzok5/OBA081uTE4kSwIk6Qr4tKIRwAUEsDBBQAAAAIAAQMnF1M/0krQQAAACAQAAAYAAAAdi5nZGIvYTAwMDAwMDAxLmdkYnRhYmx47ctBDcAgFATRT8qhqZS6QAGK0IGHyqgGVFQFQ4KJJvOSue0eEZHookyNOj300qCPTkY3FarrIEmSJEmSfi3tlglQSwMEFAAAAAgABAycXYtjTF6YAgAAIgUAABgAAAB2LmdkYi9hMDAwMDAwMDkuZ2RidGFibGWVVE1rE1EUPU1mWqP9AQU30pWLGkzTpmbVjk3sB0lTmhT8oITapmkkzYBJdVsEURfBCIKQhRbdKCi4UXSjkbpzJyK4qVJxXduFFCrUc+9MklJoi/PmvfvezL3nnnvezPMC8LL3G4CJ5tXpLvrc9TH2oYgVOxH0B7r9PeLOG4ZXrJnEMCyMIwq0oW3WO44JJDCKQSRxCZ0cLUSQRgBhhNjTmEQKcdqLsFFAhrNutiR9uzBEnATHerQzS7PbWEQJ85xbWGDUVeQwg2kiNLEFIcL3KeaIa3zkv2KTrGOYDKSCEcY6DCaUgePXx1mK8YuMFYQS0WY1NoQg356hXwin4WfvYlVhPvHT9mKKrQuizgi5RV1+Q8TKsBVwXTnNK5YTL/6TGKN/yq0lg6zr3/QKMGsP8YOaTTIJ0zCfBdmaWWVPolQzRbwEUQVRKhEVirimqhR1N+I6d6qzOet0MSyiWMo9pRoJwjl65d24KOdFxuSImFWGveRXb/WKDscZ06yyX02kwC6kw9EGVdGSVpdvVJTjTuW0XkE8pUodjJNUFfLKShjONBRx1A9rCx2AEFMVc+yLzC44CczpKHyyWuH+Oy68S8rd0cDxmeKPhtrOzs73D03L6/bKgNorW7X91n+fbXyOXx7v32vl9cmvHRbNwK3XF8Tizc/jYmt3ZN3SOB16Bo4kcHbXxxQBWg2PUaAy8m/J2dDC88S3oFJNs2xbP9oinxsmVl+8Wz9PnK2YedRTWX9+/+6GUfv0qLy9adSq7cvlVrOy+u3pwzXf0oP31T+/fFiuti+96gB+VNtrtJVy68svXt4Ah99iOZij9soTW04zOby2PXKsSZKgabRU3q7duLcnSWXz483HjRzEZ5Z6BjNmF7IZqfgfUEsDBBQAAAAIAAQMnF2TmfyMKgAAACAUAAAYAAAAdi5nZGIvYTAwMDAwMDA5LmdkYnRhYmx47cTBCQAgDACxirq0g/p1FVtwCkngrkdEy3o2szVyu3ZqAAAAAMBn2qtcUEsDBBQAAAAIAAQMnF3/mPiVRAIAAJsEAAAYAAAAdi5nZGIvYTAwMDAwMDBhLmdkYnRhYmxllVRBaxNREP7ibqzFq4LH0osgaTBNk5pTu3ZjWmm6Ibs9qJRQ25iuxARMoteeRA/qxZOKeLQHJSfBi0T0D6jgSRQEwZvWgwgW4jezm24R2uK+zJt5+2a++WZe9hkAYpTjJhBH9DwwAz0Zrg9TCrY1P5JOpsaTE+IuHoZBQdzFLCyUkAeGMLRqlFCGg7OYgYsLGOVswUYFKeSQpVSwCA9F6vNoooEqrXEOl74JFIjjcB5EB1aF0kQHbazRtnCFUVfhYwXLRIiwBcHmvsccRY23/yvWZR2zZCAVzDE2YFBWBoHfJC2P8R3GCkKbaKsam0Wau6fol8VJJCkJVpXjmyR1BkscCUh35sgtH/IrEKvK0cB15bSmWEG8+C9igf5eWEsVtdA/8kox6wTx05pNMgnTHN+lOaKsciZ5dtMjnkNUQZRKpAstXNOutPQ0imoH1TVpjYYYFlEs5e5pjwThDL3qYVyedosxPhFryjBDfoMxqGh/nAXNKucVIaV2IO2PNqMdbWt19e2KfJ6Ur/UK4ph2am8cV7tQV1bCcGW7I0H3czqyeyDMaxd9SofZBcfBJZ2FT00r3P3EhXdbuQc9CHyW+KGh1+/3P7+KNJ+br6dVX/7d2229tbH5rnixNPWvlu0jH45Zom88P6f6cbDu3ZF1bHA5rFvThxyc3vFnsoGD5gGzwc7ItyV3Q4z3yaenL79nGLA1Zhix3reNe3c3zR9vHt7+89PsPjvK3/rb908efRnu3npx/9fX4e7HEwCneLmzPGL9BVBLAwQUAAAACAAEDJxdpu68kiYAAAAgFAAAGAAAAHYuZ2RiL2EwMDAwMDAwYS5nZGJ0YWJseO3YAQkAIBAEwRO1qP1D+IKWkBnYEtuTtNus1ggAAAAA8LH3A48NUEsBAhQDFAAAAAgABAycXeMLU37hAAAAXAEAABgAAAAAAAAAAAAAAKSBAAAAAHYuZ2RiL2EwMDAwMDAwMS5nZGJ0YWJsZVBLAQIUAxQAAAAIAAQMnF1M/0krQQAAACAQAAAYAAAAAAAAAAAAAACkgRcBAAB2LmdkYi9hMDAwMDAwMDEuZ2RidGFibHhQSwECFAMUAAAACAAEDJxdi2NMXpgCAAAiBQAAGAAAAAAAAAAAAAAApIGOAQAAdi5nZGIvYTAwMDAwMDA5LmdkYnRhYmxlUEsBAhQDFAAAAAgABAycXZOZ/IwqAAAAIBQAABgAAAAAAAAAAAAAAKSBXAQAAHYuZ2RiL2EwMDAwMDAwOS5nZGJ0YWJseFBLAQIUAxQAAAAIAAQMnF3/mPiVRAIAAJsEAAAYAAAAAAAAAAAAAACkgbwEAAB2LmdkYi9hMDAwMDAwMGEuZ2RidGFibGVQSwECFAMUAAAACAAEDJxdpu68kiYAAAAgFAAAGAAAAAAAAAAAAAAApIE2BwAAdi5nZGIvYTAwMDAwMDBhLmdkYnRhYmx4UEsFBgAAAAAGAAYApAEAAJIHAAAAAA==";
+test("geodatabase do ArcGIS em ZIP: camada, atributos, buraco, área marcada e referência antiga do Brasil", async () => {
+  const zip = Uint8Array.from(Buffer.from(GDB, "base64")), caixa = [-52, -29.5, -51.9, -29.4];
+  const r = await le(zip, "v.gdb.zip", "buildings", caixa); A.equal(r.data.features.length, 1); A.equal(r.longe, 1); A.equal(r.vazias, 1); A.equal(r.antiga, "SAD 69"); A.deepEqual(r.camadas, null);
+  const [f] = r.data.features; A.equal(f.properties.nome, "João"); A.equal(f.properties.moradores, 3); A.equal(f.geometry.coordinates.length, 2);
+  // PROJ com -67,35 3,88 -38,22: 406922, 6740509 em SAD 69
+  for (const p of f.geometry.coordinates[0]) A.ok(E.distance(p, [-51.9604154, -29.4618001]) < 25, String(p));
+  A.equal((await le(zip, "v.zip", "buildings")).data.features.length, 2); // sem área, entram todas
+  const ruas = await le(zip, "v.zip", "roads", caixa); A.equal(ruas.data.features[0].geometry.coordinates.length, 3); A.equal(ruas.data.features[0].properties.nome, "Rua A");
+  for (const n of ["a00000009.gdbtable", "a00000009.gdbtablx", "a.freelist"]) await A.rejects(le("x", n, "roads"), /pasta \.gdb inteira/);
+  const curto = O.fazZip([["a00000001.gdbtable", new Uint8Array(20)], ["a00000001.gdbtablx", new Uint8Array(20)]]); await A.rejects(le(curto, "v.zip", "roads"), /geodatabase está incompleto/);
+});
+
+test("arcos do geodatabase viram pedaços de linha do lado certo", () => {
+  const meio = (a, b, c) => { const l = O.entortaGDB(a, b, c); return l[(l.length - 1) / 2]?.map((x) => +x.toFixed(6)); };
+  A.deepEqual(meio([1, 0], [-1, 0], { arco: [0, 1], bits: 128 }), [0, 1]); A.deepEqual(meio([1, 0], [-1, 0], { arco: [0, -1], bits: 128 }).map((x) => x + 0), [0, -1]); // ponto no meio do arco
+  A.deepEqual(meio([1, 0], [-1, 0], { arco: [0, 0], bits: 8 }), [0, 1]); A.deepEqual(meio([1, 0], [-1, 0], { arco: [0, 0], bits: 0 }).map((x) => x + 0), [0, -1]); // centro: anti-horário e horário
+  A.equal(O.entortaGDB([1, 0], [1, 0], { arco: [0, 0], bits: 8 }).length, 35); A.deepEqual(O.entortaGDB([1, 0], [2, 0], { arco: [0, 0], bits: 32 }), []);
+  A.deepEqual(O.entortaGDB([0, 0], [1, 0], { bezier: [[0, 1], [1, 1]] })[3], [0.5, 0.75]);
+});
+
+test("MapInfo em MIF e MID: desenhos, tabela, referência e buracos", async () => {
+  const cab = (cs, extra = "") => `Version 450\r\nCharset "WindowsLatin1"\r\nDelimiter ","\r\n${cs}${extra}Columns 2\r\n  nome Char(30)\r\n  moradores Integer\r\nData\r\n\r\n`,
+    utm = 'CoordSys Earth Projection 8, 104, "m", -51, 0, 0.9996, 500000, 10000000\r\n', latin = (t) => new Uint8Array(Buffer.from(t, "latin1"));
+  const q = (x, y, a) => `  5\r\n${x} ${y}\r\n${x + a} ${y}\r\n${x + a} ${y + a}\r\n${x} ${y + a}\r\n${x} ${y}\r\n`;
+  const mif = latin(cab(utm) + "Region 3\r\n" + q(406925, 6740512, 3) + q(406922, 6740509, 20) + q(407000, 6740509, 5) + "    Pen (1,2,0)\r\n    Brush (2,16777215,16777215)\r\n    Center 406932 6740519\r\nNone\r\n"), mid = latin('"João, o ""Zé""",3\r\n"B",\r\n');
+  const junto = await O.umArquivo([new File([mif], "casas.MIF"), new File([mid], "casas.MID")]), r = await O.leArquivo(junto, "buildings", { E, lerShape: null, caixa: null });
+  A.equal(junto.rotulo, "casas.MIF"); A.equal(r.vazias, 1); const [f] = r.data.features; A.equal(f.properties.nome, 'João, o "Zé"'); A.equal(f.properties.moradores, 3);
+  A.equal(f.geometry.type, "MultiPolygon"); A.deepEqual(f.geometry.coordinates.map((p) => p.length), [2, 1]); // o buraco vinha antes do contorno
+  perto(f.geometry.coordinates[0][0][0], O.conversorCRS("EPSG:32722")([406922, 6740509]));
+  const linhas = await le(latin(cab("CoordSys Earth Projection 1, 104\r\n") + `Line ${X} ${Y} ${X + 0.001} ${Y}\r\n    Pen (1,2,0)\r\nPline 3\r\n${X} ${Y}\r\n${X} ${Y + 0.001}\r\n${X + 0.001} ${Y + 0.001}\r\n    Smooth\r\nPline Multiple 2\r\n2\r\n${X} ${Y}\r\n${X} ${Y - 0.001}\r\n2\r\n${X} ${Y}\r\n${X - 0.001} ${Y}\r\n`), "r.mif", "roads");
+  A.deepEqual(linhas.data.features.map((x) => x.geometry.type), ["LineString", "LineString", "MultiLineString"]);
+  const ponto = async (cs, x, y) => (await le(latin(cab(cs + "\r\n") + `Point ${x} ${y}\r\n    Symbol (35,0,12)\r\n`), "p.mif", "destinations"));
+  // Holanda: o QGIS escreve WGS 84 (104), mas a projeção é a oficial do país; SAD 69 é o número 92
+  perto((await ponto('CoordSys Earth Projection 31, 104, "m", 5.38763888888889, 52.1561605555556, 0.9999079, 155000, 463000', 155000, 463000)).data.features[0].geometry.coordinates, [5.387206, 52.155174], 1);
+  const sad = await ponto('CoordSys Earth Projection 8, 92, "m", -51, 0, 0.9996, 500000, 10000000', 406922, 6740509); A.equal(sad.antiga, "SAD 69"); perto(sad.data.features[0].geometry.coordinates, O.projeta(O.defineNacional("EPSG:29192")).volta([406922, 6740509]));
+  // a projeção oficial da Holanda com as coordenadas em quilômetros
+  perto((await ponto('CoordSys Earth Projection 31, 104, "km", 5.38763888888889, 52.1561605555556, 0.9999079, 155, 463', 155, 463)).data.features[0].geometry.coordinates, [5.387206, 52.155174], 1);
+  // linha sem nenhum atributo continua valendo pelo seu desenho; o alfabeto é o que o arquivo declara
+  const baltico = async (tabela, charset) => O.leArquivo(await O.umArquivo([new File([Buffer.concat([Buffer.from(cab("CoordSys Earth Projection 1, 104\r\n").replace("WindowsLatin1", charset)), Buffer.from(`Point 21 55\r\nPoint 21.1 55\r\n`)])], "b.mif"), new File([tabela], "b.mid")]), "destinations", { E, lerShape: null, caixa: null });
+  const v = await baltico(Buffer.concat([Buffer.from(",\r\n\""), Buffer.from([0xd0]), Buffer.from('ilut'), Buffer.from([0xeb]), Buffer.from('",2\r\n')]), "WindowsBaltic");
+  A.deepEqual(v.data.features.map((x) => [x.properties.nome, x.properties.moradores]), [["", null], ["Šilutė", 2]]);
+  // pés, e o Gauss-Krüger alemão com o datum que o QGIS não soube dizer
+  perto((await ponto('CoordSys Earth Projection 3, 74, "survey ft", -74, 40.1666666666667, 40.6666666666667, 41.0333333333333, 984250, 0', 1252460.5525647984, 263192.27519998315)).data.features[0].geometry.coordinates, [-73.03, 40.885], 0.1);
+  for (const cs of ['CoordSys Earth Projection 8, 104, "m", 9, 0, 1, 3500000, 0', 'CoordSys NonEarth Units "m" Bounds (0, 0) (1, 1)', 'CoordSys Earth Projection 29, 115, "m", 10, 52, 90', 'CoordSys Earth Projection 8, 28, "m", -3, 0, 0.9996, 500000, 0']) await A.rejects(ponto(cs, 3500000, 5000000), /não converte com segurança/, cs);
+  await A.rejects(le(mid, "casas.mid", "buildings"), /só a tabela do MapInfo/); await A.rejects(le(mif.subarray(0, 300), "casas.mif", "buildings"), /MapInfo está incompleto/);
+});
+
+test("SAD 69 e Córrego Alegre vão para SIRGAS 2000 com os números do IBGE; projeção em pés e .prj oficial sem troca de datum", async () => {
+  const NY = [998114.0406406655, 194309.29569897076]; // conferido com o PROJ
+  for (const [c, x, y] of [[29192, 406922, 6740509], [22522, 406922, 6740509]]) { const p = O.projeta(O.defineNacional("EPSG:" + c)), a = p.volta([x, y]), b = O.conversorCRS("EPSG:32722")([x, y]); A.ok(E.distance(a, b) > 30 && E.distance(a, b) < 120, c + " " + E.distance(a, b)); const q = p.ida(a); A.ok(Math.hypot(q[0] - x, q[1] - y) < 1e-3); }
+  A.equal(O.defineNacional("EPSG:5524"), null); A.equal(O.defineNacional("EPSG:5537"), null); // o Córrego Alegre de 1961 não tem números próprios
+  const prj = (d, e, p = "") => `${p}GEOGCS["g",DATUM["${d}",SPHEROID["e",${e}]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]`;
+  A.match(O.dePRJ(prj("D_South_American_1969", "6378160.0,298.25")), /^\+proj=longlat .*\+towgs84=-67\.35,3\.88,-38\.22$/); A.match(O.dePRJ(prj("Corrego_Alegre_1970-72", "6378388,297")), /-206\.05,168\.28,-3\.82$/);
+  for (const d of ["D_Corrego_Alegre_1961", "D_European_1950", "D_North_American_1927"]) A.throws(() => O.dePRJ(prj(d, "6378388.0,297.0")), /não reconhece a referência/);
+  const ny = prj("D_North_American_1983", "6378137.0,298.257222101", 'PROJCS["NY",') + ',PROJECTION["Lambert_Conformal_Conic"],PARAMETER["False_Easting",984250.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",-74.0],PARAMETER["Standard_Parallel_1",40.66666666666666],PARAMETER["Standard_Parallel_2",41.03333333333333],PARAMETER["Latitude_Of_Origin",40.16666666666666],UNIT["Foot_US",0.3048006096012192]]';
+  const p = O.projeta(O.dePRJ(ny)), [px, py] = p.ida([-73.95, 40.7]); A.ok(Math.hypot(px - NY[0], py - NY[1]) < 0.01, px + " " + py); perto(p.volta(NY), [-73.95, 40.7]);
+  A.throws(() => O.dePRJ(ny.replace(/"Foot_US",[\d.]+/, '"Yard",0.9144')), /não reconhece a referência/);
+  for (const m of ["O arquivo está em SAD 69, uma referência antiga. A página converteu com os números do IBGE, que valem para o Brasil: pode sobrar diferença de uns 5 metros. Confira no mapa.", "O arquivo do MapInfo está incompleto ou com erro. Exporte de novo e envie outra vez.", "O geodatabase é uma pasta com vários arquivos. Compacte a pasta .gdb inteira em um ZIP e envie o ZIP."]) for (const l of ["en", "es"]) A.notEqual(I.tr(m, l), m);
 });
