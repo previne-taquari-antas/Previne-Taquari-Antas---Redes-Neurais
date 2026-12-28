@@ -545,7 +545,7 @@
     }, plana = (x,troca) => {
       const base = acha(x,"BASEGEOGCRS","BASEGEODCRS"), c = acha(x,"CONVERSION"), metodo = METODO_WKT[acha(c,"METHOD","PROJECTION").v[0].toLowerCase()], [nu,u] = unidade(x); if (!metodo) throw Error();
       return junta("PROJCS",nome(x.v[0]),geo(base,troca),`PROJECTION["${metodo}"]`,...c.f.filter(p => p.n === "PARAMETER").map(p => {
-        const k = PARAMETRO_WKT.find(([r]) => r.test(p.v[0].toLowerCase()))?.[1].replace(/^longitude_of_center$/,x => metodo === "Polar_Stereographic" ? "central_meridian" : x), ang = acha(p,"ANGLEUNIT"), un = acha(p,"LENGTHUNIT"); if (!k) throw Error();
+        const k = PARAMETRO_WKT.find(([r]) => r.test(p.v[0].toLowerCase()))?.[1].replace(/^longitude_of_center$/,x => metodo === "Polar_Stereographic" ? "central_meridian" : x), ang = acha(p,"ANGLEUNIT"), un = acha(p,"LENGTHUNIT"); if (!k || !Number.isFinite(+p.v[1])) throw Error();
         return `PARAMETER["${k}",${ang ? +(p.v[1]*ang.v[1]*180/Math.PI).toFixed(12) : un && +un.v[1] !== u ? p.v[1]*un.v[1]/u : p.v[1]}]`;
       }),`UNIT["${nu}",${u}]`);
     }, passa = (x,troca) => {
@@ -580,6 +580,7 @@
       if (!elipse) throw Error(RUIM); return `+proj=longlat +a=${elipse[1]} +rf=${elipse[2]} +towgs84=${troca}`; }
     const v = {}, chave = {latitude_of_origin:"lat_0",latitude_of_center:"lat_0",central_meridian:"lon_0",longitude_of_center:"lon_0",longitude_of_origin:"lon_0",standard_parallel_1:"lat_1",standard_parallel_2:"lat_2",scale_factor:"k",false_easting:"x_0",false_northing:"y_0"};
     for (const m of prj.matchAll(/\bPARAMETER\s*\[\s*"([^"]+)"\s*,\s*([-+.\deE]+)/gi)) { const k = chave[m[1].toLowerCase()]; if (k) v[k] = +m[2]; }
+    if (Object.values(v).some(x => !Number.isFinite(x))) throw Error(RUIM);
     const proj = /^(transverse_mercator|gauss_kruger)$/.test(nome) ? "tmerc" : /^lambert_conformal_conic/.test(nome) ? "lcc" : /^albers/.test(nome) ? "aea" : nome === "lambert_azimuthal_equal_area" ? "laea" : /^(oblique|double)_stereographic$/.test(nome) ? "sterea" : /^hotine_oblique_mercator/.test(nome) ? "somerc" : nome === "polyconic" ? "poly"
       : nome === "mercator_auxiliary_sphere" || nome === "mercator_1sp" && /\+a=6378137(?:\.0)? \+b=6378137(?:\.0)?\s/.test(prj) ? "webmerc" : /^mercator(?:_[12]sp)?$/.test(nome) ? "merc" : /^(?:polar_)?stereographic(?:_(?:north|south)_pole)?$/.test(nome) ? "stere" : nome;
     if (!elipse || !greenwich) throw Error(RUIM);
@@ -604,7 +605,7 @@
       if (certa != null && Math.abs(certa) < 90) v.lat_ts = certa; if (/_pole$/.test(nome) || certa != null) v.lat_0 = sul || certa < 0 ? -90 : 90; delete v.lat_1;
       if (Math.abs(v.lat_0) !== 90) throw Error(RUIM);
     }
-    if (!["tmerc","lcc","aea","laea","sterea","poly","webmerc","merc","stere"].includes(proj)) throw Error(RUIM);
+    if (!["tmerc","lcc","aea","laea","sterea","poly","webmerc","merc","stere"].includes(proj) || !("lon_0" in v) || /^(?:lcc|aea|laea|sterea|poly)$/.test(proj) && !("lat_0" in v) || (proj === "aea" || /_2sp/.test(nome)) && !("lat_1" in v && "lat_2" in v)) throw Error(RUIM); // sem um dado essencial, o mapa cairia noutro lugar
     return `+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +a=${elipse[1]} +rf=${elipse[2]}`+pe+(troca ? " +towgs84="+troca : "");
   }
   // Grade de texto: ESRI/QGIS (.asc, .txt), Surfer (.grd) e pontos x y z em grade regular (.xyz, .csv). Lê byte a byte, sem
