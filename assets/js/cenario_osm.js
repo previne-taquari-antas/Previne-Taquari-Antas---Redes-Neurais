@@ -1044,7 +1044,14 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       return [Math.atan2(Math.sinh(v),Math.cos(u)),chi+d.reduce((s,q,i) => s+q*Math.sin(2*(i+1)*chi),0)];
     }};
   }
+  // Coordenada guardada como texto vira número antes da troca de referência, senão os metros passariam por graus.
+  function semTexto(data) {
+    const texto = c => { while (Array.isArray(c)) c = c[0]; return typeof c === "string"; }, geo = g => !g || typeof g !== "object" ? g : Array.isArray(g.geometries) ? {...g,geometries:g.geometries.map(geo)} : texto(g.coordinates) ? {...g,coordinates:emNumero(g.coordinates)} : g;
+    if (data?.type === "FeatureCollection" && Array.isArray(data.features)) return data.features.some(f => f?.geometry && (f.geometry.geometries || texto(f.geometry.coordinates))) ? {...data,features:data.features.map(f => f?.geometry ? {...f,geometry:geo(f.geometry)} : f)} : data;
+    return data?.type === "Feature" ? {...data,geometry:geo(data.geometry)} : data?.coordinates || data?.geometries ? geo(data) : data;
+  }
   async function paraGraus(data, lerShape) {
+    data = semTexto(data);
     const nome = data?.crs?.type === "name" ? data.crs.properties?.name : null, converte = nome && conversorCRS(nome), nacional = nome && !converte && defineNacional(nome);
     if (nacional) {
       const {crs,...resto} = data;
@@ -1134,6 +1141,13 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (/^(rss|feed|rdf)$/.test(tipo)) {
       const fs = [...todos("item"),...todos("entry")].flatMap(x => { const nome = texto1(x,"title"), p = nome ? {nome,name:nome} : {}, lat = [...x.getElementsByTagNameNS("*","lat")][0], lon = [...x.getElementsByTagNameNS("*","long")][0] || [...x.getElementsByTagNameNS("*","lon")][0], de = n => [...x.getElementsByTagNameNS("*",n)].filter(y => /georss/.test(y.namespaceURI || ""));
         const g = [...de("point").map(y => feicao("Point",pares(y.textContent)[0],{...p})),...de("line").map(y => feicao("LineString",pares(y.textContent),{...p})),...de("polygon").map(y => feicao("Polygon",[fecha(pares(y.textContent))],{...p}))]; return g.length || !lat || !lon ? g : [feicao("Point",[Number(lon.textContent),Number(lat.textContent)],{...p})]; });
+      // <georss:where> traz um desenho em GML. Pela norma do GeoRSS, em graus a latitude vem antes, com ou sem a referência escrita.
+      const onde = todos("where").filter(x => /georss/.test(x.namespaceURI || "") && x.children.length);
+      if (onde.length) {
+        const graus = "urn:ogc:def:crs:EPSG::4326";
+        for (const w of onde) for (const x of [...w.children,...w.querySelectorAll("[srsName]")]) if (/(^|\D)4326\s*$/.test(x.getAttribute("srsName") || "4326")) x.setAttribute("srsName",graus);
+        const g = deGML(doc); return {...g,features:[...g.features.map(f => f.properties?.title && !f.properties.nome ? {...f,properties:{...f.properties,nome:f.properties.title}} : f),...fs]};
+      }
       if (!fs.length) throw Error("Este arquivo de notícias (RSS) não traz a posição dos lugares.");
       return {type:"FeatureCollection",features:fs};
     }
@@ -1338,8 +1352,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     ["capacidade",/^(kapazitat|kapazitaet|capaciteit|capienza|pojemnosc|liczba_miejsc|kapasite|kapasitas|kapacitet|kapasitet|kapacita|kapacitas|kapasiteetti|ferohely(ek)?|capacitate|uwezo)$/,/^(収容人数|収容可能人数|想定収容人数|容量|容纳人数|容納人數|수용인원|수용가능인원|вместимость|місткість|вместимост|капацитет|السعة|ظرفیت|گنجائش|क्षमता|ধারণক্ষমতা|ความจุ|χωρητικότητα|sức chứa|קיבולת|최대수용인원|최대수용인원수|可容纳人数|可容納人數|预计收容人数|預計收容人數|最大収容人数)$/],
     ["coordenadas",/^((geo)?koordinat(en|a|y|e|i|er|ai|lar)?|coordonnees?|coordinate|coordenadas?_(gps|geograficas?)|coordonnees?_(gps|geographiques?)|gps_(location|coordinates?|coords?|koordinat(en)?|position)|lokasi_gps|toa_o)$/,/^(координаты|координати|좌표|座標|坐标|إحداثيات|الإحداثيات|مختصات|พิกัด|συντεταγμένες|निर्देशांक)$/]];
   // "Capacidade (pessoas)" é a capacidade; "Capacity (Families)" e "Area (m²)" são outra coisa
-  const POR_FAMILIA = /fam[ií]l|hogar|househ|agregad|menages|ménages|haushalt|nuclei|\bkk\b|m2|m²|世帯|户|戶|가구|عائل|أسر|خانوار|परिवार|gia đình|сем|%/i,
-    semUnidade = c => { const s = String(c), m = /\s*[(（\[]([^)）\]]*)[)）\]]\s*$/.exec(s) || /,\s*(\S{1,7})\s*$/.exec(s); return m && !POR_FAMILIA.test(m[1]) ? s.slice(0,m.index) : s; };
+  // Só sai do título o que não muda o sentido: gente e graus. "Kapazität (m³)" e "Breitengrad (rad)" ficam inteiros.
+  const NAO_MUDA = /^(pess(oas?|\.)?|personas?|people|persons?|persone|personnes?|personen|pers\.?|pax|hab(itantes)?\.?|lugares|places|plazas|posti|miejsc|ki[sş]i|orang|jiwa|người|чел(овек|\.)?|осіб|ос\.?|os[oó]b|osoby|osob[ay]?|fő|άτομ(α|ων)|hl[öo]|henkil[öo]ä?|osôb|lid[íi]|oseb|лица|лиц|души|особи|адам|watu|אנשים|名|人|명|คน|نفر|شخص|أشخاص|فرد|أفراد|व्यक्ति|লোক|জন|graus?( decimais)?|grados?( decimales)?|degr[eé]s?( d[eé]cimaux)?|degrees?|dec(imal)?( degrees?)?|deg|grad|dezimalgrad|dd|dms|gms|gps|°|º|град(усы|\.)?|度|derece|[nsewlo]|[ns]\/[ns]|[ewo]\/[ewo]|north|south|east|west|norte|sul|sur|leste|este|oeste|x|y|lat(itude)?|lon(gitude)?|wgs ?-?_?84|sirgas ?_?2000|etrs ?_?89|epsg:? ?4326)$/i;
+  const semUnidade = c => { const s = String(c), m = /\s*[(（\[]([^)）\]]*)[)）\]]\s*$/.exec(s) || /,\s*(\S{1,7})\s*$/.exec(s); return m && NAO_MUDA.test(m[1].trim()) ? s.slice(0,m.index) : s; };
   function coluna(c) {
     const n = semAcento(c), curto = semAcento(semUnidade(c)), bruto = semUnidade(String(c).normalize("NFC").replace(MARCAS,"").replace(/ي/g,"ی")).replace(/[\s_]+/g," ").replace(/[\s:*]+$/,"").trim().toLowerCase();
     return OUTRAS_LINGUAS.find(([,latino,outro]) => latino.test(n) || latino.test(curto) || outro.test(bruto))?.[0] || n || bruto;
@@ -1495,7 +1510,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   function deCSV(texto, caixa) {
     let t = texto.replace(/^\uFEFF/,"").replace(/^sep=.\r?\n/i,"");
     // tabela com | nas pontas e uma linha de traços embaixo do título, como sai de um chat ou de um arquivo .md
-    if (/^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)+\|?[ \t]*$/m.test(t.slice(0,20000))) t = t.split(/\r\n|\n|\r/).filter(l => l.includes("|") && !/^[\s|:-]*$/.test(l)).map(l => l.trim().replace(/^\||\|$/g,"").split("|").map(v => v.replace(/\*\*/g,"").trim()).join("|")).join("\n")+"\n";
+    // fora de aspas: dentro de uma célula de observações, a tabela é só texto
+    const tracos = /^[ \t]*\|?[ \t]*:?-{2,}:?[ \t]*(\|[ \t]*:?-{2,}:?[ \t]*)+\|?[ \t]*$/m.exec(t.slice(0,20000));
+    if (tracos && t.slice(0,tracos.index).split('"').length%2) t = t.split(/\r\n|\n|\r/).filter(l => l.includes("|") && !/^[\s|:-]*$/.test(l)).map(l => l.trim().replace(/^\||\|$/g,"").split("|").map(v => v.replace(/\*\*/g,"").trim()).join("|")).join("\n")+"\n";
     const separa = l => [";","\t",",","|"].map(s => [l.split(s).length,s]).sort((a,b) => b[0]-a[0])[0], cabeDe = l => l.split(separa(l)[1]).map(c => coluna(c.replace(/"/g,"")));
     // relatório com título antes do cabeçalho: começa na primeira linha que tem as colunas de coordenada
     for (let i=0,de=0;i<30 && de<t.length;i++) {
@@ -1518,7 +1535,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   const LAT = ["latitude","lat","latitud","latitudine","y","breite","bredde","bredd","leveys","sirka","sirina"], LON = ["longitude","lon","long","lng","longitud","longitudine","x","lange","laenge","lengde","langd","pituus","delka","dlzka","duzina","dolzina"];
   const colunasLatLon = cab => [[LAT,LON],[LON,LAT]].map(([nomes,outros]) => {
     const exata = nomes.map(n => cab.indexOf(n)).find(i => i >= 0); if (exata !== undefined) return exata;
-    const tem = (c,l) => c.split("_").some(p => p !== "x" && p !== "y" && l.includes(p)), i = cab.flatMap((c,i) => tem(c,nomes) && !tem(c,outros) ? [i] : []), dec = i.filter(k => /(^|_)(dec|decimal|decimais|dd|gd)(_|$)/.test(cab[k]));
+    const tem = (c,l) => !/(^|_)rad(ian\w*)?(_|$)/.test(c) && c.split("_").some(p => p !== "x" && p !== "y" && l.includes(p)), i = cab.flatMap((c,i) => tem(c,nomes) && !tem(c,outros) ? [i] : []), dec = i.filter(k => /(^|_)(dec|decimal|decimais|dd|gd)(_|$)/.test(cab[k]));
     return i.length === 1 ? i[0] : dec.length === 1 ? dec[0] : -1;
   });
   // Colunas de coordenada em metros (UTM): E e N, X e Y, Este e Norte, UTM_X, COORD_X... Os números é que dizem se são metros.
@@ -1559,6 +1576,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (!pontos.length) return null;
     const [w,s,e,n] = caixa, amostra = pontos.filter((_,i) => i%Math.ceil(pontos.length/400) === 0), jeitos = [];
     for (const epsg of [...Object.keys(NACIONAIS),2157,...[1,2,3,4,5,6,7].map(k => 22180+k)]) {
+      const lon0 = /^tmerc .*\+lon_0=(\S+)/.exec(NACIONAIS[epsg] || "")?.[1]; if (lon0 && Math.abs((w+e)/2-lon0) > (+epsg === 9377 ? 10 : 7)) continue; // longe do país dessa referência
       const r = projeta(defineNacional("EPSG:"+epsg)); if (!r) continue;
       const b = envolve([w,s,e,n],r.ida); if (!b.every(Number.isFinite)) continue;
       for (const vira of +epsg === 5514 ? [p => p,([x,y]) => [-y,-x],([x,y]) => [-x,-y]] : [p => p]) {
@@ -4557,10 +4575,33 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Coordenadas coladas no lugar do nome: "-29.17, -51.87", "29°10'12\"S 51°52'13\"W", "S 29 10.2 W 51 52.2", UTM com o fuso, ou o
   // endereço do Google Maps, OpenStreetMap, Waze, Bing e Apple. Devolve [longitude, latitude], ou null se não for uma posição.
   const LINK_CURTO = /^\S*(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/)/i;
-  // "lat: -29.17 lon: -51.87", {"lat":-29.17,"lng":-51.87} e ?lon=-51.87&lat=-29.17: o rótulo diz qual é qual. Devolve [latitude, longitude].
+  // "lat: -29.17 lon: -51.87", "Lat: 29 10 12 S Lon: 51 52 13 W", {"lat":-29.17,"lng":-51.87} e ?lon=-51.87&lat=-29.17: o rótulo diz qual é qual.
+  // Devolve [latitude, longitude]. O valor é lido inteiro, com minutos, segundos e lado; se sobrar pedaço de número, não é posição.
+  const LADOS = {n:1,north:1,norte:1,nord:1,s:-1,south:-1,sul:-1,sur:-1,sud:-1,e:1,l:1,east:1,leste:1,este:1,est:1,w:-1,o:-1,west:-1,oeste:-1,ouest:-1,ovest:-1};
+  function medida(t) {
+    let m = /^["']?\s*[:=]?\s*["']?\s*(?:([NSLEOW])\s*)?([-+]?)(\d{1,3})(?!\d)([.,]\d+)?/i.exec(t); if (!m) return null;
+    const antes = m[1], menos = m[2] === "-"; let g = Number(m[3]+(m[4] || "").replace(",",".")), fim = !!m[4], partes = 1; t = t.slice(m[0].length);
+    for (const d of [60,3600]) {
+      if (fim || !(m = /^(?:\s*[:°º'"]\s*|\s+)(\d{1,2})(?!\d)([.,]\d+)?/.exec(t))) break;
+      const v = Number(m[1]+(m[2] || "").replace(",",".")); if (v >= 60) return {g:NaN};
+      partes++; g += v/d; fim = !!m[2]; t = t.slice(m[0].length);
+    }
+    t = t.replace(/^\s*[°º'"]+/,""); m = antes ? null : /^\s*([a-zà-ú]+)\.?/i.exec(t); const nome = (antes || m?.[1] || "").toLowerCase(), lado = Object.hasOwn(LADOS,nome) ? LADOS[nome] : 0;
+    if (/^e[-+]?\d/i.test(t) && fim || /^(?:[.,:]?|\s*[°º:'"]\s*)\d/.test(t) && !/^,\d/.test(t) || !fim && /^\s+\d/.test(t)) return {g:NaN};
+    return {g:menos || lado < 0 ? -g : g,eixo:lado ? /^[ns]/.test(nome) ? "lat" : "lon" : "",exato:fim || partes > 1,partes,resto:m && lado ? t.slice(m[0].length) : t};
+  }
+  // "29°10'12\"S 51°52'12\"Oeste", "S29 10 12, W51 52 12" e "-29°10', -51°52'": dois valores, e mais nada no texto. Os dois dizem o lado, ou nenhum diz.
+  function doisValores(t) {
+    if (!/[°º:]|[a-z]/i.test(t)) return null;
+    const a = medida(t.replace(/^[(\[]\s*/,"").replace(/\s*[)\]]?[.;]?\s*$/,"")), meio = a?.resto === undefined ? null : /^\s*[,;\/|]?\s*/.exec(a.resto); if (!meio || !Number.isFinite(a.g)) return null;
+    const b = medida(a.resto.slice(meio[0].length)); if (!b || !Number.isFinite(b.g) || b.resto.trim() || a.eixo === b.eixo && a.eixo || !a.eixo !== !b.eixo) return null;
+    if (a.eixo ? !a.exato || !b.exato : !/[°º]/.test(t) && (a.partes < 3 || b.partes < 3)) return null;
+    return a.eixo === "lon" ? [b.g,a.g] : [a.g,b.g];
+  }
   function rotulada(t) {
-    const V = "[\"']?\\s*[:=]?\\s*[\"']?([-+]?\\d{1,3}(?:[.,]\\d+)?(?:\\s*[NSLEOW](?![a-zà-ú]))?)(?![\\d.]*\\s*[°º'])", A = "(?:^|[^a-z])m?lat(?:itude?|itudine)?\\.?"+V, B = "(?:^|[^a-z])m?(?:lon|lng|long|longitude?|longitudine)\\.?"+V,
-      a = new RegExp(A,"i").exec(t), b = new RegExp(B,"i").exec(t); return a && b ? [grau(a[1]),grau(b[1])] : null;
+    const acha = r => { for (const m of t.matchAll(r)) { const v = medida(t.slice(m.index+m[0].length,m.index+m[0].length+60)); if (v) return v.g; } return NaN; },
+      la = acha(/(?:^|[^a-z])m?lat(?:itude?|itudine)?\.?(?![a-z]{2})/gi), lo = acha(/(?:^|[^a-z])m?(?:longitudine|longitude?|long|lng|lon)\.?(?![a-z]{2})/gi);
+    return Number.isFinite(la) && Number.isFinite(lo) ? [la,lo] : null;
   }
   function pontoEscrito(texto) {
     const t = numeroDe(texto).trim().replace(/[\u2212\u2013]/g,"-").replace(/[\u2032\u2019]/g,"'").replace(/[\u2033\u201d]/g,'"'), N = "([+-]?\\d{1,3}(?:\\.\\d+)?)", D = "([+-]?\\d{1,3}\\.\\d+)";
@@ -4585,7 +4626,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const gms = /\/(?:place|search)\/([^/@]*[°º][^/@]*)/.exec(u); return gms ? pontoEscrito(gms[1]) : null;
     }
     const ponto = /^\s*(?:SRID=\d+;)?\s*POINT\s*Z?\s*\(\s*([-+\d.]+)\s+([-+\d.]+)(?:\s+[-+\d.]+)?\s*\)$/i.exec(t); if (ponto) return certo(+ponto[2],+ponto[1]); // WKT: longitude antes
-    const rotulo = rotulada(t); if (rotulo) return certo(...rotulo);
+    const rotulo = rotulada(t) || doisValores(t); if (rotulo) return certo(...rotulo);
     if (/^\d{1,2}\s*[C-HJ-NP-X][\s,;]+\d{3}[.,]?\d{3}(?:[.,]\d+)?\s*(?:m\s*)?E?[\s,;]+\d[\d.,]{4,}\s*(?:m\s*)?[NS]?$/i.test(t)) { const u = parLatLon(t); return u && certo(u[1],u[0]); } // UTM em metros inteiros
     if (!/\d[.,°º:'"]\d|\d\s*[°ºNSLEOW]|[NS]\s*\d/i.test(t) || /[.,]\d{3}[.,]\d{3}\D/.test(t)) return null; // dois números inteiros podem ser um endereço
     const p = parLatLon(t);

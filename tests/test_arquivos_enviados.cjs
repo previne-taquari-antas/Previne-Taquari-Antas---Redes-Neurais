@@ -989,6 +989,10 @@ test("planilha e posição escritas em qualquer língua: algarismos, colunas, he
   const p = [-51.87, -29.17];
   for (const q of ["POINT(-51.87 -29.17)", "https://yandex.com/maps/?ll=-51.87%2C-29.17&z=15", "https://yandex.ru/maps/?ll=1,2&whatshere[point]=-51.87,-29.17", "https://2gis.ru/geo/-51.87,-29.17", "https://mapy.cz/zakladni?x=-51.87&y=-29.17&z=15", "https://www.windy.com/-29.170/-51.870?-29.1,-51.8,5", "https://zoom.earth/#view=-29.17,-51.87,10z", "https://wego.here.com/?map=-29.17,-51.87,15,normal", "https://site.org/x?long=-51.87&lat=-29.17",
     "lat: -29.17 lon: -51.87", "Latitud: 29.17 S Longitud: 51.87 O", "Lat. -29,17 Long. -51,87", '{"lat":-29.17,"lng":-51.87}', "−29.17, −51.87", "（-29.17，-51.87）"]) A.deepEqual(O.pontoEscrito(q), p, q);
+  // com rótulo, os minutos, os segundos e o lado contam; número pela metade não vira posição
+  for (const q of ["Lat: 29 10 12 S Lon: 51 52 12 W", "Lat: 29:10:12 S, Long: 51:52:12 W", "Latitude: 29°10'12\" S Longitude: 51°52'12\" O", "Lat S 29 10.2 Lon W 51 52.2", "lon: 51 52 12 W lat: 29 10 12 S", "Latitude: 29.17 Sul Longitude: 51.87 Oeste", "Latitude 29.17° South, Longitude 51.87° West", "lat: -29.17 e lon: -51.87", "Lat -29 10 12 Lon -51 52 12",
+    "29°10'12\"S 51°52'12\"Oeste", "29,17° sul, 51,87° oeste", "S29 10 12, W51 52 12", "-29°10'12\", -51°52'12\"", "51:52:12 O; 29:10:12 S", "29 10.2 South 51 52.2 West"]) perto(O.pontoEscrito(q) || [0, 0], p, 0.5);
+  for (const q of ["Lat: 29 10 12 14 Lon: 51 52 13 W", "Lat: 29 70 12 S Lon: 51 52 13 W", "lat: 29.17.5 lon: 51.87", "Lat: 2917 Lon: 5187", "lat: lon: -51.87", '{"lat":2.917e1,"lng":5.187e1}', "10 Sur 20 Este", "10:30, 11:45", "29°10'12\" S 51°52'12\"", "Rua 10, 20", "29°10' S 51°52' S"]) A.equal(O.pontoEscrito(q), null, q);
   // China com coordenada deslocada, mapa que põe a longitude antes sem dizer, texto com "lat" no meio e as três palavras: nada de posição inventada
   for (const q of ["https://uri.amap.com/marker?position=121.47,31.23", "https://api.map.baidu.com/marker?location=31.23,121.47", "https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@-51.9,-29.2,10z", "platform 29.1 along 51.2", "///filled.count.soap", "Rua 25, 1500"]) A.equal(O.pontoEscrito(q), null, q);
 });
@@ -1010,6 +1014,13 @@ test("lista oficial de abrigos de cada país: nome, capacidade, lado no título,
     const [r, p] = await le(`nome;${a};${b}\nA;${x};${y}\n`, [lo - 0.05, la - 0.05, lo + 0.05, la + 0.05]); A.equal(r.nacional, epsg); A.ok(Math.abs(p[2] - lo) < 0.003 && Math.abs(p[3] - la) < 0.003, epsg + " " + p); A.notEqual(I.tr(`Planilha em metros, na referência oficial do país (EPSG:${epsg}): a página converteu. Confira os pontos no mapa.`, "en").slice(0, 8), "Planilha");
   }
   A.deepEqual((await le("nome;Coordenada X (ETRS89 H30);Coordenada Y (ETRS89 H30)\nA;440000;4474000\n", [-3.8, 40.3, -3.6, 40.5]))[0].utm, { fuso: 30, sul: false });
+  // m³ não é gente, e radiano não é grau: o título fica inteiro
+  A.deepEqual((await le("Name;Kapazität (m³);Breite;Länge\nHalle;80;52,52;13,40\n"))[1], ["Halle", null, 13.4, 52.52]); A.deepEqual((await le("Name;Kapazität (Personen);Breite;Länge\nHalle;80;52,52;13,40\n"))[1], ["Halle", "80", 13.4, 52.52]);
+  for (const c of ["Breitengrad (rad);Längengrad (rad)", "latitude_rad;longitude_rad", "Latitude (rad);Longitude (rad)"]) await A.rejects(le(`Name;${c}\nHalle;0.9;0.2\n`), /coluna latitude/, c);
+  // a tabela dentro de uma célula de observações é só texto; coordenada escrita como texto respeita a referência do arquivo
+  A.deepEqual((await le('nome;latitude;longitude;obs\nA;-29.17;-51.87;"Itens:\n| Item | Quantidade |\n| --- | --- |\n| Colchão | 5 |"\nB;-29.18;-51.88;x\n'))[1], ["A", null, -51.87, -29.17]);
+  A.deepEqual((await le("Lista:\n| nome | latitude | longitude |\n|---|---|---|\n| A | -29.17 | -51.87 |\n"))[1], ["A", null, -51.87, -29.17]);
+  for (const c of [["-5774142", "-3397258"], [-5774142, -3397258]]) { const g = await O.leArquivo(new File([JSON.stringify({ ...fc([feat("Point", c, { nome: "A" })]), crs: { type: "name", properties: { name: "EPSG:3857" } } })], "a.geojson"), "destinations", { E }); perto(g.data.features[0].geometry.coordinates, [-51.87, -29.17], 100); }
   // sinal esquecido: só com a área marcada, e só quando nada caía nela
   const c = [-51.9, -29.2, -51.8, -29.1], s = await le("nome;latitude;longitude\nA;29,17;51,87\n", c); A.deepEqual([s[0].ajuste, s[1]], ["sinal", ["A", null, -51.87, -29.17]]); const n = await le("nome;latitude;longitude\nA;-29,17;-51,87\n", c); A.equal(n[0].ajuste, null); A.deepEqual((await le("nome;latitude;longitude\nA;29,17;51,87\n"))[1], ["A", null, 51.87, 29.17]);
 });
