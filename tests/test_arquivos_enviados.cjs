@@ -836,6 +836,20 @@ test("planilha antiga do Excel, tabela .dbf sozinha, .bz2, .tar e prédios em Ci
   const area = (f) => (f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates).reduce((s, [a]) => { const [x0, y0] = a[0], k = Math.cos((y0 * Math.PI) / 180); return s + (Math.abs(a.reduce((q, p, i) => { const b = a[(i + 1) % a.length]; return q + ((p[0] - x0) * (b[1] - y0) - (b[0] - x0) * (p[1] - y0)) * k; }, 0)) / 2) * 111195 ** 2; }, 0);
   const seq = [{ ...j, CityObjects: {}, vertices: [] }, { type: "CityJSONFeature", id: "a", CityObjects: j.CityObjects, vertices: V }].map((x) => JSON.stringify(x)).join("\n");
   for (const [n, b] of [["a.city.json", j], ["a.city.jsonl", seq]]) { const fs = (await le(b, n, "buildings")).data.features; A.equal(fs.length, 2, n); A.equal(fs[0].properties.nome, "Escola"); A.ok(Math.abs(area(fs[0]) - 200) < 3, "partes " + area(fs[0])); A.ok(Math.abs(area(fs[1]) - 100) < 1.5, "volume " + area(fs[1])); }
+  { // volumes sem nome das faces: cada um com o seu chão; andar em cima de outro não conta duas vezes
+    const W = [[0, 0], [40, 5], [0, 6]].flatMap(([x, z]) => [z, z + 6].flatMap((h) => P(x).map((p) => [...p, h])));
+    for (const [type, k, m2] of [["MultiSolid", [0, 8], 200], ["CompositeSolid", [8, 0], 200], ["MultiSolid", [0, 16], 100]]) {
+      const fs = (await le({ ...j, vertices: W, CityObjects: { a: { type: "Building", geometry: [{ type, lod: "1", boundaries: k.map((x) => [caixote(x)]) }] } } }, "a.city.json", "buildings")).data.features; A.ok(Math.abs(area(fs[0]) - m2) < 3, type + k + " " + area(fs[0]));
+    }
+    const Q = (x, y, l) => [[x, y], [x, y + l], [x + l, y + l], [x + l, y]], patio = [...Q(0, 0, 30), ...Q(10, 10, 10), ...Q(12, 12, 6)].map((p) => [...p, 0]); // volume solto dentro do pátio de outro
+    const f = (await le({ ...j, vertices: patio, CityObjects: { a: { type: "Building", geometry: [{ type: "MultiSolid", lod: "1", boundaries: [[[[[0, 1, 2, 3], [4, 5, 6, 7]]]], [[[[8, 9, 10, 11]]]]] }] } } }, "a.city.json", "buildings")).data.features[0]; A.equal(f.geometry.type, "MultiPolygon"); A.deepEqual(f.geometry.coordinates.map((p) => p.length), [2, 1]);
+    // contorno em C com outro volume no vão, no mesmo nível ou mais alto; e andar que cobre só parte do C
+    const C = [[0, 0], [0, 30], [30, 30], [30, 25], [5, 25], [5, 5], [30, 5], [30, 0]], R = Q(8, 8, 14), T = Q(1, 1, 3), sobe = (l, z) => l.map((p) => [...p, z]), face = (k, n) => [[[Array.from({ length: n }, (_, i) => k + i)]]];
+    for (const [zR, zT, n] of [[0, 9, 2], [9, 9, 2], [9, 0, 3]]) for (const vira of [false, true]) {
+      const b = [face(0, 8), face(8, 4), face(12, 4)]; if (vira) b.reverse();
+      const g = (await le({ ...j, vertices: [...sobe(C, 0), ...sobe(R, zR), ...sobe(T, zT)], CityObjects: { a: { type: "Building", geometry: [{ type: "MultiSolid", lod: "1", boundaries: b }] } } }, "a.city.json", "buildings")).data.features[0].geometry; A.equal(g.coordinates.length, n, [zR, zT, vira].join());
+    }
+  }
   await A.rejects(le({ ...j, metadata: {} }, "a.city.json", "buildings"), /não diz a referência/); await A.rejects(le({ ...j, CityObjects: {} }, "a.city.json", "buildings"), /não tem edificações/);
 });
 
@@ -847,7 +861,8 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
     const p = O.pontoEscrito(s); A.ok(p, s); perto(p, [lo, la], 2);
   }
   for (const [s, p] of [["https://www.google.com/maps/place/X/@-29.20,-51.90,13z/data=!3d-29!4d-51.8703", [-51.8703, -29]], ["https://www.openstreetmap.org/#map=15/0/-51.8703", [-51.8703, 0]], ["https://www.google.com/maps/@-29,-51,13z", [-51, -29]]]) A.deepEqual(O.pontoEscrito(s), p, s);
-  for (const s of ["", "Muçum", "Rua 7 de Setembro, 1234", "90010 150", "Avenida 9, 25", "Km 12.5 BR-386", "12.5 E 5th St", "Setor O, 12", "95.2, 200.3", "https://maps.app.goo.gl/abc123"]) A.equal(O.pontoEscrito(s), null, s);
+  { const m = O.pontoEscrito("22 J 406910.00 m E 6740665.00 m S"); A.ok(m); for (const s of ["22 J 406910 m E 6740665 m S", "22J 406910 6740665", "22 J 406.910 6.740.665"]) { const p = O.pontoEscrito(s); A.ok(p, s); perto(p, m, 0.01); } }
+  for (const s of ["", "Muçum", "22 J 40 60", "Rua 7 de Setembro, 1234", "90010 150", "Avenida 9, 25", "Km 12.5 BR-386", "12.5 E 5th St", "Setor O, 12", "95.2, 200.3", "https://maps.app.goo.gl/abc123"]) A.equal(O.pontoEscrito(s), null, s);
   A.ok(O.LINK_CURTO.test("https://maps.app.goo.gl/abc123"));
   const arq = amostras(), tar = (nome, b, marca = true) => {
     const c = new Uint8Array(512), poe = (s, o) => c.set(Buffer.from(s, "latin1"), o); poe(nome, 0); poe("0000644\0", 100); poe(b.length.toString(8).padStart(11, "0") + "\0", 124); poe("        ", 148); poe("0", 156); if (marca) poe("ustar\x0000", 257);
