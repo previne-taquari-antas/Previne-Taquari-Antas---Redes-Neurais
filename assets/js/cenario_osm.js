@@ -1535,9 +1535,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1, perto = caixa && [(caixa[0]+caixa[2])/2,(caixa[1]+caixa[3])/2];
     if (par >= 0 && linhas.some(l => E_LINK.test(l[par]))) { // coluna "Localização" com o link do mapa
       const antes = linhas; linhas = linhas.map(l => { if (!E_LINK.test(l[par])) return l; const n = l.slice(), p = pontoEscrito(l[par].trim()); n[par] = p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; return n; });
-      if (!linhas.some(l => parLatLon(l[par],perto)) && antes.some(l => DE_MAPA.test(l[par])) && wk < 0) throw Error(LINKS_NESTE);
+      if (!linhas.some(l => parLatLon(l[par],perto)) && antes.some(l => DE_MAPA.test(l[par])) && wk < 0 && !leitorXY(cab,linhas,caixa)) throw Error(LINKS_NESTE);
     }
-    if (!caixa && par >= 0 && wk < 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par]))) throw Error("Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.");
+    if (!caixa && par >= 0 && wk < 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par])) && !leitorXY(cab,linhas,caixa)) throw Error("Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.");
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
@@ -2095,12 +2095,13 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       caminhos = new Map(doc ? [...doc.getElementsByTagNameNS("*","Relationship")].map(x => [x.getAttribute("Id"),x.getAttribute("Target").replace(/^\/?(xl\/)?/,"xl/")]) : []), abas = [];
     for (const r of registros(arq("xl/workbook.bin"))) if (r.tipo === 156) {
       const [id,o] = r.texto(r.o+8), [nome] = r.texto(o), alvo = caminhos.get(id); if (!alvo || !/worksheets\//i.test(alvo)) continue; // gráfico em aba própria
-      const linhas = []; let l = 0, acabou = false;
-      for (const {tipo,v,o,fim,texto} of registros(arq(alvo))) {
+      const linhas = []; let l = 0, c = -1, acabou = false;
+      for (const {tipo:t,v,o,fim,texto} of registros(arq(alvo))) {
+        const curto = t >= 12 && t <= 18, tipo = curto ? t-11 : t; // o registro curto não diz a coluna: é a seguinte à anterior
         if (tipo === 146) { acabou = true; break; }
-        if (tipo === 0) { l = v.getUint32(o,true); if (l > 1048575) throw Error(DANIFICADO); }
+        if (tipo === 0) { c = -1; l = v.getUint32(o,true); if (l > 1048575) throw Error(DANIFICADO); }
         else if (tipo >= 1 && tipo <= 11) {
-          const c = v.getUint32(o,true), q = o+8; if (c > 16383 || q > fim) throw Error(DANIFICADO);
+          const q = o+(curto ? 4 : 8); c = curto ? c+1 : v.getUint32(o,true); if (c > 16383 || q > fim) throw Error(DANIFICADO);
           const x = tipo === 2 ? rkExcel(v.getInt32(q,true)) : tipo === 5 || tipo === 9 ? numeroExcel(v.getFloat64(q,true)) : tipo === 4 || tipo === 10 ? String(v.getUint8(q)) : tipo === 6 || tipo === 8 ? texto(q)[0] : tipo === 7 ? textos[v.getUint32(q,true)] ?? "" : "";
           if (x !== "") (linhas[l] ||= [])[c] = x;
         }
@@ -2114,19 +2115,24 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   function rkExcel(x) { const d = new DataView(new ArrayBuffer(8)); d.setInt32(4,x&~3,true); return numeroExcel((x&2 ? x>>2 : d.getFloat64(0,true))/(x&1 ? 100 : 1)); }
   // Uma aba por bairro, com as mesmas colunas, entra inteira; aba com outras colunas fica de fora, e a página avisa.
   // O ponto que se repete de uma aba para outra (a aba "Todos", ou uma aba por ano) entra uma vez só. Aba escondida só vale se não houver outra.
+  const cheias = l => l.filter(x => x.trim() !== "").length;
   function dasAbas(todas, caixa) {
     for (const linhas of todas) if (linhas.some(l => l.mapa)) { // link por trás da célula
       const cab = linhas.slice(0,30).map(l => l.map(coluna)).find(temCoordenada), par = cab ? colunaPar(cab) : -1;
       if (!cab) { const n = linhas.reduce((n,l) => Math.max(n,l.length),0); for (const l of linhas) { while (l.length < n) l.push(""); l.push(l.mapa || ""); } }
-      else if (par >= 0) for (const l of linhas) if (l.mapa && !parLatLon(l[par])) l[par] = l.mapa; // coluna "Localização" com "Ver no mapa"
+      else if (par >= 0) for (const l of linhas) if (l.mapa) { // coluna "Localização" com "Ver no mapa", ou ficha com "Localização | Ver no mapa"
+        const campo = coluna(l[par] ?? "") === cab[par], c = campo ? l.findLastIndex(v => v.trim()) : par;
+        if (!(campo && (c === par || cheias(l) !== 2)) && !parLatLon(l[c])) l[c] = l.mapa;
+      }
     }
     const r = lerAbas(todas.filter(a => !a.oculta),caixa) || lerAbas(todas.filter(a => a.oculta),caixa); if (!r) throw Error(SEM_COLUNAS);
     return r;
   }
   function lerAbas(todas, caixa) {
-    const cheias = l => l.filter(x => x.trim() !== "").length, nomes = l => l.map(coluna).filter(Boolean), chave = l => nomes(l).sort().join("|"); let recado = null;
+    const nomes = l => l.map(coluna).filter(Boolean), chave = l => nomes(l).sort().join("|"); let recado = null;
     // onde está o cabeçalho da aba
-    const titulo = linhas => { for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) { const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l))); if (i >= 0) return {cab:linhas[i],linhas:linhas.slice(i+1).filter(cheias)}; } return null; };
+    const dado = v => DE_MAPA.test(v) || /^\s*(SRID=\d+;)?\s*(MULTI)?(POINT|POLYGON|LINESTRING)\s*(Z|M|ZM)?\s*\(/i.test(v) || !/^\s*\d+[\s,;]+\d+\s*$/.test(v) && !!(parLatLon(v) || plusCurto(v)); // "Coordenadas | -29.17, -51.87" é ficha, não cabeçalho
+    const titulo = linhas => { for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) { const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l)) && !l.some(dado)); if (i >= 0) return {cab:linhas[i],linhas:linhas.slice(i+1).filter(cheias)}; } return null; };
     // ficha de um abrigo por tabela, com os nomes dos campos na primeira coluna: troca linhas por colunas. O campo em branco fica se outra ficha o traz preenchido.
     const campos = new Set(todas.flatMap(a => a.length > 1000 ? [] : a.filter(l => cheias(l) > 1).map(l => coluna(l[0] ?? ""))));
     const deitada = a => { const l = a.length > 1000 ? [] : a.filter(x => cheias(x) > 1 || cheias(x) === 1 && campos.has(coluna(x[0]))), n = l.reduce((n,x) => Math.max(n,x.length),0); return l.length > 200 || n > 200 ? [] : Array.from({length:n},(_,c) => l.map(x => x[c] ?? "")); };
@@ -2134,16 +2140,22 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const todasAchadas = todas.flatMap((a,k) => { const x = titulo(a) || titulo(deitada(a)) || titulo(porLink(a)); return x ? [{nome:a.nome || "Tabela "+(k+1),...x}] : []; }),
       comDados = todasAchadas.filter(a => a.linhas.length), achadas = comDados.length ? comDados : todasAchadas.slice(0,1);
     if (achadas.length) {
-      const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), linhas = [], vistos = new Set(); let repetidas = 0;
+      const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), vistos = new Set(); let repetidas = 0;
       const nome = ordem.findIndex(c => c && (/^(nome|name)$/.test(c) || !OUTRO_NOME.test(c) && NOME_PONTO.some(r => r.test(c)))), [la,lo] = colunasLatLon(ordem), lugar = la >= 0 && lo >= 0 ? [la,lo] : [colunaPar(ordem)],
-        ponto = l => JSON.stringify(nome >= 0 && lugar[0] >= 0 ? [nome,...lugar].map(i => String(l[i] ?? "").trim().toLowerCase()) : ordem.map((c,i) => c ? l[i] ?? "" : ""));
+        igualar = v => { const x = String(v ?? "").trim().toLowerCase(), p = [grau(x)].filter(Number.isFinite), q = p.length ? p : (E_LINK.test(x) ? pontoEscrito(String(v)) : parLatLon(x)) || []; return q.length ? q.map(n => Math.round(n*1e6)/1e6).join(" ") : x; }, // -29,17 e -29.1700 são o mesmo lugar
+        ponto = l => JSON.stringify(nome >= 0 && lugar[0] >= 0 ? [String(l[nome] ?? "").trim().toLowerCase(),...lugar.map(i => igualar(l[i]))] : ordem.map((c,i) => c ? igualar(l[i]) : ""));
+      // uma aba em graus e outra em metros (UTM): cada unidade é convertida à parte. Aba sem coordenada nenhuma acompanha as outras.
+      const [xs,ys] = la >= 0 && lo >= 0 ? [[lo],[la]] : colunaWKT(ordem) >= 0 ? [[],[]] : colunasXY(ordem), grupos = new Map(),
+        unidade = l => { const tem = (f,is) => is.some(i => f(l[i])), m = v => Math.abs(metros(v)) > 1000, g = v => Math.abs(grau(v)) <= 180 && grau(v) !== 0; return tem(m,xs) && tem(m,ys) ? 1 : tem(g,xs) && tem(g,ys) ? -1 : 0; };
       for (const a of iguais) {
-        const onde = a.cab.map(coluna), minhas = a === achadas[0] ? a.linhas : a.linhas.map(l => ordem.map(c => c ? l[onde.indexOf(c)] ?? "" : "")).filter(l => chave(l) !== igual);
-        for (const l of minhas) if (vistos.has(ponto(l))) repetidas++; else linhas.push(l);
+        const onde = a.cab.map(coluna), minhas = a === achadas[0] ? a.linhas : a.linhas.map(l => ordem.map(c => c ? l[onde.indexOf(c)] ?? "" : "")).filter(l => chave(l) !== igual), soma = minhas.reduce((n,l) => n+unidade(l),0), un = Math.sign(soma), linhas = grupos.get(un) || grupos.set(un,[]).get(un);
+        for (const l of minhas) if (iguais.length > 1 && vistos.has(ponto(l))) repetidas++; else linhas.push(l);
         if (iguais.length > 1) for (const l of minhas) if (lugar[0] < 0 || lugar.every(i => String(l[i] ?? "").trim())) vistos.add(ponto(l)); // linha de total não é ponto
       }
       const fora = achadas.filter(a => !iguais.includes(a));
-      return {...deLinhas(cab,linhas,caixa),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
+      if (grupos.size > 1 && grupos.has(0)) { const sem = grupos.get(0); grupos.delete(0); const outro = grupos.values().next().value; for (const l of sem) outro.push(l); }
+      const lidos = [...grupos.values()].map(l => deLinhas(cab,l,caixa)), utm = lidos.find(x => x.utm)?.utm;
+      return {data:{...lidos[0].data,features:lidos.flatMap(x => x.data.features)},semCoordenada:lidos.reduce((n,x) => n+x.semCoordenada,0),...(utm ? {utm} : {}),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
     }
     if (recado) throw recado;
     // sem título nenhum: a mesma procura das listas de texto
