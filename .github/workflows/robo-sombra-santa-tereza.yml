@@ -1,0 +1,87 @@
+name: Robo em sombra - Santa Tereza N5, V11 e arquiteturas
+
+# Roda no repositorio PUBLICO (minutos de Actions gratuitos). O codigo e os modelos vem do
+# repositorio cientifico, que e privado, com um token so de leitura. Aqui saem so as previsoes.
+on:
+  schedule:
+    # Recuperacao caso o encadeamento pare; o ciclo normal e o repository_dispatch abaixo.
+    - cron: '47 * * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [previne-sombra-santa-tereza]
+  # Ensaio completo, sem publicar. Pull request de fork nao recebe o token e nao roda.
+  pull_request:
+    paths: ['.github/workflows/robo-sombra-santa-tereza.yml', 'scripts/*robo_sombra.py']
+
+jobs:
+  sombra:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Maior que a soma das etapas: etapa que estoura vira falha e ainda encadeia; job que estoura e cancelado e para o robo.
+    timeout-minutes: 55
+    concurrency:
+      group: robo-sombra-santa-tereza-${{ github.event_name == 'pull_request' && 'ensaio' || 'main' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      # A regra do repositorio so aceita push de deploy key: o robo grava via SSH com ela.
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+          ssh-key: ${{ secrets.ROBO_DEPLOY_KEY }}
+      - name: Buscar codigo e modelos no repositorio cientifico
+        uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          repository: previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais-cientifico
+          token: ${{ secrets.PREVINE_CIENTIFICO_LEITURA }}
+          path: ciencia
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /previne/robo/
+            /previne/assets/mat/
+            /scripts/test_stz_shadow*.py
+            /scripts/validate_stz_shadow_storage.py
+            /assets/models/stz_user_shadow/
+            /assets/mat/sombra_santa_tereza_v2/
+            /assets/data/stz_user_models/
+            /assets/data/stz_n5_sombra_contrato.json
+            /assets/data/stz_v11_sombra_contrato.json
+            /assets/data/stz_shadow_history/
+            /assets/data/stz_shadow_archive/index.json
+            /assets/data/stz_shadow_archive/*/index.json
+            /assets/data/chuvas_horarias.csv
+      - uses: actions/setup-python@v5
+        timeout-minutes: 2
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: .github/workflows/robo-sombra-santa-tereza.yml
+      - name: Instalar os modelos congelados
+        timeout-minutes: 8
+        run: |
+          pip install numpy==2.4.6 scipy==1.17.1 scikit-learn==1.9.0 xgboost==3.4.1 joblib==1.5.3 h5py==3.16.0
+          pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+      - name: Testes
+        timeout-minutes: 4
+        run: |
+          python -B -m unittest scripts.test_robo_sombra
+          cd ciencia && python -B -m unittest scripts.test_stz_shadow scripts.test_stz_shadow_storage scripts.test_stz_shadow_v11
+      - name: Rodar os modelos e publicar
+        timeout-minutes: 14
+        env:
+          ENSAIO: ${{ github.event_name == 'pull_request' && '--sem-publicar' || '' }}
+        run: |
+          git config user.name  "previne-robo"
+          git config user.email "previne-robo@users.noreply.github.com"
+          python -B scripts/robo_sombra.py santa-tereza --ciencia ciencia $ENSAIO
+      - name: Encadear proximo ciclo
+        if: ${{ always() && !cancelled() && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 600
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=previne-sombra-santa-tereza
