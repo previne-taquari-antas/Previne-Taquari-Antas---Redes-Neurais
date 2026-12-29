@@ -970,6 +970,65 @@ test("recorte .osm.pbf, GeoParquet, SpatiaLite, .geojsons e Zstandard: o mesmo d
   const de = lista32(273), tam = lista32(279); A.equal(de.reduce((s, d, i) => s + O.deZstd(t.subarray(d, d + tam[i])).length, 0), 8000); A.throws(() => O.deZstd(t.subarray(de[0], de[0] + tam[0] - 9)), /incompleto/);
 });
 
+test("planilha e posição escritas em qualquer língua: algarismos, colunas, hemisfério e links de outros mapas", async () => {
+  const le = async (t, n = "a.csv") => (await O.leArquivo(new File([t], n), "destinations", { E, caixa: null })).data.features, um = async (t, n) => { const f = (await le(t, n))[0]; return [f.properties.nome, f.properties.capacidade, ...f.geometry.coordinates.map((v) => +v.toFixed(4))]; };
+  for (const [t, q, n] of [
+    ["الاسم,خط العرض,خط الطول,السعة\nمدرسة,٣٠٫٠٤,٣١٫٢٣,٢٠٠ شخص\n", ["مدرسة", "200", 31.23, 30.04]], ["نام,عرض جغرافیایی,طول جغرافیایی,ظرفیت\nمدرسه,۳۵٫۶۸,۵۱٫۳۸,۱۰۰\n", ["مدرسه", "100", 51.38, 35.68]],
+    ["नाम,अक्षांश,देशांतर\nस्कूल,२८.६१,७७.२०\n", ["स्कूल", undefined, 77.2, 28.61]], ["施設名,緯度,経度,収容人数\n学校,北緯35度41分24秒,東経139度42分,５００名\n", ["学校", "500", 139.7, 35.69]], ["名称,纬度,经度\n学校,３１．２３,１２１．４７\n", ["学校", undefined, 121.47, 31.23]],
+    ["Название;Широта (град.);Долгота (град.)\nШкола;55°45′ с. ш.;37°36′ в. д.\n", ["Школа", undefined, 37.6, 55.75]], ["Název;Zeměpisná šířka;Zeměpisná délka;Kapacita\nŠkola;50,08;14,43;100\n", ["Škola", "100", 14.43, 50.08]], ["Név;Szélesség;Hosszúság;Férőhely\nIskola;47,49;19,04;150\n", ["Iskola", "150", 19.04, 47.49]],
+    ["Name;Breite;Länge\nSchule;52,52;13,40\n", ["Schule", undefined, 13.4, 52.52]], ["Name;Geographische Breite;Geographische Länge;Breite;Länge\nSchule;52,52;13,40;12;30\n", ["Schule", undefined, 13.4, 52.52]], ["Jina,Latitudo,Longitudo,Uwezo\nShule,-6.79,39.20,150\n", ["Shule", "150", 39.2, -6.79]],
+    ["nome;latitude;longitude\nA;−29,17;–51,87\n", ["A", undefined, -51.87, -29.17]], ["nome;latitude;longitude\nA;'-29.17;\u200e-51.87\n", ["A", undefined, -51.87, -29.17]], ["| **Nome** | Coordenadas |\n|:---|---|\n| A | -29.17, -51.87 |\n", ["A", undefined, -51.87, -29.17], "a.md"],
+    ['{"abrigos":[{"nome":"A","lat":-29.17,"lng":-51.87}]}', ["A", undefined, -51.87, -29.17], "a.json"], ['{"versao":2,"abrigos":{"-Nx1":{"nome":"A","local":{"lat":-29.17,"lng":-51.87}}}}', ["A", undefined, -51.87, -29.17], "a.json"],
+    [Buffer.from("nome\tlatitude\tlongitude\nA\t-29.17\t-51.87\n", "utf16le"), ["A", undefined, -51.87, -29.17]]]) A.deepEqual(await um(t, n), q);
+  // texto com algarismo de outra escrita continua como está
+  const [f] = await le("nome;latitude;longitude;andar;obs\n'Casa ٣;-29,17;-51,87;3º–5º;1–5\n"); A.deepEqual([f.properties.nome, f.properties.andar, f.properties.obs], ["'Casa ٣", "3º–5º", "1–5"]);
+  await A.rejects(le("nome;local\nA;///filled.count.soap\n"), /what3words/);
+  // trocadas: sem área marcada, a página não adivinha; com ela, inverte só quando nada caía na área
+  const troca = JSON.stringify({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [31.23, 121.47] } }), comArea = (caixa) => O.leArquivo(new File([troca], "a.geojson"), "destinations", { E, caixa, lerShape: async () => {} });
+  await A.rejects(comArea(null), /parecem trocadas/); const v = await comArea([121.4, 31.2, 121.5, 31.3]); A.deepEqual([v.ajuste, v.data.features[0].geometry.coordinates], ["trocadas", [121.47, 31.23]]); await A.rejects(comArea([10, 10, 11, 11]), /parecem trocadas/);
+  const p = [-51.87, -29.17];
+  for (const q of ["POINT(-51.87 -29.17)", "https://yandex.com/maps/?ll=-51.87%2C-29.17&z=15", "https://yandex.ru/maps/?ll=1,2&whatshere[point]=-51.87,-29.17", "https://2gis.ru/geo/-51.87,-29.17", "https://mapy.cz/zakladni?x=-51.87&y=-29.17&z=15", "https://www.windy.com/-29.170/-51.870?-29.1,-51.8,5", "https://zoom.earth/#view=-29.17,-51.87,10z", "https://wego.here.com/?map=-29.17,-51.87,15,normal", "https://site.org/x?long=-51.87&lat=-29.17",
+    "lat: -29.17 lon: -51.87", "Latitud: 29.17 S Longitud: 51.87 O", "Lat. -29,17 Long. -51,87", '{"lat":-29.17,"lng":-51.87}', "−29.17, −51.87", "（-29.17，-51.87）"]) A.deepEqual(O.pontoEscrito(q), p, q);
+  perto(O.pontoEscrito("SRID=3857;POINT(-5774141.987 -3397301.07)"), p, 1); perto(O.pontoEscrito("SRID=3857;POINT(51 29)"), [0.000458, 0.000261], 1); A.deepEqual(O.pontoEscrito("SRID=4326;POINT(-51.87 -29.17)"), p); A.equal(O.pontoEscrito("SRID=99999;POINT(51 29)"), null);
+  // com rótulo, os minutos, os segundos e o lado contam; número pela metade não vira posição
+  for (const q of ["Lat: 29 10 12 S Lon: 51 52 12 W", "Lat: 29:10:12 S, Long: 51:52:12 W", "Latitude: 29°10'12\" S Longitude: 51°52'12\" O", "Lat S 29 10.2 Lon W 51 52.2", "lon: 51 52 12 W lat: 29 10 12 S", "Latitude: 29.17 Sul Longitude: 51.87 Oeste", "Latitude 29.17° South, Longitude 51.87° West", "lat: -29.17 e lon: -51.87", "Lat -29 10 12 Lon -51 52 12",
+    "29°10'12\"S 51°52'12\"Oeste", "29,17° sul, 51,87° oeste", "S29 10 12, W51 52 12", "-29°10'12\", -51°52'12\"", "51:52:12 O; 29:10:12 S", "29 10.2 South 51 52.2 West"]) perto(O.pontoEscrito(q) || [0, 0], p, 0.5);
+  for (const q of ["Lat: 29 10 12 14 Lon: 51 52 13 W", "Lat: 29 70 12 S Lon: 51 52 13 W", "lat: 29.17.5 lon: 51.87", "Lat: 2917 Lon: 5187", "lat: lon: -51.87", '{"lat":2.917e1,"lng":5.187e1}', "10 Sur 20 Este", "10:30, 11:45", "29°10'12\" S 51°52'12\"", "Rua 10, 20", "29°10' S 51°52' S"]) A.equal(O.pontoEscrito(q), null, q);
+  // China com coordenada deslocada, mapa que põe a longitude antes sem dizer, texto com "lat" no meio e as três palavras: nada de posição inventada
+  for (const q of ["https://uri.amap.com/marker?position=121.47,31.23", "https://api.map.baidu.com/marker?location=31.23,121.47", "https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@-51.9,-29.2,10z", "platform 29.1 along 51.2", "///filled.count.soap", "Rua 25, 1500"]) A.equal(O.pontoEscrito(q), null, q);
+});
+
+test("lista oficial de abrigos de cada país: nome, capacidade, lado no título, sinal esquecido e metros na referência nacional", async () => {
+  const le = async (t, caixa = null) => { const r = await O.leArquivo(new File([t], "a.csv"), "destinations", { E, caixa, lerShape: async () => {} }), f = r.data.features[0]; return [r, [f.properties.nome, f.properties.capacidade ?? null, ...f.geometry.coordinates.map((v) => +v.toFixed(3))]]; };
+  for (const [t, q] of [
+    ["SHELTER_NAME,CITY,EVACUATION_CAPACITY,POST_IMPACT_CAPACITY,LATITUDE,LONGITUDE\nHIGH SCHOOL,X,500,250,29.76,-95.36\n", ["HIGH SCHOOL", "500", -95.36, 29.76]],
+    ["Evacuation Center,Capacity (Families),Capacity (Persons),Lat,Long\nGym,40,200,14.59,120.98\n", ["Gym", "200", 120.98, 14.59]], ["Evacuation Center,Capacity (Families),Lat,Long\nGym,40,14.59,120.98\n", ["Gym", null, 120.98, 14.59]],
+    ["MUNICIPIO,NOMBRE ALOJAMIENTO,CAPACIDAD (PERSONAS),LATITUD (N),LONGITUD (W)\nX,Coliseo,200,4.61,74.08\n", ["Coliseo", "200", -74.08, 4.61]], ["nome;Latitude (S);Longitude (W)\nA;29,17;51,87\n", ["A", null, -51.87, -29.17]],
+    ["nome;Latitude (S);Longitude (W)\nA;-29,17;-51,87\n", ["A", null, -51.87, -29.17]], ["Name;Breite (N);Länge (O)\nHalle;52,52;13,40\n", ["Halle", null, 13.4, 52.52]], ["nome;Latitude (N);Longitude (E)\nA;29,17;51,87\n", ["A", null, 51.87, 29.17]],
+    ["Name of Shelter,Capacity,Latitude,Longitude\nMCS,1000,N19 58 48.0,E86 16 12.0\n", ["MCS", "1000", 86.27, 19.98]], ['Shelter Name,Upazila,Capacity (person),GPS Location\nSchool,X,800,"N 22.70, E 90.35"\n', ["School", "800", 90.35, 22.7]],
+    ["Designação;Concelho;Lotação;Coordenadas GPS\nPavilhão;Lisboa;300;38.72,-9.14\n", ["Pavilhão", "300", -9.14, 38.72]], ["Refugio Temporal;Capacidad de personas;Latitud;Longitud\nEscuela;150;19.43;-99.13\n", ["Escuela", "150", -99.13, 19.43]],
+    ["ลำดับ,ชื่อศูนย์พักพิง,จังหวัด,ความจุ (คน),ละติจูด,ลองจิจูด\n1,โรงเรียน,ก,200,13.75,100.5\n", ["โรงเรียน", "200", 100.5, 13.75]], ["避難收容處所名稱,縣市名稱,經度,緯度,預計收容人數\n學校,台北,121.56,25.03,200\n", ["學校", "200", 121.56, 25.03]],
+    ["Город;Наименование ПВР;Вместимость, чел.;Широта;Долгота\nX;Школа;200;55,75;37,61\n", ["Школа", "200", 37.61, 55.75]], ["No;Nama Pos Pengungsian;Daya Tampung;Koordinat\n1;SD 1;200;-6.20, 106.81\n", ["SD 1", "200", 106.81, -6.2]], ["Toplanma Alanı Adı;İlçe Adı;Enlem;Boylam;Kapasite (Kişi)\nPark;Y;39,92;32,85;250\n", ["Park", "250", 32.85, 39.92]]])
+    A.deepEqual((await le(t))[1], q, t);
+  // valores do PROJ: Reino Unido, França, Suíça, Nova Zelândia, Irlanda e Tchéquia (X para o sul e Y para o oeste, com e sem sinal)
+  for (const [epsg, a, b, x, y, lo, la] of [[27700, "Easting", "Northing", 530000, 180000, -0.128, 51.504], [2154, "X (Lambert 93)", "Y (Lambert 93)", 652469, 6862035, 2.353, 48.857], [2056, "E", "N", 2600000, 1200000, 7.439, 46.951], [2193, "NZTM_X", "NZTM_Y", 1748735, 5427916, 174.776, -41.286], [2157, "ITM_E", "ITM_N", 715830, 734697, -6.26, 53.35], [5514, "X", "Y", 1043000, 743000, 14.42, 50.088], [5514, "X", "Y", -743000, -1043000, 14.42, 50.088]]) {
+    const [r, p] = await le(`nome;${a};${b}\nA;${x};${y}\n`, [lo - 0.05, la - 0.05, lo + 0.05, la + 0.05]); A.equal(r.nacional, epsg); A.ok(Math.abs(p[2] - lo) < 0.003 && Math.abs(p[3] - la) < 0.003, epsg + " " + p); A.notEqual(I.tr(`Planilha em metros, na referência oficial do país (EPSG:${epsg}): a página converteu. Confira os pontos no mapa.`, "en").slice(0, 8), "Planilha");
+  }
+  A.deepEqual((await le("nome;Coordenada X (ETRS89 H30);Coordenada Y (ETRS89 H30)\nA;440000;4474000\n", [-3.8, 40.3, -3.6, 40.5]))[0].utm, { fuso: 30, sul: false });
+  A.deepEqual((await le("Name;Breitengrad (S);Längengrad (W)\nA;29.17;51.87\nB;N/A;N/A\n"))[1], ["A", null, -51.87, -29.17]);
+  // um só ponto na área, entre centenas de fora
+  A.equal((await le("nome;Easting;Northing\n" + Array.from({ length: 1001 }, (_, i) => (i === 501 ? "A;530000;180000" : `X${i};${430000 + i};${380000 + i}`)).join("\n"), [-0.2, 51.4, 0, 51.6]))[0].nacional, 27700);
+  // m³ não é gente, e radiano não é grau: o título fica inteiro
+  A.deepEqual((await le("Name;Kapazität (m³);Breite;Länge\nHalle;80;52,52;13,40\n"))[1], ["Halle", null, 13.4, 52.52]); A.deepEqual((await le("Name;Kapazität (Personen);Breite;Länge\nHalle;80;52,52;13,40\n"))[1], ["Halle", "80", 13.4, 52.52]);
+  for (const c of ["Breitengrad (rad);Längengrad (rad)", "latitude_rad;longitude_rad", "Latitude (rad);Longitude (rad)"]) await A.rejects(le(`Name;${c}\nHalle;0.9;0.2\n`), /coluna latitude/, c);
+  // a tabela dentro de uma célula de observações é só texto; coordenada escrita como texto respeita a referência do arquivo
+  A.deepEqual((await le('nome;latitude;longitude;obs\nA;-29.17;-51.87;"Itens:\n| Item | Quantidade |\n| --- | --- |\n| Colchão | 5 |"\nB;-29.18;-51.88;x\n'))[1], ["A", null, -51.87, -29.17]);
+  A.deepEqual((await le("Lista:\n| nome | latitude | longitude |\n|---|---|---|\n| A | -29.17 | -51.87 |\n"))[1], ["A", null, -51.87, -29.17]);
+  for (const c of [["-5774142", "-3397258"], [-5774142, -3397258]]) { const g = await O.leArquivo(new File([JSON.stringify({ ...fc([feat("Point", c, { nome: "A" })]), crs: { type: "name", properties: { name: "EPSG:3857" } } })], "a.geojson"), "destinations", { E }); perto(g.data.features[0].geometry.coordinates, [-51.87, -29.17], 100); }
+  // sinal esquecido: só com a área marcada, e só quando nada caía nela
+  const c = [-51.9, -29.2, -51.8, -29.1], s = await le("nome;latitude;longitude\nA;29,17;51,87\n", c); A.deepEqual([s[0].ajuste, s[1]], ["sinal", ["A", null, -51.87, -29.17]]); const n = await le("nome;latitude;longitude\nA;-29,17;-51,87\n", c); A.equal(n[0].ajuste, null); A.deepEqual((await le("nome;latitude;longitude\nA;29,17;51,87\n"))[1], ["A", null, 51.87, 29.17]);
+});
+
 test("textos dos formatos novos existem nas três línguas", () => {
   const osm = require("node:fs").readFileSync(require("node:path").join(__dirname, "../assets/js/cenario_osm.js"), "utf8");
   for (const c of ["A página não converte a referência de coordenadas deste relevo", "O recorte .pbf do OpenStreetMap", "Este recorte .pbf usa", "Este recorte do OpenStreetMap não tem edificações", "Este recorte do OpenStreetMap não tem ruas", "O arquivo Parquet está", "Este arquivo Parquet usa", "Este GeoParquet guarda", "A página não lê este formato", "Esta planilha do Excel tem senha", "O arquivo CityJSON não tem", "A camada não diz a referência", "Este relevo é formado por dois ou mais", "Este relevo do ENVI", "Este relevo do ERDAS não diz", "Este relevo do ERDAS guarda", "O mapa do MapInfo em .tab é", "Esta tabela do MapInfo aponta", "Esta tabela do MapInfo não tem", "Este mapa do MapInfo usa", "O arquivo .poly está", "Escolha um arquivo por vez", "Não reconheci este arquivo", "A página não lê este formato", "O ZIP não tem um relevo"]) {
