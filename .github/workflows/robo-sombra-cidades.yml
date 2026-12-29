@@ -1,0 +1,124 @@
+name: Robo em sombra - Mucum, Santa Tereza, Linha Jose Julio e Encantado
+
+# Roda no repositorio PUBLICO (minutos de Actions gratuitos). O codigo e os modelos vem do
+# repositorio cientifico, que e privado, com um token so de leitura. Aqui saem so as previsoes.
+on:
+  schedule:
+    # Recuperacao caso o encadeamento pare; o ciclo normal e o repository_dispatch abaixo.
+    - cron: '27 * * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [previne-sombra-cidades]
+  # Ensaio completo, sem publicar. Pull request de fork nao recebe o token e nao roda.
+  pull_request:
+    paths: ['.github/workflows/robo-sombra-cidades.yml', 'scripts/*robo_sombra.py']
+
+jobs:
+  sombra:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Maior que a soma das etapas: etapa que estoura vira falha e ainda encadeia; job que estoura e cancelado e para o robo.
+    timeout-minutes: 90
+    concurrency:
+      group: robo-sombra-cidades-${{ github.event_name == 'pull_request' && 'ensaio' || 'main' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      CHAVE_ESTADO: ${{ secrets.PREVINE_CIENTIFICO_LEITURA }}
+    steps:
+      # A regra do repositorio so aceita push de deploy key: o robo grava via SSH com ela.
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+          ssh-key: ${{ secrets.ROBO_DEPLOY_KEY }}
+      - name: Buscar codigo e modelos no repositorio cientifico
+        uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          repository: previne-taquari-antas/Previne-Taquari-Antas---Redes-Neurais-cientifico
+          token: ${{ secrets.PREVINE_CIENTIFICO_LEITURA }}
+          path: ciencia
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /codigo_python/01_previsao_ao_vivo/
+            /previne/robo/
+            /scripts/test_previsao_sombra_mucum.py
+            /assets/data/*_modelos_sombra.json
+            /assets/data/mucum_modelos_ao_vivo.json
+            /assets/data/mucum_niveis_observados_cache.json
+            /assets/data/mucum_v4t/
+            /assets/data/mucum_xgb_v4/
+            /assets/data/stz_v4t/
+            /assets/data/ljj_v1/
+            /assets/data/encantado_v1/
+            /assets/mat/sombra_mucum_v2/
+            /assets/mat/sombra_mucum_v4/
+            /assets/mat/sombra_santa_tereza_v2/
+            /estado_chuva_subbacias_*.csv
+            /previsao_sombra_*.json
+            /historico_previsao_sombra_*.jsonl
+            /sombra16h_*
+      - uses: actions/setup-python@v5
+        timeout-minutes: 2
+        with:
+          python-version: '3.11'
+      - name: Instalar dependencias
+        timeout-minutes: 3
+        run: pip install numpy==2.4.6 scipy==1.17.1 h5py==3.16.0
+      # Chuva por posto e por sub-bacia entre uma rodada e outra. Cache de repositorio publico pode ser lido por
+      # terceiros, entao vai cifrado; se nao abrir (token trocado), a rodada recomeca da copia cientifica.
+      - uses: actions/cache/restore@v4
+        timeout-minutes: 2
+        with:
+          path: estado.cifrado
+          key: sombra-cidades-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: sombra-cidades-
+      - name: Abrir o estado da rodada anterior
+        timeout-minutes: 1
+        run: |
+          mkdir -p estado
+          if [ -f estado.cifrado ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:CHAVE_ESTADO -in estado.cifrado -out estado.tgz 2>/dev/null \
+              && tar -xzf estado.tgz -C estado || echo "::warning::Estado anterior nao abriu; usando a copia cientifica."
+          fi
+          rm -f estado.cifrado estado.tgz
+      - name: Testes
+        timeout-minutes: 3
+        run: |
+          python -B -m unittest scripts.test_robo_sombra
+          cd ciencia && python -B -m unittest scripts.test_previsao_sombra_mucum
+      - name: Rodar os modelos e publicar
+        timeout-minutes: 55
+        env:
+          ENSAIO: ${{ github.event_name == 'pull_request' && '--sem-publicar' || '' }}
+        run: |
+          git config user.name  "previne-robo"
+          git config user.email "previne-robo@users.noreply.github.com"
+          python -B scripts/robo_sombra.py cidades --ciencia ciencia --estado estado $ENSAIO
+      - name: Cifrar o estado
+        id: cifrar
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        timeout-minutes: 1
+        run: |
+          [ -n "$(ls -A estado 2>/dev/null)" ] || exit 0
+          tar -czf estado.tgz -C estado .
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:CHAVE_ESTADO -in estado.tgz -out estado.cifrado
+          rm estado.tgz
+          echo "pronto=sim" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.cifrar.outputs.pronto == 'sim' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          path: estado.cifrado
+          key: sombra-cidades-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Encadear proximo ciclo
+        if: ${{ always() && !cancelled() && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 300
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/dispatches" -f event_type=previne-sombra-cidades
