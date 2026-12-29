@@ -1014,6 +1014,9 @@ test("lista oficial de abrigos de cada país: nome, capacidade, lado no título,
     const [r, p] = await le(`nome;${a};${b}\nA;${x};${y}\n`, [lo - 0.05, la - 0.05, lo + 0.05, la + 0.05]); A.equal(r.nacional, epsg); A.ok(Math.abs(p[2] - lo) < 0.003 && Math.abs(p[3] - la) < 0.003, epsg + " " + p); A.notEqual(I.tr(`Planilha em metros, na referência oficial do país (EPSG:${epsg}): a página converteu. Confira os pontos no mapa.`, "en").slice(0, 8), "Planilha");
   }
   A.deepEqual((await le("nome;Coordenada X (ETRS89 H30);Coordenada Y (ETRS89 H30)\nA;440000;4474000\n", [-3.8, 40.3, -3.6, 40.5]))[0].utm, { fuso: 30, sul: false });
+  A.deepEqual((await le("Name;Breitengrad (S);Längengrad (W)\nA;29.17;51.87\nB;N/A;N/A\n"))[1], ["A", null, -51.87, -29.17]);
+  // um só ponto na área, entre centenas de fora
+  A.equal((await le("nome;Easting;Northing\n" + Array.from({ length: 1001 }, (_, i) => (i === 501 ? "A;530000;180000" : `X${i};${430000 + i};${380000 + i}`)).join("\n"), [-0.2, 51.4, 0, 51.6]))[0].nacional, 27700);
   // m³ não é gente, e radiano não é grau: o título fica inteiro
   A.deepEqual((await le("Name;Kapazität (m³);Breite;Länge\nHalle;80;52,52;13,40\n"))[1], ["Halle", null, 13.4, 52.52]); A.deepEqual((await le("Name;Kapazität (Personen);Breite;Länge\nHalle;80;52,52;13,40\n"))[1], ["Halle", "80", 13.4, 52.52]);
   for (const c of ["Breitengrad (rad);Längengrad (rad)", "latitude_rad;longitude_rad", "Latitude (rad);Longitude (rad)"]) await A.rejects(le(`Name;${c}\nHalle;0.9;0.2\n`), /coluna latitude/, c);

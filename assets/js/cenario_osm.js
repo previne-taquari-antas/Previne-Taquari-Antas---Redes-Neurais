@@ -1052,6 +1052,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   async function paraGraus(data, lerShape) {
     data = semTexto(data);
+    if (data?.emGraus) { const {emGraus,...resto} = data, d = await paraGraus(resto,lerShape); return {...d,features:[...d.features,...emGraus]}; }
     const nome = data?.crs?.type === "name" ? data.crs.properties?.name : null, converte = nome && conversorCRS(nome), nacional = nome && !converte && defineNacional(nome);
     if (nacional) {
       const {crs,...resto} = data;
@@ -1146,7 +1147,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       if (onde.length) {
         const graus = "urn:ogc:def:crs:EPSG::4326";
         for (const w of onde) for (const x of [...w.children,...w.querySelectorAll("[srsName]")]) if (/(^|\D)4326\s*$/.test(x.getAttribute("srsName") || "4326")) x.setAttribute("srsName",graus);
-        const g = deGML(doc); return {...g,features:[...g.features.map(f => f.properties?.title && !f.properties.nome ? {...f,properties:{...f.properties,nome:f.properties.title}} : f),...fs]};
+        const g = deGML(doc); return {...g,features:g.features.map(f => f.properties?.title && !f.properties.nome ? {...f,properties:{...f.properties,nome:f.properties.title}} : f),emGraus:fs}; // só o GML está na referência dele
       }
       if (!fs.length) throw Error("Este arquivo de notícias (RSS) não traz a posição dos lugares.");
       return {type:"FeatureCollection",features:fs};
@@ -1574,13 +1575,13 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Na Tchéquia e na Eslováquia, X é para o sul e Y para o oeste, sem sinal. Duas referências em lugares diferentes: não escolhe.
   function noSistemaDoPais(pontos, caixa) {
     if (!pontos.length) return null;
-    const [w,s,e,n] = caixa, amostra = pontos.filter((_,i) => i%Math.ceil(pontos.length/400) === 0), jeitos = [];
+    const [w,s,e,n] = caixa, jeitos = [];
     for (const epsg of [...Object.keys(NACIONAIS),2157,...[1,2,3,4,5,6,7].map(k => 22180+k)]) {
       const lon0 = /^tmerc .*\+lon_0=(\S+)/.exec(NACIONAIS[epsg] || "")?.[1]; if (lon0 && Math.abs((w+e)/2-lon0) > (+epsg === 9377 ? 10 : 7)) continue; // longe do país dessa referência
       const r = projeta(defineNacional("EPSG:"+epsg)); if (!r) continue;
       const b = envolve([w,s,e,n],r.ida); if (!b.every(Number.isFinite)) continue;
       for (const vira of +epsg === 5514 ? [p => p,([x,y]) => [-y,-x],([x,y]) => [-x,-y]] : [p => p]) {
-        const volta = p => r.volta(vira(p)), dentro = amostra.filter(p => { const q = vira(p); if (q[0] < b[0] || q[0] > b[2] || q[1] < b[1] || q[1] > b[3]) return false; const g = volta(p); return g[0] >= w && g[0] <= e && g[1] >= s && g[1] <= n; });
+        const volta = p => r.volta(vira(p)), dentro = pontos.filter(p => { const q = vira(p); if (q[0] < b[0] || q[0] > b[2] || q[1] < b[1] || q[1] > b[3]) return false; const g = volta(p); return g[0] >= w && g[0] <= e && g[1] >= s && g[1] <= n; });
         if (dentro.length) jeitos.push({epsg:+epsg,volta,dentro});
       }
     }
@@ -1641,6 +1642,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   // "Longitude (W)" ou "LATITUDE S" com números sem sinal: o lado está no título. Em alemão, O é leste (Ost).
   function viraPeloTitulo(titulo, valores) {
+    valores = valores.filter(v => Number.isFinite(grau(v))); // "N/A" não diz o lado
     const l = /[\s(\[_°-]([NSEWLO]|north|south|east|west|norte|sul|sur|sud|leste|este|oeste|ouest|ovest)[)\]]?\s*$/i.exec(String(titulo ?? ""))?.[1].toLowerCase();
     return /^(s|w|o|south|west|sul|sur|sud|oeste|ouest|ovest)$/.test(l || "") && !(l === "o" && /^\s*(geogr\S*\s+)?l(ä|ae|a)n/i.test(titulo)) && !valores.some(v => grau(v) < 0) && !valores.some(v => /[a-z]\s*$|^\s*[a-z]/i.test(numeroDe(v)));
   }
