@@ -264,8 +264,13 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
        // o mesmo lugar escrito de outro jeito não conta duas vezes
        [s,p]=await manda(['1',0,[[...HL,'Capacidade'],['A','-29.1700','-51.8700','100']]],['2',0,[[...HL,'Capacidade'],['A','-29,17','-51,87','100'],['A','-29,18','-51,87','100']]]);A.deepEqual(p,[['A',100,-51.87,-29.17],['A',100,-51.87,-29.18]],s);A.match(s,/1 ponto repetido/);
        // uma aba em graus e outra em UTM: cada uma é convertida na sua unidade, e a aba sem coordenada só conta
-       { const g=xlsx(['1',0,[HL,E1]],['2',0,[HL,['B','6771650','415400']]],['3',0,[HL,['Total','','']]])[0].buffer.toString('base64');
-         const z=await r.evaluate(async b=>{const x=await CenarioOSM.leArquivo(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'t.xlsx'),'destinations',{E:CenarioEngine,caixa:[-52,-29.3,-51.7,-29]});return [x.semCoordenada,...x.data.features.map(f=>[f.properties.nome,...f.geometry.coordinates.map(v=>v.toFixed(2))])];},g);A.deepEqual(z,[1,['A','-51.87','-29.17'],['B','-51.87','-29.18']]); }
+       { const comArea=async(...a)=>r.evaluate(async b=>{const x=await CenarioOSM.leArquivo(new File([Uint8Array.from(atob(b),c=>c.charCodeAt(0))],'t.xlsx'),'destinations',{E:CenarioEngine,caixa:[-52,-29.3,-51.7,-29]});return [x.semCoordenada,...x.data.features.map(f=>[f.properties.nome,...f.geometry.coordinates.map(v=>v.toFixed(2))].join(' '))];},xlsx(...a)[0].buffer.toString('base64')),
+           UT=['6771650','415400'],AB=['A -51.87 -29.17','B -51.87 -29.18'];
+         A.deepEqual(await comArea(['1',0,[HL,E1]],['2',0,[HL,['B',...UT]]],['3',0,[HL,['Total','','']]]),[1,...AB]);
+         const WX=['Nome','WKT','E','N'];A.deepEqual(await comArea(['1',0,[WX,['A','POINT(-51.87 -29.17)','','']]],['2',0,[WX,['B','',UT[1],UT[0]]]]),[0,...AB]);
+         const PX=['Nome','Localização','Mapa','E','N'];A.deepEqual(await comArea(['1',0,[PX,['A','-29.17, -51.87','','','']]],['2',0,[PX,['B','Rua 2','',UT[1],UT[0]]]],['3',0,[PX,['C','Rua 3',L(-29.19),'','']]],['4',0,[PX,['D','Rua 4','','','']]]),[1,...AB,'C -51.87 -29.19']);
+         A.deepEqual(await comArea(['1',0,[HL,['B',...UT]]],['longe',0,[HL,['X','6671650','415400']]]),[0,AB[1],'X -51.88 -30.08']); // fora da área, no fuso da outra aba
+       }
        [s,p]=await manda(['1',0,[['Nome','Localização','Mapa'],['A','Rua 1',L(-29.17)]]],['2',0,[['Nome','Localização','Mapa'],['A','',L(-29.17)],['B','Rua 2',L(-29.18)]]]);A.deepEqual(p,[['A',0,-51.87,-29.17],['B',0,-51.87,-29.18]],s);
        { // .xlsb com registros curtos (12 a 18), que não dizem a coluna
          const u32=n=>[n&255,n>>8&255,n>>16&255,n>>>24],tx=s=>[...u32(s.length),...Buffer.from(s,'utf16le')],reg=(t,d)=>[...(t<128?[t]:[t&127|128,t>>7]),d.length,...d],f8=n=>[...new Uint8Array(new Float64Array([n]).buffer)],est=[0,0,0,0];

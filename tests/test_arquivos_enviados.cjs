@@ -891,6 +891,8 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
     A.deepEqual(f.map((x) => [x.properties.nome, x.properties.capacidade]), [["P1", "10"], ["P2", "20"], ["P3", "30"], ["P4", "40"]]); }
   // conversa do iPhone com uma mensagem só, ou com a primeira muito comprida
   for (const antes of ["", "[12/05/24, 10:01:11] Maria: " + "texto ".repeat(2000) + "\n"]) A.deepEqual((await le(antes + "[12/05/24, 10:02:11] Maria: Localização: https://maps.google.com/?q=-29.17,-51.87", "_chat.txt", "destinations")).data.features.map((x) => x.geometry.coordinates), [[-51.87, -29.17]]);
+  // título solto em cima não esconde o separador do arquivo
+  for (const s of ["\t", ";", "|"]) A.deepEqual((await le(`Lista de abrigos, 2026\n\nNome${s}Mapa${s}Capacidade\nA${s}https://maps.google.com/?q=-29.17,-51.87${s}16\n`, "a.csv", "destinations")).data.features.map((x) => [x.properties.nome, x.properties.capacidade]), [["A", "16"]], s);
   // HEIC com o TIFF direto, sem "Exif" antes
   { const j = arqs["IMG_1.jpg"], i = Buffer.from(j).indexOf("Exif\0\0") + 6, cab = [0, 0, 0, 24, ...Buffer.from("ftypheic"), 0, 0, 0, 0, ...Buffer.from("mif1heic"), 0, 0, 0, 0]; const h = await O.umArquivo([new File([new Uint8Array([...cab, ...j.slice(i)])], "IMG_9.heic")]);
     A.match(new TextDecoder().decode(await h.arrayBuffer()), /"IMG_9";"-29\.1701\d*";"-51\.870[23]\d*"/); }

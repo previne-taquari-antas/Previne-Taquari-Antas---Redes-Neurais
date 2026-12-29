@@ -1343,6 +1343,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Da conversa entra só o lugar e o que foi escrito ao lado do link: quem mandou fica de fora.
   const E_LINK = /^\s*(https?:\/\/|www\.|maps\.|geo:)/i;
   const DE_MAPA = /google\.[a-z.]+\/maps|maps\.|goo\.gl|waze\.|openstreetmap\.|osm\.org|^geo:/i, CONVERSA = /^\[?\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4},?\s[^\]a-z]{0,8}\d{1,2}[:.h]\d{2}[^\]]{0,14}?(?:\]| -)\s/i;
+  const UTM_LONGE = "As coordenadas da planilha estão em metros (UTM), e nenhuma cai na área marcada. Confira se o arquivo é deste município ou exporte a planilha com latitude e longitude em graus.",
+    SEM_LATLON = "A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.";
   const LINKS_NESTE = "Os links do mapa neste arquivo não dizem a posição. No Google Maps, toque no lugar, copie as coordenadas e cole numa planilha, na coluna coordenadas.";
   // no iPhone a linha já começa com [data, hora], e uma basta; sem o colchete pode ser uma lista com datas
   const eConversa = t => CONVERSA.test(/^[\s\ufeff\u200e\u200f]*(\[[^\r\n]{0,99})/.exec(t)?.[1] || "") || t.slice(0,5000).split(/[\r\n]+/).filter(l => CONVERSA.test(l.replace(/[\ufeff\u200e\u200f]/g,""))).length > 1;
@@ -1440,10 +1442,14 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       de = fim+1;
     }
     if (eConversa(t)) { const x = deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); throw Error("A conversa não tem nenhuma localização enviada."); }
-    const linhas = linhasCSV(t,separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1]), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
+    const sep = separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1], linhas = linhasCSV(t,sep), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
     // cortado no meio: aspas que não fecham ou última linha sem fim e com menos colunas que todas as outras
     if (linhas.aberta || linhas.length > 1 && !/[\r\n]$/.test(t.slice(-2)) && ultima.length < cabeca.length && linhas.slice(0,-1).every(l => l.length >= cabeca.length)) throw Error(DANIFICADO);
-    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const [y] = porConteudo([[cabeca,...linhas]]); if (y) return deLinhas(y[0],y.slice(1),caixa); const x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
+    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) {
+      // com um título solto em cima ("Lista de abrigos, 2026"), a primeira linha não mostra o separador do arquivo
+      for (const s of [sep,...[";","\t",",","|"].filter(s => s !== sep && t.slice(0,5000).includes(s))]) { const [y] = porConteudo([s === sep ? [cabeca,...linhas] : linhasCSV(t,s)]); if (y) return deLinhas(y[0],y.slice(1),caixa); }
+      const x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa);
+    }
     return deLinhas(cabeca,linhas,caixa);
   }
   // latitude, lat, NU_LATITUDE, "Latitude (graus)", lat_dec... O nome exato vale mais; nome parecido, só quando não deixa dúvida.
@@ -1477,7 +1483,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       dentro = p => p[0] >= w && p[0] <= e && p[1] >= s && p[1] <= n;
     for (const l of linhas) { const p = [metros(l[ex]),metros(l[ny])], j = p.every(Number.isFinite) && jeitos.find(j => dentro(j.f(p))); if (j) j.vezes++; }
     const melhor = jeitos.reduce((a,b) => b.vezes > a.vezes ? b : a);
-    if (!melhor.vezes) throw Error("As coordenadas da planilha estão em metros (UTM), e nenhuma cai na área marcada. Confira se o arquivo é deste município ou exporte a planilha com latitude e longitude em graus.");
+    if (!melhor.vezes) throw Error(UTM_LONGE);
     return {colunas:[ex,ny],utm:{fuso:melhor.fuso,sul:melhor.sul},le:l => {
       const p = [metros(l[ex]),metros(l[ny])]; if (!p.every(Number.isFinite) || Math.abs(p[0]) <= 1000) return null;
       return (jeitos.find(j => j.vezes && dentro(j.f(p))) || melhor).f(p);
@@ -1563,7 +1569,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (!emGraus && !xy && la >= 0 && lo >= 0 && linhas.some(l => [l[la],l[lo]].every(v => /^-?(\d{4,}|\d{1,3}(\.\d{3}){2,})$/.test(String(v ?? "").trim())))) throw Error("As coordenadas da planilha perderam a vírgula: -29,4669 virou -294669. Formate as colunas latitude e longitude como texto, cole os valores de novo e envie outra vez.");
     if (par >= 0 && !xy && !linhas.some(l => parLatLon(l[par],perto))) { const [y] = porConteudo([[cab,...linhas]]); if (y) return deLinhas(y[0],y.slice(1),caixa); } // "Localização" é o endereço, e o link está noutra coluna
     if (curto && !xy) throw Error(curto);
-    if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par],perto))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
+    if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par],perto))) throw Error(SEM_LATLON);
     const saida = []; let semCoordenada = 0;
     for (const l of linhas) {
       const p = xy ? xy.le(l) : par >= 0 ? parLatLon(l[par],perto) : [grau(l[lo]),grau(l[la])];
@@ -2145,28 +2151,30 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const todasAchadas = todas.flatMap((a,k) => { const x = titulo(a) || titulo(deitada(a)) || titulo(porLink(a)); return x ? [{nome:a.nome || "Tabela "+(k+1),...x}] : []; }),
       comDados = todasAchadas.filter(a => a.linhas.length), achadas = comDados.length ? comDados : todasAchadas.slice(0,1);
     if (achadas.length) {
-      const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), fora = achadas.filter(a => !iguais.includes(a)), DE = "aba_de_origem_x9";
-      // uma aba em graus e outra em metros (UTM): cada unidade é convertida à parte. Aba sem coordenada nenhuma acompanha as outras.
-      const [la,lo] = colunasLatLon(ordem), [xs,ys] = la >= 0 && lo >= 0 ? [[lo],[la]] : colunaWKT(ordem) >= 0 ? [[],[]] : colunasXY(ordem), grupos = new Map(),
-        unidade = l => { const tem = (f,is) => is.some(i => f(l[i])), m = v => Math.abs(metros(v)) > 1000, g = v => Math.abs(grau(v)) <= 180 && grau(v) !== 0; return tem(m,xs) && tem(m,ys) ? 1 : tem(g,xs) && tem(g,ys) ? -1 : 0; };
-      iguais.forEach((a,k) => {
-        const onde = a.cab.map(coluna), minhas = k ? a.linhas.map(l => ordem.map(c => c ? l[onde.indexOf(c)] ?? "" : "")).filter(l => chave(l) !== igual) : a.linhas,
-          un = Math.sign(minhas.reduce((n,l) => n+unidade(l),0)), linhas = grupos.get(un) || grupos.set(un,[]).get(un);
-        for (const l of minhas) linhas.push(iguais.length > 1 ? [...cab.map((_,i) => l[i] ?? ""),"aba "+k] : l);
-      });
-      if (grupos.size > 1 && grupos.has(0)) { const sem = grupos.get(0); grupos.delete(0); const outro = grupos.values().next().value; for (const l of sem) outro.push(l); }
-      const lidos = [...grupos.values()].map(l => deLinhas(iguais.length > 1 ? [...cab,DE] : cab,l,caixa)), utm = lidos.find(x => x.utm)?.utm, semCoordenada = lidos.reduce((n,x) => n+x.semCoordenada,0);
-      let features = lidos.length > 1 ? lidos.flatMap(x => x.data.features) : lidos[0].data.features, repetidas = 0;
-      if (iguais.length > 1) { // o mesmo nome no mesmo lugar (até 1 m), já convertido: não importa como cada aba escreveu a posição
-        const nome = ordem.find(c => c && (/^(nome|name)$/.test(c) || !OUTRO_NOME.test(c) && NOME_PONTO.some(r => r.test(c)))), campo = Object.hasOwn(CSV_CAMPOS,nome ?? "") ? CSV_CAMPOS[nome] : nome, vistos = new Map();
-        const deAba = features.map(f => { const k = +f.properties[DE].slice(4); delete f.properties[DE]; return [k,f]; }).sort((a,b) => a[0]-b[0]);
-        features = deAba.filter(([k,f]) => {
-          const quem = f.properties[campo], id = JSON.stringify([quem ? String(quem).toLowerCase() : f.properties,f.geometry],(_,v) => typeof v === "number" ? Math.round(v*1e5) : v);
-          if (!vistos.has(id)) vistos.set(id,k); else if (vistos.get(id) !== k) { repetidas++; return false; }
-          return true;
-        }).map(x => x[1]);
+      const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), fora = achadas.filter(a => !iguais.includes(a));
+      const saida = r => ({...r,...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas:r.repetidas || 0}} : {})});
+      if (iguais.length === 1) return saida(deLinhas(cab,iguais[0].linhas,caixa));
+      // Cada aba é lida sozinha, porque uma pode trazer graus e outra UTM, link ou desenho. Depois os pontos são somados.
+      const partes = iguais.map((a,k) => {
+        const onde = a.cab.map(coluna), linhas = k ? a.linhas.map(l => ordem.map(c => c ? l[onde.indexOf(c)] ?? "" : "")).filter(l => chave(l) !== igual) : a.linhas;
+        try { const lido = deLinhas(cab,linhas,caixa); return {linhas,lido,boa:lido.data.features.length > 0}; } catch (erro) { return {linhas,erro}; }
+      }), boas = partes.filter(p => p.boa), emUTM = boas.find(p => p.lido.utm);
+      if (!boas.length) return saida(deLinhas(cab,partes.flatMap(p => p.linhas),caixa));
+      for (const p of partes) if (p.erro) {
+        if (p.erro.message === UTM_LONGE && emUTM) { // bairro vizinho, todo fora da área marcada: vale o fuso achado na outra aba
+          const {linhas,lido} = emUTM, junto = deLinhas(cab,linhas.concat(p.linhas),caixa);
+          p.lido = {data:{features:junto.data.features.slice(lido.data.features.length)},semCoordenada:junto.semCoordenada-lido.semCoordenada};
+        } else if ([SEM_LATLON,LINKS_NESTE].includes(p.erro.message)) p.lido = {data:{features:[]},semCoordenada:p.linhas.length}; // aba só com endereços: conta como linha sem coordenada
+        else throw p.erro;
       }
-      return {data:{...lidos[0].data,features},semCoordenada,...(utm ? {utm} : {}),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
+      // o mesmo nome no mesmo lugar (até 1 m) em outra aba entra uma vez só, não importa como cada aba escreveu a posição
+      const nome = ordem.find(c => c && (/^(nome|name)$/.test(c) || !OUTRO_NOME.test(c) && NOME_PONTO.some(r => r.test(c)))), campo = Object.hasOwn(CSV_CAMPOS,nome ?? "") ? CSV_CAMPOS[nome] : nome, vistos = new Map(); let repetidas = 0;
+      const features = partes.flatMap((p,k) => p.lido.data.features.filter(f => {
+        const quem = f.properties[campo], id = JSON.stringify([quem ? String(quem).toLowerCase() : f.properties,f.geometry],(_,v) => typeof v === "number" ? Math.round(v*1e5) : v);
+        if (!vistos.has(id)) vistos.set(id,k); else if (vistos.get(id) !== k) { repetidas++; return false; }
+        return true;
+      }));
+      return saida({data:{type:"FeatureCollection",features,...(boas.some(p => p.lido.data.desenhos) ? {desenhos:true} : {})},semCoordenada:partes.reduce((n,p) => n+p.lido.semCoordenada,0),...(emUTM ? {utm:emUTM.lido.utm} : {}),repetidas});
     }
     if (recado) throw recado;
     // sem título nenhum: a mesma procura das listas de texto
