@@ -4627,7 +4627,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         new RegExp("/(?:place|search|dir)/(?:[^@]*/)?"+D+sep+D),new RegExp("^[^#]*@"+N+","+N+"(?![\\d.])"),new RegExp("#(?:.*&)?map=\\d+(?:\\.\\d+)?/"+N+"/"+N)]) { const m = r.exec(u), p = m && certo(+m[1],+m[2]); if (p) return p; }
       const gms = /\/(?:place|search)\/([^/@]*[°º][^/@]*)/.exec(u); return gms ? pontoEscrito(gms[1]) : null;
     }
-    const ponto = /^\s*(?:SRID=\d+;)?\s*POINT\s*Z?\s*\(\s*([-+\d.]+)\s+([-+\d.]+)(?:\s+[-+\d.]+)?\s*\)$/i.exec(t); if (ponto) return certo(+ponto[2],+ponto[1]); // WKT: longitude antes
+    // WKT: longitude antes, na referência do SRID. A que a página não converte não vira posição
+    const ponto = /^\s*(?:SRID=(\d+);)?\s*POINT\s*Z?\s*\(\s*([-+\d.]+)\s+([-+\d.]+)(?:\s+[-+\d.]+)?\s*\)$/i.exec(t);
+    if (ponto) { let p = [+ponto[2],+ponto[3]]; try { const f = porSRID(ponto[1]); if (f) p = f(p); } catch (_) { return null; } return certo(p[1],p[0]); }
     const rotulo = rotulada(t) || doisValores(t); if (rotulo) return certo(...rotulo);
     if (/^\d{1,2}\s*[C-HJ-NP-X][\s,;]+\d{3}[.,]?\d{3}(?:[.,]\d+)?\s*(?:m\s*)?E?[\s,;]+\d[\d.,]{4,}\s*(?:m\s*)?[NS]?$/i.test(t)) { const u = parLatLon(t); return u && certo(u[1],u[0]); } // UTM em metros inteiros
     if (!/\d[.,°º:'"]\d|\d\s*[°ºNSLEOW]|[NS]\s*\d/i.test(t) || /[.,]\d{3}[.,]\d{3}\D/.test(t)) return null; // dois números inteiros podem ser um endereço
