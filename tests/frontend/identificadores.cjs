@@ -22,10 +22,10 @@ const scene={schema:'previne-municipal-v1',options:{municipality:'Teste sintéti
   flood:fc([feature('Polygon',[[[x-.001,y-.001],[x+.006,y-.001],[x+.006,y+.006],[x-.001,y+.006],[x-.001,y-.001]]])]),
   destinations:fc([feature('Point',[x+.007,y],{name:'Abrigo',capacity:50,occupancy:0})])},
  sources:{buildings:'Fixture sintética; IDs repetidos, vazio, zero e fórmula'}};
-function csvRows(text){text=text.replace(/^\uFEFF/,'');const rows=[];let row=[],field='',quoted=false;
+function csvRows(text){text=text.replace(/^\uFEFF/,'');const sep=text.startsWith('"')&&/^"[^"]*",/.test(text)?',':';',num=v=>sep===';'&&/^-?\d+,\d+$/.test(v)?v.replace(',','.'):v;const rows=[];let row=[],field='',quoted=false;
  for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}
-  else if(!quoted&&c===';'){row.push(field);field='';}else if(!quoted&&(c==='\r'||c==='\n')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(Boolean))rows.push(row);row=[];field='';}else field+=c;}
- if(field||row.length){row.push(field);rows.push(row);}const header=rows.shift();return rows.map(values=>Object.fromEntries(header.map((key,i)=>[key,values[i]])));}
+  else if(!quoted&&c===sep){row.push(field);field='';}else if(!quoted&&(c==='\r'||c==='\n')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(Boolean))rows.push(row);row=[];field='';}else field+=c;}
+ if(field||row.length){row.push(field);rows.push(row);}const header=rows.shift();return rows.map(values=>Object.fromEntries(header.map((key,i)=>[key,num(values[i])])));}
 const sourceId=(s,i)=>String(s.layers.buildings.features[i].id??s.layers.buildings.features[i].properties.id??i+1);
 const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.statusCode=404;return res.end();}res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));});
 const checks=[],errors=[];let browser,p;

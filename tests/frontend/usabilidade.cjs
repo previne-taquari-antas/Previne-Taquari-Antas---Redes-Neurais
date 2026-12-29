@@ -37,17 +37,17 @@ const automatic = {
 };
 // Leitura CSV real, preservando aspas escapadas, campos vazios e linhas internas.
 function csvRows(text) {
-  text=text.replace(/^\uFEFF/,'');
+  text=text.replace(/^\uFEFF/,'');const sep=text.startsWith('"')&&/^"[^"]*",/.test(text)?',':';',num=v=>sep===';'&&/^-?\d+,\d+$/.test(v)?v.replace(',','.'):v;
   const rows=[];let row=[], field='', quoted=false;
   for(let i=0;i<text.length;i++){
     const c=text[i];
     if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++;}else quoted=!quoted;}
-    else if(!quoted&&c===';'){row.push(field);field='';}
+    else if(!quoted&&c===sep){row.push(field);field='';}
     else if(!quoted&&(c==='\r'||c==='\n')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(Boolean))rows.push(row);row=[];field='';}
     else field+=c;
   }
   if(field||row.length){row.push(field);rows.push(row);}
-  const header=rows.shift();return rows.map(values=>Object.fromEntries(header.map((key,i)=>[key,values[i]])));
+  const header=rows.shift();return rows.map(values=>Object.fromEntries(header.map((key,i)=>[key,num(values[i])])));
 }
 const server=http.createServer((req,res)=>{
   const file=path.resolve(root,'.'+decodeURIComponent(req.url.split('?')[0]));
