@@ -1988,16 +1988,16 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (b.length < 512) throw Error(ERRO_XLS);
     const v = new DataView(b.buffer,b.byteOffset,b.byteLength), S = 1<<v.getUint16(30,true), M = 1<<v.getUint16(32,true), por = S/4, onde = s => (s+1)*S, LIVRE = 0xfffffffa;
     if (S < 128 || S > 65536 || M > S) throw Error(DANIFICADO);
-    const fat = [], poe = s => { if (onde(s)+S > b.length) throw Error(DANIFICADO); for (let i=0;i<por;i++) fat.push(v.getUint32(onde(s)+4*i,true)); };
+    const fat = [], vistos = new Set(), novo = s => { if (onde(s)+S > b.length || vistos.has(s)) throw Error(DANIFICADO); vistos.add(s); }, poe = s => { novo(s); for (let i=0;i<por;i++) fat.push(v.getUint32(onde(s)+4*i,true)); };
     for (let i=0;i<109;i++) { const s = v.getUint32(76+4*i,true); if (s < LIVRE) poe(s); }
-    for (let s=v.getUint32(68,true),n=0;s < LIVRE && n < 1e4;n++) {
-      if (onde(s)+S > b.length) throw Error(DANIFICADO);
+    for (let s=v.getUint32(68,true);s < LIVRE;) {
+      novo(s); // índice que volta para ele mesmo não termina
       for (let i=0;i<por-1;i++) { const x = v.getUint32(onde(s)+4*i,true); if (x < LIVRE) poe(x); }
       s = v.getUint32(onde(s)+S-4,true);
     }
     const junta = (de,ini,tab,tam,lugar) => {
       const p = [];
-      for (let s=ini;s < LIVRE;s=tab[s]) { const o = lugar(s); if (p.length > tab.length || s >= tab.length || o >= de.length) throw Error(DANIFICADO); p.push(de.subarray(o,o+tam)); }
+      for (let s=ini;s < LIVRE;s=tab[s]) { const o = lugar(s); if (p.length*tam > de.length || s >= tab.length || o >= de.length) throw Error(DANIFICADO); p.push(de.subarray(o,o+tam)); }
       const r = new Uint8Array(p.reduce((n,x) => n+x.length,0)); let at = 0; for (const x of p) { r.set(x,at); at += x.length; } return r;
     };
     const dir = junta(b,v.getUint32(48,true),fat,S,onde), d = new DataView(dir.buffer), itens = new Map(); let raiz = null;
@@ -2174,7 +2174,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   const eTar = b => { if (b.length <= 512 || !b[0]) return false; let s = 256; for (let i=0;i<512;i++) if (i < 148 || i > 155) s += b[i]; return parseInt(String.fromCharCode(...b.subarray(148,156)).replace(/\0/g," ").trim(),8) === s; };
   function deTar(b) {
     const arquivos = [], letras = (o,n) => textoDe(b.subarray(o,o+n)).replace(/\0[\s\S]*$/,""); let longo = null;
-    for (let o=0;o+512 <= b.length && b[o];) {
+    let o = 0; while (b[o]) {
+      if (!eTar(b.subarray(o))) throw Error(DANIFICADO);
       const tam = parseInt(letras(o+124,12).trim() || "0",8), tipo = String.fromCharCode(b[o+156] || 48), ini = o+512; if (!(tam >= 0) || ini+tam > b.length) throw Error(DANIFICADO);
       const corpo = b.subarray(ini,ini+tam), pasta = letras(o+345,155), nome = longo || (pasta && b[o+263] === 48 ? pasta+"/" : "")+letras(o,100);
       if (tipo === "L") longo = textoDe(corpo).replace(/\0[\s\S]*$/,"");
@@ -2182,6 +2183,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       else { longo = null; if (tipo === "0" && !/(^|\/)\._/.test(nome)) arquivos.push([nome,corpo]); }
       o = ini+Math.ceil(tam/512)*512;
     }
+    if (o >= b.length) throw Error(DANIFICADO); // sem o bloco vazio que fecha o pacote, a cópia parou no meio
     return fazZip(arquivos);
   }
   // Prédios em 3D (CityJSON): fica o contorno no chão. As partes de um prédio formam uma edificação só.

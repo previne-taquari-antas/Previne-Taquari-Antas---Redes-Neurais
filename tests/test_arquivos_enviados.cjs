@@ -805,6 +805,11 @@ test("planilha antiga do Excel, tabela .dbf sozinha, .bz2, .tar e prédios em Ci
   }
   for (const corte of [0.2, 0.5, 0.8]) await A.rejects(abre(arq["velha.xls"].slice(0, arq["velha.xls"].length * corte), "v.xls"), /incompleto/);
   await A.rejects(le(arq["velha.xls"], "v.xls", "roads", caixa), /só serve para pontos/);
+  { // índice de setores que aponta para ele mesmo: recusa sem encher a memória
+    const b = new Uint8Array(1536).fill(255), v = new DataView(b.buffer); b.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]); v.setUint16(30, 9, true); v.setUint16(32, 6, true); v.setUint32(48, 0, true); v.setUint32(68, 0, true);
+    for (let i = 0; i < 127; i++) v.setUint32(512 + 4 * i, 1, true); v.setUint32(512 + 508, 0, true);
+    await A.rejects(abre(b, "v.xls"), /incompleto/); for (let i = 0; i < 127; i++) v.setUint32(512 + 4 * i, 0xffffffff, true); await A.rejects(abre(b, "v.xls"), /incompleto/);
+  }
   // só a aba, sem a pasta de trabalho: o xlsBOF que sistemas em PHP gravam
   const u16 = (...n) => n.flatMap((x) => [x & 255, x >> 8]), txt = (l, c, s, cod) => { const b = [...Buffer.from(s, cod)]; return [...u16(0x204, 8 + b.length, l, c, 0, b.length), ...b]; }, num = (l, c, x) => [...u16(0x203, 14, l, c, 0), ...new Uint8Array(new Float64Array([x]).buffer)];
   for (const cod of ["utf8", "latin1"]) { const { data } = await abre(new Uint8Array([...u16(0x809, 8, 0, 0x10, 0, 0), ...["Nome", "Latitude", "Longitude"].flatMap((s, c) => txt(0, c, s, cod)), ...txt(1, 0, "Salão", cod), ...num(1, 1, -29.17), ...num(1, 2, -51.87), ...u16(10, 0)]), "php.xls"); A.deepEqual(data.features[0].geometry.coordinates, [-51.87, -29.17]); A.equal(data.features[0].properties.nome, "Salão"); }
@@ -850,6 +855,10 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
   };
   const gz = (b) => new Uint8Array(require("node:zlib").gzipSync(b)), pacote = tar("output_SRTMGL1.tif", arq["zstd.tif"]);
   for (const [n, b] of [["dem.tar.gz", gz(pacote)], ["dem.tar", pacote], ["v7.tar", tar("dem.tif", arq["zstd.tif"], false)], ["dem.tif.gz", gz(arq["zstd.tif"])]]) { const [f, ...mais] = await O.arquivosDeRelevo([new File([b], n)], { escreve: () => A.fail() }); A.deepEqual(new Uint8Array(await f.arrayBuffer()), arq["zstd.tif"], n); A.equal(mais.length, 0); }
+  { // pacote cortado no cabeçalho do segundo arquivo, ou logo antes dele
+    const base = pacote.slice(0, 512 + Math.ceil(arq["zstd.tif"].length / 512) * 512);
+    for (const b of [base, new Uint8Array([...base, ...pacote.slice(0, 128)]), new Uint8Array([...base, ...pacote.slice(0, 512)])]) await A.rejects(O.arquivosDeRelevo([new File([b], "dem.tar")], { escreve: () => A.fail() }), /incompleto/);
+  }
   { // tamanho negativo no cabeçalho não pode prender a página
     const ruim = pacote.slice(); ruim.set(Buffer.from("-1000\0      ".slice(0, 12), "latin1"), 124); ruim.fill(32, 148, 156); let s = 0; for (let i = 0; i < 512; i++) s += ruim[i]; ruim.set(Buffer.from(s.toString(8).padStart(6, "0") + "\0 ", "latin1"), 148);
     await A.rejects(O.arquivosDeRelevo([new File([ruim], "dem.tar")], { escreve: () => A.fail() }), /incompleto/);
