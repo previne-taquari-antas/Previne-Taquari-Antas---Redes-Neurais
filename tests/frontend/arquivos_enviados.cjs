@@ -242,6 +242,7 @@ const marca=(nome,g,dados='')=>`<Placemark><name>${nome}</name>${dados}${g}</Pla
      A.match(await envia('#upload',so('plano.docx'),'destinations'),/^Camada importada: Destinos\. Entraram juntas/);A.deepEqual(await pontos(),[['Ginásio Municipal',120,-51.8703,-29.1701],['Escola Estadual',80,-51.8673,-29.1741],['Salão Paroquial',60,-51.8723,-29.1671],['CTG',40,-51.8693,-29.1641]]);
      A.match(await envia('#upload',[...so('IMG_1.jpg'),...so('sem.jpg')],'destinations'),/^Camada importada: Destinos\. 1 linha sem coordenada ficou de fora\./);A.deepEqual(await pontos(),[['IMG_1',0,-51.8703,-29.1701]]);
      A.match(await envia('#upload',so('sem.jpg'),'destinations'),/foto não traz a localização/);A.match(await envia('#upload',[{name:'plano.pdf',buffer:Buffer.from('%PDF-1.4')}],'destinations'),/não lê PDF/);
+     await envia('#upload',so('links.xlsx'),'destinations');A.deepEqual(await pontos(),[['Ginásio',0,-51.8703,-29.1701],['Escola',0,-51.8673,-29.1741]]); // "Ver no mapa" com o link por trás da célula ou em fórmula
      // primeira tabela só com o cabeçalho; ponto repetido noutra tabela; ficha na vertical; vírgula decimal com barra
      const H=['Nome','Latitude','Longitude','Capacidade'],html=(...ts)=>[{name:'t.xls',buffer:Buffer.from(ts.map(t=>'<table>'+t.map(l=>'<tr>'+l.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>').join('\n'))}],A1=['A','-29.17','-51.87','100'];
      await envia('#upload',html([H],[H,A1]),'destinations');A.deepEqual(await pontos(),[['A',100,-51.87,-29.17]]);

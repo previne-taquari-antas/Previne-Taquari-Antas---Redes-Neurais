@@ -864,6 +864,16 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
   { const m = O.pontoEscrito("22 J 406910.00 m E 6740665.00 m S"); A.ok(m); for (const s of ["22 J 406910 m E 6740665 m S", "22J 406910 6740665", "22 J 406.910 6.740.665"]) { const p = O.pontoEscrito(s); A.ok(p, s); perto(p, m, 0.01); } }
   for (const s of ["", "Muçum", "22 J 40 60", "Rua 7 de Setembro, 1234", "90010 150", "Avenida 9, 25", "Km 12.5 BR-386", "12.5 E 5th St", "Setor O, 12", "95.2, 200.3", "https://maps.app.goo.gl/abc123"]) A.equal(O.pontoEscrito(s), null, s);
   A.ok(O.LINK_CURTO.test("https://maps.app.goo.gl/abc123"));
+  // conversa do WhatsApp (Android, iPhone e o .zip dela), lista de links e fotos num .zip: quem mandou não entra
+  const android = "12/05/2024 10:00 - As mensagens são protegidas.\n12/05/2024 10:01 - Maria Silva: Bom dia, \"pessoal\n12/05/2024 10:02 - Maria Silva: localização: https://maps.google.com/?q=-29.17,-51.87\n12/05/2024 10:03 - +55 51 99999-9999: Ginásio https://maps.google.com/?q=-29.18,-51.88\n12/05/2024 10:05 - Zé: Salão https://maps.app.goo.gl/abcd\n",
+    iphone = "[12/05/24, 10:00:00] Defesa: \u200eAs mensagens\n\u200e[12/05/24, 10:02:11] Maria: \u200eLocalização: https://maps.google.com/?q=-29.17,-51.87\n[5/12/24, 10:03:11 PM] Ana: Ginásio https://maps.google.com/?q=-29.18,-51.88\n", bytes = (s) => new TextEncoder().encode(s);
+  for (const [b, nome, sem] of [[android, "Conversa do WhatsApp com Defesa.txt", 1], [iphone, "_chat.txt", 0], [O.fazZip([["_chat.txt", bytes(iphone)], ["1-PHOTO.jpg", new Uint8Array(9)]]), "c.zip", 0], [O.fazZip([["Conversa do WhatsApp com Defesa.txt", bytes(android)]]), "c.zip", 1], [": https://maps.google.com/?q=-29.17,-51.87\nGinásio: https://maps.google.com/?q=-29.18,-51.88", "lista.txt", 0]]) {
+    const r = await le(b, nome, "destinations"); A.deepEqual(r.data.features.map((f) => [f.properties.nome || "", ...f.geometry.coordinates]), [["", -51.87, -29.17], ["Ginásio", -51.88, -29.18]], nome); A.equal(r.semCoordenada || 0, sem, nome); A.ok(!/Maria|99999|Ana/.test(JSON.stringify(r.data)), nome);
+  }
+  await A.rejects(le(android.split("\n").slice(0, 2).join("\n"), "a.txt", "destinations"), /nenhuma localização enviada/);
+  const arqs = amostras(), album = (...n) => O.fazZip(n.map((x) => ["fotos/" + x, arqs[x]]));
+  A.deepEqual((await le(album("IMG_1.jpg", "sem.jpg"), "f.zip", "destinations")).data.features.map((f) => [f.properties.nome, ...f.geometry.coordinates.map((v) => +v.toFixed(4))]), [["IMG_1", -51.8703, -29.1701]]);
+  await A.rejects(le(album("sem.jpg"), "f.zip", "destinations"), /foto não traz a localização/);
   // Plus Code e coordenada militar, conferidos com openlocationcode e mgrs
   for (const s of ["582CR4HH+XV", "582cr4hh+xv Muçum", "https://plus.codes/582CR4HH+XV"]) perto(O.pontoEscrito(s), [lo, la], 12);
   for (const s of ["22JDN1537072855", "22J DN 15370 72855", "22j dn 1537072855"]) perto(O.pontoEscrito(s), [lo, la], 2);
@@ -875,7 +885,7 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
   const linhas = await le(`Title,Note,URL\nA,,${G(-29.17, -51.87)}\nB,,${G(-29.18, -51.88)}\nC,,https://www.google.com/maps/place/C/data=!4m2!3m1!1s0x95\n`, "lista.csv", "destinations");
   A.deepEqual(linhas.data.features.map((f) => [f.properties.title, ...f.geometry.coordinates]), [["A", -51.87, -29.17], ["B", -51.88, -29.18]]); A.equal(linhas.semCoordenada, 1);
   A.deepEqual((await le('Abrigo;Onde fica\nA;"-29.1701, -51.8703"\nB;"-29,1801; -51,8803"\n', "a.csv", "destinations")).data.features.map((f) => [f.properties.abrigo, ...f.geometry.coordinates]), [["A", -51.8703, -29.1701], ["B", -51.8803, -29.1801]]);
-  await A.rejects(le("Abrigo;Link\nA;https://maps.app.goo.gl/a1\n", "a.csv", "destinations"), /links do mapa nesta planilha não dizem/); await A.rejects(le("Abrigo;Site\nA;https://exemplo.org\n", "a.csv", "destinations"), /precisa ter uma coluna latitude/);
+  await A.rejects(le("Abrigo;Link\nA;https://maps.app.goo.gl/a1\n", "a.csv", "destinations"), /links do mapa neste arquivo não dizem/); await A.rejects(le("Abrigo;Site\nA;https://exemplo.org\n", "a.csv", "destinations"), /precisa ter uma coluna latitude/);
   await A.rejects(le("Abrigo;Medida\nA;12,5 x 30\nB;10,25\n", "a.csv", "destinations"), /precisa ter uma coluna latitude/);
   const caixa = [-51.9, -29.2, -51.8, -29.1];
   for (const [cab, v] of [["Plus Code", "R4HH+XV Muçum, RS"], ["plus_code", "582CR4HH+XV"], ["MGRS", "22J DN 15370 72855"]]) perto((await le(`nome;${cab}\nA;${v}\n`, "a.csv", "destinations", caixa)).data.features[0].geometry.coordinates, [lo, la], 12);

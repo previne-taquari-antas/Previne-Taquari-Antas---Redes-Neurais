@@ -1337,20 +1337,37 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     ocupacao:"ocupacao",occupancy:"ocupacao",ocupacion:"ocupacao",pessoas:"pessoas",people:"pessoas",personas:"pessoas"};
   // Lista colada do Google Maps ou do GPS, sem linha de títulos: acha o par de colunas que são coordenadas. A ordem (latitude ou
   // longitude primeiro) é a que põe os pontos na área marcada. Devolve cabeçalho e linhas, ou null se não for uma lista assim.
+  // Lista de links do mapa em texto corrido ("Ginásio: https://...") e conversa exportada do WhatsApp com localizações.
+  // Da conversa entra só o lugar e o que foi escrito ao lado do link: quem mandou fica de fora.
+  const DE_MAPA = /google\.[a-z.]+\/maps|maps\.|goo\.gl|waze\.|openstreetmap\.|osm\.org|^geo:/i, CONVERSA = /^\[?\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4},?\s[^\]a-z]{0,8}\d{1,2}[:.h]\d{2}[^\]]{0,14}?(?:\]| -)\s/i;
+  const LINKS_NESTE = "Os links do mapa neste arquivo não dizem a posição. No Google Maps, toque no lugar, copie as coordenadas e cole numa planilha, na coluna coordenadas.";
+  const eConversa = t => t.slice(0,5000).split(/[\r\n]+/).filter(l => CONVERSA.test(l.replace(/[\ufeff\u200e\u200f]/g,""))).length > 1;
+  function deMensagens(t) {
+    const LINK = /(?:https?:\/\/|geo:)\S+/gi, linhas = new Map(); let achou = false;
+    for (const bruta of t.split(/\r\n|\n|\r/)) {
+      const l = bruta.replace(/[\ufeff\u200e\u200f\u202a-\u202c]/g,"").trim(), c = CONVERSA.exec(l), corpo = c ? l.slice(c[0].length).replace(/^[^:]{1,60}:\s+/,"") : l, links = (corpo.match(LINK) || []).map(x => x.replace(/[)\]>.,;"']+$/,"")).filter(x => DE_MAPA.test(x) || pontoEscrito(x));
+      if (!links.length) continue;
+      const p = links.map(pontoEscrito).find(Boolean), i = corpo.search(LINK), limpa = s => s.replace(/(localiza[cç][aã]o|location|ubicaci[oó]n)\s*:?\s*$/i,"").replace(/^[\s:;,|>"(–-]+|[\s:;,|>"(–-]+$/g,"");
+      const nome = limpa(corpo.slice(0,i).split(/[\t;]/)[0]) || limpa(corpo.slice(i).replace(LINK,"").split(/[\t;]/).find(s => s.trim()) || ""), onde = p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : "";
+      achou ||= !!p; linhas.set(nome+"|"+(onde || links[0]),[nome,onde]);
+    }
+    if (linhas.size && !achou) throw Error(LINKS_NESTE);
+    return achou ? {cab:["nome","coordenadas"],linhas:[...linhas.values()]} : null;
+  }
   // Nenhuma coluna com nome de coordenada: procura pelo conteúdo a que traz links do mapa ou "latitude, longitude".
   function porConteudo(abas, caixa) {
-    const eLink = v => /^(https?:\/\/|www\.|maps\.)/i.test(v), le = v => eLink(v) ? pontoEscrito(v) : /\d[.,]\d{3}|\d\s*[°º]/.test(v) ? parLatLon(v) : null; let semLugar = false;
+    const eLink = v => /^(https?:\/\/|www\.|maps\.|geo:)/i.test(v), le = v => eLink(v) ? pontoEscrito(v) : /\d[.,]\d{3}|\d\s*[°º]/.test(v) ? parLatLon(v) : null; let semLugar = false;
     for (const linhas of abas) for (let i=0;i<Math.min(30,linhas.length-1);i++) {
       const cab = linhas[i], corpo = linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")); if (cab.filter(x => x.trim()).length < 2 || deDados(cab) || cab.some(x => eLink(x) || parLatLon(x))) continue;
       for (let c=0;c<Math.min(60,cab.length);c++) {
         const v = corpo.map(l => String(l[c] ?? "").trim()).filter(Boolean), amostra = v.slice(0,200), links = amostra.filter(eLink).length >= amostra.length*.8; if (!v.length) continue;
-        if (links && !v.some(le)) { semLugar ||= v.some(x => /google|goo\.gl|maps|waze|openstreetmap/i.test(x)); continue; }
+        if (links && !v.some(le)) { semLugar ||= v.some(x => DE_MAPA.test(x)); continue; }
         if (!links && amostra.filter(le).length < amostra.length*.8) continue;
         return deLinhas(cab.map((x,k) => k === c ? "coordenadas" : /^coord/.test(coluna(x)) ? "outra_"+x : x),corpo.map(l => l.map((x,k) => { if (k !== c) return x; const p = le(x.trim()); return p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; })),caixa);
       }
       break;
     }
-    if (semLugar) throw Error("Os links do mapa nesta planilha não dizem a posição. No Google Maps, toque no lugar, copie as coordenadas e cole numa coluna chamada coordenadas.");
+    if (semLugar) throw Error(LINKS_NESTE);
     return null;
   }
   function semTitulos(t, caixa) {
@@ -1411,10 +1428,11 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       if ((!i || separa(l)[0] > 1) && temCoordenada(cabeDe(l)) && !(i && deDados(l.split(separa(l)[1])))) { t = t.slice(de); break; }
       de = fim+1;
     }
+    if (eConversa(t)) { const x = deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); throw Error("A conversa não tem nenhuma localização enviada."); }
     const linhas = linhasCSV(t,separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1]), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
     // cortado no meio: aspas que não fecham ou última linha sem fim e com menos colunas que todas as outras
     if (linhas.aberta || linhas.length > 1 && !/[\r\n]$/.test(t.slice(-2)) && ultima.length < cabeca.length && linhas.slice(0,-1).every(l => l.length >= cabeca.length)) throw Error(DANIFICADO);
-    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const y = porConteudo([[cabeca,...linhas]],caixa); if (y) return y; const x = semTitulos(t,caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
+    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const y = porConteudo([[cabeca,...linhas]],caixa); if (y) return y; const x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     return deLinhas(cabeca,linhas,caixa);
   }
   // latitude, lat, NU_LATITUDE, "Latitude (graus)", lat_dec... O nome exato vale mais; nome parecido, só quando não deixa dúvida.
@@ -1994,7 +2012,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // que haja título ou linhas vazias antes do cabeçalho (até a 30ª linha).
   const umValor = v => v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : v; // 29.460000000000001 no arquivo é 29.46 na tela
   async function dePlanilha(bytes, caixa) {
-    const {arquivos} = await abreZip(bytes,/^(xl\/(workbook|sharedStrings|_rels\/workbook)\.(xml|bin)(\.rels)?|xl\/worksheets\/[^/]+\.(xml|bin)|content\.xml|word\/document\.xml)$/i),
+    const {arquivos} = await abreZip(bytes,/^(xl\/(workbook|sharedStrings|_rels\/workbook)\.(xml|bin)(\.rels)?|xl\/worksheets\/([^/]+\.(xml|bin)|_rels\/[^/]+\.xml\.rels)|content\.xml|word\/document\.xml)$/i),
       xml = nome => { const a = arquivos.find(x => x.nome.toLowerCase() === nome.toLowerCase()); return a ? new DOMParser().parseFromString(textoDe(a.bytes),"application/xml") : null; },
       nos = (no,nome) => no ? [...no.getElementsByTagNameNS("*",nome)] : [], abas = [];
     if (xml("xl/workbook.xml")) {
@@ -2002,14 +2020,19 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         caminhos = new Map(nos(xml("xl/_rels/workbook.xml.rels"),"Relationship").map(x => [x.getAttribute("Id"),x.getAttribute("Target").replace(/^\/?(xl\/)?/,"xl/")]));
       for (const aba of nos(xml("xl/workbook.xml"),"sheet")) {
         const id = [...aba.attributes].find(a => a.localName === "id" && a.name !== "id")?.value, doc = caminhos.has(id) ? xml(caminhos.get(id)) : null;
-        abas.push(Object.assign(nos(doc,"row").map(l => {
+        // "Ver no mapa" com o link por trás da célula: o link vai para uma coluna a mais, no fim
+        const alvos = new Map(nos(doc && xml(caminhos.get(id).replace(/([^/]+)$/,"_rels/$1.rels")),"Relationship").map(x => [x.getAttribute("Id"),x.getAttribute("Target") || ""])), atras = new Map(nos(doc,"hyperlink").map(x => [String(x.getAttribute("ref")).split(":")[0],alvos.get([...x.attributes].find(a => a.localName === "id")?.value) || ""]).filter(([,u]) => DE_MAPA.test(u)));
+        const linhas = nos(doc,"row").map(l => {
           const linha = [];
           for (const c of XML_LOCAL(l,"c")) {
+            const u = atras.get(c.getAttribute("r")) || /^\s*HYPERLINK\(\s*"([^"]+)"/i.exec(XML_LOCAL(c,"f")[0]?.textContent ?? "")?.[1]; if (u && DE_MAPA.test(u)) linha.mapa ||= u;
             const letras = /^[A-Z]+/.exec(c.getAttribute("r") || ""), t = c.getAttribute("t"), v = XML_LOCAL(c,"v")[0]?.textContent ?? "";
             linha[letras ? [...letras[0]].reduce((n,x) => n*26+x.charCodeAt(0)-64,0)-1 : linha.length] = t === "s" ? textos[+v] ?? "" : t === "inlineStr" ? nos(c,"t").map(x => x.textContent).join("") : t === "e" ? "" : t === "str" ? v : umValor(v);
           }
-          return Array.from(linha,x => x ?? "");
-        }),{nome:aba.getAttribute("name"),oculta:/hidden/i.test(aba.getAttribute("state") || "")}));
+          return Object.assign(Array.from(linha,x => x ?? ""),{mapa:linha.mapa});
+        });
+        if (linhas.some(l => l.mapa) && !linhas.slice(0,30).some(l => temCoordenada(l.map(coluna)))) { const n = Math.max(...linhas.map(l => l.length)); for (const l of linhas) { while (l.length < n) l.push(""); l.push(l.mapa || ""); } }
+        abas.push(Object.assign(linhas,{nome:aba.getAttribute("name"),oculta:/hidden/i.test(aba.getAttribute("state") || "")}));
       }
     } else if (arquivos.some(a => /^xl\/workbook\.bin$/i.test(a.nome))) abas.push(...abasXLSB(arquivos));
     else if (xml("word/document.xml")) abas.push(...abasDOCX(xml("word/document.xml")));
@@ -2097,7 +2120,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     const abas = todas, achada = porConteudo(visiveis,caixa); if (achada) return achada;
     // sem título nenhum: a mesma procura das listas de texto
-    for (const linhas of abas) { const x = semTitulos(linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"),caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
+    for (const linhas of abas) { const t = linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"), x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     throw Error(SEM_COLUNAS);
   }
   // Planilha antiga do Excel (.xls, de 1993 a 2003): um pequeno sistema de arquivos (OLE) com a pasta de trabalho dentro.
@@ -3752,7 +3775,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const doTexto = (b) => {
       const bruto = textoDe(b), t = /^\uFEFF?\s*\x1e/.test(bruto) ? bruto.split("\x1e").slice(1).filter(x => x.trim()).map(x => JSON.stringify(deJSON(x))).join("\n") : bruto, c = t.replace(/^\uFEFF/,"").trimStart()[0]; // .geojsons: cada item começa pelo separador 0x1E e pode ter várias linhas
       if (c === undefined) throw Error("O arquivo está vazio.");
-      if (c === "{" || c === "[") {
+      if (c === "{" || c === "[" && !eConversa(t)) { // [12/05/24, 10:02:11]: conversa do WhatsApp no iPhone
         const j = deJSON(t);
         if (j?.type === "CityJSON") return deCityJSON(j);
         if (Array.isArray(j) && j[0]?.type === "CityJSON") return deCityJSON(j[0],j); // um prédio por linha
@@ -3777,7 +3800,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     };
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       // KMZ do QGIS: o doc.kml só aponta para as camadas, que estão em outros KML do mesmo arquivo
-      const lidos = [], tabelas = /\.(csv|tsv|xls[xb]?|ods|dbf)$/i; let soLink = null;
+      const lidos = [], tabelas = /\.(csv|tsv|xls[xb]?|ods|dbf)$|(^|\/)(_chat|[^\/]*whatsapp[^\/]*)\.txt$/i; let soLink = null;
       const guarda = async a => {
         const nome = a.nome.replace(/^.*\//,"").replace(/\.\w+$/,"");
         try {
@@ -3791,11 +3814,16 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
-      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|jsonl|csv|tsv|xls[xb]?|ods|dbf|gpkg|sqlite|db|pbf|parquet|geoparquet|geojsonl|geojsons|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
+      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|jsonl|csv|tsv|xls[xb]?|ods|dbf|gpkg|sqlite|db|pbf|parquet|geoparquet|geojsonl|geojsons|dxf|mif|mid)$|(^|\/)(_chat|[^\/]*whatsapp[^\/]*)\.txt$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
       zip.arquivos = zip.arquivos.filter(a => !/\.db$/i.test(a.nome) || /^SQLi/.test(String.fromCharCode(...a.bytes.subarray(0,4)))); // .db que não é SQLite não é mapa
+      const FOTO = /\.(jpe?g|heic|heif)$/i, fotos = zip.arquivos.length || longe ? [] : indiceZip(bytes).filter(i => FOTO.test(i.nome) && !/(^|\/)(\.|__MACOSX\/)/.test(i.nome));
+      if (fotos.length && zip.nomes.every(n => FOTO.test(n) || /\/$|(^|\/)(\.|__MACOSX\/|thumbs\.db$)/i.test(n))) {
+        const r = await dasFotos(fotos.map(i => ({name:i.nome.replace(/^.*\//,""),arrayBuffer:() => itemZip(bytes,i,ZIP_MAX),slice() { return this; }}))); if (!r) throw Error(FOTO_SEM_LUGAR);
+        return leConteudo(r,kind,{E,lerShape,caixa,centro,lugar});
+      }
       if (zip.nomes.some(n => /^(xl\/workbook\.(xml|bin)|content\.xml|word\/document\.xml)$/i.test(n))) {
         data = daTabela(await dePlanilha(bytes,caixa));
       } else if (zip.nomes.some(n => /(^|\/)a00000001\.gdbtable$/i.test(n))) {
