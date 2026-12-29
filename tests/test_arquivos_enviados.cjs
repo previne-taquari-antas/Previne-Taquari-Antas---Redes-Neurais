@@ -843,6 +843,12 @@ test("planilha antiga do Excel, tabela .dbf sozinha, .bz2, .tar e prédios em Ci
     }
     const Q = (x, y, l) => [[x, y], [x, y + l], [x + l, y + l], [x + l, y]], patio = [...Q(0, 0, 30), ...Q(10, 10, 10), ...Q(12, 12, 6)].map((p) => [...p, 0]); // volume solto dentro do pátio de outro
     const f = (await le({ ...j, vertices: patio, CityObjects: { a: { type: "Building", geometry: [{ type: "MultiSolid", lod: "1", boundaries: [[[[[0, 1, 2, 3], [4, 5, 6, 7]]]], [[[[8, 9, 10, 11]]]]] }] } } }, "a.city.json", "buildings")).data.features[0]; A.equal(f.geometry.type, "MultiPolygon"); A.deepEqual(f.geometry.coordinates.map((p) => p.length), [2, 1]);
+    // contorno em C com outro volume no vão, no mesmo nível ou mais alto; e andar que cobre só parte do C
+    const C = [[0, 0], [0, 30], [30, 30], [30, 25], [5, 25], [5, 5], [30, 5], [30, 0]], R = Q(8, 8, 14), T = Q(1, 1, 3), sobe = (l, z) => l.map((p) => [...p, z]), face = (k, n) => [[[Array.from({ length: n }, (_, i) => k + i)]]];
+    for (const [zR, zT, n] of [[0, 9, 2], [9, 9, 2], [9, 0, 3]]) for (const vira of [false, true]) {
+      const b = [face(0, 8), face(8, 4), face(12, 4)]; if (vira) b.reverse();
+      const g = (await le({ ...j, vertices: [...sobe(C, 0), ...sobe(R, zR), ...sobe(T, zT)], CityObjects: { a: { type: "Building", geometry: [{ type: "MultiSolid", lod: "1", boundaries: b }] } } }, "a.city.json", "buildings")).data.features[0].geometry; A.equal(g.coordinates.length, n, [zR, zT, vira].join());
+    }
   }
   await A.rejects(le({ ...j, metadata: {} }, "a.city.json", "buildings"), /não diz a referência/); await A.rejects(le({ ...j, CityObjects: {} }, "a.city.json", "buildings"), /não tem edificações/);
 });

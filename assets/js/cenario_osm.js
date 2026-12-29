@@ -2212,12 +2212,15 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         const plano = lista.find(g => g.lod < 1); if (plano) return plano.faces.map(f => f.p);
         const fs = lista.sort((a,b) => a.lod-b.lod)[0].faces.map(f => { const z = f.p[0].map(p => p[2]); return {p:f.p,corpo:f.corpo,z:Math.min(...z),d:Math.max(...z)-Math.min(...z)}; }).filter(f => f.d < .3), base = new Map(), fica = [];
         for (const f of fs) base.set(f.corpo,Math.min(base.get(f.corpo) ?? Infinity,f.z));
-        // cada volume tem o seu chão (terreno inclinado); o que está em cima de outro não toca o solo
+        // cada volume tem o seu chão (terreno inclinado); só sai o que está mais alto que outro e inteiro em cima dele
+        const naBorda = ([x,y],a,e) => a.some((p,i) => { const q = a[(i+1)%a.length], dx = q[0]-p[0], dy = q[1]-p[1], k = Math.max(0,Math.min(1,((x-p[0])*dx+(y-p[1])*dy)/(dx*dx+dy*dy || 1))); return Math.hypot(p[0]+k*dx-x,p[1]+k*dy-y) < e; });
         const dentro = ([x,y],a) => { let d = false; for (let i=0,j=a.length-1;i<a.length;j=i++) if (a[i][1] > y !== a[j][1] > y && x < (a[j][0]-a[i][0])*(y-a[i][1])/(a[j][1]-a[i][1])+a[i][0]) d = !d; return d; };
-        for (const f of fs.filter(f => f.z < base.get(f.corpo)+.3).sort((a,b) => a.z-b.z)) {
-          const a = f.p[0], meio = [0,1].map(k => a.reduce((s,p) => s+p[k],0)/a.length);
-          if (!fica.some(g => g.corpo !== f.corpo && dentro(meio,g.p[0]) && !g.p.slice(1).some(a => dentro(meio,a)))) fica.push(f);
-        }
+        const emCima = (f,g) => {
+          const a = f.p[0], xs = g.p[0].map(p => p[0]), e = (Math.max(...xs)-Math.min(...xs))*1e-3;
+          return a.flatMap((p,i) => { const q = a[(i+1)%a.length]; return [0,.25,.5,.75].map(k => [p[0]+k*(q[0]-p[0]),p[1]+k*(q[1]-p[1])]); })
+            .every(p => g.p.some(b => naBorda(p,b,e)) || dentro(p,g.p[0]) && !g.p.slice(1).some(b => dentro(p,b)));
+        };
+        for (const f of fs.filter(f => f.z < base.get(f.corpo)+.3).sort((a,b) => a.z-b.z)) if (!fica.some(g => g.corpo !== f.corpo && f.z > g.z+.3 && emCima(f,g))) fica.push(f);
         return fica.map(f => f.p);
       };
       for (const [id,o] of Object.entries(obj)) if (/^\+?Building$/.test(o?.type)) {
