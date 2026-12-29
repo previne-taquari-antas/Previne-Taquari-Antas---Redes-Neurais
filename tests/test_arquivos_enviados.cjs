@@ -878,6 +878,8 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
   // coluna "Localização" com o link, com link curto, ou com o endereço e o link noutra coluna; e abas grandes
   for (const t of ["nome;Localização\nA;https://maps.google.com/?q=-29.17,-51.87\n", "nome;Localização;Mapa\nA;Rua X, 10;https://maps.google.com/?q=-29.17,-51.87\n", "nome;Coordenadas;Obs\nA;a confirmar;-29.1700, -51.8700\n"]) A.deepEqual((await le(t, "a.csv", "destinations")).data.features.map((f) => [f.properties.nome, ...f.geometry.coordinates]), [["A", -51.87, -29.17]], t);
   await A.rejects(le("nome;Localização\nA;https://maps.app.goo.gl/x\n", "a.csv", "destinations"), /links do mapa neste arquivo/); await A.rejects(le("nome;Localização\nA;Rua X, 10\n", "a.csv", "destinations"), /precisa ter uma coluna latitude/);
+  // com a geometria já escrita, o link curto ou o código curto ao lado não atrapalha
+  for (const v of ["https://maps.app.goo.gl/abc", "R4HH+XV"]) A.deepEqual((await le(`Nome;WKT;Localização\nA;POINT(-51.87 -29.17);${v}\n`, "a.csv", "destinations")).data.features[0].geometry.coordinates, [-51.87, -29.17]);
   // HEIC com o TIFF direto, sem "Exif" antes
   { const j = arqs["IMG_1.jpg"], i = Buffer.from(j).indexOf("Exif\0\0") + 6, cab = [0, 0, 0, 24, ...Buffer.from("ftypheic"), 0, 0, 0, 0, ...Buffer.from("mif1heic"), 0, 0, 0, 0]; const h = await O.umArquivo([new File([new Uint8Array([...cab, ...j.slice(i)])], "IMG_9.heic")]);
     A.match(new TextDecoder().decode(await h.arrayBuffer()), /"IMG_9";"-29\.1701\d*";"-51\.870[23]\d*"/); }

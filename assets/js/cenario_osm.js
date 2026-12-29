@@ -1363,15 +1363,16 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   function porConteudo(abas) {
     const eLink = v => E_LINK.test(v), le = v => eLink(v) ? pontoEscrito(v) : /\d[.,]\d{3}|\d\s*[°º]/.test(v) ? parLatLon(v) : null, achadas = []; let semLugar = false;
     for (const linhas of abas) for (let i=0;i<Math.min(30,linhas.length-1);i++) {
-      const cab = linhas[i]; if (cab.filter(x => x.trim()).length < 2 || deDados(cab) || cab.some(x => eLink(x) || parLatLon(x))) continue;
-      const corpo = linhas.slice(i+1).filter(l => l.some(x => x.trim() !== ""));
+      const cab = linhas[i]; if (cab.some(le)) break; // já são os dados
+      if (cab.filter(x => x.trim()).length < 2 || deDados(cab) || cab.some(x => eLink(x) || parLatLon(x))) continue;
+      const cheia = l => l.some(x => x.trim() !== ""), corpo = linhas.slice(i+1,i+2001).filter(cheia); let achou = false;
       for (let c=0;c<Math.min(60,cab.length);c++) {
         const v = corpo.map(l => String(l[c] ?? "").trim()).filter(Boolean), amostra = v.slice(0,200), links = amostra.filter(eLink).length >= amostra.length*.8; if (!v.length) continue;
         if (links && !v.some(le)) { semLugar ||= v.some(x => DE_MAPA.test(x)); continue; }
         if (!links && amostra.filter(le).length < amostra.length*.8) continue;
-        achadas.push(Object.assign([cab.map((x,k) => k === c ? "coordenadas" : temCoordenada([coluna(x)]) || colunaPar([coluna(x)]) >= 0 ? "outra_coluna_"+x : x),...corpo.map(l => l.map((x,k) => { if (k !== c) return x; const p = le(x.trim()); return p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; }))],{nome:linhas.nome})); break;
+        achadas.push(Object.assign([cab.map((x,k) => k === c ? "coordenadas" : temCoordenada([coluna(x)]) || colunaPar([coluna(x)]) >= 0 ? "outra_coluna_"+x : x),...linhas.slice(i+1).filter(cheia).map(l => l.map((x,k) => { if (k !== c) return x; const p = le(x.trim()); return p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; }))],{nome:linhas.nome})); achou = true; break;
       }
-      break;
+      if (achou) break; // senão, a linha era um título ("Plano; 2026"), e o cabeçalho vem depois
     }
     if (!achadas.length && semLugar) throw Error(LINKS_NESTE);
     return achadas;
@@ -1534,9 +1535,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1, perto = caixa && [(caixa[0]+caixa[2])/2,(caixa[1]+caixa[3])/2];
     if (par >= 0 && linhas.some(l => E_LINK.test(l[par]))) { // coluna "Localização" com o link do mapa
       const antes = linhas; linhas = linhas.map(l => { if (!E_LINK.test(l[par])) return l; const n = l.slice(), p = pontoEscrito(l[par].trim()); n[par] = p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; return n; });
-      if (!linhas.some(l => parLatLon(l[par],perto)) && antes.some(l => DE_MAPA.test(l[par]))) throw Error(LINKS_NESTE);
+      if (!linhas.some(l => parLatLon(l[par],perto)) && antes.some(l => DE_MAPA.test(l[par])) && wk < 0) throw Error(LINKS_NESTE);
     }
-    if (!caixa && par >= 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par]))) throw Error("Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.");
+    if (!caixa && par >= 0 && wk < 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par]))) throw Error("Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.");
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
@@ -2042,7 +2043,6 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           }
           return Object.assign(Array.from(linha,x => x ?? ""),{mapa:linha.mapa});
         });
-        if (linhas.some(l => l.mapa) && !linhas.slice(0,30).some(l => temCoordenada(l.map(coluna)))) { const n = linhas.reduce((n,l) => Math.max(n,l.length),0); for (const l of linhas) { while (l.length < n) l.push(""); l.push(l.mapa || ""); } }
         abas.push(Object.assign(linhas,{nome:aba.getAttribute("name"),oculta:/hidden/i.test(aba.getAttribute("state") || "")}));
       }
     } else if (arquivos.some(a => /^xl\/workbook\.bin$/i.test(a.nome))) abas.push(...abasXLSB(arquivos));
@@ -2053,15 +2053,20 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   const atributo = (no,nome) => [...no.attributes].find(a => a.localName === nome)?.value;
   // conteúdo de .ods, ou o mesmo num XML só (.fods)
-  const abasODS = doc => (doc ? [...doc.getElementsByTagNameNS("*","table")] : []).map(aba => Object.assign([...aba.getElementsByTagNameNS("*","table-row")].map(l => {
-    const linha = [];
-    for (const c of XML_LOCAL(l,"table-cell")) {
-      const v = atributo(c,"value"), t = v != null && atributo(c,"value-type") !== "string" ? umValor(v) : XML_LOCAL(c,"p").map(x => x.textContent).join(" "),
-        n = Math.min(Number(atributo(c,"number-columns-repeated") || 1),Math.max(0,500-linha.length));
-      for (let i=0;i<n;i++) linha.push(t);
-    }
-    return linha;
-  }),{nome:atributo(aba,"name")}));
+  function abasODS(doc) {
+    // a aba escondida é marcada no estilo dela
+    const escondidos = new Set((doc ? [...doc.getElementsByTagNameNS("*","style")] : []).filter(s => XML_LOCAL(s,"table-properties").some(p => atributo(p,"display") === "false")).map(s => atributo(s,"name")));
+    return (doc ? [...doc.getElementsByTagNameNS("*","table")] : []).map(aba => Object.assign([...aba.getElementsByTagNameNS("*","table-row")].map(l => {
+      const linha = [];
+      for (const c of XML_LOCAL(l,"table-cell")) {
+        const v = atributo(c,"value"), t = v != null && atributo(c,"value-type") !== "string" ? umValor(v) : XML_LOCAL(c,"p").map(x => x.textContent).join(" "),
+          n = Math.min(Number(atributo(c,"number-columns-repeated") || 1),Math.max(0,500-linha.length));
+        for (const a of c.getElementsByTagNameNS("*","a")) if (DE_MAPA.test(atributo(a,"href") || "")) linha.mapa ||= atributo(a,"href");
+        for (let i=0;i<n;i++) linha.push(t);
+      }
+      return linha;
+    }),{nome:atributo(aba,"name"),oculta:escondidos.has(atributo(aba,"style-name"))}));
+  }
   // Tabelas de um documento do Word (.docx), como as listas de abrigos dos planos de contingência
   const abasDOCX = doc => [...doc.getElementsByTagNameNS("*","tbl")].map(t => {
     const dela = (no,nome,pai) => [...no.getElementsByTagNameNS("*",nome)].filter(x => { for (let p=x.parentNode;p;p=p.parentNode) if (p.localName === pai) return p === no; return false; });
@@ -2110,14 +2115,25 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Uma aba por bairro, com as mesmas colunas, entra inteira; aba com outras colunas fica de fora, e a página avisa.
   // O ponto que se repete de uma aba para outra (a aba "Todos", ou uma aba por ano) entra uma vez só. Aba escondida só vale se não houver outra.
   function dasAbas(todas, caixa) {
-    const cheia = l => l.some(x => x.trim() !== ""), nomes = l => l.map(coluna).filter(Boolean), chave = l => nomes(l).sort().join("|");
-    // ficha de um abrigo por tabela, com os nomes dos campos na primeira coluna: troca linhas por colunas
-    const deitada = a => { const l = a.length > 1000 ? [] : a.filter(x => x.filter(v => v.trim() !== "").length > 1), n = Math.max(0,...l.map(x => x.length)); return l.length > 200 || n > 200 ? [] : Object.assign(Array.from({length:n},(_,c) => l.map(x => x[c] ?? "")),{nome:a.nome}); };
-    const visiveis = todas.filter(a => !a.oculta);
-    for (const abas of [visiveis,todas.filter(a => a.oculta),visiveis.map(deitada)]) for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) {
-      const todasAchadas = abas.flatMap((linhas,k) => { const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l))); return i < 0 ? [] : [{nome:linhas.nome || "Tabela "+(k+1),cab:linhas[i],linhas:linhas.slice(i+1).filter(cheia)}]; }),
-        comDados = todasAchadas.filter(a => a.linhas.length), achadas = comDados.length ? comDados : todasAchadas.slice(0,1);
-      if (!achadas.length) continue;
+    for (const linhas of todas) if (linhas.some(l => l.mapa)) { // link por trás da célula
+      const cab = linhas.slice(0,30).map(l => l.map(coluna)).find(temCoordenada), par = cab ? colunaPar(cab) : -1;
+      if (!cab) { const n = linhas.reduce((n,l) => Math.max(n,l.length),0); for (const l of linhas) { while (l.length < n) l.push(""); l.push(l.mapa || ""); } }
+      else if (par >= 0) for (const l of linhas) if (l.mapa && !parLatLon(l[par])) l[par] = l.mapa; // coluna "Localização" com "Ver no mapa"
+    }
+    const r = lerAbas(todas.filter(a => !a.oculta),caixa) || lerAbas(todas.filter(a => a.oculta),caixa); if (!r) throw Error(SEM_COLUNAS);
+    return r;
+  }
+  function lerAbas(todas, caixa) {
+    const cheias = l => l.filter(x => x.trim() !== "").length, nomes = l => l.map(coluna).filter(Boolean), chave = l => nomes(l).sort().join("|"); let recado = null;
+    // onde está o cabeçalho da aba
+    const titulo = linhas => { for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) { const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l))); if (i >= 0) return {cab:linhas[i],linhas:linhas.slice(i+1).filter(cheias)}; } return null; };
+    // ficha de um abrigo por tabela, com os nomes dos campos na primeira coluna: troca linhas por colunas. O campo em branco fica se outra ficha o traz preenchido.
+    const campos = new Set(todas.flatMap(a => a.length > 1000 ? [] : a.filter(l => cheias(l) > 1).map(l => coluna(l[0] ?? ""))));
+    const deitada = a => { const l = a.length > 1000 ? [] : a.filter(x => cheias(x) > 1 || cheias(x) === 1 && campos.has(coluna(x[0]))), n = l.reduce((n,x) => Math.max(n,x.length),0); return l.length > 200 || n > 200 ? [] : Array.from({length:n},(_,c) => l.map(x => x[c] ?? "")); };
+    const porLink = a => { try { return porConteudo([a])[0] || []; } catch (e) { recado ||= e; return []; } };
+    const todasAchadas = todas.flatMap((a,k) => { const x = titulo(a) || titulo(deitada(a)) || titulo(porLink(a)); return x ? [{nome:a.nome || "Tabela "+(k+1),...x}] : []; }),
+      comDados = todasAchadas.filter(a => a.linhas.length), achadas = comDados.length ? comDados : todasAchadas.slice(0,1);
+    if (achadas.length) {
       const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), linhas = [], vistos = new Set(); let repetidas = 0;
       const nome = ordem.findIndex(c => c && (/^(nome|name)$/.test(c) || !OUTRO_NOME.test(c) && NOME_PONTO.some(r => r.test(c)))), [la,lo] = colunasLatLon(ordem), lugar = la >= 0 && lo >= 0 ? [la,lo] : [colunaPar(ordem)],
         ponto = l => JSON.stringify(nome >= 0 && lugar[0] >= 0 ? [nome,...lugar].map(i => String(l[i] ?? "").trim().toLowerCase()) : ordem.map((c,i) => c ? l[i] ?? "" : ""));
@@ -2129,10 +2145,10 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const fora = achadas.filter(a => !iguais.includes(a));
       return {...deLinhas(cab,linhas,caixa),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
     }
-    const abas = todas, achadas = porConteudo(visiveis); if (achadas.length) return dasAbas(achadas,caixa);
+    if (recado) throw recado;
     // sem título nenhum: a mesma procura das listas de texto
-    for (const linhas of abas) { const t = linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"), x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
-    throw Error(SEM_COLUNAS);
+    for (const linhas of todas) { const t = linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"), x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
+    return null;
   }
   // Planilha antiga do Excel (.xls, de 1993 a 2003): um pequeno sistema de arquivos (OLE) com a pasta de trabalho dentro.
   // Devolve o conteúdo de um dos itens pelo nome, ou null se não houver.
