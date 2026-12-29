@@ -62,7 +62,7 @@ let browser;const checks=[],errors=[],outboundWrites=[],overpassReads=[];
   await p.locator('#calculate').click();await p.waitForFunction(()=>!document.querySelector('#calculate').disabled);
   const pending=p.waitForEvent('download');await p.getByRole('button',{name:'Baixar cenário completo'}).click();assert.deepEqual(JSON.parse(fs.readFileSync(await(await pending).path(),'utf8')).watercourses,rios);
   await p.locator('#load').setInputFiles({name:'ruim.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...scene,watercourses:{caixa:[-1,-1,1,1],linhas:[{kind:'river',line:[[0,0],[999,0]]}]}}))});await p.waitForFunction(()=>/rios do mapa/.test(document.querySelector('#status').textContent));
-  const osm=structuredClone(scene);osm.sources={...osm.sources,roads:'OpenStreetMap (ODbL)'};await p.locator('#reset').click().catch(()=>{});await load(osm);assert.match(await p.locator('#status').innerText(),/salvo sem os rios do mapa/);await load(scene);
+  const osm=structuredClone(scene);osm.sources={...osm.sources,roads:'OpenStreetMap (ODbL)'};p.once('dialog',d=>d.accept());await p.locator('#reset').click();await load(osm);assert.match(await p.locator('#status').innerText(),/salvo sem os rios do mapa/);await load(scene);
  });
  await check('source package never triggers an upload of municipal inputs',async()=>{
   assert.match(await download('#save'),/previne-municipal-v1/);
@@ -104,8 +104,7 @@ let browser;const checks=[],errors=[],outboundWrites=[],overpassReads=[];
  const reloadedPackage=JSON.parse(await download('#results button:has-text("Baixar cenário completo")'));
  await check('complete result package restores terrain, flood classification and actual HAND parameters without regeneration',async()=>{
   assert.deepEqual(reloadedPackage.terrain,automaticPackage.terrain);
-  const normalizedFlood=structuredClone(automaticPackage.layers.flood);delete normalizedFlood.metadata.handConfiguration;
-  assert.deepEqual(reloadedPackage.layers.flood,normalizedFlood);
+  assert.deepEqual(reloadedPackage.layers.flood,automaticPackage.layers.flood);assert(automaticPackage.watercourses.linhas.length);assert.deepEqual(reloadedPackage.watercourses,automaticPackage.watercourses);
   assert.deepEqual(reloadedPackage.handConfiguration,automaticPackage.handConfiguration);
   assert.deepEqual(reloadedPackage.options,automaticPackage.options);
   assert.deepEqual(reloadedPackage.resultSummary,automaticPackage.resultSummary);
