@@ -1089,6 +1089,9 @@
     if (lido.fora) saida.push(itens(lido.fora, "item de outro tipo ficou de fora.", "itens de outro tipo ficaram de fora."));
     if (lido.vazias) saida.push(itens(lido.vazias, "item sem desenho ficou de fora.", "itens sem desenho ficaram de fora."));
     if (lido.utm) saida.push(`Planilha em UTM: lida no fuso ${lido.utm.fuso} ${lido.utm.sul ? "Sul" : "Norte"}. Confira os pontos no mapa: se ela usa uma referência antiga, como SAD 69, eles ficam dezenas de metros fora do lugar.`);
+    if (lido.nacional) saida.push(`Planilha em metros, na referência oficial do país (EPSG:${lido.nacional}): a página converteu. Confira os pontos no mapa.`);
+    if (lido.ajuste === "sinal") saida.push("No arquivo, faltava o sinal de menos nas coordenadas do Sul ou do Oeste. A página pôs o sinal, porque só assim os itens caem na área marcada. Confira no mapa.");
+    if (lido.ajuste === "trocadas") saida.push("No arquivo, latitude e longitude estavam trocadas. A página inverteu as duas, porque só assim os itens caem na área marcada. Confira no mapa.");
     if (lido.antiga) saida.push(`O arquivo está em ${lido.antiga}, uma referência antiga. A página converteu com os números do IBGE, que valem para o Brasil: pode sobrar diferença de uns 5 metros. Confira no mapa.`);
     if (lido.desenho?.fuso) saida.push(`Desenho de CAD em UTM: lido no fuso ${lido.desenho.fuso} ${lido.desenho.sul ? "Sul" : "Norte"}. Confira no mapa: se ele usa uma referência antiga, como SAD 69, fica dezenas de metros fora do lugar.`);
     if (lido.desenho?.epsg) saida.push(`Desenho de CAD lido na referência nacional EPSG:${lido.desenho.epsg}. Confira no mapa se ele ficou no lugar certo.`);
@@ -1535,6 +1538,8 @@
       if (!/[\p{L}\d]/u.test(q)) throw Error("Escreva o nome do lugar.");
       const ponto = O.pontoEscrito(q);
       if (!ponto && O.LINK_CURTO.test(q)) throw Error("O link curto do mapa não diz a posição. Abra o link, copie as coordenadas do lugar e cole aqui.");
+      if (!ponto && O.TRES_PALAVRAS.test(q)) throw Error(O.SEM_POSICAO);
+      if (!ponto && /^https?:\/\/\S+$/i.test(q)) throw Error("O link não mostra a posição de um jeito que a página entenda. Abra o link, copie as coordenadas do lugar e cole aqui.");
       const curto = ponto ? null : O.plusCurto(q), texto = curto ? curto.lugar : q;
       if (curto && !/\p{L}{2}/u.test(texto)) throw Error("Este código do Google é curto: escreva também a cidade, como em “" + curto.codigo + " Muçum, RS”.");
       if (!ponto) status("Procurando “" + q + "”…");
