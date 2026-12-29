@@ -490,8 +490,7 @@
     map.invalidateSize({ animate: false, pan: false });
     map.setView(centro, zoom, { animate: false });
   }
-  let imprimiu = false; // o navegador avisou que abriu a impressão
-  window.addEventListener("beforeprint", () => { imprimiu = true; preparaImpressao(); });
+  window.addEventListener("beforeprint", preparaImpressao);
   window.addEventListener("afterprint", desfazImpressao);
   function popupText(text) {
     const span = document.createElement("span");
@@ -1011,14 +1010,6 @@
     $("pointLongitude").value = p.lng.toFixed(6);
     $("pointLatitude").focus();
   };
-  // "latitude, longitude" colado num campo só preenche os dois
-  for (const id of ["pointLatitude", "pointLongitude"]) $(id).addEventListener("paste", (e) => {
-    const p = O.pontoEscrito(e.clipboardData?.getData("text"));
-    if (!p) return;
-    e.preventDefault();
-    $("pointLatitude").value = p[1].toFixed(6);
-    $("pointLongitude").value = p[0].toFixed(6);
-  });
   $("addCoordinatePoint").onclick = () => {
     const lat = $("pointLatitude"), lon = $("pointLongitude");
     if (!lat.value || !lon.value || !lat.checkValidity() || !lon.checkValidity()) {
@@ -1349,7 +1340,7 @@
       nomeTodo = simples(l.nome),
       bate = !/[a-z]/i.test(simples(l.nome)) ||
         simples(digitado).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).every((w) => nomeTodo.includes(w));
-    nomeAuto = campo.value = (l.curto || (bate && digitado) || achado).slice(0, 140);
+    nomeAuto = campo.value = ((bate && digitado) || achado).slice(0, 140);
   }
   // Lugar pequeno (um bairro): mostra ele inteiro. Município grande: abre já perto do centro da
   // cidade, numa escala em que a parte visível cabe no limite; aí basta tocar em "Usar esta parte".
@@ -1530,17 +1521,11 @@
     $("placeSearch").disabled = true;
     try {
       if (!/[\p{L}\d]/u.test(q)) throw Error("Escreva o nome do lugar.");
-      const ponto = O.pontoEscrito(q);
-      if (!ponto && O.LINK_CURTO.test(q)) throw Error("O link curto do mapa não diz a posição. Abra o link, copie as coordenadas do lugar e cole aqui.");
-      if (!ponto) status("Procurando “" + q + "”…");
+      status("Procurando “" + q + "”…");
       let lista;
-      if (ponto) {
-        // coordenadas ou link de mapa: não precisa do serviço de busca
-        const nome = ponto[1].toFixed(5) + ", " + ponto[0].toFixed(5), dy = 0.008, dx = dy / Math.max(0.1, Math.cos((ponto[1] * Math.PI) / 180));
-        lista = [{ nome, curto: nome, centro: ponto, limite: null, relacao: null, caixa: [Math.max(-180, ponto[0] - dx), Math.max(-90, ponto[1] - dy), Math.min(180, ponto[0] + dx), Math.min(90, ponto[1] + dy)] }];
-      } else try {
+      try {
         try {
-          lista = O.lugares(await pega(O.urlLugar(q.slice(0, 200)), {}, 30));
+          lista = O.lugares(await pega(O.urlLugar(q), {}, 30));
         } catch (primeira) {
           if (!currentPlaceSearch(context)) return;
           // o serviço de busca limita pedidos seguidos: uma segunda tentativa costuma passar
@@ -2575,15 +2560,7 @@
       preparaImpressao();
       const inicio = Date.now(), espera = () => {
         if (fundo.isLoading() && Date.now() - inicio < 5000) return setTimeout(espera, 150);
-        imprimiu = false;
         print();
-        // Navegador dentro de outro aplicativo costuma não imprimir nem avisar que terminou: sem isto, o mapa ficava largo demais na tela.
-        for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, desfazImpressao, { capture: true, once: true });
-        setTimeout(() => {
-          if (imprimiu || !antesDeImprimir) return;
-          desfazImpressao();
-          status("Se a janela de impressão não abriu, abra esta página no Chrome, no Firefox ou no Safari e imprima por lá.");
-        }, 2000);
       };
       setTimeout(espera, 300);
     });
@@ -2740,14 +2717,11 @@
       throw Error("Calcule o cenário atual antes de exportar.");
     return state.result;
   }
-  // Planilha que abre direto no Excel: em português e espanhol, colunas com ";" e números com vírgula; em inglês, "," e ponto.
-  // Com o ponto, o Excel do Brasil lia 5.10 como texto ou data. Os textos têm proteção contra fórmulas.
-  const planilha = (rows) => {
-    const ingles = LANG === "en", numero = (v) => (ingles ? String(v) : String(v).replace(".", ","));
-    return "\ufeff" + rows.map((r) => r.map((v) => '"' +
-      (typeof v === "number" && Number.isFinite(v) ? numero(v) : String(v).replace(/^[=+@\t\r\n-]|^\s+[=+@-]/u, "'$&"))
-        .replace(/"/g, '""') + '"').join(ingles ? "," : ";")).join("\r\n");
-  };
+  // planilha ";" com proteção contra fórmulas nos textos (abre direto no Excel em português)
+  const planilha = (rows) =>
+    "\ufeff" + rows.map((r) => r.map((v) => '"' +
+      (typeof v === "number" && Number.isFinite(v) ? String(v) : String(v).replace(/^[=+@\t\r\n-]|^\s+[=+@-]/u, "'$&"))
+        .replace(/"/g, '""') + '"').join(";")).join("\r\n");
   // um ponto de encontro por linha, para levar à reunião ou abrir no celular das equipes
   function baixaPontos(r) {
     const k = LANG === "en" ? 1 : LANG === "es" ? 2 : 0,
@@ -2771,7 +2745,6 @@
     try {
       const r = requireResult(),
         used=r.scenarioSnapshot,
-        casas = (v, n) => Number(v.toFixed(n)),
         rows = [
           [
             "edificacao",
@@ -2826,7 +2799,7 @@
           b.people,
           b.estimated ? "sim" : "nao",
           d?.name || "",
-          b.seconds == null ? "" : casas(b.seconds / 60, 2),
+          b.seconds == null ? "" : (b.seconds / 60).toFixed(2),
           b.demandStatus==="indeterminate"?"exposicao_indeterminada":b.required ? (d ? "atendida" : b.reason) : "fora_do_escopo",
           d?.capacity ?? "nao_informada",
           used.options.municipality,
@@ -2838,16 +2811,16 @@
           d ? d.occupancy === null : "",
           b.elevation ?? "nao_verificada",
           d?.elevation ?? "nao_verificada",
-          d?.elevation != null && b.elevation !== null ? casas(d.elevation-b.elevation, 1) : "",
+          d?.elevation != null && b.elevation !== null ? (d.elevation-b.elevation).toFixed(1) : "",
           r.terrainSource || "nao_informada",
           !!r.summary.floodCoveragePartial,
           r.summary.objective,
           r.destinations.length,
-          r.summary.meanWalkSeconds == null ? "" : casas(r.summary.meanWalkSeconds/60, 2),
-          r.summary.p90WalkSeconds == null ? "" : casas(r.summary.p90WalkSeconds/60, 2),
-          r.summary.maxWalkSeconds == null ? "" : casas(r.summary.maxWalkSeconds/60, 2),
-          d?.walking?.meanSeconds == null ? "" : casas(d.walking.meanSeconds/60, 2),
-          d?.walking?.maxSeconds == null ? "" : casas(d.walking.maxSeconds/60, 2),
+          r.summary.meanWalkSeconds == null ? "" : (r.summary.meanWalkSeconds/60).toFixed(2),
+          r.summary.p90WalkSeconds == null ? "" : (r.summary.p90WalkSeconds/60).toFixed(2),
+          r.summary.maxWalkSeconds == null ? "" : (r.summary.maxWalkSeconds/60).toFixed(2),
+          d?.walking?.meanSeconds == null ? "" : (d.walking.meanSeconds/60).toFixed(2),
+          d?.walking?.maxSeconds == null ? "" : (d.walking.maxSeconds/60).toFixed(2),
           d?.originElevation.min ?? "",
           d?.originElevation.max ?? "",
           d?.originElevation.minGain ?? "",
