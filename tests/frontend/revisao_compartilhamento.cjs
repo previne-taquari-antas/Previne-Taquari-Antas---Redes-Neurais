@@ -56,6 +56,14 @@ let browser;const checks=[],errors=[],outboundWrites=[],overpassReads=[];
   const saved=JSON.parse(await download('#save'));assert.deepEqual(saved.layers.blocks,blocked.layers.blocks);
   assert.equal(await p.locator('#results input.link').count(),0);
  });
+ await check('mapped rivers survive save and reopen, block the same access and are checked on load',async()=>{
+  const xs=scene.layers.buildings.features[0].geometry,c=JSON.stringify(xs).match(/-?\d+(?:\.\d+)?/g).map(Number),rios={caixa:[-1,-1,1,1],linhas:[{kind:'river',line:[[c[0]-.05,c[1]-.00001],[c[0]+.05,c[1]-.00001]]}]};
+  await load({...scene,watercourses:rios});const saved=JSON.parse(await download('#save'));assert.deepEqual(saved.watercourses,rios);
+  await p.locator('#calculate').click();await p.waitForFunction(()=>!document.querySelector('#calculate').disabled);
+  const pending=p.waitForEvent('download');await p.getByRole('button',{name:'Baixar cenário completo'}).click();assert.deepEqual(JSON.parse(fs.readFileSync(await(await pending).path(),'utf8')).watercourses,rios);
+  await p.locator('#load').setInputFiles({name:'ruim.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...scene,watercourses:{caixa:[-1,-1,1,1],linhas:[{kind:'river',line:[[0,0],[999,0]]}]}}))});await p.waitForFunction(()=>/rios do mapa/.test(document.querySelector('#status').textContent));
+  const osm=structuredClone(scene);osm.sources={...osm.sources,roads:'OpenStreetMap (ODbL)'};p.once('dialog',d=>d.accept());await p.locator('#reset').click();await load(osm);assert.match(await p.locator('#status').innerText(),/salvo sem os rios do mapa/);await load(scene);
+ });
  await check('source package never triggers an upload of municipal inputs',async()=>{
   assert.match(await download('#save'),/previne-municipal-v1/);
   assert.deepEqual(outboundWrites,[],'opening, calculating and downloading a local package must not transmit municipal inputs');
@@ -96,7 +104,7 @@ let browser;const checks=[],errors=[],outboundWrites=[],overpassReads=[];
  const reloadedPackage=JSON.parse(await download('#results button:has-text("Baixar cenário completo")'));
  await check('complete result package restores terrain, flood classification and actual HAND parameters without regeneration',async()=>{
   assert.deepEqual(reloadedPackage.terrain,automaticPackage.terrain);
-  assert.deepEqual(reloadedPackage.layers.flood,automaticPackage.layers.flood);
+  assert.deepEqual(reloadedPackage.layers.flood,automaticPackage.layers.flood);assert(automaticPackage.watercourses.linhas.length);assert.deepEqual(reloadedPackage.watercourses,automaticPackage.watercourses);
   assert.deepEqual(reloadedPackage.handConfiguration,automaticPackage.handConfiguration);
   assert.deepEqual(reloadedPackage.options,automaticPackage.options);
   assert.deepEqual(reloadedPackage.resultSummary,automaticPackage.resultSummary);

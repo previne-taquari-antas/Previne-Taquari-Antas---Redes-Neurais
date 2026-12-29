@@ -577,9 +577,14 @@
     prj = wkt1(prj);
     const RUIM = "A página não reconhece a referência do arquivo .prj deste relevo. No QGIS, use Raster, Projeções, Reprojetar, escolha EPSG:4326 e envie o arquivo novo.";
     const datum = () => { try { return shapeDatum(prj.replace(/\bPROJECTION\s*\[\s*"[^"]*"/i,'PROJECTION["Transverse_Mercator"')); } catch (_) { throw Error(RUIM); } }, nome = /\bPROJECTION\s*\[\s*"([^"]+)"/i.exec(prj)?.[1]?.toLowerCase(),
-      perto = (a,b,d) => Math.abs((a || 0)-(b || 0)) < d, unidade = t => /\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(t)?.[1], declarada = /TOWGS84\s*\[([^\]]*)\]/i.exec(prj)?.[1].replace(/\s/g,""), nomeDatum = (/\bDATUM\s*\[\s*"([^"]*)"/i.exec(prj)?.[1] || "").toLowerCase().replace(/^d_/,"").replace(/[^a-z0-9]/g,""),
-      antiga = !declarada && Object.values(ANTIGAS).find(a => a.datum.test(nomeDatum)), troca = antiga ? antiga.troca : declarada, elipse = /\bSPHEROID\s*\[\s*"[^"]*"\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(prj),
-      greenwich = !+(/\bPRIMEM\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(prj)?.[1] || 0), altura = /\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i.exec(prj)?.[0];
+      perto = (a,b,d) => Math.abs((a || 0)-(b || 0)) < d, unidade = t => /\bUNIT\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(t)?.[1], declarada = /TOWGS84\s*\[([^\]]*)\]/i.exec(prj)?.[1].replace(/\s/g,""), nomeDatum = (/\bDATUM\s*\[\s*"([^"]*)"/i.exec(prj)?.[1] || "").toLowerCase().replace(/^d_/,"").replace(/[^a-z0-9]/g,"");
+    const v = {}, grados = perto(unidade(prj),Math.PI/200,1e-9), chave = {latitude_of_origin:"lat_0",latitude_of_center:"lat_0",central_meridian:"lon_0",longitude_of_center:"lon_0",longitude_of_origin:"lon_0",standard_parallel_1:"lat_1",standard_parallel_2:"lat_2",scale_factor:"k",false_easting:"x_0",false_northing:"y_0"};
+    for (const m of prj.matchAll(/\bPARAMETER\s*\[\s*"([^"]+)"\s*,\s*([-+.\deE]+)/gi)) { const k = chave[m[1].toLowerCase()]; if (k) v[k] = +m[2]; }
+    if (grados) for (const k of ["lat_0","lon_0","lat_1","lat_2"]) if (k in v) v[k] *= .9;
+    // o mesmo datum tem números diferentes em cada país (ED50, MGI 1901): vale o do país que usa esta projeção
+    const ehDele = a => nome && [...a.codigos.values()].some(({d}) => { if (d === "G") return false; const o = {}; for (const m of formaDe(d).matchAll(/\+(\w+)=(\S+)/g)) o[m[1]] = +m[2]; return ["lat_0","lon_0"].every(k => perto(o[k],v[k],1e-5)) && ["x_0","y_0"].every(k => perto(o[k],v[k],.01)) && perto(o.k ?? 1,v.k ?? 1,1e-8); }),
+      doPais = declarada ? [] : locais().filter(a => a.datum.test(nomeDatum)), antiga = !declarada && (Object.values(ANTIGAS).find(a => a.datum.test(nomeDatum)) || (doPais.length > 1 ? doPais.find(a => ehDele(a)) : doPais[0])), troca = antiga ? antiga.troca : declarada, elipse = /\bSPHEROID\s*\[\s*"[^"]*"\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(prj),
+      meridiano = +(/\bPRIMEM\s*\[\s*"[^"]*"\s*,\s*([-+.\deE]+)/i.exec(prj)?.[1] || 0), greenwich = !meridiano, altura = /\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i.exec(prj)?.[0];
     if (altura && /AXIS\s*\[[^\]]*\bDOWN\b|"Direction"\s*,\s*-1/i.test(altura)) throw Error(FUNDO);
     if (altura && !perto(unidade(altura) ?? 1,1,1e-9) && !(comPes && PES.includes(unidadeVertical(prj)))) throw Error("O .prj deste relevo diz que as cotas não estão em metros. Converta as cotas para metros antes de importar.");
     if (!nome) { 
@@ -587,12 +592,11 @@
       if (!/^\s*(?:COMPD_CS\s*\[\s*"[^"]*"\s*,\s*)?GEOG(CS|CRS)\b/i.test(prj) || !greenwich || !perto(unidade(prj),Math.PI/180,1e-6)) throw Error(RUIM);
       if (!antiga) datum(); if (!troca?.split(",").some(x => +x)) return "";
       if (!elipse) throw Error(RUIM); return `+proj=longlat +a=${elipse[1]} +rf=${elipse[2]} +towgs84=${troca}`; }
-    const v = {}, chave = {latitude_of_origin:"lat_0",latitude_of_center:"lat_0",central_meridian:"lon_0",longitude_of_center:"lon_0",longitude_of_origin:"lon_0",standard_parallel_1:"lat_1",standard_parallel_2:"lat_2",scale_factor:"k",false_easting:"x_0",false_northing:"y_0"};
-    for (const m of prj.matchAll(/\bPARAMETER\s*\[\s*"([^"]+)"\s*,\s*([-+.\deE]+)/gi)) { const k = chave[m[1].toLowerCase()]; if (k) v[k] = +m[2]; }
     if (Object.values(v).some(x => !Number.isFinite(x))) throw Error(RUIM);
     const proj = /^(transverse_mercator|gauss_kruger)$/.test(nome) ? "tmerc" : /^lambert_conformal_conic/.test(nome) ? "lcc" : /^albers/.test(nome) ? "aea" : nome === "lambert_azimuthal_equal_area" ? "laea" : /^(oblique|double)_stereographic$/.test(nome) ? "sterea" : /^hotine_oblique_mercator/.test(nome) ? "somerc" : nome === "polyconic" ? "poly"
       : nome === "mercator_auxiliary_sphere" || nome === "mercator_1sp" && /\+a=6378137(?:\.0)? \+b=6378137(?:\.0)?\s/.test(prj) ? "webmerc" : /^mercator(?:_[12]sp)?$/.test(nome) ? "merc" : /^(?:polar_)?stereographic(?:_(?:north|south)_pole)?$/.test(nome) ? "stere" : nome;
-    if (!elipse || !greenwich) throw Error(RUIM);
+    if (!elipse || !greenwich && !(antiga && perto(meridiano,2.33722917,1e-6))) throw Error(RUIM); // a França conta a longitude a partir de Paris
+    if (!greenwich) v.lon_0 = (v.lon_0 || 0)+meridiano;
     const u = +(unidade(prj.slice(prj.search(/\bPROJECTION\s*\[/i)).replace(/\bVERT(?:_CS|CS|CRS)\s*\[[\s\S]*/i,"")) ?? NaN), metro = perto(u,1,1e-9) ? 1 : PES.find(p => perto(p,u,5e-8)); // metro ou pé: nos EUA o relevo costuma vir em pés
     if (!metro) throw Error(RUIM);
     for (const k of ["x_0","y_0"]) if (k in v) v[k] *= metro;
@@ -759,7 +763,67 @@
   // Referências antigas do Brasil, ainda comuns em prefeituras: vão para SIRGAS 2000 com os números do IBGE (EPSG, 5 m). O Córrego
   // Alegre de 1961 não tem números próprios e continua recusado.
   const ANTIGAS = {"SAD 69":{troca:"-67.35,3.88,-38.22",elipse:"aust_SA",datum:/^(?:southamerican(?:datum)?|sad)(?:19)?69(?:96)?$/},"Córrego Alegre":{troca:"-206.05,168.28,-3.82",elipse:"intl",datum:/^corregoalegre(?:197072)?$/}},
-    antigaDe = d => Object.keys(ANTIGAS).find(k => String(d).includes("+towgs84="+ANTIGAS[k].troca)) || null;
+    antigaDe = d => { const t = String(d).split("+towgs84=")[1]?.split(" ")[0], a = Object.keys(ANTIGAS).find(k => ANTIGAS[k].troca === t); return a ? {nome:a,folga:5} : t && locais().find(x => x.troca === t) || null; };
+  // Referências próprias de outros países, que prefeituras e institutos ainda usam (Turquia, Espanha, Alemanha, França, Filipinas, Vietnã,
+  // Ucrânia, Coreia, Japão, Argentina...). Cada linha: nome; elipse (a e 1/f); troca de datum publicada na base EPSG, para WGS84; precisão dela
+  // em metros; nome do datum no .prj; projeções e códigos. A projeção segue o jeito de MODERNAS, mais K (Lambert de um paralelo, com escala) e
+  // G (em graus). a~b:c~n é uma sequência: n códigos a partir de c, somando b a cada um.
+  const LOCAIS = `
+ED50;6378388;297;-131,-100.3,-163.4,-1.244,-0.02,-1.144,9.39;2;european1950|europeandatum1950;T0,-540~360,500000,0:23029~3
+ED50;6378388;297;-84.1,-101.8,-129.7,0,0,0.468,1.05;2;european1950|europeandatum1950;T0,1620~360,500000,0:23035~4/T0,1620~180,9500000~1e+06,0,1:2206~7n/T0,1620~180,500000,0,1:2319~7n
+ED50;6378388;297;-87,-98,-121;10;european1950|europeandatum1950;T0,540~360,500000,0:23032~3
+DHDN;6377397.155;299.1528128;598.1,73.7,418.2,0.202,0.045,-2.455,6.7;3;deutscheshauptdreiecksnetz;T0,360,2500000,0,1:31466n,5676/T0,540,3500000,0,1:31467n,5677/T0,720,4500000,0,1:31468n,5678/T0,900,5500000,0,1:31469n,5679/G:4314n
+Pulkovo 1942/83;6378245;298.3;24.9,-126.4,-93.2,-0.063,-0.247,-0.041,1.01;1;pulkovo194283|pulkovo1942adj1983;T0,540,3500000,0,1:2397n,5673/T0,720,4500000,0,1:2398n,5674/T0,900,5500000,0,1:2399n,5675/T0,540~360,2500000~1e+06,0,1:3834~3n/G:4178n
+MGI;6377397.155;299.1528128;577.326,90.129,463.919,5.137,1.474,5.297,2.4232;2;mgi|militargeographischeinstitut;T0,620~180,0,-5000000,1:31254~3n/T0,620~180,150000~300000,-5000000,1:31257~3n/T0,620~180,0,0,1:9271~3n/G:4312n
+MGI 1901;6377397.155;299.1528128;426.9,142.6,460.1,4.91,4.49,-12.42,17.1;1;mgi1901;T0,900,500000,-5000000,0.9999:3912/T0,900,500000,0,0.9999:8686
+MGI 1901;6377397.155;299.1528128;551.7,162.9,467.9,6.04,1.96,-11.38,-4.82;1;mgi1901;T0,900,5500000,0,0.9999:8677/T0,1080,6500000,0,0.9999:8678
+MGI 1901;6377397.155;299.1528128;577.88891,165.22205,391.18289,4.9145,-0.94729,-13.05098,7.78664;1;mgi1901;T0,1260,7500000,0,0.9999:6316/T0,1440,8500000,0,0.9999:8679
+NTF;6378249.2;293.466021294;-168,-60,320;2;ntf|nouvelletriangulationfrancaise(?:paris)?;K2970~-162,140.2337502,600000,200000,0.999877341~7.9e-08:27561~3/K2529.9,140.2337502,234.358,185861.369,0.99994471:27564/K2970~-162,140.2337502,600000,1200000~1e+06,0.999877341~7.9e-08:27571~3/K2529.9,140.2337502,234.358,4185861.369,0.99994471:27574/G:4275n
+LUREF;6378388;297;-193,13.7,-39.3,-0.41,-2.933,2.688,0.43;1;luxembourgreferenceframe;T2990,370,80000,100000,1:2169n/G:4181n
+TM65/TM75;6377340.189;299.3249646;482.5,-130.6,564.6,-1.042,-0.214,-0.631,8.15;1;geodeticdatumof1965|tm65|tm75;T3210,-480,200000,250000,1.000035:29902,29903/G:4300n
+Datum 73;6378388;297;-238.2,85.2,29.9,0.166,0.046,1.248,2.03;2;datum73;T2380,-487.91436667,180.598,-86.99,1:27493/G:4274n
+RT90;6377397.155;299.1528128;419.3836,99.3335,591.3451,0.850389,1.817277,-7.862238,-0.99496;1;riketskoordinatsystem1990|rt1990;T0,678.49666667~135,1500000,0,1:3019~6n/G:4124n
+KKJ;6378388;297;-96.062,-82.428,-121.753,4.801,0.345,-1.376,1.496;1;kartastokoordinaattijarjestelma1966|kkj;T0,1260~180,1500000~1e+06,0,1:2391~4n/T0,1080,500000,0,1:3386n/T0,1980,5500000,0,1:3387n/G:4123n
+Pulkovo 1942/58;6378245;298.3;33.4,-146.6,-76.3,-0.359,-0.053,0.844,-0.84;1;pulkovo194258|pulkovo1942adj1958;T0,1137.5,237000,-4700000,0.999983:2175n/G:4179n
+UCS-2000;6378245;298.3;24,-121,-76;1;ukraine2000;T0,1440,300000,0,1:6382n,9851n/T0,1620,300000,0,1:6383n,9855n,9860n/T0,1800,300000,0,1:6384n,9853n/T0,1980,300000,0,1:6385n,9865n/T0,2160,300000,0,1:6386n,9838n/T0,2340,300000,0,1:6387n,9841n/T0,1830,300000,0,1:9821n,9864n/T0,2070,300000,0,1:9831n,9856n/T0,1920,300000,0,1:9840n,9863n/T0,1260~360,4500000~1e+06,0,1:5562~4n/T0,1260~360,500000,0,1:5566~4n/T0,1260,300000,0,1:6381n/T0,1720,300000,0,1:9832n/T0,1490,300000,0,1:9833n/T0,2100,300000,0,1:9834n/T0,2250,300000,0,1:9835n/T0,1710,300000,0,1:9836n/T0,1410,300000,0,1:9837n/T0,1485,300000,0,1:9839n/T0,1910,300000,0,1:9852n/T0,2030,300000,0,1:9854n/T0,1530,300000,0,1:9857n/T0,2190,300000,0,1:9858n/T0,2010,300000,0,1:9859n/T0,1890,300000,0,1:9861n/T0,1560,300000,0,1:9862n/G:5561n
+Pulkovo 1942;6378245;298.3;23.57,-140.95,-79.8,0,0.35,0.79,-0.22;3;pulkovo1942;T0,1260~360,4500000~1e+06,0,1:28404~29n/G:4284n
+Pulkovo 1995;6378245;298.3;24.47,-130.89,-81.56,0,0,0.13,-0.22;1;pulkovo1995;T0,1260~360,4500000~1e+06,0,1:20004~29n/G:4200n
+PRS92;6378206.4;294.978698214;-127.62,-67.24,-47.04,-3.068,4.903,1.578,-1.06;1;philippinereferencesystem1992;T0,7020~120,500000,0,0.99995:3121~5/G:4683n
+VN-2000;6378137;298.257223563;-191.9044143,-39.3031828,-111.4503284,0.0092884,-0.0197548,0.0042737,0.2529063;1;vietnam2000;T0,6300,500000,0:3405/T0,6660,500000,0:3406/T0,6120~180,500000,0,0.9999:5896~3/T0,6465,500000,0,0.9999:5899/T0,6180,500000,0,0.9999:9205/T0,6240,500000,0,0.9999:9206/T0,6270,500000,0,0.9999:9207/T0,6285,500000,0,0.9999:9208/T0,6330~15,500000,0,0.9999:9209~5/T0,6420~15,500000,0,0.9999:9214~3/T0,6495,500000,0,0.9999:9217/T0,6510,500000,0,0.9999:9218/G:4756n
+Korean 1985;6377397.155;299.1528128;-114.6199851,475.9629699,675.0183287,1.162,-2.347,-1.592,6.342;1;koreandatum1985;T2280,7740~-120,200000,500000,1:2096~3n/T2280,7860,200000,500000,1:5167n/T2280,7620,200000,550000,1:5168n/T2280,7500.17341667,200000,500000,1:5173n/T2280,7620.17341667,200000,500000,1:5174n/T2280,7620.17341667,200000,550000,1:5175n/T2280,7740.17341667,200000,500000,1:5176n/T2280,7860.17341667,200000,500000,1:5177n/T2280,7650,1000000,2000000:5178n/G:4162n
+Tokyo;6377397.155;299.1528128;-146.414,507.337,680.507;9;tokyo;T1980,7770,0,0,0.9999:30161n/T1980,7860,0,0,0.9999:30162n/T2160,7930,0,0,0.9999:30163n/T1980,8010,0,0,0.9999:30164n/T2160,8060,0,0,0.9999:30165n/T2160,8160,0,0,0.9999:30166n/T2160,8230~80,0,0,0.9999:30167~3n/T2400,8450,0,0,0.9999:30170n/T2640,8415~120,0,0,0.9999:30171~3n/T1560,8520,0,0,0.9999:30174n/T1560,7650,0,0,0.9999:30175n/T1560,7440,0,0,0.9999:30176n/T1560,7860,0,0,0.9999:30177n/T1200,8160,0,0,0.9999:30178n/T1560,9240,0,0,0.9999:30179n/G:4301n
+Indian 1975;6377276.345;300.8017;293,836,318,0.5,1.6,-2.8,2.1;3;indian1975;T0,5940,500000,0:24047/T0,6300,500000,0:24048/G:4240n
+Gulshan 303;6377276.345;300.8017;283.7,735.9,261.1;1;gulshan303;T0,5400,500000,0:3106/G:4682n
+ID74;6378160;298.247;-1.977,-13.06,-9.993,0.364,0.254,0.689,-1.037;3;indonesian1974|indonesiandatum1974;T0,5580~360,500000,0:23846~7/T0,5940~360,500000,10000000:23887~8/G:4238n
+Nord Sahara 1959;6378249.145;293.465;-209.3622,-87.8162,404.6198,0.0046,3.4784,0.5805,-1.4547;1;nordsahara1959;T0,-540~360,500000,0:30729~4/G:4307n
+Merchich;6378249.2;293.466021294;31,146,47;7;merchich;K1998,-324,500000,300000,0.999625769:26191/K1782,-324,500000,300000,0.999615596:26192/K1566,-324,1200000,400000,0.999616304:26194/K1350,-324,1500000,400000,0.999616437:26195/G:4261n
+Egypt 1907;6378200;298.3;-78.9778834,-50.7953015,-1.4921914,-1.603747,0.153612,5.364408,5.33745;2;egypt1907;T1800,2100,300000,1100000,1:22991/T1800,1860,615000,810000,1:22992/T1800,1620,700000,200000,1:22993/T1800,1620,700000,1200000,1:22994/G:4229n
+Abidjan 1987;6378249.145;293.465;-124.76,53,466.79;2;abidjan1987;T0,-180,500000,0:2041/T0,-540,500000,0:2043/T0,-300,500000,0:2165/G:4143n
+Leigon;6378249.145;293.465;-130,29,364;5;leigon;T280,-60,274319.51,0,0.99975:25000/G:4250n
+Arc 1960;6378249.145;293.465;-157,-2,-299;6;arc1960;T0,1980,500000,10000000:21036/T0,2340,500000,10000000:21037/T0,1980,500000,0:21096/T0,2340,500000,0:21097/G:4210n
+Adindan;6378249.145;293.465;-165,-11,206;6;adindan;T0,1980~360,500000,0:20136~3/G:4201n
+Campo Inchauspe;6378388;297;-148,136,90;9;campoinchauspe;T-5400,-4320~180,1500000~1e+06,0,1:22191~7n/G:4221n
+AGD66;6378160;298.25;-117.808,-51.536,137.784,0.303,0.446,0.234,-0.29;3;australian1966|australiangeodeticdatum1966;T0,6660~360,500000,10000000:20249~8/G:4202n
+AGD84;6378160;298.25;-117.763,-51.51,139.061,0.292,0.443,0.277,-0.191;1;australian1984|australiangeodeticdatum1984;T0,6660~360,500000,10000000:20349~8/G:4203n`;
+  let lidas = null;
+  function locais() {
+    return lidas ||= LOCAIS.trim().split("\n").map(l => {
+      const [nome,a,rf,troca,erro,datum,projecoes] = l.split(";"), codigos = new Map();
+      for (const x of projecoes.split("/")) {
+        const [d,cs] = x.split(":"), lista = cs.split(",");
+        for (const c of lista) {
+          const norte = c.endsWith("n"), [de,n] = c.replace("n","").split("~").map(Number);
+          for (let i=0;i<(n || 1);i++) codigos.set(de+i,{norte,d:d.split(",").map(v => { const [,letra,u,passo] = /^([A-Z]?)([^~]*)(?:~(.*))?$/.exec(v); return letra+(passo ? +(+u+i*passo).toFixed(10) : u); }).join(",")});
+        }
+      }
+      return {nome,a,rf,troca,folga:Math.max(2,+erro),datum:RegExp("^(?:"+datum+")$"),codigos};
+    });
+  }
+  const local = c => locais().find(x => x.codigos.has(c)) || null;
+  function defineLocal(c) {
+    const x = local(c); if (!x) return null; const {d} = x.codigos.get(c);
+    return (d === "G" ? "longlat" : formaDe(d))+` +a=${x.a} +rf=${x.rf} +towgs84=${x.troca}`;
+  }
   function defineAntiga(c) {
     const sad = {5527:0,4618:0,5530:1,29101:1,5531:21,5533:23,5534:24,5535:25,5858:22,5875:18,5876:19,5877:20}[c] ?? (c >= 29187 && c <= 29195 ? c-29170 : c >= 29168 && c <= 29172 ? 29150-c : null),
       z = sad ?? (c === 4225 ? 0 : c >= 22521 && c <= 22525 ? c-22500 : null); if (z === null) return null;
@@ -929,12 +993,13 @@ T0,6030,200000,1500000,0.9999:23832|T0,6210,200000,1500000,0.9999:23833|T0,6390,
 T0,7470,200000,1500000,0.9999:23840|T0,7650,200000,1500000,0.9999:23841|T0,7830,200000,1500000,0.9999:23842|T0,8010,200000,1500000,0.9999:23843|T0,8190,200000,1500000,0.9999:23844|T0,8370,200000,1500000,0.9999:23845|T0,1440,500000,0:25884n|L2310,-4770,1968500,0,2415,2340:26823,26834,26845|
 L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278:26979|U-23:31998|U-24:31999|U-25:32000|L2460,-6450,500000,200000,2460,2700:32159|L1530,-5480,1000000,0,1670,1570:32199|T0,2160,500000,10000000:32766`;
   let modernas = null;
-  function moderna(c) {
+  const moderna = c => modernas_().get(c) || null;
+  function modernas_() {
     if (!modernas) {
       modernas = new Map();
       for (const x of MODERNAS.replace(/\n/g,"").split("|")) { const [d,cs] = x.split(":"); for (const k of cs.split(",")) modernas.set(parseInt(k,10),{d,norte:k.endsWith("n")}); }
     }
-    return modernas.get(c) || null;
+    return modernas;
   }
   // Relevo do Ártico e da Antártida (ArcticDEM, IBCAO, REMA) e Mercator de verdade, sobre WGS 84
   const POLARES = {3413:"stere +lat_0=90 +lat_ts=70 +lon_0=-45",3995:"stere +lat_0=90 +lat_ts=71 +lon_0=0",3996:"stere +lat_0=90 +lat_ts=75 +lon_0=0",3031:"stere +lat_0=-90 +lat_ts=-71 +lon_0=0",3976:"stere +lat_0=-90 +lat_ts=-70 +lon_0=0",3395:"merc +lon_0=0",3832:"merc +lon_0=150"};
@@ -943,14 +1008,17 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (POLARES[c]) return POLARES[c]+(/x_0/.test(POLARES[c]) ? "" : " +x_0=0 +y_0=0")+" +ellps=WGS84";
     const m = moderna(c); if (!m) return null;
     if (m.d[0] === "U") { const z = +m.d.slice(1); return `tmerc +lat_0=0 +lon_0=${6*Math.abs(z)-183} +k=0.9996 +x_0=500000 +y_0=${z < 0 ? 1e7 : 0} +ellps=GRS80`; }
-    const [,tipo,pe,resto] = /^([TLAE])([uf]?)(.*)$/.exec(m.d), v = resto.split(","), g = x => parseFloat(x || 0)/(/s$/.test(x || "") ? 3600 : 60), um = pe ? PES[pe === "u" ? 1 : 0] : 1;
-    return `${{T:"tmerc",L:"lcc",A:"aea",E:"laea"}[tipo]} +lat_0=${g(v[0])} +lon_0=${g(v[1])} +x_0=${(v[2] || 0)*um} +y_0=${(v[3] || 0)*um}`
-      +(tipo === "T" ? ` +k=${v[4] || .9996}` : tipo === "E" ? "" : ` +lat_1=${g(v[4])} +lat_2=${g(v[5])}`)+" +ellps=GRS80"+(pe ? " +to_meter="+um : "");
+    return formaDe(m.d)+" +ellps=GRS80"+(/^.[uf]/.test(m.d) ? " +to_meter="+PES[m.d[1] === "u" ? 1 : 0] : "");
+  }
+  function formaDe(d) {
+    const [,tipo,pe,resto] = /^([TLAEK])([uf]?)(.*)$/.exec(d), v = resto.split(","), g = x => parseFloat(x || 0)/(/s$/.test(x || "") ? 3600 : 60), um = pe ? PES[pe === "u" ? 1 : 0] : 1;
+    return `${{T:"tmerc",L:"lcc",A:"aea",E:"laea",K:"lcc"}[tipo]} +lat_0=${g(v[0])} +lon_0=${g(v[1])} +x_0=${(v[2] || 0)*um} +y_0=${(v[3] || 0)*um}`
+      +(tipo === "T" ? ` +k=${v[4] || .9996}` : tipo === "E" ? "" : tipo === "K" ? ` +lat_1=${g(v[0])} +k=${v[4]}` : ` +lat_1=${g(v[4])} +lat_2=${g(v[5])}`);
   }
   function defineNacional(nome) {
     const c = Number(/EPSG(?::[\d.]*)?[:/](?:0\/)?(\d+)$/i.exec(String(nome || "").trim())?.[1]),
       faixa = [5342,22170,22180].map(b => c-b).find(n => n >= 1 && n <= 7), // Argentina: 7 faixas de 3 graus
-      d = faixa ? `tmerc +lat_0=-90 +lon_0=${3*faixa-75} +x_0=${faixa*1e6+5e5} +y_0=0 +ellps=WGS84` : NACIONAIS[c] || defineAntiga(c) || defineModerna(c);
+      d = faixa ? `tmerc +lat_0=-90 +lon_0=${3*faixa-75} +x_0=${faixa*1e6+5e5} +y_0=0 +ellps=WGS84` : NACIONAIS[c] || defineAntiga(c) || defineModerna(c) || defineLocal(c);
     return d ? "+proj="+d+(/towgs84/.test(d) ? "" : " +towgs84=0,0,0")+(/to_meter/.test(d) ? "" : " +units=m")+" +no_defs" : null;
   }
   // Projeções nacionais nos dois sentidos, para ler relevo: um GeoTIFF tem milhões de células e o leitor de Shapefile só volta.
@@ -1208,7 +1276,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (/CRS84$/i.test(n)) return {codigo:4326,troca:false};
     if (/JGD ?20|jgd20/.test(n)) return {codigo:4326,troca:/B, ?L|\.bl/i.test(n)};
     const m = /EPSG[^,]*?[:\/#](\d{4,5})([,+&]|$)/i.exec(n), c = Number(m?.[1]), codigo = COM_ALTITUDE[c] || c;
-    return codigo ? {codigo,tres:!!(m[2] || COM_ALTITUDE[c]),troca:estrita && (GRAUS_ATUAIS.has(codigo) || [4618,5527,4225].includes(codigo) || NORTE_LESTE.has(codigo) || moderna(codigo)?.norte || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
+    return codigo ? {codigo,tres:!!(m[2] || COM_ALTITUDE[c]),troca:estrita && (GRAUS_ATUAIS.has(codigo) || [4618,5527,4225].includes(codigo) || NORTE_LESTE.has(codigo) || (moderna(codigo) || local(codigo)?.codigos.get(codigo))?.norte || codigo > 5342 && codigo < 5350 || codigo > 22170 && codigo < 22178)} : null;
   }
   function deGML(doc) {
     const raiz = doc.documentElement, filho = (no,...nomes) => [...no.children].filter(x => nomes.includes(x.localName)), doGML = no => /opengis\.net\/gml/.test(no.namespaceURI || "") || no.prefix === "gml";
@@ -1551,6 +1619,20 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const t = numeroDe(v).replace(/\s/g,"").replace(/m$/i,"");
     return /^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? Number(t.replace(/\./g,"").replace(",",".")) : /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? Number(t.replace(/,/g,"")) : /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(",",".")) : NaN;
   }
+  // Fuso escrito na planilha: coluna Huso, Fuso ou Zona ("30", "30T", "22S"), ou o título "X (ETRS89 H30)". Sem certeza do hemisfério, null.
+  function zonaUTM(cab, titulo) {
+    const iz = cab.findIndex(c => /^(utm_?)?(huso|fuso|zona|zone|uso)(_?utm)?$/.test(c)), ih = cab.findIndex(c => /^(hemisferio|hemisphere|hemisphaere|banda|banda_utm|utm_banda|band)$/.test(c)),
+      no = /_(?:h|huso|fuso|zona|zone|utm)_?(\d{1,2})([a-z])?(?=_|$)/.exec("_"+titulo) || /_(\d{1,2})([c-hj-np-x])(?=_|$)/.exec("_"+titulo);
+    return (l,p) => {
+      const m = /^(?:utm|huso|fuso|zona|zone|h)?[\s.:-]*(\d{1,2})\s*[ºª°]?\s*([C-HJ-NP-X]|norte|north|nord|sul|sur|south|sud)?$/i.exec(numeroDe(l[iz]).trim()) || no, fuso = +m?.[1]; if (!(fuso >= 1 && fuso <= 60) || p[0] < 1e5 || p[0] > 9e5 || p[1] < 0) return null;
+      const h = (m[2] || String(l[ih] ?? "").trim()).toLowerCase();
+      if (/^(sul|sur|south|sud|[c-hj-m])$/.test(h)) return {fuso,sul:true};
+      if (/^(norte|north|nord|[npqrt-x])$/.test(h)) return {fuso,sul:false};
+      // S é "Sul" ou a faixa S, entre 32 e 40 graus norte: só a altura decide
+      if (h === "s") return p[1] > 3.5e6 && p[1] < 4.5e6 ? fuso >= 18 && fuso <= 21 ? null : {fuso,sul:false} : {fuso,sul:true};
+      return !h && fuso >= 27 && fuso <= 31 && p[1] > 2.9e6 && p[1] < 4.9e6 ? {fuso,sul:false} : null; // Espanha e Portugal: no sul, ali só há mar
+    };
+  }
   // Leitor de coordenada para as colunas X e Y: graus, ou UTM no fuso em que os pontos caem na área marcada.
   function leitorXY(cab, linhas, caixa) {
     const boa = (i,ok) => { const cheias = linhas.map(l => String(l[i] ?? "").trim()).filter(Boolean), semZero = cheias.filter(x => !/^0+([.,]0+)?$/.test(x)), v = semZero.length ? semZero : cheias; return v.filter(ok).length > v.length/2; }, acha = (l,ok) => l.find(i => boa(i,ok)), [xs,ys] = colunasXY(cab), [la,lo] = colunasLatLon(cab),
@@ -1558,6 +1640,13 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (gx !== undefined && gy !== undefined) return {colunas:[gx,gy],le:l => [grau(l[gx]),grau(l[gy])]};
     const ex = acha([...xs,lo],v => Math.abs(metros(v)) > 1000 && Math.abs(metros(v)) < 1e7), ny = acha(ys,v => Math.abs(metros(v)) > 1000 && Math.abs(metros(v)) <= 1.1e7) ?? acha([la],v => metros(v) > 1000 && metros(v) <= 1.1e7); // na Tchéquia, os dois números são negativos
     if (ex === undefined || ny === undefined) return null;
+    if (!caixa) { // com o fuso escrito em cada linha ou no título, não precisa da área
+      const zona = zonaUTM(cab,cab[ex]+"_"+cab[ny]), tem = linhas.flatMap(l => { const p = [metros(l[ex]),metros(l[ny])]; return p.every(Number.isFinite) && Math.abs(p[0]) > 1000 ? [zona(l,p)] : []; });
+      if (tem.length && tem.every(Boolean)) {
+        const fusos = [...new Set(tem.map(j => j.fuso))].sort((a,b) => a-b);
+        return {colunas:[ex,ny],utm:{fuso:fusos.length > 1 ? fusos.join("/") : fusos[0],sul:tem[0].sul},le:l => { const p = [metros(l[ex]),metros(l[ny])], j = p.every(Number.isFinite) && Math.abs(p[0]) > 1000 && zona(l,p); return j ? deUTM(j.fuso,j.sul)(p) : null; }};
+      }
+    }
     if (!caixa) throw Error("As coordenadas da planilha estão em metros (UTM). Marque primeiro a área de interesse: com ela, a página descobre o fuso.");
     const [w,s,e,n] = caixa, z = Math.floor(((w+e)/2+180)/6)+1, sul = s+n < 0,
       // Noruega, Suécia e Finlândia usam um fuso só no país inteiro; por isso valem também os vizinhos
@@ -1571,13 +1660,16 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       return (jeitos.find(j => j.vezes && dentro(j.f(p))) || melhor).f(p);
     }};
   }
+  // Referências antigas ainda comuns em planilha, com números que nenhuma outra do mesmo país tem: Gauss-Krüger da Alemanha e da Áustria,
+  // RT90, KKJ, Lambert da França e do Marrocos e Luxemburgo. As que se confundem com a atual (Coreia, Eslovênia, Argentina) ficam de fora.
+  const VELHAS_EM_PLANILHA = [31466,31467,31468,31469,31254,31255,31256,31257,31258,31259,3021,2391,2392,2393,2394,27561,27562,27563,27572,26191,26192,2169];
   // Metros que não são UTM: a referência oficial de um país (Reino Unido, França, Suíça, Nova Zelândia...) que põe os pontos na área marcada.
   // Na Tchéquia e na Eslováquia, X é para o sul e Y para o oeste, sem sinal. Duas referências em lugares diferentes: não escolhe.
   function noSistemaDoPais(pontos, caixa) {
     if (!pontos.length) return null;
     const [w,s,e,n] = caixa, jeitos = [];
-    for (const epsg of [...Object.keys(NACIONAIS),2157,...[1,2,3,4,5,6,7].map(k => 22180+k)]) {
-      const lon0 = /^tmerc .*\+lon_0=(\S+)/.exec(NACIONAIS[epsg] || "")?.[1]; if (lon0 && Math.abs((w+e)/2-lon0) > (+epsg === 9377 ? 10 : 7)) continue; // longe do país dessa referência
+    for (const epsg of [...Object.keys(NACIONAIS),2157,...[1,2,3,4,5,6,7].map(k => 22180+k),...VELHAS_EM_PLANILHA]) {
+      const lon0 = /^tmerc .*\+lon_0=(\S+)/.exec(NACIONAIS[epsg] || VELHAS_EM_PLANILHA.includes(epsg) && defineLocal(epsg) || "")?.[1]; if (lon0 && Math.abs((w+e)/2-lon0) > (+epsg === 9377 ? 10 : 7)) continue; // longe do país dessa referência
       const r = projeta(defineNacional("EPSG:"+epsg)); if (!r) continue;
       const b = envolve([w,s,e,n],r.ida); if (!b.every(Number.isFinite)) continue;
       for (const vira of +epsg === 5514 ? [p => p,([x,y]) => [-y,-x],([x,y]) => [-x,-y]] : [p => p]) {
@@ -1637,7 +1729,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   // Vaga é número inteiro (moradores por casa não: 2.345 pode ser uma estimativa): "1.200" e "1,200" são mil e duzentos, "150,0" é 150, "200 pessoas" é 200 e traço é sem informação.
   function gente(v) {
-    const t = numeroDe(numeroDe(v).replace(/\s*(pessoas|personas|people|persons|persone|personnes|personen|pax|lugares|vagas|places|plazas|hab\.?|os[oó]b|kişi|orang|người|чел(овек|\.)?|осіб|名|人|명|نفر|شخص)$/iu,""));
+    if (String(v ?? "").length > 200) return v;
+    const t = numeroDe(numeroDe(v).replace(/^\s*(?:(?:aprox(?:\.|imad\S*)?|approx(?:\.|imat\S*)?|cerca de|em torno de|por volta de|alrededor de|about|around|circa|ca\.?|environ|etwa|até|hasta|up to|jusqu'à|bis zu|m[aá]x(?:\.|im\S*)?)\s*:?\s*|[~≈±]\s*)(?=\d)/i,"").replace(/[\s(,]*(aprox(\.|imad\S*)?|approx(\.|imat\S*)?)\)?$/i,"").replace(/\s*(pessoas|personas|people|persons|persone|personnes|personen|pax|lugares|vagas|places|plazas|hab\.?|os[oó]b|kişi|orang|người|чел(овек|\.)?|осіб|名|人|명|نفر|شخص)$/iu,""));
     return /^\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g,"") : /^\d+[.,]0+$/.test(t) ? t.replace(/[.,].*/,"") : /^\d+$/.test(t) ? t : /^(-+|–|—|n\/?a|n\/?d|s\/?i)$/i.test(t) ? "" : v;
   }
   // "Longitude (W)" ou "LATITUDE S" com números sem sinal: o lado está no título. Em alemão, O é leste (Ost).
@@ -3334,6 +3427,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // ---- MapInfo em texto: .mif (desenho) e .mid (tabela, uma linha por desenho) ----
   // Só as referências atuais e as que o próprio arquivo converte (999 e 9999). O QGIS escreve 104 (WGS 84) também quando não
   // sabe o número: por isso a projeção nacional reconhecida pelos parâmetros vale mais, e o Gauss-Krüger de zona, que é de datum antigo, é recusado.
+  const DATUM_LOCAL_MAPINFO = {28:"ED50",1021:"MGI 1901",1002:"NTF",112:"RT90",1016:"KKJ",1001:"Pulkovo 1942",1031:"PRS92",97:"Tokyo",129:"Indian 1975",133:"ID74",55:"Merchich",136:"Leigon",6:"Arc 1960",1:"Adindan",17:"Campo Inchauspe",12:"AGD66",13:"AGD84",42:"TM65/TM75"};
   const DATUM_MAPINFO = {33:"GRS80",74:"GRS80",104:"WGS84",115:"GRS80",116:"GRS80",117:"GRS80",150:"WGS84",157:"WGS84",1028:"GRS80"}, DATUM_ANTIGO_MAPINFO = {92:"SAD 69",24:"Córrego Alegre"}, ELIPSE_MAPINFO = {0:"GRS80",28:"WGS84",10:"bessel",4:"intl",3:"krass",13:"airy"},
     UNIDADE_MAPINFO = {m:1,km:1000,cm:.01,mm:.001,ft:.3048,"survey ft":1200/3937,yd:.9144,in:.0254,mi:1609.344};
   function refMIF(t, avisa) {
@@ -3342,15 +3436,25 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const l = /Projection\s+([\s\S]*?)(?:\bBounds\b|$)/i.exec(t)?.[1]; if (!l) return null;
     const q = l.split(",").map(x => x.trim().replace(/^"|"$/g,"")), tipo = +q[0]%1000, datum = +q[1]; let i = 2, elipse = DATUM_MAPINFO[datum], troca = ""; const antiga = ANTIGAS[DATUM_ANTIGO_MAPINFO[datum]]; if (antiga) { elipse = antiga.elipse; troca = antiga.troca; avisa?.("+towgs84="+troca); }
     if (datum === 999 || datum === 9999) { elipse = ELIPSE_MAPINFO[+q[2]]; const h = q.slice(3,datum === 999 ? 6 : 10).map(Number); if (datum === 9999 && +q[10]) throw ruim(); if (h.some(x => x)) troca = h.map((x,k) => k > 2 && k < 6 ? -x : x).join(); i = datum === 999 ? 6 : 11; if (!elipse || h.some(x => !Number.isFinite(x))) throw ruim(); }
+    const doPais = locais().filter(x => x.nome === DATUM_LOCAL_MAPINFO[datum]), noPais = (x,resto) => { avisa?.("+towgs84="+x.troca); return projeta(resto+` +a=${x.a} +rf=${x.rf} +towgs84=${x.troca}`).volta; };
+    if (tipo === 1 && doPais.length === 1 && datum !== 1002) return noPais(doPais[0],"+proj=longlat");
     if (tipo === 1) { if (!elipse) throw ruim(); return troca ? projeta(`+proj=longlat +ellps=${elipse} +towgs84=${troca}`).volta : null; }
     const u = UNIDADE_MAPINFO[(q[i] || "").toLowerCase()], a = q.slice(i+1).filter(x => x !== "").map(Number); if (!u || a.some(x => !Number.isFinite(x))) throw ruim();
     if (tipo === 10 && datum === 157 && !a[0]) return conversorCRS("EPSG:3857");
-    const [proj,nomes] = {3:["lcc","lon_0 lat_0 lat_1 lat_2 x_0 y_0"],8:["tmerc","lon_0 lat_0 k x_0 y_0"],9:["aea","lon_0 lat_0 lat_1 lat_2 x_0 y_0"],20:["sterea","lon_0 lat_0 k x_0 y_0"],31:["sterea","lon_0 lat_0 k x_0 y_0"],25:["somerc","lon_0 lat_0 x_0 y_0"],27:["poly","lon_0 lat_0 x_0 y_0"]}[tipo] || [];
+    const [proj,nomes] = {3:["lcc","lon_0 lat_0 lat_1 lat_2 x_0 y_0"],8:["tmerc","lon_0 lat_0 k x_0 y_0"],9:["aea","lon_0 lat_0 lat_1 lat_2 x_0 y_0"],20:["sterea","lon_0 lat_0 k x_0 y_0"],31:["sterea","lon_0 lat_0 k x_0 y_0"],25:["somerc","lon_0 lat_0 x_0 y_0"],27:["poly","lon_0 lat_0 x_0 y_0"]}[tipo === 24 && datum === 1016 ? 8 : tipo] || [];
     if (!proj) throw ruim();
-    const v = Object.fromEntries(nomes.split(" ").map((k,n) => [k,(a[n] || 0)*(k === "x_0" || k === "y_0" ? u : 1)])), par = o => [+(o.lat_1 ?? 0),+(o.lat_2 ?? 0)].sort((x,y) => x-y),
+    const v = Object.fromEntries(nomes.split(" ").map((k,n) => [k,(a[n] || 0)*(k === "x_0" || k === "y_0" ? u : 1)])); if (datum === 1002) v.lon_0 += 2.33722917; // contada a partir de Paris
+    const par = o => [+(o.lat_1 ?? 0),+(o.lat_2 ?? 0)].sort((x,y) => x-y),
       igual = (o,d = 1e-5) => ["lat_0","lon_0"].every(k => Math.abs((+o[k] || 0)-v[k]) < d) && ["x_0","y_0"].every(k => Math.abs((+o[k] || 0)-v[k]) < .01) && Math.abs((+(o.k ?? o.k_0 ?? 1))-(v.k ?? 1)) < 1e-8 && par(o).every((x,n) => Math.abs(x-par(v)[n]) < d),
       nacional = !troca && Object.keys(NACIONAIS).find(c => { const [p,...r] = NACIONAIS[c].split(/\s+/); return p === proj && igual(Object.fromEntries(r.map(x => x.slice(1).split("=")))); });
-    if (nacional) return projeta(defineNacional("EPSG:"+nacional)+" +to_meter="+u).volta;
+    // projeção que só um país usa; em UTM não dá para saber, e o arquivo vale pelo que diz
+    const texto = `+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+" +to_meter="+u, mesma = d => { const f = d !== "G" && !/^U/.test(d) && formaDe(d); return f && f.startsWith(proj+" ") && igual(Object.fromEntries(f.split(" ").slice(1).map(x => x.slice(1).split("=")))); }, usa = x => [...x.codigos.values()].some(y => mesma(y.d));
+    if (doPais.length) { const x = doPais.length > 1 ? doPais.find(usa) : doPais[0]; if (!x) throw ruim(); return noPais(x,texto); }
+    if (nacional) { if (datum === 104 && locais().some(usa)) avisa?.("duvida"); return projeta(defineNacional("EPSG:"+nacional)+" +to_meter="+u).volta; }
+    if (datum === 104 && !(proj === "tmerc" && v.k === .9996 && v.x_0 === 5e5)) {
+      const l = locais().filter(x => (x.nome === "TM65/TM75" || !Object.values(DATUM_LOCAL_MAPINFO).includes(x.nome)) && usa(x)); if (l.length > 1) throw ruim();
+      if (l.length) { if (![...modernas_().values()].some(m => mesma(m.d))) return noPais(l[0],texto); avisa?.("duvida"); }
+    }
     if (!elipse || !troca && proj !== "tmerc" && proj !== "lcc" && proj !== "aea" && proj !== "poly" || datum === 104 && proj === "tmerc" && v.k === 1 && v.x_0 > 1e6 && v.x_0%1e6 === 5e5) throw ruim();
     return projeta(`+proj=${proj} `+Object.entries(v).map(([k,x]) => `+${k}=${x}`).join(" ")+` +ellps=${elipse} +to_meter=${u}`+(troca ? " +towgs84="+troca : "")).volta;
   }
@@ -3416,7 +3520,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (i4(0x100) !== 42424242) throw falha();
     const versao = i2(0x104), BL = i2(0x106) || 512, quad = map[0x161], casas = map[0x160]; if (BL < 512 || BL%512) throw falha();
     let ex = f8(0x170), ey = f8(0x178), mx = f8(0x180), my = f8(0x188); if (versao <= 100 || !ex || !ey) { ex = ey = 10**casas; mx = my = 0; }
-    const nx = quad === 2 || quad === 3 || !quad, ny = quad === 3 || quad === 4 || !quad, P = Array.from({length:6},(_,k) => f8(0x190+8*k)), S = Array.from({length:8},(_,k) => f8(0x1c0+8*k)), proj = map[0x16d], datum = versao >= 500 ? i2(0x16a) : 0,
+    const nx = quad === 2 || quad === 3 || !quad, ny = quad === 3 || quad === 4 || !quad, P = Array.from({length:6},(_,k) => f8(0x190+8*k)), S = Array.from({length:8},(_,k) => f8(0x1c0+8*k)), proj = map[0x16d], datum = versao >= 500 && i2(0x16a)%9000 !== 999 ? i2(0x16a) : 0, // 999 e 9999: os números vêm no próprio arquivo
+     
       un = ["mi","km","in","ft","yd","mm","cm","m","survey ft"][map[0x16f]] || "m", deg = proj === 1, elipse = map[0x16e], QUAIS = {3:6,8:5,9:6,10:1,20:5,25:4,27:4,31:5};
     if (!proj && un) throw Error("Este mapa do MapInfo usa um sistema próprio, sem latitude e longitude. Abra no QGIS, escolha a referência certa, exporte em GeoPackage e envie o arquivo novo.");
     const zerado = S.every(x => !x), sabido = datum || (zerado ? {0:33,28:104}[elipse] : elipse === 13 && Math.abs(S[0]-375) < 1 && Math.abs(S[1]+111) < 1 && Math.abs(S[2]-431) < 1 ? 79 : 0),
@@ -3932,8 +4037,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await itemZip(bytes,{sinais:0,metodo:"gzip",ini:0,comp:bytes.length},ZIP_MAX); // .json.gz do cadastro francês
     else if (eBzip2(bytes)) bytes = deBzip2(bytes);
     if (eTar(bytes)) bytes = deTar(bytes);
-    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null, nacional = null, desenho = null, antiga = null, abas = null;
-    const leitor = lerShape; lerShape = (...a) => leitor(...a); lerShape.avisa = d => { antiga ||= antigaDe(d); };
+    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null, nacional = null, desenho = null, antiga = null, duvida = false, abas = null;
+    const leitor = lerShape; lerShape = (...a) => leitor(...a); lerShape.avisa = d => { if (d === "duvida") duvida = true; else antiga ||= antigaDe(d); };
     const soPontos = () => { if (!PONTOS.has(kind)) throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
     const porNome = (todas) => { const ficam = escolheCamadas(todas,kind); if (ficam.length < todas.length) camadas = soNomes(ficam,todas); return ficam; };
     const doCAD = b => { const [x,y] = centro || [], d = deDXF(b,kind,kind === "aoi" ? centro && [x-.4,y-.3,x+.4,y+.3] : caixa); camadas = d.camadas; desenho = d.desenho; return d.data; };
@@ -4100,7 +4205,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     const colunas = kind === "destinations" ? doPonto(corte.data.features) : null, c = confere(corte.data,kind,E); // a capacidade lida de outra coluna também é conferida
     if (kind === "roads" || kind === "destinations") semAltura(c.data.features,kind);
-    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,nacional,desenho,antiga,abas,ajuste,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
+    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,nacional,desenho,antiga:(antiga ||= nacional && local(+nacional))?.nome || null,folga:antiga?.folga || null,duvida,abas,ajuste,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
       soltas:kind === "roads" && E?.graph ? ruasSoltas(caixa ? soDaArea(c.data,kind,caixa,true).data.features : c.data.features,E) : null};
   }
 
