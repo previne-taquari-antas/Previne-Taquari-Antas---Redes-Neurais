@@ -12,7 +12,7 @@ test("SIRGAS 2000 e UTM viram longitude e latitude", async () => {
   perto(O.conversorCRS("EPSG:32633")([500000, 0]), [15, 0]); perto(O.conversorCRS("EPSG:32722")([500000, 10000000]), [-51, 0]);
   perto(O.conversorCRS("EPSG:3857")([20037508.342789244 / 2, 0]), [90, 0]);
   const r = await le({ ...area, ...crs("urn:ogc:def:crs:EPSG::4674") }, "a.geojson"); A.deepEqual(r.data.features[0].geometry.coordinates, [anel()]);
-  for (const n of ["EPSG:23030", "EPSG:4230", "EPSG:27563"]) await A.rejects(le({ ...area, ...crs(n) }, "a.geojson"), /não converte com segurança a referência/);
+  for (const n of ["EPSG:26715", "EPSG:4230", "EPSG:24877"]) await A.rejects(le({ ...area, ...crs(n) }, "a.geojson"), /não converte com segurança a referência/);
   // referência nacional: o ponto vai para a biblioteca de projeções com a definição da tabela, e os 7 fusos da Argentina saem de uma conta
   for (const [cod, def] of [[2154, /^\+proj=lcc .*\+lon_0=3 .*\+towgs84=0,0,0 /], [27700, /^\+proj=tmerc .*\+ellps=airy \+towgs84=446\.448,/], [5347, /^\+proj=tmerc \+lat_0=-90 \+lon_0=-60 \+x_0=5500000 /], [22172, /\+lon_0=-69 \+x_0=2500000 /]]) {
     let prj = null; const c = { ...fc([feat("Point", [700000, 6600000])]), ...crs("urn:ogc:def:crs:EPSG::" + cod) };
@@ -168,7 +168,7 @@ test("relevo em UTM vira grade em graus no mesmo lugar e com as mesmas cotas", (
     A.ok(tudo.values.some(Number.isNaN)); A.ok(tudo.values.filter(Number.isFinite).length > 0.9 * n * n);
   }
   A.deepEqual(O.referenciaRaster({ GeographicTypeGeoKey: 4674 }), { graus: true });
-  for (const k of [{ ProjectedCSTypeGeoKey: 23030 }, { ProjectedCSTypeGeoKey: 32767 }, { GeographicTypeGeoKey: 4230 }, {}]) A.equal(O.referenciaRaster(k), null);
+  for (const k of [{ ProjectedCSTypeGeoKey: 26715 }, { ProjectedCSTypeGeoKey: 32767 }, { GeographicTypeGeoKey: 4230 }, {}]) A.equal(O.referenciaRaster(k), null);
 });
 
 test("sem casa na mancha e com trecho sem avaliação, a página diz quantas avaliou, nas três línguas", () => {
@@ -663,10 +663,58 @@ test("MapInfo em MIF e MID: desenhos, tabela, referência e buracos", async () =
   A.deepEqual(v.data.features.map((x) => [x.properties.nome, x.properties.moradores]), [["", null], ["Šilutė", 2]]);
   // pés, e o Gauss-Krüger alemão com o datum que o QGIS não soube dizer
   perto((await ponto('CoordSys Earth Projection 3, 74, "survey ft", -74, 40.1666666666667, 40.6666666666667, 41.0333333333333, 984250, 0', 1252460.5525647984, 263192.27519998315)).data.features[0].geometry.coordinates, [-73.03, 40.885], 0.1);
-  for (const cs of ['CoordSys Earth Projection 8, 104, "m", 9, 0, 1, 3500000, 0', 'CoordSys NonEarth Units "m" Bounds (0, 0) (1, 1)', 'CoordSys Earth Projection 29, 115, "m", 10, 52, 90', 'CoordSys Earth Projection 8, 28, "m", -3, 0, 0.9996, 500000, 0']) await A.rejects(ponto(cs, 3500000, 5000000), /não converte com segurança/, cs);
+  for (const cs of ['CoordSys Earth Projection 8, 104, "m", 9, 0, 1, 3500000, 0', 'CoordSys NonEarth Units "m" Bounds (0, 0) (1, 1)', 'CoordSys Earth Projection 29, 115, "m", 10, 52, 90', 'CoordSys Earth Projection 8, 62, "m", -87, 0, 0.9996, 500000, 0', 'CoordSys Earth Projection 1, 28']) await A.rejects(ponto(cs, 3500000, 5000000), /não converte com segurança/, cs);
   await A.rejects(le(mid, "casas.mid", "buildings"), /só a tabela do MapInfo/); await A.rejects(le(mif.subarray(0, 300), "casas.mif", "buildings"), /MapInfo está incompleto/);
 });
 
+test("planilha em UTM com o fuso escrito dispensa a área; hemisfério duvidoso continua pedindo", async () => {
+  const pontos = async (t) => { const r = await le(t, "a.csv", "destinations"); return [r.data.features.map((f) => f.geometry.coordinates), r.utm]; };
+  let [p, u] = await pontos("nome;Huso;X;Y\na;30;440000;4474000\nb;29;500000;4300000"); perto(p[0], [-3.70725, 40.41455], 30); perto(p[1], [-9, 38.84876], 30); A.deepEqual(u, { fuso: "29/30", sul: false });
+  for (const t of ["nome;UTM X;UTM Y;Zona\na;406922;6740509;22J", "nome;Este;Norte;Zona UTM\na;406922;6740509;22S", "nome;X;Y;Fuso;Hemisfério\na;406922;6740509;22;Sul"]) { [p, u] = await pontos(t); perto(p[0], [-51.9599, -29.4614], 30); A.deepEqual(u, { fuso: 22, sul: true }); }
+  [p] = await pontos("nome;X (ETRS89 H30);Y (ETRS89 H30)\na;440000;4474000"); perto(p[0], [-3.70725, 40.41455], 30);
+  for (const t of ["nome;X;Y;Fuso\na;406922;6740509;22", "nome;X;Y;Zona\na;440000;4474000;Centro", "nome;X;Y;Zona\na;290000;4100000;18S", "nome;X;Y;Huso\na;440000;4474000;30T\nb;440000;4474000;"]) await A.rejects(le(t, "a.csv", "destinations"), /Marque primeiro a área/, t);
+});
+test("capacidade escrita como aproximada ou máxima vale o número; faixa e texto continuam recusados", async () => {
+  const cap = async (v) => (await le("nome;lat;lon;capacidade\na;-29;-51;" + v, "a.csv", "destinations")).data.features[0].properties.capacidade;
+  for (const [v, n] of [["aprox. 200", 200], ["~1.200", 1200], ["200 (aprox.)", 200], ["até 300 pessoas", 300], ["Cerca de 80", 80], ["máx. 50", 50], ["hasta 40 personas", 40]]) A.equal(+(await cap(v)), n, v);
+  for (const v of ["100 a 200", "caro 200", "mapa 3"]) await A.rejects(cap(v), /Capacidade/, v);
+});
+// lugares certos calculados com o PROJ pelas operações publicadas na base EPSG
+test("referências nacionais antigas: o ponto cai no lugar que o PROJ dá, e a página avisa a folga", async () => {
+  for (const [cod, nome, xy, certo] of [
+    [23030, "ED50", [704964.74, 4472844.64], [-0.5868108, 40.3791387]],
+    [31467, "DHDN", [3555253.68, 5837909.69], [9.8157493, 52.6712551]],
+    [27562, "NTF", [113392.9, 85508.82], [-3.9059048, 45.5959124]],
+    [3912, "MGI 1901", [392326.13, 167253.22], [13.5887029, 46.6405779]],
+    [2169, "LUREF", [61306.59, 65966.03], [5.9099093, 49.5281184]],
+    [3021, "RT90", [1532384.94, 7045425.53], [16.4556034, 63.5159003]],
+    [2393, "KKJ", [3571878.69, 6734368.47], [28.3135295, 60.7130549]],
+    [28407, "Pulkovo 1942", [7319436.54, 5892272.33], [36.3006063, 53.1271004]],
+    [3405, "VN-2000", [724874.79, 993335.16], [107.0471665, 8.9795884]],
+    [2097, "Korean 1985", [122931.77, 312422.43], [126.1398007, 36.3094917]],
+    [26191, "Merchich", [552130.73, 544806.12], [-4.823982, 35.5032037]],
+    [22195, "Campo Inchauspe", [5534931.93, 6702882.4], [-59.6392644, -29.8117167]],
+  ]) {
+    perto(O.projeta(O.defineNacional("EPSG:" + cod)).volta(xy), certo, 0.05);
+    const r = await O.leArquivo(new File([JSON.stringify({ ...fc([feat("Point", xy)]), ...crs("urn:ogc:def:crs:EPSG::" + cod) })], "a.geojson"), "destinations", { E, lerShape: async (u) => { const d = new TextDecoder().decode(u).match(/\+proj=[^\0]*?\+no_defs/)[0]; return fc([feat("Point", O.projeta(d).volta(xy))]); } });
+    A.equal(r.antiga, nome); A.ok(r.folga > 0); perto(r.data.features[0].geometry.coordinates, certo, 0.05);
+  }
+});
+test("planilha em metros numa referência antiga (Rechtswert e Hochwert) é achada pela área e avisa a folga", async () => {
+  for (const [epsg, x, y, certo] of [[31467, 3472601.9, 5849495.7, [8.592928, 52.777486]], [31256, -90733.8, 328536.8, [15.114189, 48.08882]], [27572, 315268.4, 2250189.7, [-1.422314, 47.190178]], [3021, 1409606.9, 7360577.0, [13.787575, 66.330954]], [2393, 3433880.6, 6753539.2, [25.779186, 60.885995]]]) {
+    const r = await le(`Name;Rechtswert;Hochwert\nA;${x};${y}`, "a.csv", "destinations", [certo[0] - 0.05, certo[1] - 0.05, certo[0] + 0.05, certo[1] + 0.05]);
+    A.equal(r.nacional, epsg); A.ok(r.antiga && r.folga > 0, String(epsg)); perto(r.data.features[0].geometry.coordinates, certo, 0.3);
+  }
+});
+test("MapInfo em referência antiga: vale o número do datum ou a projeção própria do país, e o caso duplo é avisado", async () => {
+  const mif = (cs, x, y) => O.leArquivo(new File([`Version 300\n${cs}\nColumns 1\n  nome Char(9)\nData\n\nPoint ${x} ${y}\n`], "a.mif"), "destinations", { E, lerShape: null });
+  for (const [cs, cod, nome] of [['8, 28, "m", -3, 0, 0.9996, 500000, 0', 23030, "ED50"], ['3, 1002, "m", 0, 46.8, 45.8989188870166, 47.6960144029662, 600000, 200000', 27562, "NTF"], ['24, 1016, "m", 27, 0, 1, 3500000, 0', 2393, "KKJ"], ['8, 1021, "m", 15, 0, 0.9999, 500000, -5000000', 3912, "MGI 1901"], ['8, 104, "m", 6, 0, 1, 2500000, 0', 31466, "DHDN"]]) {
+    const { x, y, certo } = {"23030": {"x": 704964.7403377771, "y": 4472844.644859197, "certo": [-0.5868107834351297, 40.37913871892946]}, "27562": {"x": 113392.90191698784, "y": 85508.82057901994, "certo": [-3.905904845307861, 45.59591244121458]}, "2393": {"x": 3571878.685068747, "y": 6734368.474478903, "certo": [28.313529512851357, 60.71305490913907]}, "3912": {"x": 392326.1300616376, "y": 167253.21993601508, "certo": [13.588702925460836, 46.640577942160256]}, "31466": {"x": 2564622.5782929026, "y": 5838870.38469702, "certo": [6.954884813406988, 52.67884364472465]}}[cod], r = await mif("CoordSys Earth Projection " + cs, x, y);
+    A.equal(r.antiga, nome, cs); A.equal(r.duvida, false); perto(r.data.features[0].geometry.coordinates, certo, 0.6);
+  }
+  // Coreia: a referência atual e a antiga têm a mesma projeção, e o arquivo diz WGS 84
+  const r = await mif('CoordSys Earth Projection 8, 104, "m", 127, 38, 1, 200000, 500000', 200000, 450000); A.equal(r.duvida, true); A.equal(r.antiga, null);
+});
 test("SAD 69 e Córrego Alegre vão para SIRGAS 2000 com os números do IBGE; projeção em pés e .prj oficial sem troca de datum", async () => {
   const NY = [998114.0406406655, 194309.29569897076]; // conferido com o PROJ
   for (const [c, x, y] of [[29192, 406922, 6740509], [22522, 406922, 6740509]]) { const p = O.projeta(O.defineNacional("EPSG:" + c)), a = p.volta([x, y]), b = O.conversorCRS("EPSG:32722")([x, y]); A.ok(E.distance(a, b) > 30 && E.distance(a, b) < 120, c + " " + E.distance(a, b)); const q = p.ida(a); A.ok(Math.hypot(q[0] - x, q[1] - y) < 1e-3); }

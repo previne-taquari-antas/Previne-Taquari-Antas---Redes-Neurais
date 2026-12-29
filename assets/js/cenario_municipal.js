@@ -237,7 +237,12 @@
         Math.abs(handConfiguration.drainArea - layerConfiguration.drainArea) > 1e-9))
       fail("parâmetros HAND incompatíveis com a camada de inundação.");
     if (data.handStale != null && typeof data.handStale !== "boolean") fail("indicador de mancha desatualizada.");
-    return { layers, sources, options: opts, downloadAreas, terrain: savedTerrain(data.terrain),
+    // os rios do mapa que o cálculo não deixa a rota atravessar: sem eles, o cenário reaberto daria outro resultado
+    const rios = data.watercourses; let pontosDeRio = 0;
+    if (rios != null && (!record(rios) || !validBox(rios.caixa) || !Array.isArray(rios.linhas) || !rios.linhas.every(x => record(x) && ["river", "stream"].includes(x.kind) &&
+        Array.isArray(x.line) && x.line.length > 1 && (pontosDeRio += x.line.length) <= 2e6 && x.line.every(c => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite) && Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 90))))
+      fail("rios do mapa.");
+    return { layers, sources, options: opts, downloadAreas, terrain: savedTerrain(data.terrain), rios: rios ? { caixa: rios.caixa, linhas: rios.linhas } : null,
       generatedFloodArea: data.generatedFloodArea?.slice() || (layers.flood?.metadata && aoiBox ? aoiBox : null),
       handConfiguration, handStale: !!data.handStale };
   }
@@ -1092,7 +1097,9 @@
     if (lido.nacional) saida.push(`Planilha em metros, na referência oficial do país (EPSG:${lido.nacional}): a página converteu. Confira os pontos no mapa.`);
     if (lido.ajuste === "sinal") saida.push("No arquivo, faltava o sinal de menos nas coordenadas do Sul ou do Oeste. A página pôs o sinal, porque só assim os itens caem na área marcada. Confira no mapa.");
     if (lido.ajuste === "trocadas") saida.push("No arquivo, latitude e longitude estavam trocadas. A página inverteu as duas, porque só assim os itens caem na área marcada. Confira no mapa.");
-    if (lido.antiga) saida.push(`O arquivo está em ${lido.antiga}, uma referência antiga. A página converteu com os números do IBGE, que valem para o Brasil: pode sobrar diferença de uns 5 metros. Confira no mapa.`);
+    if (lido.antiga) saida.push(/^(SAD 69|Córrego Alegre)$/.test(lido.antiga) ? `O arquivo está em ${lido.antiga}, uma referência antiga. A página converteu com os números do IBGE, que valem para o Brasil: pode sobrar diferença de uns 5 metros. Confira no mapa.`
+      : `O arquivo está em ${lido.antiga}, uma referência própria do país. A página converteu com os números publicados na base EPSG: pode sobrar diferença de uns ${lido.folga} metros. Confira no mapa.`);
+    if (lido.duvida) saida.push("O arquivo do MapInfo serve para duas referências do mesmo país, a atual e a antiga. A página leu como a atual. Se no mapa tudo ficar centenas de metros fora do lugar, abra o arquivo no QGIS, escolha a referência antiga, exporte em EPSG:4326 e envie de novo.");
     if (lido.desenho?.fuso) saida.push(`Desenho de CAD em UTM: lido no fuso ${lido.desenho.fuso} ${lido.desenho.sul ? "Sul" : "Norte"}. Confira no mapa: se ele usa uma referência antiga, como SAD 69, fica dezenas de metros fora do lugar.`);
     if (lido.desenho?.epsg) saida.push(`Desenho de CAD lido na referência nacional EPSG:${lido.desenho.epsg}. Confira no mapa se ele ficou no lugar certo.`);
     if (lido.desenho?.abertas) saida.push(itens(lido.desenho.abertas, "linha que não fecha uma área ficou de fora.", "linhas que não fecham uma área ficaram de fora."));
@@ -1447,7 +1454,7 @@
       options:used.options,layers:used.layers,sources:used.sources,
       terrain:used.terrain?{...used.terrain,values:Array.from(used.terrain.values)}:null,
       downloadAreas:used.downloadAreas,generatedFloodArea:used.generatedFloodArea,
-      handConfiguration:used.handConfiguration,handStale:used.handStale,
+      handConfiguration:used.handConfiguration,handStale:used.handStale,watercourses:used.watercourses,
       calculationVersion:"revisao-2026-12",resultSummary:r.summary};
   }
   function marcaArea(caixa) {
@@ -1806,6 +1813,7 @@
   const MARGEM_REDE_KM = 0.8;
   // Rios, canais e córregos do mapa em linhas: a ligação da casa à rua não pode atravessá-los.
   function watercourses() {
+    if (state.rios?.linhas) return state.rios.linhas; // cenário reaberto: já vieram prontos no arquivo
     const out = [];
     for (const el of state.rios?.elements || []) {
       const t = el.tags || {},
@@ -1822,6 +1830,7 @@
     }
     return out;
   }
+  const riosParaSalvar = () => state.rios && { caixa: state.rios.caixa, linhas: watercourses() };
   let worker = null,
     request = 0;
   const jobs = new Map();
@@ -1984,6 +1993,7 @@
         generatedFloodArea: state.generatedFloodArea,
         handConfiguration: state.handConfiguration,
         handStale: handIsStale(),
+        watercourses: riosParaSalvar(),
       });
       status("Construindo a rede, aplicando bloqueios e calculando destinos…");
       // cálculo longo não fica mudo: avisa que segue trabalhando e como encurtar
@@ -2654,6 +2664,7 @@
           generatedFloodArea: state.generatedFloodArea,
           handConfiguration: state.handConfiguration,
           handStale: handIsStale(),
+          watercourses: riosParaSalvar(),
           terrain: state.terrain,
           terrainReference: state.terrain
             ? {
@@ -2698,6 +2709,7 @@
         state.areaKey = JSON.stringify(layers.aoi || null);
         state.downloadAreas = candidate.downloadAreas;
         state.generatedFloodArea = candidate.generatedFloodArea;
+        if (candidate.rios || !(state.rios && boxCoversArea(state.rios.caixa))) state.rios = candidate.rios;
         clearPendingTerrain();
         state.terrain = terrain;
         forgetHand();
@@ -2710,7 +2722,8 @@
         render();
         fit();
         status(
-          terrain ? "Predefinições reabertas com terreno. Recalcule o cenário." : "Predefinições reabertas. Recalcule o cenário; reimporte o terreno para verificar as cotas ou gerar outro HAND.",
+          (terrain ? "Predefinições reabertas com terreno. Recalcule o cenário." : "Predefinições reabertas. Recalcule o cenário; reimporte o terreno para verificar as cotas ou gerar outro HAND.")
+            + (!state.rios && /^OpenStreetMap/.test(state.sources.roads || "") ? " Este arquivo foi salvo sem os rios do mapa: a ligação das casas às ruas pode atravessar um rio. Para evitar isso, baixe de novo as ruas e edificações." : ""),
         );
       } finally {
         e.target.value = "";
@@ -2727,6 +2740,7 @@
     state.downloadAreas = {};
     state.generatedFloodArea = null;
     state.terrain = null;
+    state.rios = null;
     clearPendingTerrain();
     forgetHand();
     restoreDefaults();
@@ -3586,7 +3600,7 @@
     let osm = null;
     // já vieram com as ruas, para a mesma caixa
     if (
-      g &&
+      g?.elements &&
       g.caixa[0] <= w + d &&
       g.caixa[1] <= s + d &&
       g.caixa[2] >= e - d &&
