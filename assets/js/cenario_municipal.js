@@ -1013,7 +1013,7 @@
   };
   // "latitude, longitude" colado num campo só preenche os dois
   for (const id of ["pointLatitude", "pointLongitude"]) $(id).addEventListener("paste", (e) => {
-    const p = O.pontoEscrito(e.clipboardData?.getData("text"));
+    const texto = e.clipboardData?.getData("text"), curto = O.plusCurto(texto), c = map.getCenter(), p = O.pontoEscrito(texto) || curto && O.dePlus(curto.codigo, [c.lng, c.lat]);
     if (!p) return;
     e.preventDefault();
     $("pointLatitude").value = p[1].toFixed(6);
@@ -1079,6 +1079,9 @@
       saida.push("O arquivo tem mais de uma camada. Entrou “" + nomes(lido.camadas.lidas) + "”.");
       if (lido.camadas.deixadas.length) saida.push("Pelo nome, ficou de fora “" + nomes(lido.camadas.deixadas) + "”.");
     }
+    if (lido.abas?.lidas.length > 1) saida.push(`Entraram juntas “${nomes(lido.abas.lidas)}”.`);
+    if (lido.abas?.deixadas.length) saida.push(`Ficou de fora “${nomes(lido.abas.deixadas)}”, que tem outras colunas. Para incluir, use os mesmos nomes de coluna.`);
+    if (lido.abas?.repetidas) saida.push(itens(lido.abas.repetidas, "ponto repetido em outra aba entrou uma vez só, como está na primeira.", "pontos repetidos em outras abas entraram uma vez só, como estão na primeira."));
     if (lido.escolhida) saida.push(`O arquivo tem ${numero(lido.escolhida.total)} áreas. ${lido.escolhida.nome ? "Entrou só a deste lugar: " + lido.escolhida.nome : "Entrou só a que está no meio do mapa"}. Para trocar, procure o outro lugar no mapa e envie o arquivo de novo.`);
     if (lido.camadasLonge) saida.push(itens(lido.camadasLonge, "camada de outro lugar ficou de fora.", "camadas de outros lugares ficaram de fora."));
     if (lido.censo) saida.push(`É o cadastro de endereços do Censo (IBGE): ${numero(lido.censo.domicilios)} domicílios e ${numero(lido.censo.outros)} endereços de outros usos, como escola, comércio e obra, que entraram sem morador.`);
@@ -1532,21 +1535,24 @@
       if (!/[\p{L}\d]/u.test(q)) throw Error("Escreva o nome do lugar.");
       const ponto = O.pontoEscrito(q);
       if (!ponto && O.LINK_CURTO.test(q)) throw Error("O link curto do mapa não diz a posição. Abra o link, copie as coordenadas do lugar e cole aqui.");
+      const curto = ponto ? null : O.plusCurto(q), texto = curto ? curto.lugar : q;
+      if (curto && !/\p{L}{2}/u.test(texto)) throw Error("Este código do Google é curto: escreva também a cidade, como em “" + curto.codigo + " Muçum, RS”.");
       if (!ponto) status("Procurando “" + q + "”…");
       let lista;
-      if (ponto) {
-        // coordenadas ou link de mapa: não precisa do serviço de busca
+      const soPonto = (ponto) => {
         const nome = ponto[1].toFixed(5) + ", " + ponto[0].toFixed(5), dy = 0.008, dx = dy / Math.max(0.1, Math.cos((ponto[1] * Math.PI) / 180));
-        lista = [{ nome, curto: nome, centro: ponto, limite: null, relacao: null, caixa: [Math.max(-180, ponto[0] - dx), Math.max(-90, ponto[1] - dy), Math.min(180, ponto[0] + dx), Math.min(90, ponto[1] + dy)] }];
-      } else try {
+        return [{ nome, curto: nome, centro: ponto, limite: null, relacao: null, caixa: [Math.max(-180, ponto[0] - dx), Math.max(-90, ponto[1] - dy), Math.min(180, ponto[0] + dx), Math.min(90, ponto[1] + dy)] }];
+      };
+      if (ponto) lista = soPonto(ponto); // coordenadas ou link de mapa: não precisa do serviço de busca
+      else try {
         try {
-          lista = O.lugares(await pega(O.urlLugar(q.slice(0, 200)), {}, 30));
+          lista = O.lugares(await pega(O.urlLugar(texto.slice(0, 200)), {}, 30));
         } catch (primeira) {
           if (!currentPlaceSearch(context)) return;
           // o serviço de busca limita pedidos seguidos: uma segunda tentativa costuma passar
           await espera(2500);
           if (!currentPlaceSearch(context)) return;
-          lista = O.lugares(await pega(O.urlLugar(q), {}, 30));
+          lista = O.lugares(await pega(O.urlLugar(texto), {}, 30));
         }
       } catch (err) {
         if (!currentPlaceSearch(context)) return;
@@ -1555,6 +1561,7 @@
         );
       }
       if (!currentPlaceSearch(context)) return;
+      if (curto && lista[0]) { const [o, s, l, n] = lista[0].caixa; lista = soPonto(O.dePlus(curto.codigo, lista[0].centro || [(o + l) / 2, (s + n) / 2])); }
       if (lista.length) await acertaSede(lista[0], context);
       if (!currentPlaceSearch(context)) return;
       mostraLugares(lista, context);
