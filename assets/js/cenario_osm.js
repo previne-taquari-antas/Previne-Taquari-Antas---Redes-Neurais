@@ -439,6 +439,8 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
+  const ERRO_DOCUMENTO = "A página não lê PDF nem o Word antigo (.doc). Copie a tabela para o Excel, ou salve o documento em .docx, e envie o arquivo novo.";
+  const FOTO_SEM_LUGAR = "A foto não traz a localização. O WhatsApp e alguns celulares apagam esse dado: envie a foto original, tirada com a localização da câmera ligada.";
   const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GeoParquet, GML, KML ou KMZ (Google Earth), GPX, DXF (CAD), geodatabase (ZIP), MapInfo (.tab ou .mif), recorte do OpenStreetMap (.osm ou .osm.pbf) ou planilha (Excel ou CSV) com latitude e longitude.";
   // enganos comuns: o projeto do QGIS ou do ArcGIS no lugar do mapa, e formatos que o navegador não abre
   const PROJETO = /\.(qgs|qgz|qml|qlr|mxd|aprx|lyrx?)$/i, OUTRO_SIG = /\.(gdb|mbtiles|pmtiles|e00|mdb)$/i,
@@ -1335,6 +1337,22 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     ocupacao:"ocupacao",occupancy:"ocupacao",ocupacion:"ocupacao",pessoas:"pessoas",people:"pessoas",personas:"pessoas"};
   // Lista colada do Google Maps ou do GPS, sem linha de títulos: acha o par de colunas que são coordenadas. A ordem (latitude ou
   // longitude primeiro) é a que põe os pontos na área marcada. Devolve cabeçalho e linhas, ou null se não for uma lista assim.
+  // Nenhuma coluna com nome de coordenada: procura pelo conteúdo a que traz links do mapa ou "latitude, longitude".
+  function porConteudo(abas, caixa) {
+    const eLink = v => /^(https?:\/\/|www\.|maps\.)/i.test(v), le = v => eLink(v) ? pontoEscrito(v) : /\d[.,]\d{3}|\d\s*[°º]/.test(v) ? parLatLon(v) : null; let semLugar = false;
+    for (const linhas of abas) for (let i=0;i<Math.min(30,linhas.length-1);i++) {
+      const cab = linhas[i], corpo = linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")); if (cab.filter(x => x.trim()).length < 2 || deDados(cab) || cab.some(x => eLink(x) || parLatLon(x))) continue;
+      for (let c=0;c<Math.min(60,cab.length);c++) {
+        const v = corpo.map(l => String(l[c] ?? "").trim()).filter(Boolean), amostra = v.slice(0,200), links = amostra.filter(eLink).length >= amostra.length*.8; if (!v.length) continue;
+        if (links && !v.some(le)) { semLugar ||= v.some(x => /google|goo\.gl|maps|waze|openstreetmap/i.test(x)); continue; }
+        if (!links && amostra.filter(le).length < amostra.length*.8) continue;
+        return deLinhas(cab.map((x,k) => k === c ? "coordenadas" : /^coord/.test(coluna(x)) ? "outra_"+x : x),corpo.map(l => l.map((x,k) => { if (k !== c) return x; const p = le(x.trim()); return p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; })),caixa);
+      }
+      break;
+    }
+    if (semLugar) throw Error("Os links do mapa nesta planilha não dizem a posição. No Google Maps, toque no lugar, copie as coordenadas e cole numa coluna chamada coordenadas.");
+    return null;
+  }
   function semTitulos(t, caixa) {
     const brutas = t.split(/\r\n|\n|\r/).filter(l => l.trim()); if (!brutas.length || brutas.length > 2e5) return null;
     const quase = (n,total) => n > 0 && n >= total*.8, dentro = p => p && p[0] >= caixa[0] && p[0] <= caixa[2] && p[1] >= caixa[1] && p[1] <= caixa[3], decimal = v => /[.,°º:]\d|\d\s*[°º]/.test(v);
@@ -1396,7 +1414,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const linhas = linhasCSV(t,separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1]), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
     // cortado no meio: aspas que não fecham ou última linha sem fim e com menos colunas que todas as outras
     if (linhas.aberta || linhas.length > 1 && !/[\r\n]$/.test(t.slice(-2)) && ultima.length < cabeca.length && linhas.slice(0,-1).every(l => l.length >= cabeca.length)) throw Error(DANIFICADO);
-    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const x = semTitulos(t,caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
+    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const y = porConteudo([[cabeca,...linhas]],caixa); if (y) return y; const x = semTitulos(t,caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     return deLinhas(cabeca,linhas,caixa);
   }
   // latitude, lat, NU_LATITUDE, "Latitude (graus)", lat_dec... O nome exato vale mais; nome parecido, só quando não deixa dúvida.
@@ -1438,13 +1456,46 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   const colunaWKT = cab => cab.findIndex(c => /^(wkt|wkt_geom|geom_wkt|geometry|geometria|geom|the_geom|wkb_geometry|geo_shape|geojson|st_asgeojson)$/.test(c));
   // Uma coluna só com "latitude, longitude", como no Google Maps e nos portais de dados abertos.
-  const colunaPar = cab => cab.findIndex(c => /^(geo_point(_2d)?|geopoint|coordenadas?|coordinates?|coord|coords|lat_?(lon|long|lng)|latitude_(e_|y_|and_)?longitude|location|localizacao|ubicacion|gps|(coordenadas?|coord)_utm|utm)$/.test(c));
-  function parLatLon(v) {
+  const colunaPar = cab => cab.findIndex(c => /^(geo_point(_2d)?|geopoint|coordenadas?|coordinates?|coord|coords|lat_?(lon|long|lng)|latitude_(e_|y_|and_)?longitude|(coordenadas?_)?mgrs|(codigo_?|google_?)?plus(_?codes?)?|(open_)?location_code|location|localizacao|ubicacion|gps|(coordenadas?|coord)_utm|utm)$/.test(c));
+  // Coordenada militar (MGRS): 22J DN 15370 72855. A letra da faixa diz qual das repetições de 2.000 km ao norte vale.
+  function deMGRS(texto) {
+    const m = /^(\d{1,2})\s*([C-HJ-NP-X])\s*([A-HJ-NP-Z])([A-HJ-NP-V])\s*(\d{2,5}\s+\d{2,5}|\d{4,10})$/i.exec(texto); if (!m) return null;
+    const fuso = +m[1], faixa = "CDEFGHJKLMNPQRSTUVWX".indexOf(m[2].toUpperCase()), junto = m[5].replace(/\s+/,""), n = junto.length/2, meios = m[5].split(/\s+/);
+    const col = ["ABCDEFGH","JKLMNPQR","STUVWXYZ"][(fuso+2)%3].indexOf(m[3].toUpperCase()), lin = "ABCDEFGHJKLMNPQRSTUV".indexOf(m[4].toUpperCase());
+    if (fuso < 1 || fuso > 60 || col < 0 || n%1 || n < 3 || meios.length === 2 && meios[0].length !== meios[1].length) return null;
+    const passo = 10**(5-n), sul = faixa < 10, f = deUTM(fuso,sul), x = (col+1)*1e5+(+junto.slice(0,n)+.5)*passo, y = (lin+(fuso%2 ? 0 : 15))%20*1e5+(+junto.slice(n)+.5)*passo, de = faixa*8-80, ate = faixa === 19 ? 84 : de+8;
+    for (let k=0;k<5;k++) { const p = f([x,y+k*2e6]); if (p[1] > de-.05 && p[1] < ate+.05) return p; }
+    return null;
+  }
+  // Código do Google Maps (Plus Code): 582CR4HH+XV inteiro, ou R4HH+XV com uma posição por perto. Devolve o centro do quadrinho.
+  const PLUS = "23456789CFGHJMPQRVWX";
+  function dePlus(codigo, perto) {
+    const m = /^((?:[2-9CFGHJMPQRVWX]{2}){2,4})\+([2-9CFGHJMPQRVWX]{2,7})$/i.exec(String(codigo ?? "").trim()); if (!m) return null;
+    let [a,fim] = [m[1].toUpperCase(),m[2].toUpperCase()]; const faltam = 8-a.length;
+    if (faltam && !perto?.every(Number.isFinite)) return null;
+    // as primeiras letras saem da posição de perto
+    if (faltam) { let la = Math.min(179.99999,Math.max(0,perto[1]+90)), lo = ((perto[0]+180)%360+360)%360, t = ""; for (const passo of [20,1,.05,.0025]) { t += PLUS[Math.floor(la/passo)]+PLUS[Math.floor(lo/passo)]; la %= passo; lo %= passo; } a = t.slice(0,faltam)+a; }
+    let la = -90, lo = -180, pa = 400, po = 400; const d = a+fim.slice(0,2);
+    for (let i=0;i<10;i+=2) { pa /= 20; po /= 20; la += PLUS.indexOf(d[i])*pa; lo += PLUS.indexOf(d[i+1])*po; }
+    for (const c of fim.slice(2)) { const k = PLUS.indexOf(c); pa /= 5; po /= 4; la += Math.floor(k/4)*pa; lo += k%4*po; }
+    la += pa/2; lo += po/2;
+    if (faltam) { const vao = faltam === 4 ? 1 : .05; if (perto[1]-la > vao/2 && la+vao < 90) la += vao; else if (la-perto[1] > vao/2 && la-vao > -90) la -= vao; if (perto[0]-lo > vao/2) lo += vao; else if (lo-perto[0] > vao/2) lo -= vao; }
+    return la > 90 || lo > 180 && !faltam ? null : [lo > 180 ? lo-360 : lo < -180 ? lo+360 : lo,la];
+  }
+  // "R4HH+XV Muçum, RS": o código curto que o Google mostra, com a cidade ao lado
+  function plusCurto(texto) {
+    const m = /^((?:[2-9CFGHJMPQRVWX]{2}){2,3}\+[2-9CFGHJMPQRVWX]{2,7})(?:[\s,;-]+(.*))?$/i.exec(String(texto ?? "").trim());
+    return m && {codigo:m[1].toUpperCase(),lugar:(m[2] || "").trim()};
+  }
+  function parLatLon(v, perto) {
+    const codigo = String(v ?? "").trim(), curto = codigo.includes("+") && perto && plusCurto(codigo), p = deMGRS(codigo) || codigo.includes("+") && dePlus(codigo.split(/[\s,;]/)[0]) || curto && dePlus(curto.codigo,perto);
+    if (p) return p;
     // UTM com o fuso escrito, como o Google Earth copia: 22 J 406910.79 m E 6740665.00 m S
     const u = /^(\d{1,2})\s*([C-HJ-NP-X])[\s,;]+(\d[\d.,]*)\s*(?:m\s*)?E?[\s,;]+(\d[\d.,]*)\s*(?:m\s*)?[NS]?$/i.exec(String(v ?? "").trim());
     if (u && +u[1] >= 1 && +u[1] <= 60) { const p = [metros(u[3].replace(/[.,]$/,"")),metros(u[4].replace(/[.,]$/,""))]; return p[0] > 1e4 && p[0] < 1e6 && p[1] <= 1e7 ? deUTM(+u[1],u[2].toUpperCase() < "N")(p) : null; }
     // S 29 10.2 W 51 52.2: o GPS de mão escreve o lado antes
-    const t = String(v ?? "").trim().replace(/^[^()]*\(([^()]*)\)$/,"$1").trim().replace(/^([NS])\s*(\d[^A-Z]*?)[\s,;]*([LEOW])\s*(\d[^A-Z]*)$/i,"$2$1 $4$3"), m = /^([+-]?\d+(?:\.\d+)?)\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)$/.exec(t) || /^([^NS]*[NS])[\s,;]+(.*[LEOW])$/i.exec(t);
+    const virgula = /^([+-]?\d{1,3},\d{2,})\s*[,;\/|\s]\s*([+-]?\d{1,3},\d{2,})$/.exec(codigo); if (virgula) return parLatLon(virgula[1].replace(",",".")+" "+virgula[2].replace(",",".")); // -29,1701; -51,8703
+    const t = codigo.replace(/^[^()]*\(([^()]*)\)$/,"$1").trim().replace(/^([NS])\s*(\d[^A-Z]*?)[\s,;]*([LEOW])\s*(\d[^A-Z]*)$/i,"$2$1 $4$3"), m = /^([+-]?\d+(?:\.\d+)?)\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)$/.exec(t) || /^([+-]?\d+\.\d+)\s*[\/|]\s*([+-]?\d+\.\d+)$/.exec(t) || /^([^NS]*[NS])[\s,;]+(.*[LEOW])$/i.exec(t);
     if (!m) return null;
     const a = grau(m[1]), b = grau(m[2]);
     return !Number.isFinite(a) || !Number.isFinite(b) ? null : Math.abs(a) > 90 ? [a,b] : [b,a];
@@ -1456,11 +1507,12 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   function deLinhas(cabeca, linhas, caixa) {
     let cab = cabeca.map(coluna); if (!temCoordenada(cab)) [cab,linhas] = juntaGMS(cab,linhas,caixa);
-    const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1;
+    const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1, perto = caixa && [(caixa[0]+caixa[2])/2,(caixa[1]+caixa[3])/2];
+    if (!caixa && par >= 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par]))) throw Error("Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.");
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
-        const lugar = par >= 0 ? parLatLon(l[par]) : [grau(l[lo]),grau(l[la])], // item sem desenho, mas com latitude e longitude
+        const lugar = par >= 0 ? parLatLon(l[par],perto) : [grau(l[lo]),grau(l[la])], // item sem desenho, mas com latitude e longitude
           geometry = deWKT(l[wk]) || (lugar?.every(Number.isFinite) && lugar.some(Boolean) ? {type:"Point",coordinates:lugar} : null), props = {};
         if (!geometry) { semCoordenada++; continue; }
         cab.forEach((c,i) => { const v = i === wk || !c ? "" : (l[i] ?? "").trim(); if (v !== "") props[c] = v; });
@@ -1473,13 +1525,13 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     // 0;0 numa planilha em metros é falta de coordenada: decide a unidade o que a maioria das linhas traz
     const conta = f => linhas.filter(f).length, graus = la < 0 || lo < 0 ? 0 : conta(l => Math.abs(grau(l[la])) <= 180 && Math.abs(grau(l[lo])) <= 180),
       zeros = graus && conta(l => grau(l[la]) === 0 && grau(l[lo]) === 0), emMetros = graus && conta(l => Math.abs(metros(l[la])) > 1000 && Math.abs(metros(l[lo])) > 1000),
-      emGraus = graus > 0 && graus-zeros >= emMetros, xy = emGraus || linhas.some(l => parLatLon(l[par])) ? null : leitorXY(cab,linhas,caixa);
+      emGraus = graus > 0 && graus-zeros >= emMetros, xy = emGraus || linhas.some(l => parLatLon(l[par],perto)) ? null : leitorXY(cab,linhas,caixa);
     // -29,4669 vira -294669 ou -29.466.900 quando o Excel toma o ponto por separador de milhar
     if (!emGraus && !xy && la >= 0 && lo >= 0 && linhas.some(l => [l[la],l[lo]].every(v => /^-?(\d{4,}|\d{1,3}(\.\d{3}){2,})$/.test(String(v ?? "").trim())))) throw Error("As coordenadas da planilha perderam a vírgula: -29,4669 virou -294669. Formate as colunas latitude e longitude como texto, cole os valores de novo e envie outra vez.");
-    if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par]))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
+    if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par],perto))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
     const saida = []; let semCoordenada = 0;
     for (const l of linhas) {
-      const p = xy ? xy.le(l) : par >= 0 ? parLatLon(l[par]) : [grau(l[lo]),grau(l[la])];
+      const p = xy ? xy.le(l) : par >= 0 ? parLatLon(l[par],perto) : [grau(l[lo]),grau(l[la])];
       if (!p?.every(Number.isFinite)) { semCoordenada++; continue; }
       const props = {};
       cab.forEach((c,i) => { if ((xy ? xy.colunas.includes(i) : i === la || i === lo || i === par) || !c) return; const campo = Object.hasOwn(CSV_CAMPOS,c) ? CSV_CAMPOS[c] : c, bruto = (l[i] ?? "").trim(), v = campo === "capacidade" || campo === "ocupacao" ? gente(bruto) : bruto; if (v !== "") props[campo] = v; });
@@ -1942,7 +1994,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // que haja título ou linhas vazias antes do cabeçalho (até a 30ª linha).
   const umValor = v => v !== "" && Number.isFinite(Number(v)) ? String(Number(v)) : v; // 29.460000000000001 no arquivo é 29.46 na tela
   async function dePlanilha(bytes, caixa) {
-    const {arquivos} = await abreZip(bytes,/^(xl\/(workbook|sharedStrings|_rels\/workbook)\.xml(\.rels)?|xl\/worksheets\/[^/]+\.xml|content\.xml)$/i),
+    const {arquivos} = await abreZip(bytes,/^(xl\/(workbook|sharedStrings|_rels\/workbook)\.(xml|bin)(\.rels)?|xl\/worksheets\/[^/]+\.(xml|bin)|content\.xml|word\/document\.xml)$/i),
       xml = nome => { const a = arquivos.find(x => x.nome.toLowerCase() === nome.toLowerCase()); return a ? new DOMParser().parseFromString(textoDe(a.bytes),"application/xml") : null; },
       nos = (no,nome) => no ? [...no.getElementsByTagNameNS("*",nome)] : [], abas = [];
     if (xml("xl/workbook.xml")) {
@@ -1950,21 +2002,24 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         caminhos = new Map(nos(xml("xl/_rels/workbook.xml.rels"),"Relationship").map(x => [x.getAttribute("Id"),x.getAttribute("Target").replace(/^\/?(xl\/)?/,"xl/")]));
       for (const aba of nos(xml("xl/workbook.xml"),"sheet")) {
         const id = [...aba.attributes].find(a => a.localName === "id" && a.name !== "id")?.value, doc = caminhos.has(id) ? xml(caminhos.get(id)) : null;
-        abas.push(nos(doc,"row").map(l => {
+        abas.push(Object.assign(nos(doc,"row").map(l => {
           const linha = [];
           for (const c of XML_LOCAL(l,"c")) {
             const letras = /^[A-Z]+/.exec(c.getAttribute("r") || ""), t = c.getAttribute("t"), v = XML_LOCAL(c,"v")[0]?.textContent ?? "";
             linha[letras ? [...letras[0]].reduce((n,x) => n*26+x.charCodeAt(0)-64,0)-1 : linha.length] = t === "s" ? textos[+v] ?? "" : t === "inlineStr" ? nos(c,"t").map(x => x.textContent).join("") : t === "e" ? "" : t === "str" ? v : umValor(v);
           }
           return Array.from(linha,x => x ?? "");
-        }));
+        }),{nome:aba.getAttribute("name"),oculta:/hidden/i.test(aba.getAttribute("state") || "")}));
       }
-    } else abas.push(...abasODS(xml("content.xml")));
+    } else if (arquivos.some(a => /^xl\/workbook\.bin$/i.test(a.nome))) abas.push(...abasXLSB(arquivos));
+    else if (xml("word/document.xml")) abas.push(...abasDOCX(xml("word/document.xml")));
+    else abas.push(...abasODS(xml("content.xml")));
+    if (!abas.length) throw Error(arquivos.some(a => /^xl\//i.test(a.nome)) ? DANIFICADO : SEM_TABELA);
     return dasAbas(abas,caixa);
   }
   const atributo = (no,nome) => [...no.attributes].find(a => a.localName === nome)?.value;
   // conteúdo de .ods, ou o mesmo num XML só (.fods)
-  const abasODS = doc => (doc ? [...doc.getElementsByTagNameNS("*","table")] : []).map(aba => [...aba.getElementsByTagNameNS("*","table-row")].map(l => {
+  const abasODS = doc => (doc ? [...doc.getElementsByTagNameNS("*","table")] : []).map(aba => Object.assign([...aba.getElementsByTagNameNS("*","table-row")].map(l => {
     const linha = [];
     for (const c of XML_LOCAL(l,"table-cell")) {
       const v = atributo(c,"value"), t = v != null && atributo(c,"value-type") !== "string" ? umValor(v) : XML_LOCAL(c,"p").map(x => x.textContent).join(" "),
@@ -1972,12 +2027,75 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       for (let i=0;i<n;i++) linha.push(t);
     }
     return linha;
-  }));
-  function dasAbas(abas, caixa) {
-    for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) for (const linhas of abas) {
-      const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l)));
-      if (i >= 0) return deLinhas(linhas[i],linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")),caixa);
+  }),{nome:atributo(aba,"name")}));
+  // Tabelas de um documento do Word (.docx), como as listas de abrigos dos planos de contingência
+  const abasDOCX = doc => [...doc.getElementsByTagNameNS("*","tbl")].map(t => {
+    const dela = (no,nome,pai) => [...no.getElementsByTagNameNS("*",nome)].filter(x => { for (let p=x.parentNode;p;p=p.parentNode) if (p.localName === pai) return p === no; return false; });
+    return dela(t,"tr","tbl").map(l => dela(l,"tc","tr").flatMap(c => {
+      const prop = nome => XML_LOCAL(c,"tcPr").flatMap(p => XML_LOCAL(p,nome))[0], mescla = prop("vMerge"), vale = prop("gridSpan");
+      const texto = mescla && atributo(mescla,"val") !== "restart" ? "" : dela(c,"p","tc").map(p => [...p.getElementsByTagNameNS("*","*")].map(x => x.localName === "t" ? x.textContent : /^(tab|br|cr)$/.test(x.localName) && x.parentNode.localName === "r" ? " " : x.localName === "noBreakHyphen" ? "-" : "").join("")).join(" ").replace(/\s+/g," ").trim();
+      return [texto,...Array(Math.min(100,Math.max(0,(+(vale && atributo(vale,"val")) || 1)-1))).fill("")];
+    }));
+  });
+  // Planilha binária do Excel (.xlsb): os mesmos dados do .xlsx, em registros {tipo, tamanho, conteúdo}
+  function abasXLSB(arquivos) {
+    const arq = nome => arquivos.find(x => x.nome.toLowerCase() === nome.toLowerCase())?.bytes, UTF = new TextDecoder("utf-16le");
+    const registros = function* (b) {
+      if (!b) throw Error(DANIFICADO);
+      const v = new DataView(b.buffer,b.byteOffset,b.byteLength); let p = 0;
+      const n = max => { let r = 0; for (let k=0;k<max;k++) { if (p >= b.length) throw Error(DANIFICADO); const x = b[p++]; r += (x&127)*2**(7*k); if (!(x&128)) break; } return r; };
+      while (p < b.length) {
+        const a = b[p++]; let tipo = a; if (a&128) { if (p >= b.length) throw Error(DANIFICADO); tipo = a&127|(b[p++]&127)<<7; }
+        const tam = n(4); if (p+tam > b.length) throw Error(DANIFICADO);
+        yield {tipo,v,o:p,fim:p+tam,texto:o => { if (o+4 > p+tam) throw Error(DANIFICADO); const q = v.getUint32(o,true); if (q === 0xffffffff) return ["",o+4]; if (o+4+2*q > p+tam) throw Error(DANIFICADO); return [UTF.decode(b.subarray(o+4,o+4+2*q)),o+4+2*q]; }};
+        p += tam;
+      }
+    };
+    const textos = [], sst = arq("xl/sharedStrings.bin"); if (sst) for (const r of registros(sst)) if (r.tipo === 19) textos.push(r.texto(r.o+1)[0]);
+    const rels = arq("xl/_rels/workbook.bin.rels"), doc = rels && new DOMParser().parseFromString(textoDe(rels),"application/xml"),
+      caminhos = new Map(doc ? [...doc.getElementsByTagNameNS("*","Relationship")].map(x => [x.getAttribute("Id"),x.getAttribute("Target").replace(/^\/?(xl\/)?/,"xl/")]) : []), abas = [];
+    for (const r of registros(arq("xl/workbook.bin"))) if (r.tipo === 156) {
+      const [id,o] = r.texto(r.o+8), [nome] = r.texto(o), alvo = caminhos.get(id); if (!alvo || !/worksheets\//i.test(alvo)) continue; // gráfico em aba própria
+      const linhas = []; let l = 0, acabou = false;
+      for (const {tipo,v,o,fim,texto} of registros(arq(alvo))) {
+        if (tipo === 146) { acabou = true; break; }
+        if (tipo === 0) { l = v.getUint32(o,true); if (l > 1048575) throw Error(DANIFICADO); }
+        else if (tipo >= 1 && tipo <= 11) {
+          const c = v.getUint32(o,true), q = o+8; if (c > 16383 || q > fim) throw Error(DANIFICADO);
+          const x = tipo === 2 ? rkExcel(v.getInt32(q,true)) : tipo === 5 || tipo === 9 ? numeroExcel(v.getFloat64(q,true)) : tipo === 4 || tipo === 10 ? String(v.getUint8(q)) : tipo === 6 || tipo === 8 ? texto(q)[0] : tipo === 7 ? textos[v.getUint32(q,true)] ?? "" : "";
+          if (x !== "") (linhas[l] ||= [])[c] = x;
+        }
+      }
+      if (!acabou) throw Error(DANIFICADO);
+      abas.push(Object.assign(Array.from(linhas,l => Array.from(l || [],x => x ?? "")),{nome,oculta:r.v.getUint32(r.o,true) > 0}));
     }
+    return abas;
+  }
+  const numeroExcel = x => String(Number(x.toPrecision(15))); // o Excel guarda 15 algarismos
+  function rkExcel(x) { const d = new DataView(new ArrayBuffer(8)); d.setInt32(4,x&~3,true); return numeroExcel((x&2 ? x>>2 : d.getFloat64(0,true))/(x&1 ? 100 : 1)); }
+  // Uma aba por bairro, com as mesmas colunas, entra inteira; aba com outras colunas fica de fora, e a página avisa.
+  // O ponto que se repete de uma aba para outra (a aba "Todos", ou uma aba por ano) entra uma vez só. Aba escondida só vale se não houver outra.
+  function dasAbas(todas, caixa) {
+    const cheia = l => l.some(x => x.trim() !== ""), nomes = l => l.map(coluna).filter(Boolean), chave = l => nomes(l).sort().join("|");
+    // ficha de um abrigo por tabela, com os nomes dos campos na primeira coluna: troca linhas por colunas
+    const deitada = a => { const l = a.filter(x => x.filter(v => v.trim() !== "").length > 1), n = Math.max(0,...l.map(x => x.length)); return l.length > 200 || n > 200 ? [] : Object.assign(Array.from({length:n},(_,c) => l.map(x => x[c] ?? "")),{nome:a.nome}); };
+    const visiveis = todas.filter(a => !a.oculta);
+    for (const abas of [visiveis,todas.filter(a => a.oculta),visiveis.map(deitada)]) for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) {
+      const todasAchadas = abas.flatMap((linhas,k) => { const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l))); return i < 0 ? [] : [{nome:linhas.nome || "Tabela "+(k+1),cab:linhas[i],linhas:linhas.slice(i+1).filter(cheia)}]; }),
+        comDados = todasAchadas.filter(a => a.linhas.length), achadas = comDados.length ? comDados : todasAchadas.slice(0,1);
+      if (!achadas.length) continue;
+      const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), linhas = [], vistos = new Set(); let repetidas = 0;
+      const nome = ordem.findIndex(c => c && (/^(nome|name)$/.test(c) || !OUTRO_NOME.test(c) && NOME_PONTO.some(r => r.test(c)))), [la,lo] = colunasLatLon(ordem), lugar = la >= 0 && lo >= 0 ? [la,lo] : [colunaPar(ordem)],
+        ponto = l => JSON.stringify(nome >= 0 && lugar[0] >= 0 ? [nome,...lugar].map(i => String(l[i] ?? "").trim().toLowerCase()) : ordem.map((c,i) => c ? l[i] ?? "" : ""));
+      for (const a of iguais) {
+        const onde = a.cab.map(coluna), minhas = a === achadas[0] ? a.linhas : a.linhas.map(l => ordem.map(c => c ? l[onde.indexOf(c)] ?? "" : "")).filter(l => chave(l) !== igual);
+        for (const l of minhas) if (vistos.has(ponto(l))) repetidas++; else linhas.push(l);
+        if (iguais.length > 1) for (const l of minhas) if (lugar[0] < 0 || lugar.every(i => String(l[i] ?? "").trim())) vistos.add(ponto(l)); // linha de total não é ponto
+      }
+      const fora = achadas.filter(a => !iguais.includes(a));
+      return {...deLinhas(cab,linhas,caixa),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
+    }
+    const abas = todas, achada = porConteudo(visiveis,caixa); if (achada) return achada;
     // sem título nenhum: a mesma procura das listas de texto
     for (const linhas of abas) { const x = semTitulos(linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"),caixa); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     throw Error(SEM_COLUNAS);
@@ -2014,6 +2132,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       return r.subarray(0,i.tam);
     };
   }
+  const SEM_TABELA = "O documento não tem nenhuma tabela. A página lê do Word uma tabela com as colunas nome, latitude e longitude.";
   const SEM_COLUNAS = "A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes no cabeçalho.";
   const ERRO_XLS = "Esta planilha do Excel tem senha ou usa um formato que a página não abre: use Salvar como, escolha Pasta de Trabalho do Excel (.xlsx) sem senha, ou CSV, e envie o arquivo novo.";
   const eXLSCrua = b => b[0] === 9 && (b[1] === 8 || b[1] === 4 || b[1] === 2) && b[3] === 0 && b[2] >= 4 && b[2] <= 16;
@@ -2046,19 +2165,19 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       };
     };
     const texto = (r,o) => { if (novo) return leitor(r.partes,o)(true); const n = v.getUint16(o,true); if (o+2+n > r.fim) throw Error(DANIFICADO); const s = w.subarray(o+2,o+2+n); if (crua) try { return new TextDecoder("utf-8",{fatal:true}).decode(s); } catch (_) { /* codificação do Windows */ } return dec.decode(s); };
-    const numero = x => String(Number(x.toPrecision(15))), rk = x => numero((x&2 ? x>>2 : (() => { const d = new DataView(new ArrayBuffer(8)); d.setInt32(4,x&~3,true); return d.getFloat64(0,true); })())/(x&1 ? 100 : 1)); // o Excel guarda 15 algarismos
+    const numero = numeroExcel, rk = rkExcel;
     const abas = [], onde = [];
-    if (crua) { onde.push(0); novo = v.getUint16(4,true) === 0x600; }
+    if (crua) { onde.push([0]); novo = v.getUint16(4,true) === 0x600; }
     else for (const r of registros(0)) {
       const {tipo,o} = r;
       if (tipo === 0x809) { const x = v.getUint16(o,true); if (x !== 0x600 && x !== 0x500) throw Error(ERRO_XLS); novo = x === 0x600; }
       else if (tipo === 0x2f) throw Error(ERRO_XLS); // senha
       else if (tipo === 0x42) { const c = v.getUint16(o,true); try { dec = new TextDecoder({932:"shift_jis",936:"gbk",949:"euc-kr",950:"big5",10000:"macintosh",32768:"macintosh",32769:"windows-1252"}[c] || "windows-"+c); } catch (_) { /* fica a do Windows ocidental */ } }
-      else if (tipo === 0x85) { if (w[o+5] === 0) onde.push(v.getUint32(o,true)); } // só planilhas, não gráficos
+      else if (tipo === 0x85) { if (w[o+5] === 0) { let nome = ""; try { nome = novo ? leitor(r.partes,o+6)(false) : dec.decode(w.subarray(o+7,o+7+w[o+6])); } catch (_) { /* aba sem nome legível */ } onde.push(Object.assign([v.getUint32(o,true)],{nome,oculta:(w[o+4]&3) > 0})); } } // só planilhas, não gráficos
       else if (tipo === 0xfc) { const n = v.getUint32(o+4,true), le = leitor(r.partes,o+8); for (let i=0;i<n;i++) textos.push(le(true)); }
       else if (tipo === 0x0a) break;
     }
-    for (const ini of onde) {
+    for (const {0:ini,nome,oculta} of onde) {
       const linhas = [], poe = (l,c,x) => { (linhas[l] ||= [])[c] = x; }; let dentro = 0, espera = null;
       for (const r of registros(ini)) {
         const {tipo,o,fim} = r, l = fim-o >= 4 ? v.getUint16(o,true) : 0, c = fim-o >= 4 ? v.getUint16(o+2,true) : 0;
@@ -2075,7 +2194,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         else if (tipo === 0x205 && !w[o+7]) poe(l,c,String(w[o+6]));
       }
       if (dentro > 0) throw Error(DANIFICADO); // faltou o fim da aba
-      abas.push(Array.from(linhas,l => Array.from(l || [],x => x ?? "")));
+      abas.push(Object.assign(Array.from(linhas,l => Array.from(l || [],x => x ?? "")),{nome,oculta}));
     }
     return abas;
   }
@@ -2086,7 +2205,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const doc = new DOMParser().parseFromString(t.replace(/^\uFEFF/,"").trim(),"application/xml"), nos = (no,nome) => [...no.getElementsByTagNameNS("*",nome)];
       if (doc.getElementsByTagName("parsererror").length) throw Error(DANIFICADO);
       if (doc.documentElement.localName === "document") return abasODS(doc);
-      return nos(doc,"Worksheet").map(aba => nos(aba,"Row").map(l => {
+      return nos(doc,"Worksheet").map(aba => Object.assign(nos(aba,"Row").map(l => {
         const linha = []; let c = 0;
         for (const x of XML_LOCAL(l,"Cell")) {
           const i = +atributo(x,"Index"), d = XML_LOCAL(x,"Data")[0]; if (i > 0) c = i-1;
@@ -2095,7 +2214,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           c += 1+(+atributo(x,"MergeAcross") || 0);
         }
         return Array.from(linha,x => x ?? "");
-      }));
+      }),{nome:atributo(aba,"Name"),oculta:/hidden/i.test(XML_LOCAL(aba,"WorksheetOptions").flatMap(o => XML_LOCAL(o,"Visible"))[0]?.textContent || "")}));
     }
     if (!/<table[\s>]/i.test(t) || !/^\uFEFF?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<(!doctype\s+html|html|head|meta|style|body|div|center|table)\b/i.test(t)) return null;
     const doc = new DOMParser().parseFromString(t,"text/html");
@@ -3459,10 +3578,38 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     v.setUint32(at,0x06054b50,true); v.setUint16(at+8,partes.length,true); v.setUint16(at+10,partes.length,true); v.setUint32(at+12,at-ini,true); v.setUint32(at+16,ini,true);
     return z;
   }
+  // Fotos tiradas no local: cada uma vira um ponto, na posição que o celular gravou (Exif), com o nome do arquivo.
+  const eHEIC = b => /^ftyp(hei|hev|mif1|msf1)/.test(String.fromCharCode(...b.subarray(4,12)));
+  function lugarDaFoto(b) {
+    // o bloco Exif: "Exif", dois zeros e o começo de um TIFF
+    let t = -1; for (let i=b.indexOf(0x45);i >= 0 && i+14 < b.length;i=b.indexOf(0x45,i+1)) if (b[i+1] === 0x78 && b[i+2] === 0x69 && b[i+3] === 0x66 && !b[i+4] && !b[i+5] && (b[i+6] === 0x49 && b[i+7] === 0x49 || b[i+6] === 0x4d && b[i+7] === 0x4d)) { t = i+6; break; }
+    if (t < 0) return null;
+    const v = new DataView(b.buffer,b.byteOffset+t,b.length-t), le = b[t] === 0x49;
+    const pasta = o => { const m = new Map(), n = v.getUint16(o,le); for (let i=0;i<n;i++) m.set(v.getUint16(o+2+12*i,le),o+10+12*i); return m; };
+    try {
+      const gps = pasta(v.getUint32(4,le)).get(0x8825); if (!gps) return null;
+      const g = pasta(v.getUint32(gps,le)); if (![1,2,3,4].every(k => g.has(k))) return null;
+      const graus = k => { const o = v.getUint32(g.get(k),le); return [0,1,2].reduce((s,i) => { const a = v.getUint32(o+8*i,le), d = v.getUint32(o+8*i+4,le); return s+(a || d ? a/d : i ? 0 : NaN)/60**i; },0); }, lado = k => String.fromCharCode(v.getUint8(g.get(k))).toUpperCase();
+      const la = graus(2)*(lado(1) === "S" ? -1 : 1), lo = graus(4)*(lado(3) === "W" ? -1 : 1);
+      return Math.abs(la) <= 90 && Math.abs(lo) <= 180 && (la || lo) ? [lo,la] : null;
+    } catch (_) { return null; } // Exif cortado
+  }
+  // Devolve uma tabela com as fotos, ou null se nenhuma tiver a localização.
+  async function dasFotos(fs) {
+    const linhas = []; let com = 0;
+    for (const f of fs) {
+      const b = new Uint8Array(await (/\.jpe?g$/i.test(f.name) ? f.slice(0,1<<20) : f).arrayBuffer()), p = lugarDaFoto(b); if (p) com++;
+      linhas.push([f.name.replace(/\.\w+$/,"").replace(/"/g,"'"),p ? p[1].toFixed(7) : "",p ? p[0].toFixed(7) : ""].map(x => `"${x}"`).join(";"));
+    }
+    if (!com) return null;
+    const z = new TextEncoder().encode("nome;latitude;longitude\n"+linhas.join("\n")+"\n");
+    return {name:"fotos.csv",rotulo:fs.length === 1 ? fs[0].name : `${fs[0].name} (+${fs.length-1})`,size:z.length,arrayBuffer:async () => z.buffer};
+  }
   // Escolha de vários arquivos de uma vez: só as partes de um Shapefile. Devolve um arquivo único.
   const umArquivo = (...a) => juntaPartes(...a).catch(e => { throw semTecnico(e); });
   async function juntaPartes(lista) {
     const fs = [...lista];
+    if (fs.length && fs.every(f => /\.(jpe?g|heic|heif)$/i.test(f.name))) { const r = await dasFotos(fs); if (r) return r; }
     if (fs.length < 2) return fs[0];
     const tab = fs.some(f => /\.tab$/i.test(f.name)) && fs.every(f => /\.(tab|map|id|dat|ind|dbf|cpg)$/i.test(f.name)), shps = fs.filter(f => tab ? /\.tab$/i.test(f.name) : /\.(shp|mif)$/i.test(f.name)), mif = tab || fs.length === 2 && fs.some(f => /\.mid$/i.test(f.name)) && /\.mif$/i.test(shps[0]?.name);
     if (!mif && (!shps.length || !fs.every(f => /\.(shp|shx|dbf|prj|cpg|qpj|qmd|qix|sbn|sbx|shp\.xml)$/i.test(f.name))))
@@ -3576,12 +3723,12 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await itemZip(bytes,{sinais:0,metodo:"gzip",ini:0,comp:bytes.length},ZIP_MAX); // .json.gz do cadastro francês
     else if (eBzip2(bytes)) bytes = deBzip2(bytes);
     if (eTar(bytes)) bytes = deTar(bytes);
-    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null, desenho = null, antiga = null;
+    let data, semCoordenada = 0, camadas = null, longe = 0, camadasLonge = 0, utm = null, desenho = null, antiga = null, abas = null;
     const leitor = lerShape; lerShape = (...a) => leitor(...a); lerShape.avisa = d => { antiga ||= antigaDe(d); };
     const soPontos = () => { if (!PONTOS.has(kind)) throw Error("Planilha só serve para pontos: edificações, pontos de encontro ou bloqueios. Para esta camada, envie um mapa."); };
     const porNome = (todas) => { const ficam = escolheCamadas(todas,kind); if (ficam.length < todas.length) camadas = soNomes(ficam,todas); return ficam; };
     const doCAD = b => { const [x,y] = centro || [], d = deDXF(b,kind,kind === "aoi" ? centro && [x-.4,y-.3,x+.4,y+.3] : caixa); camadas = d.camadas; desenho = d.desenho; return d.data; };
-    const daTabela = t => { if (!t.data.desenhos) soPontos(); semCoordenada += t.semCoordenada; utm ||= t.utm || null; return t.data; };
+    const daTabela = t => { if (!t.data.desenhos) soPontos(); semCoordenada += t.semCoordenada; utm ||= t.utm || null; abas ||= t.abas || null; return t.data; };
     const doOpenStreetMap = x => {
       if (!ETIQUETA[kind]) throw Error("O arquivo .osm serve para as ruas e as edificações. Para esta camada, abra no QGIS e exporte só o que interessa em GeoJSON.");
       return converte(x.elements.some(e => e?.geometry || e?.members?.some(m => m.geometry)) ? x : deMapa(x))[kind];
@@ -3630,7 +3777,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     };
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       // KMZ do QGIS: o doc.kml só aponta para as camadas, que estão em outros KML do mesmo arquivo
-      const lidos = [], tabelas = /\.(csv|tsv|xlsx?|ods|dbf)$/i; let soLink = null;
+      const lidos = [], tabelas = /\.(csv|tsv|xls[xb]?|ods|dbf)$/i; let soLink = null;
       const guarda = async a => {
         const nome = a.nome.replace(/^.*\//,"").replace(/\.\w+$/,"");
         try {
@@ -3644,15 +3791,14 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           else lidos.push({nome,d:await paraGraus(doTexto(a.bytes),lerShape)});
         } catch (e) { if (!e.soLink) throw e; soLink = e; }
       };
-      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|jsonl|csv|tsv|xlsx?|ods|dbf|gpkg|sqlite|db|pbf|parquet|geoparquet|geojsonl|geojsons|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
+      const zip = await abreZip(bytes,/\.(kml|gpx|osm|gml|fgb|geojson|json|jsonl|csv|tsv|xls[xb]?|ods|dbf|gpkg|sqlite|db|pbf|parquet|geoparquet|geojsonl|geojsons|dxf|mif|mid)$|FG-GML-[^/]*-BldA[^/]*\.xml$/i,caixa && !SO_AREA.has(kind) && (async a => {
         const d = await paraGraus(doTexto(a.bytes),lerShape), perto = d?.type === "FeatureCollection" && d.features.every(f => f?.geometry?.coordinates) ? soDaArea(d,kind,caixa,true) : {data:d,longe:0};
         longe += perto.longe; if (perto.data?.features?.length) lidos.push({nome:a.nome.replace(/^.*\//,"").replace(/\.\w+$/,""),d:perto.data});
       }));
       zip.arquivos = zip.arquivos.filter(a => !/\.db$/i.test(a.nome) || /^SQLi/.test(String.fromCharCode(...a.bytes.subarray(0,4)))); // .db que não é SQLite não é mapa
-      if (zip.nomes.some(n => /^(xl\/workbook|content)\.xml$/i.test(n))) {
+      if (zip.nomes.some(n => /^(xl\/workbook\.(xml|bin)|content\.xml|word\/document\.xml)$/i.test(n))) {
         data = daTabela(await dePlanilha(bytes,caixa));
-      } else if (zip.nomes.some(n => /^xl\/workbook\.bin$/i.test(n))) throw Error(ERRO_XLS); // .xlsb
-      else if (zip.nomes.some(n => /(^|\/)a00000001\.gdbtable$/i.test(n))) {
+      } else if (zip.nomes.some(n => /(^|\/)a00000001\.gdbtable$/i.test(n))) {
         const g = await deGDB(bytes,kind,SO_AREA.has(kind) ? null : caixa,lerShape); data = g.data; camadas = g.camadas; longe += g.longe;
         if (!data.features.length && longe) throw Error("Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município.");
       } else if (!zip.nomes.some(n => /\.shp$/i.test(n)) && zip.nomes.some(n => /\.tab$/i.test(n)) && zip.nomes.some(n => /\.(map|id|dat)$/i.test(n))) {
@@ -3697,7 +3843,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     else if (/\.mif$/.test(nome)) data = deMIF(bytes,null,lerShape.avisa);
     else if (/\.mid$/.test(nome)) throw Error("Este arquivo é só a tabela do MapInfo. Na janela de escolher arquivo, selecione juntos o .mif e o .mid.");
     else if (/\.(gdbtablx?|gdbtable|gdbindexes|freelist|atx|spx)$/.test(nome)) throw Error("O geodatabase é uma pasta com vários arquivos. Compacte a pasta .gdb inteira em um ZIP e envie o ZIP.");
-    else if (/\.xl[st][xm]?$/.test(nome) && (bytes[0] === 0xd0 && bytes[1] === 0xcf || eXLSCrua(bytes))) data = daTabela(dasAbas(abasXLS(bytes),caixa));
+    else if (/\.xl[st][xmb]?$/.test(nome) && (bytes[0] === 0xd0 && bytes[1] === 0xcf || eXLSCrua(bytes))) data = daTabela(dasAbas(abasXLS(bytes),caixa));
     else if (/\.pbf$/.test(nome) || /OSMHeader/.test(String.fromCharCode(...bytes.subarray(0,20)))) data = await doPBF(bytes);
     else if (/^PAR1/.test(String.fromCharCode(...bytes.subarray(0,4)))) data = await doParquet(bytes);
     else if (PROJETO.test(nome)) throw Error(ERRO_PROJETO);
@@ -3706,6 +3852,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     else if (/\.poly$/.test(nome)) data = dePOLY(textoDe(bytes));
     else if (OUTRO_SIG.test(nome)) throw Error(ERRO_OUTRO_SIG);
     else if (/^(Rar!|7z\xbc)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("A página abre ZIP, mas não RAR nem 7z. Descompacte no computador e envie o mapa, ou compacte de novo em ZIP.");
+    else if (/^%PDF/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(doc|rtf)$/.test(nome)) throw Error(ERRO_DOCUMENTO);
+    else if (/^\xff\xd8/.test(String.fromCharCode(...bytes.subarray(0,2))) || eHEIC(bytes)) throw Error(FOTO_SEM_LUGAR);
     else if (/^(\x89PNG|\xff\xd8|%PDF|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
     else {
       data = doTexto(bytes);
@@ -3723,7 +3871,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     const colunas = kind === "destinations" ? doPonto(corte.data.features) : null, c = confere(corte.data,kind,E); // a capacidade lida de outra coluna também é conferida
     if (kind === "roads" || kind === "destinations") semAltura(c.data.features,kind);
-    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,desenho,antiga,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
+    return {data:c.data,fora:n.fora,vazias:n.vazias,semCoordenada,utm,desenho,antiga,abas,colunas,pontos:c.pontos,longe:longe+corte.longe,camadas,camadasLonge,censo,escolhida,
       soltas:kind === "roads" && E?.graph ? ruasSoltas(caixa ? soDaArea(c.data,kind,caixa,true).data.features : c.data.features,E) : null};
   }
 
@@ -4203,6 +4351,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   function pontoEscrito(texto) {
     const t = String(texto ?? "").trim().replace(/[\u2212\u2013]/g,"-").replace(/[\u2032\u2019]/g,"'").replace(/[\u2033\u201d]/g,'"'), N = "([+-]?\\d{1,3}(?:\\.\\d+)?)", D = "([+-]?\\d{1,3}\\.\\d+)";
     const certo = (la,lo) => Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? [lo,la] : null;
+    // Plus Code inteiro (sozinho, com o nome do lugar depois ou no link plus.codes) e coordenada militar com precisão de 100 m ou melhor
+    const plus = /^(?:(?:https?:\/\/)?plus\.codes\/)?([2-9CFGHJMPQRVWX]{8}(?:\+|%2B)[2-9CFGHJMPQRVWX]{2,7})(?:[\s,;?#\/].*)?$/i.exec(t); if (plus) return dePlus(plus[1].replace(/%2B/i,"+"));
+    const militar = deMGRS(t); if (militar) return militar;
     if (/^(https?:\/\/|geo:|www\.|maps\.)|^[\w.-]+\.\w+\/\S*[@=\/#]/i.test(t)) {
       let u = t; try { u = decodeURIComponent(t.replace(/\+/g," ")); } catch (_) { /* endereço cortado no meio de um código */ }
       const sep = "\\s*[,~]\\s*";
@@ -4213,7 +4364,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     if (/^\d{1,2}\s*[C-HJ-NP-X][\s,;]+\d{3}[.,]?\d{3}(?:[.,]\d+)?\s*(?:m\s*)?E?[\s,;]+\d[\d.,]{4,}\s*(?:m\s*)?[NS]?$/i.test(t)) { const u = parLatLon(t); return u && certo(u[1],u[0]); } // UTM em metros inteiros
     if (!/\d[.,°º:'"]\d|\d\s*[°ºNSLEOW]|[NS]\s*\d/i.test(t) || /[.,]\d{3}[.,]\d{3}\D/.test(t)) return null; // dois números inteiros podem ser um endereço
-    const v = /^([+-]?\d{1,3},\d{2,})\s*[,;\s]\s*([+-]?\d{1,3},\d{2,})$/.exec(t), p = v ? [grau(v[2]),grau(v[1])] : parLatLon(t);
+    const p = parLatLon(t);
     return p && certo(p[1],p[0]);
   }
 
@@ -4582,6 +4733,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     juntaMapa,
     urlLugar,
     pontoEscrito,
+    dePlus,
+    plusCurto,
     LINK_CURTO,
     lugares,
     urlRelacao,
