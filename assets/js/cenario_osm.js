@@ -1344,7 +1344,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   const E_LINK = /^\s*(https?:\/\/|www\.|maps\.|geo:)/i;
   const DE_MAPA = /google\.[a-z.]+\/maps|maps\.|goo\.gl|waze\.|openstreetmap\.|osm\.org|^geo:/i, CONVERSA = /^\[?\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4},?\s[^\]a-z]{0,8}\d{1,2}[:.h]\d{2}[^\]]{0,14}?(?:\]| -)\s/i;
   const LINKS_NESTE = "Os links do mapa neste arquivo não dizem a posição. No Google Maps, toque no lugar, copie as coordenadas e cole numa planilha, na coluna coordenadas.";
-  const eConversa = t => t.slice(0,5000).split(/[\r\n]+/).filter(l => CONVERSA.test(l.replace(/[\ufeff\u200e\u200f]/g,""))).length > 1;
+  // no iPhone a linha já começa com [data, hora], e uma basta; sem o colchete pode ser uma lista com datas
+  const eConversa = t => CONVERSA.test(/^[\s\ufeff\u200e\u200f]*(\[[^\r\n]{0,99})/.exec(t)?.[1] || "") || t.slice(0,5000).split(/[\r\n]+/).filter(l => CONVERSA.test(l.replace(/[\ufeff\u200e\u200f]/g,""))).length > 1;
   function deMensagens(t) {
     const LINK = /(?:https?:\/\/|geo:)\S+/gi, linhas = new Map(); let achou = false;
     for (const bruta of t.split(/\r\n|\n|\r/)) {
@@ -1362,6 +1363,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Devolve as abas em que achou, já com a coluna chamada "coordenadas"; a leitura segue como nas outras.
   function porConteudo(abas) {
     const eLink = v => E_LINK.test(v), le = v => eLink(v) ? pontoEscrito(v) : /\d[.,]\d{3}|\d\s*[°º]/.test(v) ? parLatLon(v) : null, achadas = []; let semLugar = false;
+    const conhecido = l => l.some(x => { const k = coluna(x); return Object.hasOwn(CSV_CAMPOS,k) || /^(url|links?|mapas?|maps?|enlace|google_maps)(_|$)/.test(k) || !OUTRO_NOME.test(k) && NOME_PONTO.some(r => r.test(k)); });
     for (const linhas of abas) for (let i=0;i<Math.min(30,linhas.length-1);i++) {
       const cab = linhas[i]; if (cab.some(le)) break; // já são os dados
       if (cab.filter(x => x.trim()).length < 2 || deDados(cab) || cab.some(x => eLink(x) || parLatLon(x))) continue;
@@ -1370,6 +1372,8 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         const v = corpo.map(l => String(l[c] ?? "").trim()).filter(Boolean), amostra = v.slice(0,200), links = amostra.filter(eLink).length >= amostra.length*.8; if (!v.length) continue;
         if (links && !v.some(le)) { semLugar ||= v.some(x => DE_MAPA.test(x)); continue; }
         if (!links && amostra.filter(le).length < amostra.length*.8) continue;
+        // "Plano; 2026; Atualizado" antes de "Nome; Capacidade; URL": o cabeçalho é a linha que tem nomes de coluna
+        if (!conhecido(cab) && corpo.slice(0,corpo.findIndex(l => le(String(l[c] ?? "").trim()))).some(l => String(l[c] ?? "").trim() && !deDados(l) && conhecido(l))) break;
         achadas.push(Object.assign([cab.map((x,k) => k === c ? "coordenadas" : temCoordenada([coluna(x)]) || colunaPar([coluna(x)]) >= 0 ? "outra_coluna_"+x : x),...linhas.slice(i+1).filter(cheia).map(l => l.map((x,k) => { if (k !== c) return x; const p = le(x.trim()); return p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; }))],{nome:linhas.nome})); achou = true; break;
       }
       if (achou) break; // senão, a linha era um título ("Plano; 2026"), e o cabeçalho vem depois
@@ -1532,12 +1536,12 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   }
   function deLinhas(cabeca, linhas, caixa) {
     let cab = cabeca.map(coluna); if (!temCoordenada(cab)) [cab,linhas] = juntaGMS(cab,linhas,caixa);
-    const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1, perto = caixa && [(caixa[0]+caixa[2])/2,(caixa[1]+caixa[3])/2];
+    const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1, perto = caixa && [(caixa[0]+caixa[2])/2,(caixa[1]+caixa[3])/2]; let curto = ""; // só reclama do link curto depois de procurar a posição em todo lugar
     if (par >= 0 && linhas.some(l => E_LINK.test(l[par]))) { // coluna "Localização" com o link do mapa
       const antes = linhas; linhas = linhas.map(l => { if (!E_LINK.test(l[par])) return l; const n = l.slice(), p = pontoEscrito(l[par].trim()); n[par] = p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; return n; });
-      if (!linhas.some(l => parLatLon(l[par],perto)) && antes.some(l => DE_MAPA.test(l[par])) && wk < 0 && !leitorXY(cab,linhas,caixa)) throw Error(LINKS_NESTE);
+      if (!linhas.some(l => parLatLon(l[par],perto)) && antes.some(l => DE_MAPA.test(l[par]))) curto = LINKS_NESTE;
     }
-    if (!caixa && par >= 0 && wk < 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par])) && !leitorXY(cab,linhas,caixa)) throw Error("Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.");
+    if (!caixa && par >= 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par]))) curto = "Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.";
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
       for (const l of linhas) {
@@ -1558,6 +1562,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     // -29,4669 vira -294669 ou -29.466.900 quando o Excel toma o ponto por separador de milhar
     if (!emGraus && !xy && la >= 0 && lo >= 0 && linhas.some(l => [l[la],l[lo]].every(v => /^-?(\d{4,}|\d{1,3}(\.\d{3}){2,})$/.test(String(v ?? "").trim())))) throw Error("As coordenadas da planilha perderam a vírgula: -29,4669 virou -294669. Formate as colunas latitude e longitude como texto, cole os valores de novo e envie outra vez.");
     if (par >= 0 && !xy && !linhas.some(l => parLatLon(l[par],perto))) { const [y] = porConteudo([[cab,...linhas]]); if (y) return deLinhas(y[0],y.slice(1),caixa); } // "Localização" é o endereço, e o link está noutra coluna
+    if (curto && !xy) throw Error(curto);
     if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par],perto))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
     const saida = []; let semCoordenada = 0;
     for (const l of linhas) {
@@ -2140,22 +2145,28 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const todasAchadas = todas.flatMap((a,k) => { const x = titulo(a) || titulo(deitada(a)) || titulo(porLink(a)); return x ? [{nome:a.nome || "Tabela "+(k+1),...x}] : []; }),
       comDados = todasAchadas.filter(a => a.linhas.length), achadas = comDados.length ? comDados : todasAchadas.slice(0,1);
     if (achadas.length) {
-      const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), vistos = new Set(); let repetidas = 0;
-      const nome = ordem.findIndex(c => c && (/^(nome|name)$/.test(c) || !OUTRO_NOME.test(c) && NOME_PONTO.some(r => r.test(c)))), [la,lo] = colunasLatLon(ordem), lugar = la >= 0 && lo >= 0 ? [la,lo] : [colunaPar(ordem)],
-        igualar = v => { const x = String(v ?? "").trim().toLowerCase(), p = [grau(x)].filter(Number.isFinite), q = p.length ? p : (E_LINK.test(x) ? pontoEscrito(String(v)) : parLatLon(x)) || []; return q.length ? q.map(n => Math.round(n*1e6)/1e6).join(" ") : x; }, // -29,17 e -29.1700 são o mesmo lugar
-        ponto = l => JSON.stringify(nome >= 0 && lugar[0] >= 0 ? [String(l[nome] ?? "").trim().toLowerCase(),...lugar.map(i => igualar(l[i]))] : ordem.map((c,i) => c ? igualar(l[i]) : ""));
+      const cab = achadas[0].cab, ordem = cab.map(coluna), igual = chave(cab), semDupla = new Set(nomes(cab)).size === nomes(cab).length, iguais = achadas.filter((a,i) => !i || semDupla && chave(a.cab) === igual), fora = achadas.filter(a => !iguais.includes(a)), DE = "aba_de_origem_x9";
       // uma aba em graus e outra em metros (UTM): cada unidade é convertida à parte. Aba sem coordenada nenhuma acompanha as outras.
-      const [xs,ys] = la >= 0 && lo >= 0 ? [[lo],[la]] : colunaWKT(ordem) >= 0 ? [[],[]] : colunasXY(ordem), grupos = new Map(),
+      const [la,lo] = colunasLatLon(ordem), [xs,ys] = la >= 0 && lo >= 0 ? [[lo],[la]] : colunaWKT(ordem) >= 0 ? [[],[]] : colunasXY(ordem), grupos = new Map(),
         unidade = l => { const tem = (f,is) => is.some(i => f(l[i])), m = v => Math.abs(metros(v)) > 1000, g = v => Math.abs(grau(v)) <= 180 && grau(v) !== 0; return tem(m,xs) && tem(m,ys) ? 1 : tem(g,xs) && tem(g,ys) ? -1 : 0; };
-      for (const a of iguais) {
-        const onde = a.cab.map(coluna), minhas = a === achadas[0] ? a.linhas : a.linhas.map(l => ordem.map(c => c ? l[onde.indexOf(c)] ?? "" : "")).filter(l => chave(l) !== igual), soma = minhas.reduce((n,l) => n+unidade(l),0), un = Math.sign(soma), linhas = grupos.get(un) || grupos.set(un,[]).get(un);
-        for (const l of minhas) if (iguais.length > 1 && vistos.has(ponto(l))) repetidas++; else linhas.push(l);
-        if (iguais.length > 1) for (const l of minhas) if (lugar[0] < 0 || lugar.every(i => String(l[i] ?? "").trim())) vistos.add(ponto(l)); // linha de total não é ponto
-      }
-      const fora = achadas.filter(a => !iguais.includes(a));
+      iguais.forEach((a,k) => {
+        const onde = a.cab.map(coluna), minhas = k ? a.linhas.map(l => ordem.map(c => c ? l[onde.indexOf(c)] ?? "" : "")).filter(l => chave(l) !== igual) : a.linhas,
+          un = Math.sign(minhas.reduce((n,l) => n+unidade(l),0)), linhas = grupos.get(un) || grupos.set(un,[]).get(un);
+        for (const l of minhas) linhas.push(iguais.length > 1 ? [...cab.map((_,i) => l[i] ?? ""),"aba "+k] : l);
+      });
       if (grupos.size > 1 && grupos.has(0)) { const sem = grupos.get(0); grupos.delete(0); const outro = grupos.values().next().value; for (const l of sem) outro.push(l); }
-      const lidos = [...grupos.values()].map(l => deLinhas(cab,l,caixa)), utm = lidos.find(x => x.utm)?.utm;
-      return {data:{...lidos[0].data,features:lidos.flatMap(x => x.data.features)},semCoordenada:lidos.reduce((n,x) => n+x.semCoordenada,0),...(utm ? {utm} : {}),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
+      const lidos = [...grupos.values()].map(l => deLinhas(iguais.length > 1 ? [...cab,DE] : cab,l,caixa)), utm = lidos.find(x => x.utm)?.utm, semCoordenada = lidos.reduce((n,x) => n+x.semCoordenada,0);
+      let features = lidos.length > 1 ? lidos.flatMap(x => x.data.features) : lidos[0].data.features, repetidas = 0;
+      if (iguais.length > 1) { // o mesmo nome no mesmo lugar (até 1 m), já convertido: não importa como cada aba escreveu a posição
+        const nome = ordem.find(c => c && (/^(nome|name)$/.test(c) || !OUTRO_NOME.test(c) && NOME_PONTO.some(r => r.test(c)))), campo = Object.hasOwn(CSV_CAMPOS,nome ?? "") ? CSV_CAMPOS[nome] : nome, vistos = new Map();
+        const deAba = features.map(f => { const k = +f.properties[DE].slice(4); delete f.properties[DE]; return [k,f]; }).sort((a,b) => a[0]-b[0]);
+        features = deAba.filter(([k,f]) => {
+          const quem = f.properties[campo], id = JSON.stringify([quem ? String(quem).toLowerCase() : f.properties,f.geometry],(_,v) => typeof v === "number" ? Math.round(v*1e5) : v);
+          if (!vistos.has(id)) vistos.set(id,k); else if (vistos.get(id) !== k) { repetidas++; return false; }
+          return true;
+        }).map(x => x[1]);
+      }
+      return {data:{...lidos[0].data,features},semCoordenada,...(utm ? {utm} : {}),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
     }
     if (recado) throw recado;
     // sem título nenhum: a mesma procura das listas de texto

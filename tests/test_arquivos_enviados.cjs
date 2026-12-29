@@ -882,6 +882,15 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
   for (const v of ["https://maps.app.goo.gl/abc", "R4HH+XV"]) A.deepEqual((await le(`Nome;WKT;Localização\nA;POINT(-51.87 -29.17);${v}\n`, "a.csv", "destinations")).data.features[0].geometry.coordinates, [-51.87, -29.17]);
   // o mesmo com as colunas E e N ao lado do link curto
   { const p = (await O.leArquivo(new File(["nome;E;N;location\nA;406910;6740665;https://maps.app.goo.gl/x\n"], "a.csv"), "destinations", {E, caixa:[-52.1,-29.6,-51.8,-29.3]})).data.features[0].geometry.coordinates; A.ok(Math.abs(p[0]+51.96) < .01 && Math.abs(p[1]+29.46) < .01, String(p)); }
+  // e com o link inteiro noutra coluna; sem outra fonte, a página explica o que falta
+  for (const v of ["https://maps.app.goo.gl/x", "R4HH+XV"]) A.deepEqual((await le(`nome;Localização;Mapa\nA;${v};https://maps.google.com/?q=-29.17,-51.87\n`, "a.csv", "destinations")).data.features[0].geometry.coordinates, [-51.87, -29.17]);
+  await A.rejects(le("nome;WKT;Localização\nA;;https://maps.app.goo.gl/x\n", "a.csv", "destinations"), /não dizem a posição/);
+  await A.rejects(le("nome;Localização\nA;R4HH+XV\nB;582CR4HH+XV\n", "a.csv", "destinations"), /são curtos/);
+  // linha de título com várias células antes do cabeçalho de verdade
+  { const L = (y) => "https://maps.google.com/?q=" + y + ",-51.87", f = (await le("Plano;2026;Atualizado\nNome;Capacidade;URL\n" + [1, 2, 3, 4].map((i) => `P${i};${i}0;${L("-29.1" + i)}`).join("\n"), "a.csv", "destinations")).data.features;
+    A.deepEqual(f.map((x) => [x.properties.nome, x.properties.capacidade]), [["P1", "10"], ["P2", "20"], ["P3", "30"], ["P4", "40"]]); }
+  // conversa do iPhone com uma mensagem só, ou com a primeira muito comprida
+  for (const antes of ["", "[12/05/24, 10:01:11] Maria: " + "texto ".repeat(2000) + "\n"]) A.deepEqual((await le(antes + "[12/05/24, 10:02:11] Maria: Localização: https://maps.google.com/?q=-29.17,-51.87", "_chat.txt", "destinations")).data.features.map((x) => x.geometry.coordinates), [[-51.87, -29.17]]);
   // HEIC com o TIFF direto, sem "Exif" antes
   { const j = arqs["IMG_1.jpg"], i = Buffer.from(j).indexOf("Exif\0\0") + 6, cab = [0, 0, 0, 24, ...Buffer.from("ftypheic"), 0, 0, 0, 0, ...Buffer.from("mif1heic"), 0, 0, 0, 0]; const h = await O.umArquivo([new File([new Uint8Array([...cab, ...j.slice(i)])], "IMG_9.heic")]);
     A.match(new TextDecoder().decode(await h.arrayBuffer()), /"IMG_9";"-29\.1701\d*";"-51\.870[23]\d*"/); }
