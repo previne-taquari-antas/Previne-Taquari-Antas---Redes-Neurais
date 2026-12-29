@@ -22,6 +22,8 @@ jobs:
     steps:
       # A regra do repositorio so aceita push de deploy key: o robo grava via SSH com ela.
       - uses: actions/checkout@v4
+        # Em 29/12/2026 o robo de Santa Tereza travou nesta etapa ate estourar o tempo do job.
+        timeout-minutes: 3
         with:
           ssh-key: ${{ secrets.ROBO_DEPLOY_KEY }}
       - uses: actions/setup-python@v5
@@ -53,11 +55,21 @@ jobs:
           done
           echo "falha ao publicar apos retries"; exit 1
 
+  # Job separado: roda mesmo se "prever" falhar, estourar o tempo ou for cancelado.
+  # Para parar o robo de proposito, desative o workflow (Disable workflow).
+  encadear:
+    name: Encadear proximo ciclo
+    needs: prever
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+    steps:
       - name: Encadear proximo ciclo
-        if: ${{ always() && !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-          STATUS: ${{ job.status }}
+          STATUS: ${{ needs.prever.result }}
         run: |
           if [ "$STATUS" = "success" ]; then espera=180; else espera=120; fi
           echo "proximo ciclo em ${espera}s"
