@@ -870,15 +870,27 @@ test("posição escrita ou link de mapa no lugar do nome; relevo em .tar.gz e .b
   for (const [b, nome, sem] of [[android, "Conversa do WhatsApp com Defesa.txt", 1], [iphone, "_chat.txt", 0], [O.fazZip([["_chat.txt", bytes(iphone)], ["1-PHOTO.jpg", new Uint8Array(9)]]), "c.zip", 0], [O.fazZip([["Conversa do WhatsApp com Defesa.txt", bytes(android)]]), "c.zip", 1], [": https://maps.google.com/?q=-29.17,-51.87\nGinásio: https://maps.google.com/?q=-29.18,-51.88", "lista.txt", 0]]) {
     const r = await le(b, nome, "destinations"); A.deepEqual(r.data.features.map((f) => [f.properties.nome || "", ...f.geometry.coordinates]), [["", -51.87, -29.17], ["Ginásio", -51.88, -29.18]], nome); A.equal(r.semCoordenada || 0, sem, nome); A.ok(!/Maria|99999|Ana/.test(JSON.stringify(r.data)), nome);
   }
+  A.deepEqual((await le("12/05/2024 10:01 - Equipe: Maria Silva: localização: https://maps.google.com/?q=-29.17,-51.87\n12/05/2024 10:02 - Equipe: Maria Silva: https://maps.google.com/?q=-29.18,-51.88\n12/05/2024 10:03 - Ana: Local: Ginásio https://maps.google.com/?q=-29.19,-51.88\n", "a.txt", "destinations")).data.features.map((f) => f.properties.nome || ""), ["", "", "Ginásio"]);
   await A.rejects(le(android.split("\n").slice(0, 2).join("\n"), "a.txt", "destinations"), /nenhuma localização enviada/);
   const arqs = amostras(), album = (...n) => O.fazZip(n.map((x) => ["fotos/" + x, arqs[x]]));
   A.deepEqual((await le(album("IMG_1.jpg", "sem.jpg"), "f.zip", "destinations")).data.features.map((f) => [f.properties.nome, ...f.geometry.coordinates.map((v) => +v.toFixed(4))]), [["IMG_1", -51.8703, -29.1701]]);
   await A.rejects(le(album("sem.jpg"), "f.zip", "destinations"), /foto não traz a localização/);
+  // coluna "Localização" com o link, com link curto, ou com o endereço e o link noutra coluna; e abas grandes
+  for (const t of ["nome;Localização\nA;https://maps.google.com/?q=-29.17,-51.87\n", "nome;Localização;Mapa\nA;Rua X, 10;https://maps.google.com/?q=-29.17,-51.87\n", "nome;Coordenadas;Obs\nA;a confirmar;-29.1700, -51.8700\n"]) A.deepEqual((await le(t, "a.csv", "destinations")).data.features.map((f) => [f.properties.nome, ...f.geometry.coordinates]), [["A", -51.87, -29.17]], t);
+  await A.rejects(le("nome;Localização\nA;https://maps.app.goo.gl/x\n", "a.csv", "destinations"), /links do mapa neste arquivo/); await A.rejects(le("nome;Localização\nA;Rua X, 10\n", "a.csv", "destinations"), /precisa ter uma coluna latitude/);
+  // HEIC com o TIFF direto, sem "Exif" antes
+  { const j = arqs["IMG_1.jpg"], i = Buffer.from(j).indexOf("Exif\0\0") + 6, cab = [0, 0, 0, 24, ...Buffer.from("ftypheic"), 0, 0, 0, 0, ...Buffer.from("mif1heic"), 0, 0, 0, 0]; const h = await O.umArquivo([new File([new Uint8Array([...cab, ...j.slice(i)])], "IMG_9.heic")]);
+    A.match(new TextDecoder().decode(await h.arrayBuffer()), /"IMG_9";"-29\.1701\d*";"-51\.870[23]\d*"/); }
+  // lugares salvos do Google: nome dentro de location; 0,0 é lugar sem posição
+  const g = await le(JSON.stringify({ type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [-51.87, -29.17] }, properties: { location: { name: "Ginásio", address: "Rua X" } } }, { type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { Comment: "No location information is available" } }] }), "Saved Places.json", "destinations");
+  A.deepEqual(g.data.features.map((f) => [f.properties.nome, ...f.geometry.coordinates]), [["Ginásio", -51.87, -29.17]]); A.equal(g.semCoordenada, 1);
+  A.equal((await le("nome;latitude;longitude\nA;-29.17;-51.87\nB;0;0\n", "a.csv", "destinations")).semCoordenada, 1);
+  await A.rejects(le(O.fazZip([["Index/Document.iwa", new Uint8Array(3)], ["preview.jpg", new Uint8Array(3)]]), "a.numbers", "destinations"), /Numbers/); await A.rejects(le('{"doc_id":"1"}', "a.gsheet", "destinations"), /atalho do Google/);
   // Plus Code e coordenada militar, conferidos com openlocationcode e mgrs
   for (const s of ["582CR4HH+XV", "582cr4hh+xv Muçum", "https://plus.codes/582CR4HH+XV"]) perto(O.pontoEscrito(s), [lo, la], 12);
   for (const s of ["22JDN1537072855", "22J DN 15370 72855", "22j dn 1537072855"]) perto(O.pontoEscrito(s), [lo, la], 2);
   for (const [s, p] of [["33XVG7459443593", [14.7, 78.0]], ["1KAA", null], ["10 RUA 1234", null], ["12 RUA 12", null], ["R4HH+XV", null], ["AAAA+XV", null]]) { const q = O.pontoEscrito(s); if (p) A.ok(q && q[1] > 72, s); else A.equal(q, null, s); }
-  perto(O.dePlus("R4HH+XV", [-51.95, -29.3]), [lo, la], 12); perto(O.dePlus("4HH+XV".padStart(7, "R"), [-51.4, -28.8]), [lo, la], 12); A.equal(O.dePlus("R4HH+XV"), null);
+  perto(O.dePlus("R4HH+XV", [-51.95, -29.3]), [lo, la], 12); for (const p of [[-51.87, -29.2], [-51.9, -31], [-59, -21], [-60.5, -36]]) perto(O.dePlus("2CR4HH+XV", p), [lo, la], 12); perto(O.dePlus("4HH+XV".padStart(7, "R"), [-51.4, -28.8]), [lo, la], 12); A.equal(O.dePlus("R4HH+XV"), null);
   A.deepEqual(O.plusCurto("R4HH+XV Muçum, RS"), { codigo: "R4HH+XV", lugar: "Muçum, RS" }); A.equal(O.plusCurto("Rua 22+10"), null);
   // coluna de link do mapa (lista salva do Google) ou de nome qualquer com a posição escrita
   const G = (y, x) => `"https://www.google.com/maps/place/X/@-29.2,-51.9,17z/data=!4m2!3d${y}!4d${x}"`;

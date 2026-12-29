@@ -439,6 +439,8 @@
 
   // ---- Leitura de arquivos de mapa: o formato é reconhecido pelo conteúdo, não pela extensão ----
   const ZIP_MAX = 128 * 1024 * 1024;
+  const ERRO_APPLE = "Arquivo do Numbers ou do Pages, da Apple: a página não lê este formato. No menu Arquivo, escolha Exportar para Excel ou Word, e envie o arquivo novo.",
+    ERRO_ATALHO = "Este arquivo é só um atalho do Google Planilhas. Abra a planilha, escolha Arquivo, Fazer download, Microsoft Excel (.xlsx), e envie o arquivo baixado.";
   const ERRO_DOCUMENTO = "A página não lê PDF nem o Word antigo (.doc). Copie a tabela para o Excel, ou salve o documento em .docx, e envie o arquivo novo.";
   const FOTO_SEM_LUGAR = "A foto não traz a localização. O WhatsApp e alguns celulares apagam esse dado: envie a foto original, tirada com a localização da câmera ligada.";
   const ERRO_FORMATO = "Não reconheci este arquivo. Envie GeoJSON, GeoPackage, Shapefile, FlatGeobuf, GeoParquet, GML, KML ou KMZ (Google Earth), GPX, DXF (CAD), geodatabase (ZIP), MapInfo (.tab ou .mif), recorte do OpenStreetMap (.osm ou .osm.pbf) ou planilha (Excel ou CSV) com latitude e longitude.";
@@ -1339,6 +1341,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // longitude primeiro) é a que põe os pontos na área marcada. Devolve cabeçalho e linhas, ou null se não for uma lista assim.
   // Lista de links do mapa em texto corrido ("Ginásio: https://...") e conversa exportada do WhatsApp com localizações.
   // Da conversa entra só o lugar e o que foi escrito ao lado do link: quem mandou fica de fora.
+  const E_LINK = /^\s*(https?:\/\/|www\.|maps\.|geo:)/i;
   const DE_MAPA = /google\.[a-z.]+\/maps|maps\.|goo\.gl|waze\.|openstreetmap\.|osm\.org|^geo:/i, CONVERSA = /^\[?\d{1,4}[\/.-]\d{1,2}[\/.-]\d{2,4},?\s[^\]a-z]{0,8}\d{1,2}[:.h]\d{2}[^\]]{0,14}?(?:\]| -)\s/i;
   const LINKS_NESTE = "Os links do mapa neste arquivo não dizem a posição. No Google Maps, toque no lugar, copie as coordenadas e cole numa planilha, na coluna coordenadas.";
   const eConversa = t => t.slice(0,5000).split(/[\r\n]+/).filter(l => CONVERSA.test(l.replace(/[\ufeff\u200e\u200f]/g,""))).length > 1;
@@ -1348,27 +1351,30 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const l = bruta.replace(/[\ufeff\u200e\u200f\u202a-\u202c]/g,"").trim(), c = CONVERSA.exec(l), corpo = c ? l.slice(c[0].length).replace(/^[^:]{1,60}:\s+/,"") : l, links = (corpo.match(LINK) || []).map(x => x.replace(/[)\]>.,;"']+$/,"")).filter(x => DE_MAPA.test(x) || pontoEscrito(x));
       if (!links.length) continue;
       const p = links.map(pontoEscrito).find(Boolean), i = corpo.search(LINK), limpa = s => s.replace(/(localiza[cç][aã]o|location|ubicaci[oó]n)\s*:?\s*$/i,"").replace(/^[\s:;,|>"(–-]+|[\s:;,|>"(–-]+$/g,"");
-      const nome = limpa(corpo.slice(0,i).split(/[\t;]/)[0]) || limpa(corpo.slice(i).replace(LINK,"").split(/[\t;]/).find(s => s.trim()) || ""), onde = p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : "";
+      // na conversa, o que vem antes do último ": " pode ser o nome de quem mandou ("Equipe: Maria: ..."): não vira nome do lugar
+      const nome = limpa((c ? corpo.slice(0,i).replace(/^.*:\s/,"") : corpo.slice(0,i)).split(/[\t;]/)[0].slice(-300)) || limpa(corpo.slice(i).replace(LINK,"").slice(0,300).split(/[\t;]/).find(s => s.trim()) || ""), onde = p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : "";
       achou ||= !!p; linhas.set(nome+"|"+(onde || links[0]),[nome,onde]);
     }
     if (linhas.size && !achou) throw Error(LINKS_NESTE);
     return achou ? {cab:["nome","coordenadas"],linhas:[...linhas.values()]} : null;
   }
   // Nenhuma coluna com nome de coordenada: procura pelo conteúdo a que traz links do mapa ou "latitude, longitude".
-  function porConteudo(abas, caixa) {
-    const eLink = v => /^(https?:\/\/|www\.|maps\.|geo:)/i.test(v), le = v => eLink(v) ? pontoEscrito(v) : /\d[.,]\d{3}|\d\s*[°º]/.test(v) ? parLatLon(v) : null; let semLugar = false;
+  // Devolve as abas em que achou, já com a coluna chamada "coordenadas"; a leitura segue como nas outras.
+  function porConteudo(abas) {
+    const eLink = v => E_LINK.test(v), le = v => eLink(v) ? pontoEscrito(v) : /\d[.,]\d{3}|\d\s*[°º]/.test(v) ? parLatLon(v) : null, achadas = []; let semLugar = false;
     for (const linhas of abas) for (let i=0;i<Math.min(30,linhas.length-1);i++) {
-      const cab = linhas[i], corpo = linhas.slice(i+1).filter(l => l.some(x => x.trim() !== "")); if (cab.filter(x => x.trim()).length < 2 || deDados(cab) || cab.some(x => eLink(x) || parLatLon(x))) continue;
+      const cab = linhas[i]; if (cab.filter(x => x.trim()).length < 2 || deDados(cab) || cab.some(x => eLink(x) || parLatLon(x))) continue;
+      const corpo = linhas.slice(i+1).filter(l => l.some(x => x.trim() !== ""));
       for (let c=0;c<Math.min(60,cab.length);c++) {
         const v = corpo.map(l => String(l[c] ?? "").trim()).filter(Boolean), amostra = v.slice(0,200), links = amostra.filter(eLink).length >= amostra.length*.8; if (!v.length) continue;
         if (links && !v.some(le)) { semLugar ||= v.some(x => DE_MAPA.test(x)); continue; }
         if (!links && amostra.filter(le).length < amostra.length*.8) continue;
-        return deLinhas(cab.map((x,k) => k === c ? "coordenadas" : /^coord/.test(coluna(x)) ? "outra_"+x : x),corpo.map(l => l.map((x,k) => { if (k !== c) return x; const p = le(x.trim()); return p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; })),caixa);
+        achadas.push(Object.assign([cab.map((x,k) => k === c ? "coordenadas" : temCoordenada([coluna(x)]) || colunaPar([coluna(x)]) >= 0 ? "outra_coluna_"+x : x),...corpo.map(l => l.map((x,k) => { if (k !== c) return x; const p = le(x.trim()); return p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; }))],{nome:linhas.nome})); break;
       }
       break;
     }
-    if (semLugar) throw Error(LINKS_NESTE);
-    return null;
+    if (!achadas.length && semLugar) throw Error(LINKS_NESTE);
+    return achadas;
   }
   function semTitulos(t, caixa) {
     const brutas = t.split(/\r\n|\n|\r/).filter(l => l.trim()); if (!brutas.length || brutas.length > 2e5) return null;
@@ -1432,7 +1438,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     const linhas = linhasCSV(t,separa(t.slice(0,t.search(/[\r\n]/) < 0 ? t.length : t.search(/[\r\n]/)))[1]), cabeca = linhas.shift() || [], ultima = linhas.at(-1);
     // cortado no meio: aspas que não fecham ou última linha sem fim e com menos colunas que todas as outras
     if (linhas.aberta || linhas.length > 1 && !/[\r\n]$/.test(t.slice(-2)) && ultima.length < cabeca.length && linhas.slice(0,-1).every(l => l.length >= cabeca.length)) throw Error(DANIFICADO);
-    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const y = porConteudo([[cabeca,...linhas]],caixa); if (y) return y; const x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
+    if (!temCoordenada(cabeca.map(coluna)) && !temGMS(cabeca)) { const [y] = porConteudo([[cabeca,...linhas]]); if (y) return deLinhas(y[0],y.slice(1),caixa); const x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     return deLinhas(cabeca,linhas,caixa);
   }
   // latitude, lat, NU_LATITUDE, "Latitude (graus)", lat_dec... O nome exato vale mais; nome parecido, só quando não deixa dúvida.
@@ -1497,7 +1503,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     for (let i=0;i<10;i+=2) { pa /= 20; po /= 20; la += PLUS.indexOf(d[i])*pa; lo += PLUS.indexOf(d[i+1])*po; }
     for (const c of fim.slice(2)) { const k = PLUS.indexOf(c); pa /= 5; po /= 4; la += Math.floor(k/4)*pa; lo += k%4*po; }
     la += pa/2; lo += po/2;
-    if (faltam) { const vao = faltam === 4 ? 1 : .05; if (perto[1]-la > vao/2 && la+vao < 90) la += vao; else if (la-perto[1] > vao/2 && la-vao > -90) la -= vao; if (perto[0]-lo > vao/2) lo += vao; else if (lo-perto[0] > vao/2) lo -= vao; }
+    if (faltam) { const vao = faltam === 4 ? 1 : 20; if (perto[1]-la > vao/2 && la+vao < 90) la += vao; else if (la-perto[1] > vao/2 && la-vao > -90) la -= vao; if (perto[0]-lo > vao/2) lo += vao; else if (lo-perto[0] > vao/2) lo -= vao; }
     return la > 90 || lo > 180 && !faltam ? null : [lo > 180 ? lo-360 : lo < -180 ? lo+360 : lo,la];
   }
   // "R4HH+XV Muçum, RS": o código curto que o Google mostra, com a cidade ao lado
@@ -1526,6 +1532,10 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   function deLinhas(cabeca, linhas, caixa) {
     let cab = cabeca.map(coluna); if (!temCoordenada(cab)) [cab,linhas] = juntaGMS(cab,linhas,caixa);
     const [la,lo] = colunasLatLon(cab), wk = colunaWKT(cab), par = la < 0 || lo < 0 ? colunaPar(cab) : -1, perto = caixa && [(caixa[0]+caixa[2])/2,(caixa[1]+caixa[3])/2];
+    if (par >= 0 && linhas.some(l => E_LINK.test(l[par]))) { // coluna "Localização" com o link do mapa
+      const antes = linhas; linhas = linhas.map(l => { if (!E_LINK.test(l[par])) return l; const n = l.slice(), p = pontoEscrito(l[par].trim()); n[par] = p ? p[1].toFixed(7)+", "+p[0].toFixed(7) : ""; return n; });
+      if (!linhas.some(l => parLatLon(l[par],perto)) && antes.some(l => DE_MAPA.test(l[par]))) throw Error(LINKS_NESTE);
+    }
     if (!caixa && par >= 0 && linhas.some(l => String(l[par] ?? "").includes("+") && !parLatLon(l[par]) && plusCurto(l[par]))) throw Error("Os códigos do Google (Plus Code) da planilha são curtos. Marque primeiro a área de interesse: com ela, a página sabe de que cidade são.");
     if (wk >= 0 && linhas.some(l => deWKT(l[wk]))) {
       const saida = []; let semCoordenada = 0;
@@ -1546,6 +1556,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       emGraus = graus > 0 && graus-zeros >= emMetros, xy = emGraus || linhas.some(l => parLatLon(l[par],perto)) ? null : leitorXY(cab,linhas,caixa);
     // -29,4669 vira -294669 ou -29.466.900 quando o Excel toma o ponto por separador de milhar
     if (!emGraus && !xy && la >= 0 && lo >= 0 && linhas.some(l => [l[la],l[lo]].every(v => /^-?(\d{4,}|\d{1,3}(\.\d{3}){2,})$/.test(String(v ?? "").trim())))) throw Error("As coordenadas da planilha perderam a vírgula: -29,4669 virou -294669. Formate as colunas latitude e longitude como texto, cole os valores de novo e envie outra vez.");
+    if (par >= 0 && !xy && !linhas.some(l => parLatLon(l[par],perto))) { const [y] = porConteudo([[cab,...linhas]]); if (y) return deLinhas(y[0],y.slice(1),caixa); } // "Localização" é o endereço, e o link está noutra coluna
     if ((la < 0 || lo < 0) && !xy && !linhas.some(l => parLatLon(l[par],perto))) throw Error("A planilha precisa ter uma coluna latitude e uma coluna longitude, com esses nomes na primeira linha.");
     const saida = []; let semCoordenada = 0;
     for (const l of linhas) {
@@ -2031,7 +2042,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
           }
           return Object.assign(Array.from(linha,x => x ?? ""),{mapa:linha.mapa});
         });
-        if (linhas.some(l => l.mapa) && !linhas.slice(0,30).some(l => temCoordenada(l.map(coluna)))) { const n = Math.max(...linhas.map(l => l.length)); for (const l of linhas) { while (l.length < n) l.push(""); l.push(l.mapa || ""); } }
+        if (linhas.some(l => l.mapa) && !linhas.slice(0,30).some(l => temCoordenada(l.map(coluna)))) { const n = linhas.reduce((n,l) => Math.max(n,l.length),0); for (const l of linhas) { while (l.length < n) l.push(""); l.push(l.mapa || ""); } }
         abas.push(Object.assign(linhas,{nome:aba.getAttribute("name"),oculta:/hidden/i.test(aba.getAttribute("state") || "")}));
       }
     } else if (arquivos.some(a => /^xl\/workbook\.bin$/i.test(a.nome))) abas.push(...abasXLSB(arquivos));
@@ -2101,7 +2112,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   function dasAbas(todas, caixa) {
     const cheia = l => l.some(x => x.trim() !== ""), nomes = l => l.map(coluna).filter(Boolean), chave = l => nomes(l).sort().join("|");
     // ficha de um abrigo por tabela, com os nomes dos campos na primeira coluna: troca linhas por colunas
-    const deitada = a => { const l = a.filter(x => x.filter(v => v.trim() !== "").length > 1), n = Math.max(0,...l.map(x => x.length)); return l.length > 200 || n > 200 ? [] : Object.assign(Array.from({length:n},(_,c) => l.map(x => x[c] ?? "")),{nome:a.nome}); };
+    const deitada = a => { const l = a.length > 1000 ? [] : a.filter(x => x.filter(v => v.trim() !== "").length > 1), n = Math.max(0,...l.map(x => x.length)); return l.length > 200 || n > 200 ? [] : Object.assign(Array.from({length:n},(_,c) => l.map(x => x[c] ?? "")),{nome:a.nome}); };
     const visiveis = todas.filter(a => !a.oculta);
     for (const abas of [visiveis,todas.filter(a => a.oculta),visiveis.map(deitada)]) for (const serve of [l => temCoordenada(l.map(coluna)),temGMS]) {
       const todasAchadas = abas.flatMap((linhas,k) => { const i = linhas.slice(0,30).findIndex((l,k) => serve(l) && !(k && deDados(l))); return i < 0 ? [] : [{nome:linhas.nome || "Tabela "+(k+1),cab:linhas[i],linhas:linhas.slice(i+1).filter(cheia)}]; }),
@@ -2118,7 +2129,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const fora = achadas.filter(a => !iguais.includes(a));
       return {...deLinhas(cab,linhas,caixa),...(iguais.length > 1 || fora.length ? {abas:{lidas:iguais.map(a => a.nome),deixadas:fora.map(a => a.nome),repetidas}} : {})};
     }
-    const abas = todas, achada = porConteudo(visiveis,caixa); if (achada) return achada;
+    const abas = todas, achadas = porConteudo(visiveis); if (achadas.length) return dasAbas(achadas,caixa);
     // sem título nenhum: a mesma procura das listas de texto
     for (const linhas of abas) { const t = linhas.map(l => l.map(v => v.replace(/[\t\r\n]+/g," ")).join("\t")).join("\n"), x = semTitulos(t,caixa) || deMensagens(t); if (x) return deLinhas(x.cab,x.linhas,caixa); }
     throw Error(SEM_COLUNAS);
@@ -3604,9 +3615,13 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
   // Fotos tiradas no local: cada uma vira um ponto, na posição que o celular gravou (Exif), com o nome do arquivo.
   const eHEIC = b => /^ftyp(hei|hev|mif1|msf1)/.test(String.fromCharCode(...b.subarray(4,12)));
   function lugarDaFoto(b) {
-    // o bloco Exif: "Exif", dois zeros e o começo de um TIFF
-    let t = -1; for (let i=b.indexOf(0x45);i >= 0 && i+14 < b.length;i=b.indexOf(0x45,i+1)) if (b[i+1] === 0x78 && b[i+2] === 0x69 && b[i+3] === 0x66 && !b[i+4] && !b[i+5] && (b[i+6] === 0x49 && b[i+7] === 0x49 || b[i+6] === 0x4d && b[i+7] === 0x4d)) { t = i+6; break; }
-    if (t < 0) return null;
+    // o bloco Exif: "Exif", dois zeros e o começo de um TIFF. No HEIC, alguns celulares gravam o TIFF direto, sem o "Exif" antes.
+    const heic = eHEIC(b), tiff = i => b[i] === 0x49 && b[i+1] === 0x49 && b[i+2] === 0x2a && !b[i+3] || b[i] === 0x4d && b[i+1] === 0x4d && !b[i+2] && b[i+3] === 0x2a;
+    for (let i=b.indexOf(0x45);i >= 0 && i+14 < b.length;i=b.indexOf(0x45,i+1)) if (b[i+1] === 0x78 && b[i+2] === 0x69 && b[i+3] === 0x66 && !b[i+4] && !b[i+5] && tiff(i+6)) return lugarDoTIFF(b,i+6);
+    if (heic) for (const letra of [0x49,0x4d]) for (let i=b.indexOf(letra);i >= 0 && i+14 < b.length;i=b.indexOf(letra,i+1)) if (tiff(i)) { const p = lugarDoTIFF(b,i); if (p) return p; }
+    return null;
+  }
+  function lugarDoTIFF(b, t) {
     const v = new DataView(b.buffer,b.byteOffset+t,b.length-t), le = b[t] === 0x49;
     const pasta = o => { const m = new Map(), n = v.getUint16(o,le); for (let i=0;i<n;i++) m.set(v.getUint16(o+2+12*i,le),o+10+12*i); return m; };
     try {
@@ -3855,7 +3870,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         for (const a of zip.arquivos) if (/\.mif$/i.test(a.nome)) a.mid = dupla.get(tronco(a));
         const mapas = zip.arquivos.filter(a => !tabelas.test(a.nome));
         if (!zip.arquivos.length && !lidos.length) throw Error(longe ? "Nenhum item do arquivo fica na área marcada. Confira se o arquivo é deste município."
-          : zip.nomes.some(n => PROJETO.test(n)) ? ERRO_PROJETO : zip.nomes.some(n => OUTRO_SIG.test(n)) ? ERRO_OUTRO_SIG
+          : zip.nomes.some(n => /\.iwa$/i.test(n)) ? ERRO_APPLE : zip.nomes.some(n => PROJETO.test(n)) ? ERRO_PROJETO : zip.nomes.some(n => OUTRO_SIG.test(n)) ? ERRO_OUTRO_SIG
           : "O arquivo compactado não tem um mapa que a página leia (Shapefile com .shp, .dbf e .prj, GeoPackage, GML, KML ou GeoJSON).");
         for (const a of mapas.length ? mapas : zip.arquivos) await guarda(a);
         const partes = (lidos.length > 1 ? porNome(lidos) : lidos).map(x => x.d);
@@ -3880,6 +3895,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     else if (/\.poly$/.test(nome)) data = dePOLY(textoDe(bytes));
     else if (OUTRO_SIG.test(nome)) throw Error(ERRO_OUTRO_SIG);
     else if (/^(Rar!|7z\xbc)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error("A página abre ZIP, mas não RAR nem 7z. Descompacte no computador e envie o mapa, ou compacte de novo em ZIP.");
+    else if (/\.(gsheet|gdoc)$/.test(nome)) throw Error(ERRO_ATALHO);
     else if (/^%PDF/.test(String.fromCharCode(...bytes.subarray(0,4))) || /\.(doc|rtf)$/.test(nome)) throw Error(ERRO_DOCUMENTO);
     else if (/^\xff\xd8/.test(String.fromCharCode(...bytes.subarray(0,2))) || eHEIC(bytes)) throw Error(FOTO_SEM_LUGAR);
     else if (/^(\x89PNG|\xff\xd8|%PDF|\xd0\xcf)/.test(String.fromCharCode(...bytes.subarray(0,4)))) throw Error(ERRO_FORMATO);
@@ -3892,6 +3908,11 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     delete data.desenhos;
     const censo = kind === "buildings" && data.type === "FeatureCollection" ? doCenso(data) : null;
+    if (kind === "destinations" && data.type === "FeatureCollection" && Array.isArray(data.features)) {
+      // latitude 0 e longitude 0 é "sem localização" (lugares salvos do Google, planilha preenchida com zeros); no Google, o nome vem dentro de location
+      const fs = data.features.filter(f => !(f?.geometry?.type === "Point" && f.geometry.coordinates?.[0] === 0 && f.geometry.coordinates[1] === 0)); semCoordenada += data.features.length-fs.length;
+      data = {...data,features:fs.map(f => { const o = f?.properties, nome = !o?.nome && !o?.name && (o?.location?.name || o?.Location?.["Business Name"]); return typeof nome === "string" && nome ? {...f,properties:{...o,nome}} : f; })};
+    }
     const n = normaliza(data,kind), escolhida = kind === "aoi" ? areaDoMapa(n.data,centro,lugar,E) : null, corte = caixa && n.data.features.length ? soDaArea(n.data,kind,caixa,file.size > SEM_RECORTE) : {data:n.data,longe:0};
     if (corte.longe && !corte.data.features.length) {
       confere({...n.data,features:n.data.features.slice(0,1)},kind,E); // coordenadas trocadas ou em metros têm explicação própria
