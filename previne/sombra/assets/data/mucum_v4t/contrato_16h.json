@@ -1,0 +1,2249 @@
+{
+ "versao": "mucum_sombra_16h_20261227",
+ "alvo": "86510000",
+ "descricao": "Contrato EXTRA de +16 h, só para acompanhar o erro ao vivo. Roda com --acompanhar, depois das saídas normais e com os mesmos dados baixados. Não vai à página.",
+ "saida_json": "sombra16h_mucum.json",
+ "historico_jsonl": "sombra16h_mucum_historico.jsonl",
+ "horizontes": {
+  "16h": {
+   "horizonte_h": 16,
+   "modelos": [
+    {
+     "modelo_id": "MISTURA__MUCUM__16h__ALT__V4T_XQ50NOW_GRU_RIDGE__20261227",
+     "id_rodada": "V4T_16H",
+     "tipo_modelo": "mistura",
+     "nivel_hierarquia": 1,
+     "papel": "principal",
+     "nome_exibicao": "xgboost + GRU + ridge · +16 h (só acompanhamento)",
+     "descricao": "+16 h em sombra, sem chuva prevista: 0.21 x xgboost de mediana com nowcast + 0.49 x GRU 36 h + 0.30 x 1º ridge completo [HID -> CHEG -> CTRL5 -> CTRL -> ROB -> MU9]",
+     "peso_ml": 0.7,
+     "pesos_componentes": {
+      "XQ50_NOW": 0.21,
+      "GRU3_L1": 0.49,
+      "RIDGE": 0.3
+     },
+     "ml": [
+      {
+       "tipo": "arvores_npz",
+       "nome": "XQ50_NOW",
+       "arquivo": "assets/data/mucum_v4t/xq50_16h.npz",
+       "sha256": "FF2B2636FECA29DD1587FFB187D3F9264BCC411F9CE55CE79C48F957D82CEDC2",
+       "iteracoes": [
+        1602,
+        3402
+       ],
+       "inputs": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        },
+        {
+         "nome": "Nivel_86472000",
+         "tipo": "nivel",
+         "estacao": "86472000",
+         "defasagem_h": 0,
+         "ordem": 10
+        },
+        {
+         "nome": "DifN-1h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 1,
+         "ordem": 11
+        },
+        {
+         "nome": "DifN-2h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 2,
+         "ordem": 12
+        },
+        {
+         "nome": "DifN-4h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 4,
+         "ordem": 13
+        },
+        {
+         "nome": "Acel-12h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 12,
+         "ordem": 14
+        },
+        {
+         "nome": "Acel-20h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 20,
+         "ordem": 15
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_6h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 6,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 16
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_18h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 18,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 17
+        },
+        {
+         "nome": "chuvaG_ALTA_acum_24h",
+         "tipo": "chuva_acum",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 18
+        },
+        {
+         "nome": "chuvaG_ALTA_dif24",
+         "tipo": "chuva_diferenca",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "janela_anterior_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 19
+        },
+        {
+         "nome": "chuvaG_RG09_exp12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG09",
+         "op": "exp",
+         "tau_h": 12,
+         "aquecimento_h": 48,
+         "ordem": 20
+        },
+        {
+         "nome": "chuvaG_RG03_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG03",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 21
+        },
+        {
+         "nome": "chuvaG_RG10_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG10",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 22
+        },
+        {
+         "nome": "DifN-5h_86497400",
+         "tipo": "vel_nivel",
+         "estacao": "86497400",
+         "defasagem_h": 5,
+         "ordem": 23
+        },
+        {
+         "nome": "DifN-6h_86497400",
+         "tipo": "vel_nivel",
+         "estacao": "86497400",
+         "defasagem_h": 6,
+         "ordem": 24
+        },
+        {
+         "nome": "chuvaG_RG03_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG03",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 25
+        },
+        {
+         "nome": "DifN-24h_86100600",
+         "tipo": "vel_nivel",
+         "estacao": "86100600",
+         "defasagem_h": 24,
+         "ordem": 26
+        },
+        {
+         "nome": "chuvaG_RG09_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG09",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 27
+        },
+        {
+         "nome": "chuvaG_T16_24_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 28
+        },
+        {
+         "nome": "chuvaG_T16_24_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 29
+        },
+        {
+         "nome": "DifN-8h_86305000",
+         "tipo": "vel_nivel",
+         "estacao": "86305000",
+         "defasagem_h": 8,
+         "ordem": 30
+        },
+        {
+         "nome": "chuvaG_T24_36_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T24_36",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 31
+        },
+        {
+         "nome": "chuvaG_BACIA_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "BACIA",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 32
+        },
+        {
+         "nome": "DifN-20h_86100600",
+         "tipo": "vel_nivel",
+         "estacao": "86100600",
+         "defasagem_h": 20,
+         "ordem": 33
+        },
+        {
+         "nome": "chuvaG_RG04_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG04",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 34
+        },
+        {
+         "nome": "DifN-8h_86497400",
+         "tipo": "vel_nivel",
+         "estacao": "86497400",
+         "defasagem_h": 8,
+         "ordem": 35
+        },
+        {
+         "nome": "DifN-16h_86162000",
+         "tipo": "vel_nivel",
+         "estacao": "86162000",
+         "defasagem_h": 16,
+         "ordem": 36
+        },
+        {
+         "nome": "chuvaG_T16_24_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 37
+        },
+        {
+         "nome": "chuvaG_BACIA_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "BACIA",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 38
+        },
+        {
+         "nome": "chuvaG_CTRL_MUCUM_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "CTRL_MUCUM",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 39
+        },
+        {
+         "nome": "DifN-14h_86162000",
+         "tipo": "vel_nivel",
+         "estacao": "86162000",
+         "defasagem_h": 14,
+         "ordem": 40
+        },
+        {
+         "nome": "chuvaG_BACIA_acum_72h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "BACIA",
+         "op": "acum",
+         "janela_h": 72,
+         "ordem": 41
+        },
+        {
+         "nome": "chuvaG_CTRL_TAINHAS_exp12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "CTRL_TAINHAS",
+         "op": "exp",
+         "tau_h": 12,
+         "aquecimento_h": 48,
+         "ordem": 42
+        },
+        {
+         "nome": "chuvaG_RG04_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG04",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 43
+        },
+        {
+         "nome": "DifN-2h_86305000",
+         "tipo": "vel_nivel",
+         "estacao": "86305000",
+         "defasagem_h": 2,
+         "ordem": 44
+        },
+        {
+         "nome": "DifN-12h_86118000",
+         "tipo": "vel_nivel",
+         "estacao": "86118000",
+         "defasagem_h": 12,
+         "ordem": 45
+        },
+        {
+         "nome": "DifN-18h_86100600",
+         "tipo": "vel_nivel",
+         "estacao": "86100600",
+         "defasagem_h": 18,
+         "ordem": 46
+        },
+        {
+         "nome": "chuvaG_RG07_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG07",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 47
+        },
+        {
+         "nome": "DifN-6h_86109000",
+         "tipo": "vel_nivel",
+         "estacao": "86109000",
+         "defasagem_h": 6,
+         "ordem": 48
+        },
+        {
+         "nome": "chuvaG_CTRL_MUCUM_dif24",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "CTRL_MUCUM",
+         "op": "dif",
+         "janela_h": 24,
+         "ordem": 49
+        },
+        {
+         "nome": "DifN-10h_86125500",
+         "tipo": "vel_nivel",
+         "estacao": "86125500",
+         "defasagem_h": 10,
+         "ordem": 50
+        },
+        {
+         "nome": "chuvaG_T8_16_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T8_16",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 51
+        },
+        {
+         "nome": "chuvaG_T16_24_acum_72h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "acum",
+         "janela_h": 72,
+         "ordem": 52
+        },
+        {
+         "nome": "DifN-12h_86125500",
+         "tipo": "vel_nivel",
+         "estacao": "86125500",
+         "defasagem_h": 12,
+         "ordem": 53
+        },
+        {
+         "nome": "chuvaG_RG04_exp12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG04",
+         "op": "exp",
+         "tau_h": 12,
+         "aquecimento_h": 48,
+         "ordem": 54
+        },
+        {
+         "nome": "chuvaG_T24_36_acum_72h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T24_36",
+         "op": "acum",
+         "janela_h": 72,
+         "ordem": 55
+        },
+        {
+         "nome": "DifN-18h_86118000",
+         "tipo": "vel_nivel",
+         "estacao": "86118000",
+         "defasagem_h": 18,
+         "ordem": 56
+        },
+        {
+         "nome": "chuvaG_T16_24_dif24",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "dif",
+         "janela_h": 24,
+         "ordem": 57
+        },
+        {
+         "nome": "chuvaG_RG03_acum_6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG03",
+         "op": "acum",
+         "janela_h": 6,
+         "ordem": 58
+        },
+        {
+         "nome": "chuvaG_RG07_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG07",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 59
+        },
+        {
+         "nome": "chuvaG_RG10_acum_48h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG10",
+         "op": "acum",
+         "janela_h": 48,
+         "ordem": 60
+        },
+        {
+         "ordem": 61,
+         "nome": "NOW_BACIA_2h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 62,
+         "nome": "NOW_BACIA_4h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 63,
+         "nome": "NOW_BACIA_8h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 64,
+         "nome": "NOW_BACIA_16h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 65,
+         "nome": "NOW_T0_8_2h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 66,
+         "nome": "NOW_T0_8_4h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 67,
+         "nome": "NOW_T0_8_8h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 68,
+         "nome": "NOW_T0_8_16h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 69,
+         "nome": "NOW_T8_16_2h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 70,
+         "nome": "NOW_T8_16_4h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 71,
+         "nome": "NOW_T8_16_8h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 72,
+         "nome": "NOW_T8_16_16h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 73,
+         "nome": "NOW_T16_24_2h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 74,
+         "nome": "NOW_T16_24_4h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 75,
+         "nome": "NOW_T16_24_8h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 76,
+         "nome": "NOW_T16_24_16h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 77,
+         "nome": "NC_cen_lat",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 78,
+         "nome": "NC_cen_lon",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 79,
+         "nome": "NC_cen_tt",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 80,
+         "nome": "NC_dlat",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 81,
+         "nome": "NC_dlon",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 82,
+         "nome": "NC_dtt",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 83,
+         "nome": "NC_frac_area_1mm3h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 84,
+         "nome": "NC_max_sub3h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 85,
+         "nome": "NC_max_sub1h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 86,
+         "nome": "NC_hora_sin",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 87,
+         "nome": "NC_hora_cos",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 88,
+         "nome": "NC_mes_sin",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 89,
+         "nome": "NC_mes_cos",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 90,
+         "nome": "NC_BACIA_tend3",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 91,
+         "nome": "NC_T0_8_tend3",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 92,
+         "nome": "NC_T8_16_tend3",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 93,
+         "nome": "NC_QW_p3h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 94,
+         "nome": "NC_QE_p3h",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 95,
+         "nome": "NC_QW_tend3",
+         "tipo": "pista"
+        }
+       ]
+      },
+      {
+       "tipo": "gru",
+       "nome": "GRU3_L1",
+       "arquivo": "assets/data/mucum_v4t/gru_16h.json",
+       "sha256": "4D867F0280AB90E841CA0326774E81EA34BCB2976D33DE44EE0711AC8EAAC360",
+       "L": 36,
+       "n_niveis": 6,
+       "sinais": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "Nivel_86472000",
+         "tipo": "nivel",
+         "estacao": "86472000",
+         "defasagem_h": 0,
+         "ordem": 2
+        },
+        {
+         "nome": "Nivel_86497400",
+         "tipo": "nivel",
+         "estacao": "86497400",
+         "defasagem_h": 0,
+         "ordem": 3
+        },
+        {
+         "nome": "Nivel_86305000",
+         "tipo": "nivel",
+         "estacao": "86305000",
+         "defasagem_h": 0,
+         "ordem": 4
+        },
+        {
+         "nome": "Nivel_86162000",
+         "tipo": "nivel",
+         "estacao": "86162000",
+         "defasagem_h": 0,
+         "ordem": 5
+        },
+        {
+         "nome": "Nivel_86109000",
+         "tipo": "nivel",
+         "estacao": "86109000",
+         "defasagem_h": 0,
+         "ordem": 6
+        },
+        {
+         "nome": "chuvaG_T0_8_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T0_8",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 7
+        },
+        {
+         "nome": "chuvaG_T8_16_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T8_16",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 8
+        },
+        {
+         "nome": "chuvaG_T16_24_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 9
+        },
+        {
+         "nome": "chuvaG_T24_36_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T24_36",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 10
+        },
+        {
+         "nome": "chuvaG_T36_P_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T36_P",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 11
+        },
+        {
+         "nome": "chuvaG_BACIA_exp3h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "BACIA",
+         "op": "exp",
+         "tau_h": 3,
+         "aquecimento_h": 48,
+         "ordem": 12
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_3h",
+         "tipo": "chuva_acum",
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "janela_h": 3,
+         "ordem": 13
+        }
+       ],
+       "estaticas": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        },
+        {
+         "nome": "Nivel_86472000",
+         "tipo": "nivel",
+         "estacao": "86472000",
+         "defasagem_h": 0,
+         "ordem": 10
+        },
+        {
+         "nome": "DifN-1h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 1,
+         "ordem": 11
+        },
+        {
+         "nome": "DifN-2h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 2,
+         "ordem": 12
+        },
+        {
+         "nome": "DifN-4h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 4,
+         "ordem": 13
+        },
+        {
+         "nome": "Acel-12h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 12,
+         "ordem": 14
+        },
+        {
+         "nome": "Acel-20h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 20,
+         "ordem": 15
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_6h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 6,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 16
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_18h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 18,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 17
+        },
+        {
+         "nome": "chuvaG_ALTA_acum_24h",
+         "tipo": "chuva_acum",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 18
+        },
+        {
+         "nome": "chuvaG_ALTA_dif24",
+         "tipo": "chuva_diferenca",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "janela_anterior_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 19
+        },
+        {
+         "nome": "chuvaG_RG09_exp12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG09",
+         "op": "exp",
+         "tau_h": 12,
+         "aquecimento_h": 48,
+         "ordem": 20
+        }
+       ]
+      }
+     ],
+     "lineares": [
+      {
+       "nome": "HID",
+       "intercepto": 129.13219028419752,
+       "coeficientes": [
+        -0.308033850162791,
+        -0.7124912625443364,
+        -0.38013515155383226,
+        -0.0801260911423718,
+        0.33368220032096346,
+        0.375224928905902,
+        0.4708878015179293,
+        0.22286240927309064,
+        0.5438975650546195,
+        -0.0379098848827853,
+        -0.1640312333977146,
+        -0.0814457695577416,
+        -0.03815087480102812,
+        0.02652840792473653,
+        0.34661478044628224,
+        3.478273649884842,
+        -1.0354765982403962,
+        1.344044982327678,
+        -0.7212671221382689,
+        -12.178602689232285,
+        2.585236777089832,
+        18.760733726741325,
+        1.8619780049753363,
+        4.270061944684115,
+        458.3416474806503,
+        -432.00560252915653,
+        -154.9149581071929,
+        -100.21569910670046,
+        313.2697949508014,
+        133.35030653270542,
+        -576.4216388102251,
+        125.83704774814467,
+        361.5351219960333,
+        -3.1743477841209646,
+        5.704327180018803,
+        94.40800422239515,
+        -41.89117251822836,
+        109.61073019195526,
+        -69.01638876389492,
+        56.48723232770502,
+        9.924588857116277
+       ],
+       "n_treino": 3903,
+       "inputs": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        },
+        {
+         "nome": "Nivel_86472000",
+         "tipo": "nivel",
+         "estacao": "86472000",
+         "defasagem_h": 0,
+         "ordem": 10
+        },
+        {
+         "nome": "DifN-1h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 1,
+         "ordem": 11
+        },
+        {
+         "nome": "DifN-2h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 2,
+         "ordem": 12
+        },
+        {
+         "nome": "DifN-4h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 4,
+         "ordem": 13
+        },
+        {
+         "nome": "Acel-12h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 12,
+         "ordem": 14
+        },
+        {
+         "nome": "Acel-20h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 20,
+         "ordem": 15
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_6h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 6,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 16
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_18h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 18,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 17
+        },
+        {
+         "nome": "chuvaG_ALTA_acum_24h",
+         "tipo": "chuva_acum",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 18
+        },
+        {
+         "nome": "chuvaG_ALTA_dif24",
+         "tipo": "chuva_diferenca",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "janela_anterior_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 19
+        },
+        {
+         "nome": "chuvaG_T16_24_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 20
+        },
+        {
+         "nome": "chuvaG_RG09_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG09",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 21
+        },
+        {
+         "nome": "chuvaG_T16_24_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 22
+        },
+        {
+         "nome": "chuvaG_RG10_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG10",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 23
+        },
+        {
+         "nome": "chuvaG_T24_36_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T24_36",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 24
+        },
+        {
+         "ordem": 25,
+         "nome": "CHEG_H16_cru",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 26,
+         "nome": "CHEG_M16_cru",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 27,
+         "nome": "CHEG_D16_cru",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 28,
+         "nome": "CHEG_H16_api",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 29,
+         "nome": "CHEG_M16_api",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 30,
+         "nome": "CHEG_D16_api",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 31,
+         "nome": "PDM50_H16",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 32,
+         "nome": "PDM50_D16",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 33,
+         "nome": "PDM50_M16",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 34,
+         "nome": "PDM50_AM16",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 35,
+         "nome": "UP_NIV16_ANTAS",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 36,
+         "nome": "UP_NIV16_CARREIRO",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 37,
+         "nome": "UP_NIV16_PRATA",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 38,
+         "nome": "UPS16_ANTAS",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 39,
+         "nome": "UPS16_TODOS",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 40,
+         "nome": "UPS16_PRATA",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 41,
+         "nome": "UPS16_CARREIRO",
+         "tipo": "pista"
+        }
+       ]
+      },
+      {
+       "nome": "CHEG",
+       "intercepto": 202.14472256535063,
+       "coeficientes": [
+        -0.21897196834077448,
+        -0.46057906533987125,
+        -0.25969482508707337,
+        0.13643238304186756,
+        0.6588184942328714,
+        0.3872973968046216,
+        0.2996241686428566,
+        -0.12156047593606423,
+        0.5654692542842095,
+        -0.22276774707347358,
+        0.15677252551236312,
+        0.18381981604886577,
+        0.2758409488262943,
+        0.27491227343357155,
+        0.36048179265303737,
+        3.18302069878684,
+        -1.5005129061447509,
+        0.5510015151889464,
+        -0.21216169109071215,
+        -13.885783677203275,
+        1.5079808716919785,
+        17.062127783428398,
+        -0.18172852209956203,
+        10.975892644140423,
+        486.5502555331151,
+        -446.9066808600692,
+        -135.88375057650185,
+        -439.58143992828315,
+        540.970643286096,
+        271.84971189970605
+       ],
+       "n_treino": 4645,
+       "inputs": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        },
+        {
+         "nome": "Nivel_86472000",
+         "tipo": "nivel",
+         "estacao": "86472000",
+         "defasagem_h": 0,
+         "ordem": 10
+        },
+        {
+         "nome": "DifN-1h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 1,
+         "ordem": 11
+        },
+        {
+         "nome": "DifN-2h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 2,
+         "ordem": 12
+        },
+        {
+         "nome": "DifN-4h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 4,
+         "ordem": 13
+        },
+        {
+         "nome": "Acel-12h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 12,
+         "ordem": 14
+        },
+        {
+         "nome": "Acel-20h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 20,
+         "ordem": 15
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_6h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 6,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 16
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_18h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 18,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 17
+        },
+        {
+         "nome": "chuvaG_ALTA_acum_24h",
+         "tipo": "chuva_acum",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 18
+        },
+        {
+         "nome": "chuvaG_ALTA_dif24",
+         "tipo": "chuva_diferenca",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "janela_anterior_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 19
+        },
+        {
+         "nome": "chuvaG_T16_24_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 20
+        },
+        {
+         "nome": "chuvaG_RG09_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG09",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 21
+        },
+        {
+         "nome": "chuvaG_T16_24_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 22
+        },
+        {
+         "nome": "chuvaG_RG10_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG10",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 23
+        },
+        {
+         "nome": "chuvaG_T24_36_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T24_36",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 24
+        },
+        {
+         "ordem": 25,
+         "nome": "CHEG_H16_cru",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 26,
+         "nome": "CHEG_M16_cru",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 27,
+         "nome": "CHEG_D16_cru",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 28,
+         "nome": "CHEG_H16_api",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 29,
+         "nome": "CHEG_M16_api",
+         "tipo": "pista"
+        },
+        {
+         "ordem": 30,
+         "nome": "CHEG_D16_api",
+         "tipo": "pista"
+        }
+       ]
+      },
+      {
+       "nome": "CTRL5",
+       "intercepto": 166.17125038279815,
+       "coeficientes": [
+        -0.16617716234543425,
+        -0.20339104302125946,
+        -0.13564449487437993,
+        0.29803223556969466,
+        0.9548362782860245,
+        0.49977432848418774,
+        0.12319167645984008,
+        -0.2832649433553028,
+        0.40518297379748697,
+        -0.20130179633722117,
+        0.5398328623812817,
+        0.2558477055835347,
+        0.293639342528245,
+        0.15111513956373265,
+        0.307279549539359,
+        2.6345883990419754,
+        -0.37268674203462737,
+        1.7349381339116616,
+        -0.23309250953774316,
+        -17.399594563817836,
+        2.2444431868932866,
+        17.74058160806452,
+        3.934477150811335,
+        9.605768330698895
+       ],
+       "n_treino": 4645,
+       "inputs": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        },
+        {
+         "nome": "Nivel_86472000",
+         "tipo": "nivel",
+         "estacao": "86472000",
+         "defasagem_h": 0,
+         "ordem": 10
+        },
+        {
+         "nome": "DifN-1h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 1,
+         "ordem": 11
+        },
+        {
+         "nome": "DifN-2h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 2,
+         "ordem": 12
+        },
+        {
+         "nome": "DifN-4h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 4,
+         "ordem": 13
+        },
+        {
+         "nome": "Acel-12h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 12,
+         "ordem": 14
+        },
+        {
+         "nome": "Acel-20h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 20,
+         "ordem": 15
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_6h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 6,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 16
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_18h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 18,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 17
+        },
+        {
+         "nome": "chuvaG_ALTA_acum_24h",
+         "tipo": "chuva_acum",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 18
+        },
+        {
+         "nome": "chuvaG_ALTA_dif24",
+         "tipo": "chuva_diferenca",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "janela_anterior_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 19
+        },
+        {
+         "nome": "chuvaG_T16_24_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 20
+        },
+        {
+         "nome": "chuvaG_RG09_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG09",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 21
+        },
+        {
+         "nome": "chuvaG_T16_24_exp6h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T16_24",
+         "op": "exp",
+         "tau_h": 6,
+         "aquecimento_h": 48,
+         "ordem": 22
+        },
+        {
+         "nome": "chuvaG_RG10_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG10",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 23
+        },
+        {
+         "nome": "chuvaG_T24_36_acum_12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "T24_36",
+         "op": "acum",
+         "janela_h": 12,
+         "ordem": 24
+        }
+       ]
+      },
+      {
+       "nome": "CTRL",
+       "intercepto": 184.19421957118288,
+       "coeficientes": [
+        -0.21026464146784193,
+        -0.7160586176399887,
+        -0.3959576887822303,
+        0.30028951703849494,
+        0.7776261661354542,
+        0.7847015578743641,
+        0.3725111173129847,
+        0.013615316744893744,
+        0.61295995423803,
+        -0.19413957430044246,
+        0.8457894634182852,
+        0.24589916438701842,
+        0.2547729103401706,
+        0.15716368540968909,
+        0.24055971524665296,
+        7.45605970241163,
+        0.2510619132417072,
+        4.630439712873622,
+        -0.3221088063206055
+       ],
+       "n_treino": 4645,
+       "inputs": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        },
+        {
+         "nome": "Nivel_86472000",
+         "tipo": "nivel",
+         "estacao": "86472000",
+         "defasagem_h": 0,
+         "ordem": 10
+        },
+        {
+         "nome": "DifN-1h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 1,
+         "ordem": 11
+        },
+        {
+         "nome": "DifN-2h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 2,
+         "ordem": 12
+        },
+        {
+         "nome": "DifN-4h_86472000",
+         "tipo": "vel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 4,
+         "ordem": 13
+        },
+        {
+         "nome": "Acel-12h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 12,
+         "ordem": 14
+        },
+        {
+         "nome": "Acel-20h_86472000",
+         "tipo": "acel_nivel",
+         "estacao": "86472000",
+         "defasagem_h": 20,
+         "ordem": 15
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_6h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 6,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 16
+        },
+        {
+         "nome": "chuvaG_LOCAL_acum_18h",
+         "tipo": "chuva_acum",
+         "grupo": "LOCAL",
+         "janela_h": 18,
+         "estacoes": [
+          "86510000",
+          "86472000"
+         ],
+         "ordem": 17
+        },
+        {
+         "nome": "chuvaG_ALTA_acum_24h",
+         "tipo": "chuva_acum",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 18
+        },
+        {
+         "nome": "chuvaG_ALTA_dif24",
+         "tipo": "chuva_diferenca",
+         "grupo": "ALTA",
+         "janela_h": 24,
+         "janela_anterior_h": 24,
+         "estacoes": [
+          "86100600",
+          "86117000",
+          "86099000"
+         ],
+         "ordem": 19
+        }
+       ]
+      },
+      {
+       "nome": "ROB",
+       "intercepto": 172.97802687480186,
+       "coeficientes": [
+        -0.44090640799298364,
+        0.24533817879479594,
+        0.06634639123631564,
+        0.20150987833028858,
+        1.9480725784190946,
+        0.47826994698807307,
+        0.30526449748122003,
+        0.021150450708774818,
+        0.44439149187230875,
+        14.787440951047223
+       ],
+       "n_treino": 7066,
+       "inputs": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        },
+        {
+         "nome": "chuvaG_RG09_exp12h",
+         "tipo": "chuva_area",
+         "fonte_chuva": "v4t",
+         "regiao": "RG09",
+         "op": "exp",
+         "tau_h": 12,
+         "aquecimento_h": 48,
+         "ordem": 10
+        }
+       ]
+      },
+      {
+       "nome": "MU9",
+       "intercepto": 192.41185441477342,
+       "coeficientes": [
+        -0.2816378913704011,
+        1.780987448205763,
+        0.7654470078290803,
+        0.9265334170974059,
+        5.002368309503961,
+        0.9310162823679232,
+        -0.15602801481334888,
+        -0.05065897764340657,
+        0.01073693832923558
+       ],
+       "n_treino": 7066,
+       "inputs": [
+        {
+         "nome": "Nivel_86510000",
+         "tipo": "nivel",
+         "estacao": "86510000",
+         "defasagem_h": 0,
+         "ordem": 1
+        },
+        {
+         "nome": "DifN-1h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 2
+        },
+        {
+         "nome": "DifN-2h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 3
+        },
+        {
+         "nome": "DifN-4h_86510000",
+         "tipo": "vel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 4
+        },
+        {
+         "nome": "Acel-1h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 1,
+         "ordem": 5
+        },
+        {
+         "nome": "Acel-2h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 2,
+         "ordem": 6
+        },
+        {
+         "nome": "Acel-4h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 4,
+         "ordem": 7
+        },
+        {
+         "nome": "Acel-8h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 8,
+         "ordem": 8
+        },
+        {
+         "nome": "Acel-12h_86510000",
+         "tipo": "acel_nivel",
+         "estacao": "86510000",
+         "defasagem_h": 12,
+         "ordem": 9
+        }
+       ]
+      }
+     ],
+     "pistas": "assets/data/mucum_v4t/pistas_v4t.json",
+     "estacoes_nivel": [
+      "86099000",
+      "86100600",
+      "86100800",
+      "86102000",
+      "86109000",
+      "86110000",
+      "86118000",
+      "86125050",
+      "86125100",
+      "86125130",
+      "86125200",
+      "86125500",
+      "86160000",
+      "86162000",
+      "86195100",
+      "86298000",
+      "86305000",
+      "86390900",
+      "86410050",
+      "86430500",
+      "86430900",
+      "86447000",
+      "86448000",
+      "86450000",
+      "86451000",
+      "86470800",
+      "86470900",
+      "86472000",
+      "86488000",
+      "86489000",
+      "86497400",
+      "86505400",
+      "86506000",
+      "86507000",
+      "86510000"
+     ],
+     "faixa_e95_cm": {
+      "geral": 204.3170566459838,
+      "subida": 289.5687427344235,
+      "acima_1500": 451.84466144013805,
+      "n": {
+       "geral": 14132,
+       "subida": 5474,
+       "acima_1500": 474
+      }
+     },
+     "faixa_e95_origem": "resíduos fora da amostra da CV de 78 cheias (2 repetições), +16 h",
+     "maximo_treino_nivel_cm": 2553.0,
+     "cv78": {
+      "PERS": 0.825,
+      "MAE_cm": 55.1,
+      "erro_pico_cm": 83.4,
+      "obs": "CV de 78 cheias, média de 2 repetições"
+     },
+     "linhas_treino": 7262
+    }
+   ]
+  }
+ },
+ "pistas_extra": "assets/data/mucum_v4t/pistas_16h.json"
+}
