@@ -2099,10 +2099,18 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     }
     if (!/<table[\s>]/i.test(t) || !/^\uFEFF?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<(!doctype\s+html|html|head|meta|style|body|div|center|table)\b/i.test(t)) return null;
     const doc = new DOMParser().parseFromString(t,"text/html");
-    return [...doc.querySelectorAll("table")].map(tabela => [...tabela.rows].map(l => [...l.cells].flatMap(c => {
-      const exato = c.getAttribute("x:num") || c.getAttribute("sdval"), x = exato ? umValor(exato) : c.textContent.replace(/\s+/g," ").trim(); // a tela arredonda; o Excel e o LibreOffice guardam o número inteiro ao lado
-      return [x,...Array(Math.min(100,Math.max(0,c.colSpan-1))).fill("")];
-    })));
+    return [...doc.querySelectorAll("table")].map(tabela => {
+      const ocupa = []; // até que linha cada coluna está tomada por uma célula mesclada para baixo
+      return [...tabela.rows].map((l,r) => {
+        const linha = []; let k = 0;
+        for (const c of l.cells) {
+          const exato = c.getAttribute("x:num") || c.getAttribute("sdval"), x = exato ? umValor(exato) : c.textContent.replace(/\s+/g," ").trim(); // a tela arredonda; o Excel e o LibreOffice guardam o número inteiro ao lado
+          while (ocupa[k] > r) k++;
+          linha[k] = x; for (const fim = k+Math.min(101,Math.max(1,c.colSpan));k < fim;k++) ocupa[k] = r+(c.rowSpan || Infinity);
+        }
+        return Array.from(linha,x => x ?? "");
+      });
+    });
   }
   // Tabela .dbf sozinha, com as coordenadas em colunas (IBGE, DATASUS)
   function deTabelaDBF(b, caixa) {
@@ -2195,15 +2203,22 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
       const chao = o => {
         const gs = (o.geometry || []).filter(g => /^(Multi|Composite)?(Surface|Solid)$/.test(g.type)); if (!gs.length) return [];
         const lista = gs.map(g => {
-          const faces = [], desce = (l,s,n) => { if (n) l.forEach((x,i) => desce(x,s?.[i],n-1)); else faces.push({aneis:l,tipo:g.semantics?.surfaces?.[s]?.type}); };
+          const faces = [], varios = /^(Multi|Composite)Solid$/.test(g.type), desce = (l,s,n,k = 0) => { if (n) l.forEach((x,i) => desce(x,s?.[i],n-1,varios && n === 3 ? i : k)); else faces.push({aneis:l,corpo:k,tipo:g.semantics?.surfaces?.[s]?.type}); };
           desce(g.boundaries || [],g.semantics?.values,{MultiSurface:1,CompositeSurface:1,Solid:2,MultiSolid:3,CompositeSolid:3}[g.type]);
           for (const f of faces) { f.p = f.aneis.map(a => a.map(i => V[i])); if (!pilha(f.p) || f.p.some(a => a.some(p => !p))) throw Error(DANIFICADO); }
           return {lod:parseFloat(g.lod) || 0,faces};
         });
         const comChao = lista.find(g => g.faces.some(f => f.tipo === "GroundSurface")); if (comChao) return comChao.faces.filter(f => f.tipo === "GroundSurface").map(f => f.p);
         const plano = lista.find(g => g.lod < 1); if (plano) return plano.faces.map(f => f.p);
-        const fs = lista.sort((a,b) => a.lod-b.lod)[0].faces.map(f => { const z = f.p[0].map(p => p[2]); return {p:f.p,z:Math.min(...z),d:Math.max(...z)-Math.min(...z)}; }).filter(f => f.d < .3), base = Math.min(...fs.map(f => f.z));
-        return fs.filter(f => f.z < base+.3).map(f => f.p);
+        const fs = lista.sort((a,b) => a.lod-b.lod)[0].faces.map(f => { const z = f.p[0].map(p => p[2]); return {p:f.p,corpo:f.corpo,z:Math.min(...z),d:Math.max(...z)-Math.min(...z)}; }).filter(f => f.d < .3), base = new Map(), fica = [];
+        for (const f of fs) base.set(f.corpo,Math.min(base.get(f.corpo) ?? Infinity,f.z));
+        // cada volume tem o seu chão (terreno inclinado); o que está em cima de outro não toca o solo
+        const dentro = ([x,y],a) => { let d = false; for (let i=0,j=a.length-1;i<a.length;j=i++) if (a[i][1] > y !== a[j][1] > y && x < (a[j][0]-a[i][0])*(y-a[i][1])/(a[j][1]-a[i][1])+a[i][0]) d = !d; return d; };
+        for (const f of fs.filter(f => f.z < base.get(f.corpo)+.3).sort((a,b) => a.z-b.z)) {
+          const a = f.p[0], meio = [0,1].map(k => a.reduce((s,p) => s+p[k],0)/a.length);
+          if (!fica.some(g => g.corpo !== f.corpo && dentro(meio,g.p[0]))) fica.push(f);
+        }
+        return fica.map(f => f.p);
       };
       for (const [id,o] of Object.entries(obj)) if (/^\+?Building$/.test(o?.type)) {
         const vistos = new Set([id]), fila = [o], ps = [];
@@ -4193,6 +4208,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         new RegExp("/(?:place|search|dir)/(?:[^@]*/)?"+D+sep+D),new RegExp("@"+N+","+N+"(?![\\d.])"),new RegExp("#(?:.*&)?map=\\d+(?:\\.\\d+)?/"+N+"/"+N)]) { const m = r.exec(u), p = m && certo(+m[1],+m[2]); if (p) return p; }
       const gms = /\/(?:place|search)\/([^/@]*[°º][^/@]*)/.exec(u); return gms ? pontoEscrito(gms[1]) : null;
     }
+    if (/^\d{1,2}\s*[C-HJ-NP-X][\s,;]+\d{3}[.,]?\d{3}(?:[.,]\d+)?\s*(?:m\s*)?E?[\s,;]+\d[\d.,]{4,}\s*(?:m\s*)?[NS]?$/i.test(t)) { const u = parLatLon(t); return u && certo(u[1],u[0]); } // UTM em metros inteiros
     if (!/\d[.,°º:'"]\d|\d\s*[°ºNSLEOW]|[NS]\s*\d/i.test(t) || /[.,]\d{3}[.,]\d{3}\D/.test(t)) return null; // dois números inteiros podem ser um endereço
     const v = /^([+-]?\d{1,3},\d{2,})\s*[,;\s]\s*([+-]?\d{1,3},\d{2,})$/.exec(t), p = v ? [grau(v[2]),grau(v[1])] : parLatLon(t);
     return p && certo(p[1],p[0]);
