@@ -841,6 +841,8 @@ test("planilha antiga do Excel, tabela .dbf sozinha, .bz2, .tar e prédios em Ci
     for (const [type, k, m2] of [["MultiSolid", [0, 8], 200], ["CompositeSolid", [8, 0], 200], ["MultiSolid", [0, 16], 100]]) {
       const fs = (await le({ ...j, vertices: W, CityObjects: { a: { type: "Building", geometry: [{ type, lod: "1", boundaries: k.map((x) => [caixote(x)]) }] } } }, "a.city.json", "buildings")).data.features; A.ok(Math.abs(area(fs[0]) - m2) < 3, type + k + " " + area(fs[0]));
     }
+    const Q = (x, y, l) => [[x, y], [x, y + l], [x + l, y + l], [x + l, y]], patio = [...Q(0, 0, 30), ...Q(10, 10, 10), ...Q(12, 12, 6)].map((p) => [...p, 0]); // volume solto dentro do pátio de outro
+    const f = (await le({ ...j, vertices: patio, CityObjects: { a: { type: "Building", geometry: [{ type: "MultiSolid", lod: "1", boundaries: [[[[[0, 1, 2, 3], [4, 5, 6, 7]]]], [[[[8, 9, 10, 11]]]]] }] } } }, "a.city.json", "buildings")).data.features[0]; A.equal(f.geometry.type, "MultiPolygon"); A.deepEqual(f.geometry.coordinates.map((p) => p.length), [2, 1]);
   }
   await A.rejects(le({ ...j, metadata: {} }, "a.city.json", "buildings"), /não diz a referência/); await A.rejects(le({ ...j, CityObjects: {} }, "a.city.json", "buildings"), /não tem edificações/);
 });

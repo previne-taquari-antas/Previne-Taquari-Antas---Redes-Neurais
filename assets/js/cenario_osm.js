@@ -2100,9 +2100,9 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
     if (!/<table[\s>]/i.test(t) || !/^\uFEFF?\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)?<(!doctype\s+html|html|head|meta|style|body|div|center|table)\b/i.test(t)) return null;
     const doc = new DOMParser().parseFromString(t,"text/html");
     return [...doc.querySelectorAll("table")].map(tabela => {
-      const ocupa = []; // até que linha cada coluna está tomada por uma célula mesclada para baixo
+      let ocupa = [], grupo = null; // até que linha cada coluna está tomada por uma célula mesclada para baixo; não passa do bloco (thead, tbody)
       return [...tabela.rows].map((l,r) => {
-        const linha = []; let k = 0;
+        const linha = []; let k = 0; if (l.parentNode !== grupo) { grupo = l.parentNode; ocupa = []; }
         for (const c of l.cells) {
           const exato = c.getAttribute("x:num") || c.getAttribute("sdval"), x = exato ? umValor(exato) : c.textContent.replace(/\s+/g," ").trim(); // a tela arredonda; o Excel e o LibreOffice guardam o número inteiro ao lado
           while (ocupa[k] > r) k++;
@@ -2216,7 +2216,7 @@ L2220,-4860,1968500,0,2333,2249:26824,26835,26846|L2250,-5055,500000,0,2278,2278
         const dentro = ([x,y],a) => { let d = false; for (let i=0,j=a.length-1;i<a.length;j=i++) if (a[i][1] > y !== a[j][1] > y && x < (a[j][0]-a[i][0])*(y-a[i][1])/(a[j][1]-a[i][1])+a[i][0]) d = !d; return d; };
         for (const f of fs.filter(f => f.z < base.get(f.corpo)+.3).sort((a,b) => a.z-b.z)) {
           const a = f.p[0], meio = [0,1].map(k => a.reduce((s,p) => s+p[k],0)/a.length);
-          if (!fica.some(g => g.corpo !== f.corpo && dentro(meio,g.p[0]))) fica.push(f);
+          if (!fica.some(g => g.corpo !== f.corpo && dentro(meio,g.p[0]) && !g.p.slice(1).some(a => dentro(meio,a)))) fica.push(f);
         }
         return fica.map(f => f.p);
       };
