@@ -273,6 +273,7 @@ class SombraMucumTests(unittest.TestCase):
                         self.assertIn(est, contrato["limites_estacao_cm"])
 
     def test_cemaden_da_rodada_so_vale_fresco_e_nunca_vira_zero(self) -> None:
+        import tempfile
         h = T0 - dt.timedelta(hours=1)
         with tempfile.TemporaryDirectory() as d:
             arq = str(Path(d) / "c.json")
