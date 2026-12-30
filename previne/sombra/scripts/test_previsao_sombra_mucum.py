@@ -272,6 +272,23 @@ class SombraMucumTests(unittest.TestCase):
                     for est in m["estacoes_nivel"]:
                         self.assertIn(est, contrato["limites_estacao_cm"])
 
+    def test_cemaden_da_rodada_so_vale_fresco_e_nunca_vira_zero(self) -> None:
+        h = T0 - dt.timedelta(hours=1)
+        with tempfile.TemporaryDirectory() as d:
+            arq = str(Path(d) / "c.json")
+            self.assertEqual(S.ler_cemaden_rodada(["A"], T0, 99, arq), ({}, None))              # sem arquivo
+            S.guardar_cemaden_rodada({"A": {h: 0.0, T0: 2.4}, "B": {}}, T0, 99, arq)
+            series, quando = S.ler_cemaden_rodada(["A", "B", "C"], T0 + dt.timedelta(minutes=12), 99, arq)
+            self.assertEqual(series, {"A": {h: 0.0, T0: 2.4}})                                  # B e C seguem ausentes
+            self.assertEqual(quando, T0.isoformat(timespec="seconds"))
+            self.assertEqual(S.ler_cemaden_rodada(["A"], T0 + dt.timedelta(minutes=31), 99, arq), ({}, None))   # velho
+            self.assertEqual(S.ler_cemaden_rodada(["A"], T0 - dt.timedelta(minutes=1), 99, arq), ({}, None))    # do futuro
+            self.assertEqual(S.ler_cemaden_rodada(["A"], T0, 720, arq), ({}, None))             # janela menor que a pedida
+            S.guardar_cemaden_rodada({"A": {}}, T0 + dt.timedelta(minutes=5), 99, arq)           # coleta vazia não apaga a boa
+            self.assertEqual(S.ler_cemaden_rodada(["A"], T0, 99, arq)[0]["A"][T0], 2.4)
+            Path(arq).write_text("{", encoding="utf-8")
+            self.assertEqual(S.ler_cemaden_rodada(["A"], T0, 99, arq), ({}, None))              # corrompido
+
     def test_cemaden_hour_is_utc_minus_3(self) -> None:
         d = {"datas": ["22/09/2026"], "horarios": ["12h", "13h", "14h"], "acumulados": [[0.4, None, 150.0]]}
         self.assertEqual(S.series_cemaden(d), {dt.datetime(2026, 9, 22, 9, 0): 0.4})   # None e > 100 mm descartados

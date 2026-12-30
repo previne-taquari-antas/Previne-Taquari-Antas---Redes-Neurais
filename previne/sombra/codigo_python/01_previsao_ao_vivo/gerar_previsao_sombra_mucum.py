@@ -259,6 +259,44 @@ def baixar_cemaden(idestacao, horas):
     return {}
 
 
+CEMADEN_RODADA_MIN = 30   # validade da coleta do CEMADEN que uma cidade deixa para as seguintes
+
+
+def caminho_cemaden_rodada():
+    return os.path.join(RAIZ, "cemaden_rodada.local.json")
+
+
+def guardar_cemaden_rodada(series, agora, horas, caminho=None):
+    """(30/12/2026) Deixa a resposta bruta do CEMADEN para as próximas cidades da mesma rodada: o servidor atende os 129
+    postos da primeira e para de responder à mesma máquina, e as outras ficavam sem CEMADEN. Só entra posto que respondeu."""
+    series = {c: s for c, s in series.items() if s}
+    if not series:
+        return
+    caminho = caminho or caminho_cemaden_rodada()
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"schema_version": 1, "coletado_em": agora.isoformat(timespec="seconds"), "horas": int(horas),
+                   "postos": {c: {h.isoformat(timespec="minutes"): v for h, v in sorted(s.items())} for c, s in series.items()}},
+                  f, separators=(",", ":"))
+    os.replace(tmp, caminho)
+
+
+def ler_cemaden_rodada(codigos, agora, horas, caminho=None):
+    """Coleta deixada há no máximo CEMADEN_RODADA_MIN minutos, com pelo menos a janela pedida. Devolve (séries, coletado_em);
+    ({}, None) se não serve. Posto ausente continua ausente: nunca vira zero."""
+    try:
+        with open(caminho or caminho_cemaden_rodada(), encoding="utf-8") as f:
+            d = json.load(f)
+        quando = dt.datetime.fromisoformat(d["coletado_em"])
+        if d.get("schema_version") != 1 or int(d["horas"]) < horas \
+                or not dt.timedelta(0) <= agora - quando <= dt.timedelta(minutes=CEMADEN_RODADA_MIN):
+            return {}, None
+        series = {c: {dt.datetime.fromisoformat(h): float(v) for h, v in d["postos"][c].items()} for c in codigos if c in d["postos"]}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return {}, None
+    return (series, d["coletado_em"]) if series else ({}, None)
+
+
 # ------------------------------------------------------- controle de qualidade
 def qc_niveis(cod, serie, limites, alvo_serie=None):
     lim = limites.get(cod, {})
@@ -1269,17 +1307,23 @@ def main(argv=None):
         niveis[cod], chuva[cod] = ana.get(cod, ({}, {}))
     cem = [p for p in postos_v4t if p["fonte"] == "CEMADEN"]
     por_codigo = {p["codigo"]: p for p in cem}
-    cem_fora = bool(por_codigo) and not cemaden_no_ar(next(iter(por_codigo.values()))["idestacao"])
-    if cem_fora:      # servidor parado: nao gasta 60 s esperando 120 postos que nao vao responder
+    reuso, reuso_de = ler_cemaden_rodada(por_codigo, R.agora_brt(), horas_cem) if por_codigo else ({}, None)
+    cem_fora = bool(por_codigo) and not reuso and not cemaden_no_ar(next(iter(por_codigo.values()))["idestacao"])
+    if reuso:         # outra cidade desta rodada já baixou os mesmos postos: não repete os pedidos
+        print(f"[CEMADEN] {len(reuso)} postos reaproveitados da coleta de {reuso_de}")
+        chuva_cem, cem_pendentes = reuso, sorted(set(por_codigo) - set(reuso))
+    elif cem_fora:      # servidor parado: nao gasta 60 s esperando 120 postos que nao vao responder
         print("[CEMADEN] servidor sem resposta na sondagem: do CEMADEN, só a chuva já guardada de rodadas anteriores")
         chuva_cem, cem_pendentes = {}, list(por_codigo)
     else:
         chuva_cem, cem_pendentes = coletar_limitado(
             list(por_codigo), lambda cod: baixar_cemaden(por_codigo[cod]["idestacao"], horas_cem), 60)
+        guardar_cemaden_rodada(chuva_cem, R.agora_brt(), horas_cem)
     coleta = {"duracao_s": round(time.monotonic() - inicio_coleta, 1),
               "ANA_sem_resposta_no_prazo": ana_pendentes,
               "CEMADEN_sem_resposta_no_prazo": cem_pendentes,
               "CEMADEN_fora_do_ar": cem_fora,
+              "CEMADEN_reaproveitado_de": reuso_de,
               "ausencia_vira_zero": False}
     print("[coleta sombra]", coleta)
     # A emissao usa o horario posterior a coleta para rejeitar alvos que
