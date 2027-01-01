@@ -4,8 +4,8 @@
  "horizonte_h": 4,
  "versao": "estrela_4h_alt_v1_20261206",
  "aviso": "EXPERIMENTAL — não é alerta oficial. RNA de pesquisa do PREVINE para Estrela (régua ANA 86879300).",
- "consultado_em": "2027-01-01T09:46:29",
- "consultado_em_utc": "2027-01-01T12:46:29Z",
+ "consultado_em": "2027-01-01T09:53:19",
+ "consultado_em_utc": "2027-01-01T12:53:19Z",
  "telemetria_ultima_em": "2027-01-01T09:30:00",
  "nivel_atual_cm": 1462,
  "postos_status": {
@@ -14,12 +14,12 @@
    "ultima": "2027-01-01T09:30:00"
   },
   "86510000": {
-   "leituras": 322,
-   "ultima": "2027-01-01T09:15:00"
+   "leituras": 323,
+   "ultima": "2027-01-01T09:30:00"
   },
   "86720000": {
-   "leituras": 320,
-   "ultima": "2027-01-01T09:30:00"
+   "leituras": 0,
+   "ultima": null
   }
  },
  "hierarquia": [
@@ -78,47 +78,90 @@
    "hora_base": "2027-01-01T09:00",
    "nivel": "N1",
    "modelo": "RNA_EST_4h_Alt_R3_ENCC_V01_Rot03_nh_14_nit_10_cic_150000",
+   "inputs_faltantes_n": 4,
+   "inputs_faltantes": [
+    {
+     "ordem": 4,
+     "input": "inp04_ENC_N0",
+     "estacao": "86720000",
+     "tipo": "nivel",
+     "defasagem_h": 0
+    },
+    {
+     "ordem": 5,
+     "input": "inp05_ENC_D3",
+     "estacao": "86720000",
+     "tipo": "vel_nivel",
+     "defasagem_h": 3
+    },
+    {
+     "ordem": 6,
+     "input": "inp06_ENC_D6",
+     "estacao": "86720000",
+     "tipo": "vel_nivel",
+     "defasagem_h": 6
+    },
+    {
+     "ordem": 7,
+     "input": "inp07_ENC_A23",
+     "estacao": "86720000",
+     "tipo": "acel_segunda_diferenca",
+     "defasagem_h": 23
+    }
+   ]
+  },
+  {
+   "hora_base": "2027-01-01T09:00",
+   "nivel": "N2",
+   "modelo": "RNA_EST_4h_Alt_R1_MUC_V02_Rot03_nh_10_nit_10_cic_100000",
    "inputs_faltantes_n": 0,
    "inputs_faltantes": []
   }
  ],
- "modelo": "RNA_EST_4h_Alt_R3_ENCC_V01_Rot03_nh_14_nit_10_cic_150000",
- "nivel_hierarquia": "N1",
- "papel": "principal",
- "rotulo": "Estrela + Encantado",
+ "modelo": "RNA_EST_4h_Alt_R1_MUC_V02_Rot03_nh_10_nit_10_cic_100000",
+ "nivel_hierarquia": "N2",
+ "papel": "reserva_sem_encantado",
+ "rotulo": "Estrela + Muçum (reserva quando falta Encantado)",
  "hora_modelo": "2027-01-01T09:00:00",
  "hora_alvo": "2027-01-01T13:00:00",
  "nivel_modelo_cm": 1463,
- "variacao_prevista_cm": -32.1,
- "nivel_previsto_cm": 1431,
+ "variacao_prevista_cm": -37.1,
+ "nivel_previsto_cm": 1426,
  "input_labels": [
   "inp01_EST_N0",
   "inp02_EST_D1",
-  "inp03_EST_D2",
-  "inp04_ENC_N0",
-  "inp05_ENC_D3",
-  "inp06_ENC_D6",
-  "inp07_ENC_A23"
+  "inp03_MUC_N0",
+  "inp04_MUC_D1",
+  "inp05_MUC_D7"
  ],
  "input_values": [
   1463.0,
   -5.0,
-  -13.0,
-  450.0,
-  -33.0,
-  -62.0,
-  -299.0
+  596.0,
+  -11.0,
+  -79.0
  ],
  "fora_faixa_treino": false,
  "entradas_fora_faixa": [],
- "idade_base_h": 0.77,
+ "idade_base_h": 0.89,
  "metricas_recalculadas": {
-  "pers_treino": 0.9623,
-  "pers_validacao": 0.9652,
-  "pers_teste": 0.96,
-  "mae_teste_cm": 10.81,
+  "pers_treino": 0.9525,
+  "pers_validacao": 0.9685,
+  "pers_teste": 0.9467,
+  "mae_teste_cm": 12.42,
   "eventos": {
    "treino": [
+    2,
+    4,
+    5,
+    6,
+    7,
+    8,
+    10,
+    11,
+    12,
+    13,
+    14,
     15,
     16,
     17,
@@ -131,6 +174,7 @@
     31,
     33,
     34,
+    35,
     36,
     37,
     39,
@@ -170,7 +214,7 @@
    ]
   }
  },
- "status": "ok",
+ "status": "ok - usando reserva N2 (Estrela + Muçum (reserva quando falta Encantado))",
  "disponivel": true,
  "modo": "ao_vivo",
  "horizonte": "4h",
@@ -181,44 +225,51 @@
  "telemetria_ultima_nivel_cm": 1462,
  "horizontes": {
   "4h": {
-   "modelo": "RNA_EST_4h_Alt_R3_ENCC_V01_Rot03_nh_14_nit_10_cic_150000",
-   "nivel_hierarquia": "N1",
-   "papel": "principal",
-   "rotulo": "Estrela + Encantado",
+   "modelo": "RNA_EST_4h_Alt_R1_MUC_V02_Rot03_nh_10_nit_10_cic_100000",
+   "nivel_hierarquia": "N2",
+   "papel": "reserva_sem_encantado",
+   "rotulo": "Estrela + Muçum (reserva quando falta Encantado)",
    "hora_modelo": "2027-01-01T09:00:00",
    "hora_alvo": "2027-01-01T13:00:00",
    "nivel_modelo_cm": 1463,
-   "variacao_prevista_cm": -32.1,
-   "nivel_previsto_cm": 1431,
+   "variacao_prevista_cm": -37.1,
+   "nivel_previsto_cm": 1426,
    "input_labels": [
     "inp01_EST_N0",
     "inp02_EST_D1",
-    "inp03_EST_D2",
-    "inp04_ENC_N0",
-    "inp05_ENC_D3",
-    "inp06_ENC_D6",
-    "inp07_ENC_A23"
+    "inp03_MUC_N0",
+    "inp04_MUC_D1",
+    "inp05_MUC_D7"
    ],
    "input_values": [
     1463.0,
     -5.0,
-    -13.0,
-    450.0,
-    -33.0,
-    -62.0,
-    -299.0
+    596.0,
+    -11.0,
+    -79.0
    ],
    "fora_faixa_treino": false,
    "entradas_fora_faixa": [],
-   "idade_base_h": 0.77,
-   "consultado_em": "2027-01-01T09:46:29",
+   "idade_base_h": 0.89,
+   "consultado_em": "2027-01-01T09:53:19",
    "metricas_recalculadas": {
-    "pers_treino": 0.9623,
-    "pers_validacao": 0.9652,
-    "pers_teste": 0.96,
-    "mae_teste_cm": 10.81,
+    "pers_treino": 0.9525,
+    "pers_validacao": 0.9685,
+    "pers_teste": 0.9467,
+    "mae_teste_cm": 12.42,
     "eventos": {
      "treino": [
+      2,
+      4,
+      5,
+      6,
+      7,
+      8,
+      10,
+      11,
+      12,
+      13,
+      14,
       15,
       16,
       17,
@@ -231,6 +282,7 @@
       31,
       33,
       34,
+      35,
       36,
       37,
       39,
@@ -277,7 +329,7 @@
    "local": "Estrela",
    "modelo_papel": "principal",
    "disponivel": true,
-   "status": "ok",
+   "status": "ok - usando reserva N2 (Estrela + Muçum (reserva quando falta Encantado))",
    "gerado_em": "2027-01-01T09:00:00",
    "telemetria_ultima_em": "2027-01-01T09:30:00",
    "nivel_rio_agora_cm": 1462
